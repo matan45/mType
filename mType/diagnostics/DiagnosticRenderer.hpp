@@ -22,8 +22,8 @@ namespace diagnostics
      *
      * Source lines come from SourceFileCache (populated by the lexer at
      * parse time and by the LSP DocumentManager for in-memory buffers).
-     * Diagnostics whose primary span has no resolvable file fall back to
-     * a header-only render with no snippet block.
+     * A span whose source is not there (a built program without its sources)
+     * has no snippet block: its label stands behind the place.
      *
      * Color decisions (auto/always/never) are made by the caller via the
      * Options struct; the renderer itself only emits escapes when
@@ -71,8 +71,10 @@ namespace diagnostics
 
     private:
         void renderHeader(const Diagnostic& diagnostic);
-        void renderArrow(const LabeledSpan& span, int gutterWidth);
+        void renderSpan(const LabeledSpan& span, int gutterWidth, bool isPrimary);
+        void renderArrow(const LabeledSpan& span, int gutterWidth, const std::string& label);
         void renderSnippet(const LabeledSpan& span,
+                           const std::string& sourceLine,
                            int gutterWidth,
                            bool isPrimary);
         void renderNotes(const Diagnostic& diagnostic, int gutterWidth);
