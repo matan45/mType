@@ -50,6 +50,15 @@ namespace vm::compiler
         }
     }
 
+    struct BytecodeCompiler::ImportedFile
+    {
+        ast::ImportNode* import;
+        ast::ASTNode* ast;
+        std::string path;
+        std::vector<ast::ImportNode*> imports;
+        size_t next = 0;
+    };
+
     value::Value BytecodeCompiler::visitImportNode(ast::ImportNode* node)
     {
         // Library imports are resolved by LibraryLinker at project build time, not here
@@ -57,84 +66,73 @@ namespace vm::compiler
             return std::monostate{};
         }
 
-        // Handle imports at compile time
-        std::string filePath = node->getFilePath();
-
         // Get ImportManager from environment
         auto importManager = environment->getImportManager();
         if (!importManager) {
             throw std::runtime_error("Import manager not available for compilation");
         }
 
-        // Save current file path for proper restoration
-        std::string savedCurrentFile = importManager->getCurrentFilePath();
+        // IMPORTANT: nested imports come FIRST, so all dependencies are loaded
+        // before the file that needs them. A loop: compiling files inside one
+        // another would take native stack for each file of an import chain.
+        const services::ImportManager::CurrentFileScope currentFile(*importManager);
+        std::vector<ImportedFile> open;  // each imported by the one before
+        enterImportedFile(node, open);
+        while (!open.empty()) {
+            ImportedFile& file = open.back();
+            // Its imports resolve relative to its directory.
+            importManager->setCurrentFilePath(file.path);
+            if (file.next < file.imports.size()) {
+                enterImportedFile(file.imports[file.next++], open);
+                continue;
+            }
+            compileImportedFile(file);
+            open.pop_back();
+        }
+        return std::monostate{};
+    }
 
-        // Resolve the import path (relative to current file)
-        std::string resolvedPath = importManager->resolvePath(filePath);
+    void BytecodeCompiler::enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open)
+    {
+        auto importManager = environment->getImportManager();
+        const std::string resolvedPath = importManager->resolvePath(import->getFilePath());
+        auto* importedAST = importManager->parseAndCacheAST(resolvedPath);
 
         // Skip re-compilation if already compiled. Its symbol list is checked
         // all the same: `import { Nope }` used to pass when another import had
         // compiled the file (MYT-718).
-        if (compiledImports.find(resolvedPath) != compiledImports.end()) {
-            requireExportedSymbols(*node, importManager->parseAndCacheAST(filePath), resolvedPath,
-                                   importHelper, environment->getExportRegistry());
-            return std::monostate{};
+        if (!compiledImports.insert(resolvedPath).second) {
+            requireExportedSymbols(*import, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
+            return;
+        }
+        open.push_back({import, importedAST, resolvedPath, importHelper.programLevelImports(importedAST)});
+    }
+
+    void BytecodeCompiler::compileImportedFile(const ImportedFile& file)
+    {
+        requireExportedSymbols(*file.import, file.ast, file.path, importHelper, environment->getExportRegistry());
+
+        // compile() has declared every file it reaches through imports at
+        // program level or in blocks, all but those imported from inside a
+        // function or a branch. After the nested imports, so parent classes
+        // from them are available.
+        if (declaredFiles.insert(file.ast).second) {
+            registerClassesForBytecode(file.ast);
+            linkParentClasses(file.ast);
+            functionRegistrar.validateThrowAnnotations(file.ast);
         }
 
-        compiledImports.insert(resolvedPath);
+        // Compile the imported file to generate bytecode for functions and methods.
+        // While compiling, top-level decls must stay globals (other modules may import
+        // their PUBLIC names); the guard flag gates the promotion path.
+        visitors::ImportedFileContextGuard guard(context, true);
+        // MYT-611: the imported file's top-level lambdas are analysed against it.
+        visitors::EnclosingBodyScope importedBody(context, file.ast, /*programLevel=*/true);
+        file.ast->accept(*this);
 
-        try {
-            // Parse and get the AST for the imported file BEFORE setting current file
-            // so parseAndCacheAST uses the correct context.
-            auto* importedAST = importManager->parseAndCacheAST(filePath);
-            if (!importedAST) {
-                throw std::runtime_error("Failed to parse import: " + filePath);
-            }
-
-            // Set current file to the resolved path AFTER parsing so nested
-            // imports in the imported file resolve relative to its directory.
-            importManager->setCurrentFilePath(resolvedPath);
-
-            // IMPORTANT: Process nested imports FIRST so all dependencies are
-            // loaded before class registration.
-            importHelper.processNestedImports(importedAST, [this](ast::ImportNode* node) {
-                visitImportNode(node);
-            });
-
-            requireExportedSymbols(*node, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
-
-            // compile() has declared every file it reaches through imports at
-            // program level or in blocks, all but those imported from inside a
-            // function or a branch. After the nested imports, so parent classes
-            // from them are available.
-            if (declaredFiles.insert(importedAST).second) {
-                registerClassesForBytecode(importedAST);
-                linkParentClasses(importedAST);
-                functionRegistrar.validateThrowAnnotations(importedAST);
-            }
-
-            // Compile the imported file to generate bytecode for functions and methods.
-            // While compiling, top-level decls must stay globals (other modules may import
-            // their PUBLIC names); the guard flag gates the promotion path.
-            {
-                visitors::ImportedFileContextGuard guard(context, true);
-                // MYT-611: the imported file's top-level lambdas are analysed against it.
-                visitors::EnclosingBodyScope importedBody(context, importedAST, /*programLevel=*/true);
-                importedAST->accept(*this);
-            }
-
-            // Global variables from imported files are registered in globalRegistry
-            // during compilation and persist across file boundaries
-            // (see GlobalVariableRegistry::removeVariablesOutOfScope).
-
-            importManager->setCurrentFilePath(savedCurrentFile);
-        }
-        catch (...) {
-            importManager->setCurrentFilePath(savedCurrentFile);
-            throw;
-        }
-
-        return std::monostate{};
+        // Global variables from imported files are registered in globalRegistry
+        // during compilation and persist across file boundaries
+        // (see GlobalVariableRegistry::removeVariablesOutOfScope).
     }
 
     value::Value BytecodeCompiler::visitAnnotationDeclarationNode(ast::AnnotationDeclarationNode* node)

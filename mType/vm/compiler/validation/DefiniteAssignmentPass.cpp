@@ -199,9 +199,10 @@ namespace vm::compiler::validation
         }
         else if (auto* import = dynamic_cast<ast::ImportNode*>(node))
         {
-            // The file's top-level code runs here, in the same global scope.
-            auto* file = dynamic_cast<ast::ProgramNode*>(import->getImportedAST());
-            if (file && enteredFiles.insert(file).second)
+            // The file's top-level code runs here, after that of the files it
+            // imports, all in the same global scope.
+            auto* imported = dynamic_cast<ast::ProgramNode*>(import->getImportedAST());
+            for (const auto* file : ast::utils::collectProgramClosure(imported, enteredFiles))
             {
                 visitAll(file->getStatements());
             }

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "../../ast/ASTVisitor.hpp"
 #include "../../ast/NodeClassesDeclaration.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -212,6 +212,11 @@ namespace vm::compiler
         // Drained by the CLI driver after compile() returns; the LSP path
         // bypasses this sink and pushes directly to Document::diagnostics.
         std::vector<diagnostics::Diagnostic> warnings_;
+
+        // An imported file being compiled, after the files it imports.
+        struct ImportedFile;
+        void enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open);
+        void compileImportedFile(const ImportedFile& file);
 
         // Helper methods for coordination
         void registerClassesForBytecode(ast::ASTNode* node);

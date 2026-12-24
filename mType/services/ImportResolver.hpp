@@ -27,7 +27,7 @@ namespace services
         explicit ImportResolver(std::shared_ptr<environment::Environment> env);
         ~ImportResolver();
 
-        // Resolve all imports in an AST recursively
+        // Resolve all imports in an AST and in the files they name
         void resolveImports(ast::ASTNode* ast);
     };
 }
