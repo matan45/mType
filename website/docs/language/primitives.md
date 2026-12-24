@@ -84,7 +84,7 @@ Useful when you need to pass a primitive by reference into a closure or generic 
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
 | `int` → `Int` | `new Int(n)`. |
 | `Int` → `int` | `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
+| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or a `String` object, whatever the other side is. |
 
 A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.
 
