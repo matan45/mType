@@ -85,6 +85,7 @@ namespace analysis
             {
                 if (!method) continue;
                 if (method->hasAnnotation("Override")) continue;
+                if (method->isGenerated()) continue;
 
                 // A private method is not visible to subclasses, so the child
                 // isn't really overriding it.

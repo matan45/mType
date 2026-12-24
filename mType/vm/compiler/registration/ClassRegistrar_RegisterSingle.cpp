@@ -321,6 +321,7 @@ namespace vm::compiler::registration
             // MYT-274: propagate synthetic flag so reflection filters
             // compiler-generated hashCode/equals out of getDeclaredMethods().
             methodDef->setSynthetic(methodNode->isSynthetic());
+            methodDef->setGenerated(methodNode->isGenerated());
 
             for (const auto& annotation : methodNode->getAnnotations()) {
                 if (!annotation) continue;
