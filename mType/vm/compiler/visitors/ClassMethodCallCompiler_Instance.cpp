@@ -146,7 +146,7 @@ namespace vm::compiler::visitors
             // the receiver's supertype (T -> Int), so the declared `T`
             // parameter reads as `Int`.
             std::string declaringMethodName = resolvedMethodName;
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> inheritedMethod;
+            std::shared_ptr<runtimeTypes::klass::MethodDefinition> declaredMethod;
             {
                 const std::string receiverType = ::types::TypeConversionUtils::stripNullable(objectClassName);
                 auto receiverClass = receiverType.empty() ? nullptr
@@ -154,10 +154,10 @@ namespace vm::compiler::visitors
                 if (receiverClass)
                 {
                     const auto declared =
-                        receiverClass->findInstanceMethodForCallNameCached(resolvedMethodName, arguments.size());
+                        receiverClass->findDeclaredMethodForCallName(resolvedMethodName, arguments.size());
+                    declaredMethod = declared.method;
                     if (declared.method && declared.definingClassName != receiverClass->getName())
                     {
-                        inheritedMethod = declared.method;
                         declaringMethodName = declared.qualifiedName;
                         if (auto ownerBindings = types::SupertypeProjector(*ctx.env).ownerBindings(
                                 receiverType, declared.definingClassName))
@@ -205,41 +205,9 @@ namespace vm::compiler::visitors
             const auto* methodMetadata =
                 (interfaceReceiver || !classQualified) ? nullptr : ctx.program.getFunction(declaringMethodName);
 
-            // Fallback to class definition if bytecode metadata not available
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> methodDef;
-            if (!methodMetadata && inheritedMethod)
-            {
-                methodDef = inheritedMethod;  // MYT-620: declared by an ancestor
-            }
-            else if (!methodMetadata && !baseClassName.empty())
-            {
-                auto classDef = ctx.env->findClass(baseClassName);
-                if (classDef)
-                {
-                    auto overloads = classDef->getAllInstanceMethodOverloads(methodName);
-                    if (overloads.size() == 1)
-                    {
-                        methodDef = overloads[0];
-                    }
-                    else if (overloads.size() > 1)
-                    {
-                        size_t argCount = arguments.size();
-                        for (const auto& overload : overloads)
-                        {
-                            // Instance methods have 'this' as first param, so compare argCount+1
-                            if (overload->getParameters().size() == argCount + 1)
-                            {
-                                methodDef = overload;
-                                break;
-                            }
-                        }
-                        if (!methodDef && !overloads.empty())
-                        {
-                            methodDef = overloads[0];
-                        }
-                    }
-                }
-            }
+            // A method without metadata (abstract, of a library's class, or not
+            // compiled yet): the overload that was chosen, as it is declared.
+            const auto methodDef = methodMetadata ? nullptr : declaredMethod;
 
             if (node->hasGenericTypeArguments())
             {

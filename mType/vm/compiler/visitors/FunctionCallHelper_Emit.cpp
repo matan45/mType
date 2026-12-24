@@ -79,6 +79,12 @@ namespace vm::compiler::visitors
         {
             return metadata->parameterTypes;
         }
+        // The overload of a class loaded from a library, which has no metadata.
+        if (const auto* signature = ctx.typeInference.classMethodSignature(resolvedMethodName, argCount);
+            signature && signature->isStatic)
+        {
+            return signature->parameterTypes;
+        }
         // The class being compiled has no metadata for a method whose body
         // comes later; its AST has the parameters (MYT-606).
         if (ctx.currentClassNode && ctx.currentClassNode->getClassName() == className)
