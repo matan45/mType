@@ -386,5 +386,21 @@ namespace tests::testSuite
         addTestFromFile("Async Lambda Result Of Another Type",
                         errorPath + "lambdaResultAsync.mt",
                         TestType::ERROR_EXPECTED, "expected Promise<Int> but got string");
+
+        // === The body may be an assignment ===
+        addOutputVerificationTest("Lambda Assignment Body", passPath + "lambdaAssignmentBody.mt");
+        addMtcRoundTripTest("Lambda Assignment Body (.mtc)", passPath + "lambdaAssignmentBody.mt");
+        addTestFromFile("Lambda Assignment Body: Its Value Is The Result",
+                        errorPath + "lambdaAssignmentWrongResult.mt",
+                        TestType::ERROR_EXPECTED, "Return type mismatch: expected string but got int");
+        addTestFromFile("Lambda Assignment Body: The Stored Value Is Checked",
+                        errorPath + "lambdaAssignmentWrongValue.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("Lambda Assignment Body: A Final Variable",
+                        errorPath + "lambdaAssignmentFinal.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign to final variable 'total'");
+        addTestFromFile("Lambda Assignment Body: A Variable Of A Loop Around It",
+                        errorPath + "lambdaAssignmentCaptured.mt",
+                        TestType::ERROR_EXPECTED, "assigned after the lambda captures it");
     }
 }
