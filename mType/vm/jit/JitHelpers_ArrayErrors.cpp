@@ -44,18 +44,32 @@ namespace vm::jit
             throw errors::RuntimeException(message);
         }
 
+        // `error` is the exception being handled.
+        void keepDescribed(JitContext* ctx, auto& error)
+        {
+            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(error);
+            ctx->pendingException = std::current_exception();
+        }
+
+        // Not by keepPendingException: it throws a second time to see the type.
         int64_t storePending(JitContext* ctx, const auto& raise)
         {
-            if (!ctx->pendingException)
+            if (ctx->pendingException) return kJitFault;
+            try
             {
-                try
-                {
-                    raise();
-                }
-                catch (...)
-                {
-                    keepPendingException(ctx);
-                }
+                raise();
+            }
+            catch (errors::UserException& e)
+            {
+                keepDescribed(ctx, e);
+            }
+            catch (errors::ScriptException& e)
+            {
+                keepDescribed(ctx, e);
+            }
+            catch (...)
+            {
+                ctx->pendingException = std::current_exception();
             }
             return kJitFault;
         }
@@ -157,22 +171,8 @@ namespace vm::jit
 
     void keepPendingException(JitContext* ctx)
     {
-        try
-        {
-            throw;
-        }
-        catch (errors::UserException& e)
-        {
-            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(e);
-        }
-        catch (errors::ScriptException& e)
-        {
-            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(e);
-        }
-        catch (...)
-        {
-        }
-        ctx->pendingException = std::current_exception();
+        ctx->pendingException = nullptr;
+        storePending(ctx, [] { throw; });
     }
 
     void raisePendingException(JitContext* ctx, const std::string& message)

@@ -205,9 +205,8 @@ namespace vm::jit
         // VirtualMachine::MAX_JIT_NATIVE_DEPTH; on overflow the emission
         // branches to a fallback path that calls the original generic
         // helper, which itself bails to the interpreter via
-        // callFunctionFromJit. A stack trace finds these calls by their return
-        // addresses (JitCallSites); those that the loop of tryEmitSelfTailCall
-        // replaced are gone.
+        // callFunctionFromJit. A stack trace has these calls (JitCallSites), but
+        // not those that became a loop in tryEmitSelfTailCall.
         bool tryEmitSelfDirectCall(JitEmissionState& s,
                                     size_t argCount,
                                     const bytecode::BytecodeProgram::FunctionMetadata* calleeMeta,
