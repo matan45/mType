@@ -79,6 +79,37 @@ namespace runtimeTypes::klass
         return fieldIndexToName;
     }
 
+    const std::vector<ClassDefinition::InitialField>& ClassDefinition::getFieldsToInitialize() const
+    {
+        if (fieldsToInitializeKnown) return fieldsToInitialize;
+
+        std::vector<const ClassDefinition*> levels;
+        for (const ClassDefinition* level = this; level && levels.size() <= MAX_INHERITANCE_DEPTH;
+             level = level->parentClass.lock().get())
+        {
+            levels.push_back(level);
+        }
+
+        fieldsToInitialize.clear();
+        for (auto level = levels.rbegin(); level != levels.rend(); ++level)
+        {
+            for (const auto& [name, field] : (*level)->instanceFields)
+            {
+                // A final field is written by the constructor, once: SET_FIELD
+                // refuses the write when the field holds a value already.
+                if (field->isFinal()) continue;
+                // Only for the class itself: a constructor may read a parent's
+                // field that no parent constructor has assigned.
+                if (*level == this && skipDefaultInitFields.count(name) > 0) continue;
+                // MYT-212: the declaring class's own slot, so that a field
+                // which shadows it keeps its value.
+                fieldsToInitialize.push_back({(*level)->getOwnFieldIndex(name), field});
+            }
+        }
+        fieldsToInitializeKnown = true;
+        return fieldsToInitialize;
+    }
+
     std::shared_ptr<FieldDefinition> ClassDefinition::getField(const std::string& fieldName) const
     {
         auto it = instanceFields.find(fieldName);

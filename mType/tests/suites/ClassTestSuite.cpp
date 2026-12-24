@@ -1130,6 +1130,10 @@ namespace tests::testSuite
                         passPath + "hundredAncestors.mt");
         addMtcRoundTripTest("MYT-742 A Class With 100 Ancestors (.mtc)",
                         passPath + "hundredAncestors.mt");
+        addOutputVerificationTest("MYT-742 Fields Without An Initializer In Compiled Code",
+                        passPath + "defaultFieldsCompiled.mt");
+        addMtcRoundTripTest("MYT-742 Fields Without An Initializer In Compiled Code (.mtc)",
+                        passPath + "defaultFieldsCompiled.mt");
         addTestFromFile("MYT-742 Each Arity Of An Abstract Method Needs An Implementation",
                         errorPath + "abstractOverloadLeftOut.mt",
                         TestType::ERROR_EXPECTED,

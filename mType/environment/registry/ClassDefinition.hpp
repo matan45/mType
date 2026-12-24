@@ -297,9 +297,8 @@ namespace runtimeTypes::klass
             {
                 parentClassName = parent->getName();
             }
-            // Phase 3b: gaining a parent flips the trivially-skippable answer
-            // unconditionally to false. MYT-719: the field layout, the field
-            // count and the resolved methods come from the parent chain too.
+            // MYT-719: the field layout, the field count and the resolved
+            // methods come from the parent chain.
             invalidateInheritedCaches();
         }
 
@@ -310,7 +309,7 @@ namespace runtimeTypes::klass
             fieldIndexMapBuilt = false;
             totalFieldCountCached = false;
             instanceMethodCache.clear();
-            initTriviallySkippableCached = false;
+            fieldsToInitializeKnown = false;
         }
 
         // MYT-719: a class of the chain records a parent that is not linked
@@ -492,43 +491,29 @@ namespace runtimeTypes::klass
 
         // Phase 2 (allocation perf): set of this-class instance field names
         // that every constructor of this class definitely assigns before any
-        // read. initializeObjectFields() consults this to skip redundant
+        // read. getFieldsToInitialize() consults this to skip redundant
         // default-init writes. Populated by ClassCompiler after constructor
         // AST analysis; empty set means "do full default-init" (safe fallback).
-        bool shouldSkipDefaultInit(const std::string& fieldName) const
-        {
-            return skipDefaultInitFields.count(fieldName) > 0;
-        }
         void setSkipDefaultInitFields(std::unordered_set<std::string> fields)
         {
             skipDefaultInitFields = std::move(fields);
-            // Phase 3b: invalidate the trivially-skippable cache when the
-            // skip set changes. The next isInitTriviallySkippable() call
-            // recomputes lazily.
-            initTriviallySkippableCached = false;
+            fieldsToInitializeKnown = false;
         }
         const std::unordered_set<std::string>& getSkipDefaultInitFields() const
         {
             return skipDefaultInitFields;
         }
 
-        // Phase 3b: true when every instance field of THIS class (and its
-        // parent chain) can be skipped at default-init time — i.e. every
-        // non-final field is in skipDefaultInitFields, and the parent class
-        // (if any) is also trivially skippable. Lets the alloc hot path
-        // bypass the per-field walk in initializeObjectFields entirely.
-        //
-        // Lazily computed on first call and cached. Cache is invalidated by
-        // setSkipDefaultInitFields (called from ClassCompiler after AST
-        // analysis); other mutations to the field set (parent reassignment,
-        // late field addition) should also call invalidateInitSkipCache to
-        // keep this honest. Defined out-of-line in ClassDefinition.cpp so
-        // the parent-class walk doesn't pull additional headers here.
-        bool isInitTriviallySkippable() const;
-        void invalidateInitSkipCache() const noexcept
+        struct InitialField
         {
-            initTriviallySkippableCached = false;
-        }
+            size_t slot;
+            std::shared_ptr<FieldDefinition> field;
+        };
+
+        // The fields that a new object needs a value in before its constructor
+        // runs, parents' first; computed once. Empty when the constructors
+        // assign every field.
+        const std::vector<InitialField>& getFieldsToInitialize() const;
 
         // MYT-556: the library and source file the class came from.
         const DefinitionOrigin& getOrigin() const { return origin; }
@@ -557,11 +542,8 @@ namespace runtimeTypes::klass
         // Phase 2 (allocation perf): fields whose default-init NEW_OBJECT can skip.
         std::unordered_set<std::string> skipDefaultInitFields;
 
-        // Phase 3b: lazily-computed flag for "every instance field of this
-        // class and its parent chain can be skipped at default-init time".
-        // Drives the alloc fast-path in ObjectInstanceHelper::initializeObjectFields.
-        mutable bool initTriviallySkippable = false;
-        mutable bool initTriviallySkippableCached = false;
+        mutable std::vector<InitialField> fieldsToInitialize;
+        mutable bool fieldsToInitializeKnown = false;
 
         // MYT-556: last, so the hot fields above keep their offsets.
         DefinitionOrigin origin;

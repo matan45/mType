@@ -125,6 +125,10 @@ namespace runtimeTypes::klass
 
         // Phase 6 (IC): Indexed field access for inline caching
         void ensureFieldVector();
+
+        // Gives the fields of a new object their initial values, for whoever
+        // creates one for `new`; before its constructor runs.
+        void initializeFields();
         const Value& getFieldByIndex(size_t index) const;
         void setFieldByIndex(size_t index, const Value& value);
         bool hasFieldVector() const { return !fieldVector.empty() || (classDefinition && classDefinition->getIndexedFieldCount() == 0); }
