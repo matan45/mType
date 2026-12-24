@@ -1,5 +1,7 @@
 #include "WorkspaceBuilder.hpp"
 #include <cstddef>
+#include <utility>
+#include "../diagnostics/DiagnosticList.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../services/ImportManager.hpp"
 #include <iostream>
@@ -35,6 +37,7 @@ namespace project
 
             result.totalFilesCompiled += memberResult.filesCompiled;
             result.totalFilesFailed += memberResult.filesFailed;
+            diagnostics::addNew(result.warnings, std::move(memberResult.warnings));
 
             if (memberResult.success)
             {

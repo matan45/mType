@@ -1,8 +1,11 @@
 #include "ProjectBuilder.hpp"
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
+#include <utility>
+#include "ParsedProject.hpp"
+#include "../analysis/UnusedVariableAnalyzer.hpp"
+#include "../diagnostics/DiagnosticList.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../services/ImplicitReflectionImport.hpp"
 #include "../services/ImportManager.hpp"
@@ -16,13 +19,6 @@
 #include "mtclib/LibrarySymbolProvider.hpp"
 #include "MtModulesManager.hpp"
 #include "Lockfile.hpp"
-
-#ifdef _WIN32
-#include <process.h>
-#define getpid _getpid
-#else
-#include <unistd.h>
-#endif
 
 namespace project
 {
@@ -60,8 +56,18 @@ namespace project
             }
         }
 
+        std::vector<std::string> absoluteSearchPaths(const ProjectConfig& config)
+        {
+            std::vector<std::string> paths;
+            for (const auto& searchPath : config.imports.searchPaths)
+            {
+                paths.push_back((std::filesystem::path(config.projectRoot) / searchPath).string());
+            }
+            return paths;
+        }
+
         // Registers the classes of the project's precompiled packages, before
-        // compilation.
+        // compilation, and returns the packages.
         //
         // mType supports two distribution models for <Package> deps:
         //   (a) Source distribution via mtpm: mtpm install populates
@@ -78,10 +84,11 @@ namespace project
         // does the work). Anything without falls through to (b). This is
         // what makes `mType.exe --build` succeed after `mtpm install`
         // without forcing a bytecode compile step — MYT-323's actual cause.
-        void linkPackages(const ProjectConfig& config, const std::shared_ptr<environment::Environment>& environment,
-                          const std::vector<std::string>& absoluteSearchPaths)
+        std::vector<mtclib::MtcLibMetadata> linkPackages(
+            const ProjectConfig& config, const std::shared_ptr<environment::Environment>& environment,
+            const std::vector<std::string>& searchPaths)
         {
-            if (config.dependencies.packages.empty()) return;
+            if (config.dependencies.packages.empty()) return {};
 
             packagemanager::MtModulesManager modulesMgr(config.projectRoot);
             std::vector<PackageDependency> binaryOnlyDeps;
@@ -89,47 +96,43 @@ namespace project
             {
                 if (!modulesMgr.isInstalled(dep.name)) binaryOnlyDeps.push_back(dep);
             }
-            if (binaryOnlyDeps.empty()) return;
+            if (binaryOnlyDeps.empty()) return {};
 
             ProjectConfig linkerConfig = config;
             linkerConfig.dependencies.packages = std::move(binaryOnlyDeps);
 
             mtclib::LibraryLinker linker(config.projectRoot);
-            for (const auto& sp : absoluteSearchPaths)
+            for (const auto& sp : searchPaths)
             {
                 linker.addSearchPath(sp);
             }
             applyLockfilePins(config, linker);
 
-            auto libraries = linker.linkDependencies(linkerConfig);
-            for (const auto& lib : libraries)
+            std::vector<mtclib::MtcLibMetadata> packages;
+            for (const auto& lib : linker.linkDependencies(linkerConfig))
             {
                 mtclib::LibrarySymbolProvider::registerLibrarySymbols(lib, environment);
+                packages.push_back(lib.metadata);
             }
+            return packages;
         }
     }
 
     bool ProjectBuilder::compileFile(const std::string& sourcePath,
                                       const std::string& outputPath,
-                                      const ProjectConfig& config)
+                                      const ProjectConfig& config,
+                                      std::vector<diagnostics::Diagnostic>& warnings)
     {
         try
         {
             services::ScriptInterpreter interpreter;
-
-            std::vector<std::string> absoluteSearchPaths;
-            for (const auto& searchPath : config.imports.searchPaths)
-            {
-                std::filesystem::path absPath = std::filesystem::path(config.projectRoot) / searchPath;
-                absoluteSearchPaths.push_back(absPath.string());
-            }
+            const auto searchPaths = absoluteSearchPaths(config);
 
             // As compileToProgram: a source can use its packages' classes.
-            linkPackages(config, interpreter.getEnvironment(), absoluteSearchPaths);
+            linkPackages(config, interpreter.getEnvironment(), searchPaths);
 
-            interpreter.compileToFile(sourcePath, outputPath,
-                                      absoluteSearchPaths,
-                                      mergedAliases(config, workspaceAliases));
+            interpreter.compileToFile(sourcePath, outputPath, searchPaths, mergedAliases(config, workspaceAliases));
+            diagnostics::addNew(warnings, interpreter.getCompilerWarnings());
             return true;
         }
         catch (const std::exception& e)
@@ -189,75 +192,49 @@ namespace project
         const ProjectConfig& config,
         std::shared_ptr<environment::Environment> environment)
     {
-        const auto& sourceFiles = config.resolvedSourceFiles;
+        ParsedProject parsed = parse(config, std::move(environment));
+        return compile(parsed);
+    }
 
-        // Build virtual source that imports all project files.
-        // Use generic_string() (forward slashes) — std::filesystem::path::string()
-        // returns the native form, which is backslash-separated on Windows. The
-        // mType lexer interprets backslash inside a string literal as an escape
-        // introducer, so src\render\Foo.mt would be tokenised as `src` + <CR> +
-        // `ender\Foo.mt`, producing the ERROR_INVALID_NAME we saw in MYT-323.
-        std::string virtualSource;
-        for (const auto& sourceFile : sourceFiles)
-        {
-            std::filesystem::path srcPath(sourceFile);
-            std::filesystem::path projRoot(config.projectRoot);
-            std::filesystem::path relativePath = std::filesystem::relative(srcPath, projRoot);
-            virtualSource += "import * from \"" + relativePath.generic_string() + "\";\n";
-        }
-
-        // Unique temp filename — PID avoids parallel-build collisions.
-        std::filesystem::path tempDir = std::filesystem::temp_directory_path();
-        std::string tempName = "_mtype_bundle_" + config.name + "_"
-                             + std::to_string(getpid()) + ".mt";
-        std::filesystem::path tempFile = tempDir / tempName;
-
-        // RAII guard: remove temp file on scope exit even if compilation throws.
-        struct TempFileGuard {
-            std::filesystem::path path;
-            ~TempFileGuard() { std::filesystem::remove(path); }
-        } tempGuard{tempFile};
-
-        {
-            std::ofstream out(tempFile);
-            out << virtualSource;
-        }
-
-        std::vector<std::string> absoluteSearchPaths;
-        for (const auto& searchPath : config.imports.searchPaths)
-        {
-            std::filesystem::path absPath = std::filesystem::path(config.projectRoot) / searchPath;
-            absoluteSearchPaths.push_back(absPath.string());
-        }
+    ParsedProject ProjectBuilder::parse(const ProjectConfig& config,
+                                        std::shared_ptr<environment::Environment> environment)
+    {
+        ParsedProject parsed;
+        parsed.environment = environment ? std::move(environment) : environment::EnvironmentBuilder().build();
+        parsed.bundle = std::make_unique<BundleFile>(config);
+        parsed.packages = linkPackages(config, parsed.environment, absoluteSearchPaths(config));
 
         auto importManager = std::make_unique<services::ImportManager>();
         configureImportManager(*importManager, config, workspaceAliases, workspaceAdditionalRoots);
-        importManager->setCurrentFilePath(tempFile.string());
+        importManager->setCurrentFilePath(parsed.bundle->path().string());
 
-        services::ImportManager* importMgrPtr = importManager.get();
-
-        if (!environment)
-        {
-            environment::EnvironmentBuilder envBuilder;
-            environment = envBuilder.build();
-        }
-
-        linkPackages(config, environment, absoluteSearchPaths);
-
-        lexer::Lexer lex(tempFile.string());
+        lexer::Lexer lex(parsed.bundle->path().string());
         parser::Parser parser(lex, std::move(importManager));
-        auto ast = parser.parseProgram();
+        parsed.root = parser.parseProgram();
+        parsed.imports = parser.getImportManager();
 
-        environment->setImportManager(importMgrPtr);
-        importMgrPtr->resolveAllImports(ast.get());
+        parsed.environment->setImportManager(parsed.imports.get());
+        parsed.imports->resolveAllImports(parsed.root.get());
         // The linked libraries are registered by now: one may bring lib/reflect.
-        services::ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
+        services::ImplicitReflectionImport::apply(parsed.root.get(), *parsed.imports, *parsed.environment);
 
+        // As for the script of a run: not in the files the project only imports.
+        for (const auto& name : parsed.bundle->imports())
+        {
+            diagnostics::addNew(parsed.warnings,
+                                analysis::UnusedVariableAnalyzer::analyze(parsed.imports->parseAndCacheAST(name)));
+        }
+        return parsed;
+    }
+
+    vm::bytecode::BytecodeProgram ProjectBuilder::compile(ParsedProject& parsed)
+    {
         services::OptimizationService optimizationService;
-        ast = optimizationService.applyOptimizations(std::move(ast), environment);
+        parsed.root = optimizationService.applyOptimizations(std::move(parsed.root), parsed.environment);
 
-        vm::compiler::BytecodeCompiler compiler(environment, true);
-        auto program = compiler.compile(ast.get());
+        vm::compiler::BytecodeCompiler compiler(parsed.environment, true);
+        auto program = compiler.compile(parsed.root.get());
+        diagnostics::addNew(parsed.warnings, compiler.takeWarnings());
         program.setSourceFilePath({});  // no name for a file that is about to be removed
         return program;
     }

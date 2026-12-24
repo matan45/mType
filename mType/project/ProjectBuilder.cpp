@@ -48,7 +48,7 @@ namespace project
 
             try
             {
-                if (compileFile(sourceFile, outputPath, config))
+                if (compileFile(sourceFile, outputPath, config, result.warnings))
                 {
                     ++result.filesCompiled;
                 }

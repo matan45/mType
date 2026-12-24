@@ -10,6 +10,8 @@
 #include "OptimizationService.hpp"
 #include "ScriptFileKind.hpp"
 #include "ScriptAPI.hpp"
+#include "../analysis/UnusedVariableAnalyzer.hpp"
+#include "../diagnostics/DiagnosticList.hpp"
 #include "../errors/FileException.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../parser/Parser.hpp"
@@ -39,13 +41,8 @@ namespace services
 
     BytecodeService::~BytecodeService() = default;
 
-    void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile)
-    {
-        compileToFile(sourceFile, outputFile, ImportConfig{});
-    }
-
-    void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                        const ImportConfig& importConfig)
+    std::vector<diagnostics::Diagnostic> BytecodeService::compileToFile(
+        const std::string& sourceFile, const std::string& outputFile, const ImportConfig& importConfig)
     {
         using namespace lexer;
         using namespace parser;
@@ -73,6 +70,7 @@ namespace services
         environment->setImportManager(importMgrPtr);
         importMgrPtr->resolveAllImports(ast.get());
         ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
+        auto warnings = ::analysis::UnusedVariableAnalyzer::analyze(ast.get());
 
         ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
@@ -91,6 +89,8 @@ namespace services
         std::cout << "Successfully compiled to " << outputFile << "\n";
         std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
         std::cout << "  Classes: " << program.getClasses().size() << "\n";
+        diagnostics::addNew(warnings, bytecodeCompiler.takeWarnings());
+        return warnings;
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runCompiledBytecode(

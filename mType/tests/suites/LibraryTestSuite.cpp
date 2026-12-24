@@ -171,6 +171,7 @@ namespace tests::testSuite
         setupLoadInitializerTests();
         setupKindClashTests();
         setupSameNameTests();
+        setupRebuildTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();

@@ -36,6 +36,7 @@ namespace tests::testSuite
         void setupSameNameTests();  // MYT-718 (LibraryTestSuite_SameName.cpp)
         void setupSameNameClashTests();
         void setupSameNameLibrariesTests();  // LibraryTestSuite_SameNameLibraries.cpp
+        void setupRebuildTests();    // MYT-737 (LibraryTestSuite_Rebuild.cpp)
         void setupProcessStateTests();  // MYT-613 (LibraryTestSuite_ProcessState.cpp)
         void setupWorkerThreadTests();  // MYT-640 (LibraryTestSuite_WorkerThreads.cpp)
         void setupNetErrorTests();  // MYT-644 (LibraryTestSuite_NetErrors.cpp)

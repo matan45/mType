@@ -50,6 +50,7 @@ namespace runMain::commands
             // The .mtproj a direct run of the file would use (MYT-718).
             interpreter.tryLoadAmbientProject(sourceFile);
             interpreter.compileToFile(sourceFile, outputFile);
+            runMain::reportWarnings(interpreter.getCompilerWarnings());
             return 0;
         }
         catch (const std::exception& e)
