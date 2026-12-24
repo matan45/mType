@@ -432,6 +432,7 @@ namespace vm::optimization
             case InlineDecision::HAS_UNSUPPORTED_OPCODE:     return "HAS_UNSUPPORTED_OPCODE";
             case InlineDecision::CALLEE_IN_OTHER_PROGRAM:    return "CALLEE_IN_OTHER_PROGRAM";
             case InlineDecision::ARGUMENT_NEEDS_CHECK:       return "ARGUMENT_NEEDS_CHECK";
+            case InlineDecision::CALLER_TOO_BIG:             return "CALLER_TOO_BIG";
         }
         return "UNKNOWN";
     }

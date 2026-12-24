@@ -459,9 +459,11 @@ namespace vm::jit
             perEntryDecisions{};
         for (auto& d : perEntryDecisions)
             d = optimization::InlineDecision::INLINE;
-        auto decision = optimization::checkInlineEligibility(
-            s.program, cache, s.currentCompilingFn, s.inlineStack.size(),
-            s.isOSRCompilation, &perEntryDecisions);
+        const auto decision = s.inlineBudget == 0
+            ? optimization::InlineDecision::CALLER_TOO_BIG
+            : optimization::checkInlineEligibility(
+                s.program, cache, s.currentCompilingFn, s.inlineStack.size(),
+                s.isOSRCompilation, &perEntryDecisions);
         // Telemetry — every site decision (including INLINE) is counted so
         // --jit-stats can report the eligibility breakdown. When a site
         // mixes inlineable and helper-routed entries, `decision` is INLINE.

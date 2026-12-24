@@ -949,5 +949,6 @@ namespace tests::testSuite
 
         setupMyt646Tests();
         setupMyt745Tests();
+        setupLargeFrameTests();
     }
 }
