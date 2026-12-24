@@ -164,15 +164,6 @@ namespace vm::jit
             selfDirectCalls = before.selfDirectCalls;
         }
 
-        // MYT-302 follow-up: counts how many times the for-loop-condition
-        // safety guard in hasForwardConditionalCallRegion fired during
-        // canCompileLoopOSR scans. The guard pattern-matches the bytecode
-        // compiler's lowering of `for` condition exits (JUMP_IF_FALSE+JUMP);
-        // if the compiler ever changes that lowering the guard silently
-        // becomes a no-op. Tests / --jit-stats can read this counter to
-        // detect regressions where the guard stops firing.
-        static uint64_t getLoopConditionGuardHits();
-
         size_t compileCount = 0;
         size_t bailoutCount = 0;
         std::array<uint64_t, 256> functionBailoutOpcodes = {};
