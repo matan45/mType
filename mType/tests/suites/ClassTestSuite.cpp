@@ -891,6 +891,16 @@ namespace tests::testSuite
         addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
         addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
         addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
+        // === One field per name in a class ===
+        const auto duplicateField = [this](const std::string& fixture, const std::string& place, const std::string& name) {
+            addTestFromFile("Two Fields Of One Name: " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            fixture + ".mt:" + place + ": Duplicate field declaration: '" + name + "' has already been declared as a field at ");
+        };
+        duplicateField("duplicateField", "7:19", "size");
+        duplicateField("duplicateFieldStaticAndInstance", "5:17", "count");
+        duplicateField("duplicateFieldConstant", "4:29", "max");
+        addOutputVerificationTest("A Field Named Like A Method Or A Parent's Field", passPath + "sameNameAsAField.mt");
+
         // === A redeclared field: each class reads and writes its own slot ===
         for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
         {

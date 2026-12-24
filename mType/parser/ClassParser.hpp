@@ -8,6 +8,7 @@
 #include "../ast/AccessModifier.hpp"
 #include "../ast/GenericTypeParameter.hpp"
 #include "../ast/nodes/classes/ClassNode.hpp"
+#include "../ast/nodes/classes/FieldNode.hpp"
 #include "../ast/nodes/classes/MethodNode.hpp"
 #include "../errors/SourceLocation.hpp"
 #include "../token/TokenType.hpp"
@@ -53,6 +54,8 @@ namespace parser
             const std::string& className,
             std::unordered_set<std::string>& declaredStaticMethodSignatures,
             std::unordered_set<std::string>& declaredInstanceMethodSignatures);
+        static void requireNewFieldName(const ast::nodes::classes::ClassNode& classNode,
+                                        const ast::nodes::classes::FieldNode& field);
         [[nodiscard]] std::string buildMethodSignature(const ast::nodes::classes::MethodNode* methodNode) const;
         bool isMethodDeclaration(token::TokenType currentToken) const;
 
