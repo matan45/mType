@@ -1,6 +1,5 @@
 #include "TestCase.hpp"
 #include "TestTempDir.hpp"
-#include "ParityRun.hpp"
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -26,6 +25,19 @@ namespace tests::testFramework
                 std::filesystem::remove(path, ignored);
             }
         };
+
+        // Compiling to a file says so; that is not the program's output.
+        void compileQuietly(const std::string& source, const std::string& output, constants::ExecutionMode mode)
+        {
+            struct RestoreOutput
+            {
+                std::streambuf* previous;
+                ~RestoreOutput() { std::cout.rdbuf(previous); }
+            };
+            std::ostringstream messages;
+            const RestoreOutput restore{std::cout.rdbuf(messages.rdbuf())};
+            services::ScriptInterpreter(mode).compileToFile(source, output);
+        }
     }
 
     void TestCase::runThroughMtc(services::ScriptInterpreter& interpreter) const
@@ -33,15 +45,7 @@ namespace tests::testFramework
         namespace fs = std::filesystem;
         TempFile mtc{TestTempDir::path() /
                      ("mtc_roundtrip_" + fs::path(filePath).stem().string() + ".mtc")};
-        {
-            services::ScriptInterpreter compiler(executionMode);
-            compiler.compileToFile(filePath, mtc.path.string());
-        }
+        compileQuietly(filePath, mtc.path.string(), executionMode);
         interpreter.runCompiledBytecode(mtc.path.string());
-    }
-
-    std::string TestCase::stripMtcLoaderBanner(const std::string& captured)
-    {
-        return testFramework::stripMtcLoaderBanner(captured);  // MYT-548: shared with ParityRun
     }
 }

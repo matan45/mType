@@ -648,5 +648,7 @@ namespace tests::testSuite
         // through the pending-exception exit (loop OSR still refuses THROW).
         addOutputVerificationTest("MYT-625 Throw From A JIT-Compiled Method Is Caught Like The Interpreter",
                         passPath + "jitThrowFromCompiledMethod.mt");
+
+        setupTraceTests();
     }
 }

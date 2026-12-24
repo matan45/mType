@@ -258,6 +258,7 @@ namespace ast::nodes::classes
         cloned->setAbstract(abstractMethod);
         cloned->setFinal(finalMethod);
         cloned->setSynthetic(synthetic);
+        cloned->setGenerated(generated);
 
         // Clone annotations
         auto cloneAnnotation = [](const std::shared_ptr<annotations::AnnotationNode>& annotation)

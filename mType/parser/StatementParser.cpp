@@ -255,23 +255,25 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseSwitchStatement()
     {
+        const auto switchLocation = tokenStream.current().location;
         expectToken(TokenType::SWITCH);
         expectToken(TokenType::LPAREN);
         auto expression = context.parseExpression();
         expectToken(TokenType::RPAREN);
         expectToken(TokenType::LBRACE);
 
-        auto switchNode = std::make_unique<SwitchNode>(std::move(expression));
+        auto switchNode = std::make_unique<SwitchNode>(std::move(expression), switchLocation);
 
         while (!tokenStream.check(TokenType::RBRACE) && !isAtEnd())
         {
             if (tokenStream.check(TokenType::CASE))
             {
+                const auto caseLocation = tokenStream.current().location;
                 tokenStream.advance();
                 auto caseValue = context.parseExpression();
                 expectToken(TokenType::COLON);
 
-                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue));
+                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue), caseLocation);
                 while (!tokenStream.check(TokenType::CASE) &&
                     !tokenStream.check(TokenType::DEFAULT) &&
                     !tokenStream.check(TokenType::RBRACE) &&
@@ -433,9 +435,10 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseContinueStatement()
     {
+        auto continueLocation = tokenStream.current().location;
         expectToken(TokenType::CONTINUE);
         expectToken(TokenType::SEMICOLON);
-        return std::make_unique<ContinueNode>(tokenStream.current().location);
+        return std::make_unique<ContinueNode>(continueLocation);
     }
 
     std::unique_ptr<ASTNode> StatementParser::parseReturnStatement()

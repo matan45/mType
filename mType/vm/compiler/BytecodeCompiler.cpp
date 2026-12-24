@@ -136,6 +136,8 @@ namespace vm::compiler
         classRegistrar.beginProgram();
         context.resolvedFunctionCallTypes.clear();
 
+        program.setSourceFilePath(root->getLocation().getFilename());
+
         // First, register all native functions from the environment
         for (const auto& name : environment->getNativeRegistry()->getAllNativeFunctionNames()) {
             program.registerFunction(name, nativeMetadata(name, name));
@@ -162,6 +164,7 @@ namespace vm::compiler
 
         // Third, register all classes and interfaces using registrars
         registerClassesForBytecode(root);
+        classRegistrar.reportLibraryCodeDifferences();
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);

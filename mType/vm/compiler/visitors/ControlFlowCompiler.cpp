@@ -266,7 +266,7 @@ namespace vm::compiler::visitors
         // The innermost-construct decision lives in breakBindsToLoop() so this
         // emit path and compileIf's guard-narrowing predicate can't drift.
         if (!ctx.switchManager.isInSwitch() && !ctx.loopManager.isInLoop()) {
-            throw errors::ParseException("Break outside of loop or switch");
+            throw errors::ParseException("Break outside of loop or switch", node->getLocation());
         }
         const bool breakToSwitch = !breakBindsToLoop();
 
@@ -296,7 +296,7 @@ namespace vm::compiler::visitors
     value::Value ControlFlowCompiler::compileContinue(ast::ContinueNode* node)
     {
         if (!ctx.loopManager.isInLoop()) {
-            throw errors::ParseException("Continue outside of loop");
+            throw errors::ParseException("Continue outside of loop", node->getLocation());
         }
 
         // Same stack-scope unwind as compileBreak: emit one LEAVE per active

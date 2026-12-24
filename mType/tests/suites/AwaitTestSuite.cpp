@@ -388,5 +388,11 @@ namespace tests::testSuite
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,
                         "await would never end: nothing is left to run that could settle the promise");
+
+        // === MYT-743: an error of the run time in an async body ===
+        addTestFromFile("MYT-743 Error In An Async Body Keeps Its Place",
+                        errorPath + "myt743AsyncErrorPlace.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743AsyncErrorPlace.mt:6:23: Runtime error: GE requires numeric operands");
     }
 }

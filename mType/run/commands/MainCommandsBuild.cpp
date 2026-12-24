@@ -124,6 +124,7 @@ namespace runMain::commands
 
                 auto result = builder.build(*wsConfig);
 
+                runMain::reportWarnings(result.warnings);
                 std::cout << "\nWorkspace build " << (result.success ? "succeeded" : "failed") << "\n";
                 std::cout << "  Projects: " << result.projectsBuilt << " built";
                 if (result.projectsFailed > 0)
@@ -217,6 +218,7 @@ namespace runMain::commands
                     result = builder.build(*config);
                 }
 
+                runMain::reportWarnings(result.warnings);
                 std::cout << "\nBuild " << (result.success ? "succeeded" : "failed") << "\n";
                 std::cout << "  Compiled: " << result.filesCompiled << " files\n";
                 if (result.filesFailed > 0)

@@ -1,6 +1,7 @@
 #pragma once
 #include "../../ASTNode.hpp"
 #include <cstddef>
+#include <cstdint>
 #include "../../GenericTypeParameter.hpp"
 #include "../../VisibilityModifier.hpp"
 #include "../annotations/AnnotationNode.hpp"
@@ -25,6 +26,7 @@ namespace ast::nodes::classes
         bool valueClass; // NEW: Value class modifier for value types (copy semantics, lightweight)
         VisibilityModifier visibility; // NEW: Top-level visibility for imports
         std::vector<std::shared_ptr<annotations::AnnotationNode>> annotations; // NEW: Annotations for this class
+        uint64_t codeFingerprint = 0;
     public:
         // Backward compatibility constructor (most common usage)
         explicit ClassNode(const std::string& name, const SourceLocation& loc = SourceLocation());
@@ -95,6 +97,11 @@ namespace ast::nodes::classes
         void addAnnotation(std::shared_ptr<annotations::AnnotationNode> annotation);
         bool hasAnnotation(const std::string& annotationName) const;
         std::shared_ptr<annotations::AnnotationNode> getAnnotation(const std::string& annotationName) const;
+
+        // MYT-737: the parser::TokenFingerprint of the class's source text; 0
+        // for a class no source declares (a generated one).
+        uint64_t getCodeFingerprint() const { return codeFingerprint; }
+        void setCodeFingerprint(uint64_t fingerprint) { codeFingerprint = fingerprint; }
 
         Value accept(ASTVisitor<Value>& visitor) override;
         std::unique_ptr<ASTNode> clone() const override;

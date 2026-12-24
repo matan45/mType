@@ -25,6 +25,7 @@ namespace mtype::lsp::analysis
                               const std::shared_ptr<environment::Environment>& env)
         {
             ::optimizer::OptimizationConfig config;
+            config.setPositionGeneratedCode(false);
             ::optimizer::base::OptimizationContext context(env, config);
             ::optimizer::passes::LombokSynthesisPass pass;
             for (auto& node : roots) {

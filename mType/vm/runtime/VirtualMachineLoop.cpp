@@ -17,6 +17,7 @@
 #include "executors/PrimitiveMethodExecutor.hpp"
 #include "executors/InlineCacheExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
 #include "../../errors/SourceLocation.hpp"
@@ -259,6 +260,7 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
                 // Delegate exception handling to ExceptionHandler.
                 auto result = exceptionHandler->handleUserException(e, instructionPointer, currentFinallyOffset);
 
@@ -285,6 +287,7 @@ namespace vm::runtime
                     if (!rejectAsyncFrame(e))
                     {
                         // Not in an async function, or no call stack — escape.
+                        utils::FrameTrace::reportUncaught(e);
                         throw;
                     }
                     stats.instructionsExecuted++;
@@ -311,6 +314,12 @@ namespace vm::runtime
                 }
                 // Fall through: outer while re-enters the inner fast loop
                 // with updated instructionPointer / pending state.
+            }
+            catch (errors::ScriptException& e)
+            {
+                // MYT-743: no script code catches it, so this is its report.
+                utils::FrameTrace(*this).describe(e);
+                throw;
             }
         }
 

@@ -37,13 +37,14 @@ namespace optimizer::passes::proxy
             Nodes arguments;
             for (const auto& parameter : function.getGenericParameters())
             {
-                arguments.push_back(makeVar(parameter.first));
+                arguments.push_back(makeVar(parameter.first, loc));
             }
             Nodes callArgs;
-            callArgs.push_back(makeThis());
-            callArgs.push_back(makeIndex(makeThisField(METHODS_FIELD), makeInt(static_cast<int64_t>(index)), loc));
+            callArgs.push_back(makeThis(loc));
+            callArgs.push_back(makeIndex(makeThisField(METHODS_FIELD, loc), makeInt(static_cast<int64_t>(index), loc), loc));
             callArgs.push_back(makeArray(std::move(arguments), loc));
-            return makeCall(makeThisField(HANDLER_FIELD), reflect::INVOCATION_HANDLER_INVOKE, std::move(callArgs), loc);
+            return makeCall(makeThisField(HANDLER_FIELD, loc), reflect::INVOCATION_HANDLER_INVOKE, std::move(callArgs),
+                            loc);
         }
 
         // The forwarding method's one statement: the call itself for a void
@@ -61,13 +62,13 @@ namespace optimizer::passes::proxy
             castType->setNullable(false);  // the parser refuses `(T?) x`
             if (returnType->isNullable())
             {
-                return makeReturn(makeCast(std::move(call), std::move(castType), loc));
+                return makeReturn(makeCast(std::move(call), std::move(castType), loc), loc);
             }
             Nodes checkArgs;
             checkArgs.push_back(std::move(call));
-            checkArgs.push_back(makeStringLit(interfaceName + "." + function.getName()));
+            checkArgs.push_back(makeStringLit(interfaceName + "." + function.getName(), loc));
             auto checked = makeStaticCall(reflect::PROXY, reflect::PROXY_CHECK_RETURN, std::move(checkArgs), loc);
-            return makeReturn(makeCast(std::move(checked), std::move(castType), loc));
+            return makeReturn(makeCast(std::move(checked), std::move(castType), loc), loc);
         }
     }
 
@@ -79,13 +80,14 @@ namespace optimizer::passes::proxy
     std::unique_ptr<ClassNode> ProxyCodegen::buildProxyClass(const InterfaceNode& iface,
                                                              const std::vector<ProxyMethod>& methods)
     {
+        const auto& at = iface.getLocation();
         auto proxy = std::make_unique<ClassNode>(proxyClassName(iface.getName()), std::vector<GenericTypeParameter>{},
-                                                 std::vector<std::string>{ iface.getName() }, iface.getLocation());
+                                                 std::vector<std::string>{ iface.getName() }, at);
         proxy->addField(std::make_unique<FieldNode>(HANDLER_FIELD, std::make_shared<GenericType>(reflect::INVOCATION_HANDLER),
-                                                    nullptr, /*isStatic*/ false, /*isFinal*/ true, AccessModifier::PRIVATE));
+                                                    nullptr, /*isStatic*/ false, /*isFinal*/ true, AccessModifier::PRIVATE, at));
         proxy->addField(std::make_unique<FieldNode>(METHODS_FIELD, arrayOf(reflect::METHOD), nullptr,
-                                                    /*isStatic*/ false, /*isFinal*/ true, AccessModifier::PRIVATE));
-        proxy->addConstructor(buildConstructor(methods));
+                                                    /*isStatic*/ false, /*isFinal*/ true, AccessModifier::PRIVATE, at));
+        proxy->addConstructor(buildConstructor(methods, at));
         for (size_t i = 0; i < methods.size(); ++i)
         {
             proxy->addMethod(buildForwarder(methods[i], i, iface.getName()));
@@ -94,30 +96,31 @@ namespace optimizer::passes::proxy
     }
 
     // `public constructor(InvocationHandler h) { this.h = h; this.methods = Proxy::_methodsOf(...); }`
-    std::unique_ptr<ASTNode> ProxyCodegen::buildConstructor(const std::vector<ProxyMethod>& methods)
+    std::unique_ptr<ASTNode> ProxyCodegen::buildConstructor(const std::vector<ProxyMethod>& methods, const SourceLocation& at)
     {
         Nodes owners;
         Nodes names;
         Nodes arities;
         for (const auto& method : methods)
         {
-            owners.push_back(makeStringLit(method.owner));
-            names.push_back(makeStringLit(method.function->getName()));
-            arities.push_back(makeInt(static_cast<int64_t>(method.function->getParameterCount())));
+            owners.push_back(makeStringLit(method.owner, at));
+            names.push_back(makeStringLit(method.function->getName(), at));
+            arities.push_back(makeInt(static_cast<int64_t>(method.function->getParameterCount()), at));
         }
         Nodes lookupArgs;
-        lookupArgs.push_back(makeArray(std::move(owners)));
-        lookupArgs.push_back(makeArray(std::move(names)));
-        lookupArgs.push_back(makeArray(std::move(arities)));
+        lookupArgs.push_back(makeArray(std::move(owners), at));
+        lookupArgs.push_back(makeArray(std::move(names), at));
+        lookupArgs.push_back(makeArray(std::move(arities), at));
 
         Nodes stmts;
-        stmts.push_back(makeThisFieldAssign(HANDLER_FIELD, makeVar(HANDLER_FIELD)));
+        stmts.push_back(makeThisFieldAssign(HANDLER_FIELD, makeVar(HANDLER_FIELD, at), at));
         stmts.push_back(makeThisFieldAssign(
-            METHODS_FIELD, makeStaticCall(reflect::PROXY, reflect::PROXY_METHODS_OF, std::move(lookupArgs))));
+            METHODS_FIELD, makeStaticCall(reflect::PROXY, reflect::PROXY_METHODS_OF, std::move(lookupArgs), at), at));
 
         std::vector<std::pair<std::string, value::ParameterType>> params;
         params.emplace_back(HANDLER_FIELD, value::ParameterType::forClass(reflect::INVOCATION_HANDLER));
-        return std::make_unique<ConstructorNode>(std::move(params), makeBlock(std::move(stmts)), AccessModifier::PUBLIC);
+        return std::make_unique<ConstructorNode>(std::move(params), makeBlock(std::move(stmts), at), AccessModifier::PUBLIC,
+                                                 at);
     }
 
     std::unique_ptr<ASTNode> ProxyCodegen::buildForwarder(const ProxyMethod& method, size_t index,
@@ -134,7 +137,8 @@ namespace optimizer::passes::proxy
 
         Nodes stmts;
         stmts.push_back(forwardingStatement(function, index, interfaceName));
-        return std::make_unique<MethodNode>(function.getName(), std::move(returnType), params, makeBlock(std::move(stmts)),
+        return std::make_unique<MethodNode>(function.getName(), std::move(returnType), params,
+                                            makeBlock(std::move(stmts), function.getLocation()),
                                             /*isStatic*/ false, std::vector<GenericTypeParameter>{},
                                             AccessModifier::PUBLIC, /*async*/ false, function.getLocation());
     }

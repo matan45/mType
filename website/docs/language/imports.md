@@ -88,6 +88,8 @@ A program may declare a class or interface name only once, across all the files 
 
 The rule includes linked libraries: the program and a `.mtcLib`, or two `.mtcLib`s used together, may not declare two different classes, or two different interfaces, with one name. The error names the library and both files, whether the library is linked by the project or loaded with `Library::load`. The same declaration in both is accepted, which is how a program and its libraries can each bring the same standard library class; unloading one library leaves the class to the others. It must have the same members, and come from a file of the same name.
 
+When the declarations are the same but the code is not (a method's body, a field's initial value), the program or library was built with another version of the file. That is a warning of the build, `MT-W2003`, which names the classes and the library: a method then runs the version of the code that calls it, and a static field starts with the library's value. Build both with the same file to end it. White space, comments and line endings make no difference.
+
 Functions may share a name with a library's. A call in the program runs the program's own function if one of its overloads accepts the arguments, and the library's otherwise. Code in the library keeps calling the library's functions.
 
 ## Resolution
