@@ -1,5 +1,6 @@
 #include "TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
@@ -48,6 +49,10 @@ namespace vm::compiler::types
             ast::MemberAccessNode read = readOf(*member);
             return inferMemberAccessType(&read);
         }
+        if (const auto* superField = dynamic_cast<const ast::SuperMemberAssignmentNode*>(node))
+        {
+            return inferSuperFieldType(superField->getMemberName());
+        }
         return value::ValueType::VOID;
     }
 
@@ -68,6 +73,10 @@ namespace vm::compiler::types
             ast::MemberAccessNode read = readOf(*member);
             return inferMemberAccessClassName(&read);
         }
+        if (const auto* superField = dynamic_cast<const ast::SuperMemberAssignmentNode*>(node))
+        {
+            return inferSuperFieldClassName(superField->getMemberName());
+        }
         return "";
     }
 
@@ -80,6 +89,10 @@ namespace vm::compiler::types
         if (const auto* element = dynamic_cast<const ast::IndexAssignmentNode*>(node))
         {
             return inferExpressionNullable(element->getValue());
+        }
+        if (const auto* superField = dynamic_cast<const ast::SuperMemberAssignmentNode*>(node))
+        {
+            return inferExpressionNullable(superField->getValue());
         }
         const auto* member = dynamic_cast<const ast::MemberAssignmentNode*>(node);
         // `a?.f = v` stores nothing and gives null when a is null.

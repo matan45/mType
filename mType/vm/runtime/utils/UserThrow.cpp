@@ -61,4 +61,21 @@ namespace vm::runtime::utils
 
         throw errors::UserException(exceptionValue, typeName, throwLocation);
     }
+
+    void rethrowUserValue(const VirtualMachine& vm,
+                          const bytecode::BytecodeProgram* program,
+                          std::size_t instructionPointer,
+                          const value::Value& exceptionValue)
+    {
+        auto place = FrameTrace::thrownAt(exceptionValue);
+        if (!place)
+        {
+            place = FrameTrace(vm, program, instructionPointer).place();
+        }
+        // Without an exception class in the program the value is no object
+        // (throwAwaitRejection).
+        const std::string typeName =
+            value::isObject(exceptionValue) ? value::asObject(exceptionValue)->getTypeName() : "RuntimeException";
+        throw errors::UserException(exceptionValue, typeName, place.value_or(errors::SourceLocation()));
+    }
 }

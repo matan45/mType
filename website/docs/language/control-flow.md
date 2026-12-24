@@ -57,6 +57,8 @@ for (String word : list) {
 }
 ```
 
+When the loop reaches its end, and after a `break`, it calls `close()` of the iterator. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
+
 ## `break` and `continue`
 
 ```mtype
@@ -107,7 +109,9 @@ print(name(new Int(2)));   // two
 print(name(null));         // nothing
 ```
 
-A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error.
+A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error. So are two literal labels with one value (`case 2:` and `case 2.0:`) and a second `default:`. The value of a variable or a constant used as a label is not looked at: of two labels that are equal at run time, the first one matches.
+
+The cases share one scope: a variable declared in one of them is known in those below it, and not after the `switch`.
 
 ## `try` / `catch` / `finally`
 
@@ -127,7 +131,9 @@ function test(): int {
 }
 ```
 
-A `finally` block always executes; its `return` overrides earlier returns from `try` or `catch`.
+A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
+
+A `finally` that is itself left by `return`, `break`, `continue` or an exception overrides what was under way: the earlier return is dropped, and so is an exception that no `catch` took.
 
 Custom errors subclass `Exception` (or one of `RuntimeException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `NullPointerException`, `ClassNotFoundException`).
 

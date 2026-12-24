@@ -36,6 +36,7 @@ namespace vm::compiler::visitors
             size_t classNameIndex = ctx.program.getConstantPool().addString(className);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
                                          static_cast<uint64_t>(classNameIndex), static_cast<uint64_t>(0), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // a constructor returns `this`
         }
     }
 
@@ -376,6 +377,7 @@ namespace vm::compiler::visitors
                 storeCheck.emitWidening(className, bound.fieldName, &paramRef);
 
                 FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, bound.fieldName, className, node);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             }
         }
 

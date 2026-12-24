@@ -15,8 +15,7 @@ namespace vm::compiler::visitors
      * `case label` follows the rule of `subject == label`: what `==` refuses is
      * a compile error, a box facing a primitive is unboxed, and an int facing a
      * float is widened. EQ itself is strict, so `switch (new Int(2))` never took
-     * `case 2:`. One difference: a null subject is equal to `case null` only,
-     * where `==` would fail on it.
+     * `case 2:`. A null subject is equal to `case null` only.
      */
     class CaseSubject
     {

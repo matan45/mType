@@ -5,6 +5,7 @@
 #include "CaseSubject.hpp"
 #include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
+#include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
 
 // Match statements: the stored value is tested against each pattern in turn,
@@ -47,6 +48,7 @@ namespace vm::compiler::visitors
         CaseSubject subject(ctx, node);
         const std::vector<ast::ASTNode*> labels = labelsOf(*node);
         subject.requireComparable(labels);
+        validation::DuplicateCaseCheck::requireDistinct(*node);
         subject.store(labels);
 
         std::vector<size_t> endJumps;

@@ -7,6 +7,7 @@
 #include "../utils/EqualsOverload.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
+#include "../utils/UnloadedClass.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
@@ -84,43 +85,23 @@ namespace vm::runtime
 
         std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
-
-        // If methodName already contains a signature (indicated by '/'),
-        // use it directly instead of looking up by count only.
-        // The compiler already resolved the correct overload.
         std::string qualifiedName = methodName;
         std::string definingClassName = classDef->getName();
         bool runsObjectEquals = false;
 
-        if (methodName.find('/') == std::string::npos && methodName.find("::") == std::string::npos) {
-            // Legacy path: methodName is just "add" without class or signature.
-            // Cached lookup returns method, defining class, AND qualified name.
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            if (!lookupResult.method) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "Instance method not found: " + methodName +
-                    " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
-            }
-
+        // The method of the object's own class that the call name, with or
+        // without a class and a signature, dispatches to.
+        const auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+        if (lookupResult.method) {
             definingClassName = lookupResult.definingClassName;
             qualifiedName = lookupResult.qualifiedName;
-            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
-
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
-        } else {
-            // New path: methodName already contains full signature like "Container::describe/int".
-            // For virtual dispatch, replace the declared class with the ACTUAL object class
-            // BUT preserve the signature part to maintain overload resolution.
-            // Signed call names must bind the exact overload selected by the compiler.
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            if (lookupResult.method) {
-                definingClassName = lookupResult.definingClassName;
-
-                validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
-
-                qualifiedName = lookupResult.qualifiedName;
-                runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
-            }
+            utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
+            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
+        } else if (methodName.find('/') == std::string::npos && methodName.find("::") == std::string::npos) {
+            utils::ErrorLocationHelper::throwRuntimeError(context,
+                "Instance method not found: " + methodName +
+                " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
         }
 
         auto resolution = utils::MethodResolver::resolve(

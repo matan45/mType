@@ -42,6 +42,26 @@ namespace vm::runtime::utils
             return false;
         }
 
+        // An unloaded class is not the one its name finds now, if any: the
+        // interfaces it names itself, and what is above those.
+        bool unloadedReaches(const runtimeTypes::klass::ClassDefinition& classDef, const std::string& targetBase,
+                             const environment::Environment& env)
+        {
+            const auto* level = &classDef;
+            for (; level && level->isUnloaded(); level = level->getParentClass().get())
+            {
+                for (const auto& declared : level->getImplementedInterfaces())
+                {
+                    const std::string base = TypeConversionUtils::extractBaseTypeName(declared);
+                    if (base == targetBase || reachesThroughSupertypes(base, targetBase, env))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return level && reachesThroughSupertypes(level->getName(), targetBase, env);
+        }
+
         // Raw target: the receiver's class, a superclass or an interface it
         // implements or extends, at any depth, has the target's name.
         bool reachesByName(const runtimeTypes::klass::ClassDefinition& classDef,
@@ -59,7 +79,8 @@ namespace vm::runtime::utils
             {
                 return false;
             }
-            return reachesThroughSupertypes(receiverBase, targetBase, *env);
+            return classDef.isUnloaded() ? unloadedReaches(classDef, targetBase, *env)
+                                         : reachesThroughSupertypes(receiverBase, targetBase, *env);
         }
     }
 

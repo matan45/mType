@@ -89,13 +89,9 @@ namespace vm::optimization::analysis
                 case OpCode::TRY_BEGIN:
                 case OpCode::CATCH:
                 case OpCode::FINALLY:
-                    // These mark exception handler boundaries
+                    // These mark exception handler boundaries: the
+                    // exception table jumps to them.
                     exceptionTargets.insert(i);
-                    // If they have operands (jump to handler), mark those too
-                    if (instr.hasOperands())
-                    {
-                        exceptionTargets.insert(instr.inlineOperands[0]);
-                    }
                     break;
 
                 default:

@@ -66,7 +66,6 @@ namespace vm::runtime
                                               std::span<const value::Value> args,
                                               size_t returnAddress)
     {
-        currentFinallyOffset = SIZE_MAX;
         const size_t frameBase = stackManager->size();
         size_t pushed = args.size();
         if (receiver)

@@ -33,15 +33,13 @@ switch (test2) {
     default: print("Default in many cases");
 }
 
-// Test 3: Switch with duplicate case values (if supported, should be an error in most languages)
-// But testing if interpreter handles it gracefully
+// Test 3: Switch that falls through from the middle
 int test3 = 5;
 switch (test3) {
     case 1: print("First 1");
     case 5: print("First 5");
-    case 5: print("Duplicate 5 - should this work?");  
     case 10: print("Ten");
-    default: print("Default for duplicates");
+    default: print("Default after ten");
 }
 
 // Test 4: Switch without default case

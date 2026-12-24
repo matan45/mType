@@ -1,6 +1,7 @@
 #pragma once
 #include "CompilerContext.hpp"
 #include <cstddef>
+#include "ExitCompiler.hpp"
 #include "FunctionCallHelper.hpp"
 #include "../analysis/LambdaCaptureStability.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
@@ -31,29 +32,19 @@ namespace vm::compiler::visitors
     private:
         CompilerContext& ctx;
         std::unique_ptr<FunctionCallHelper> callHelper;
+        ExitCompiler exits;
 
         // Helper methods for compileReturn
         // `node` is where an error is reported: the return, or a lambda's body.
         void validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue);
+        // The value of a `return;`: every call leaves one on the stack.
+        void emitBareReturnValue(ast::ReturnNode* node);
         // Throws where `return <value>;` has nothing to return to: `resultType`
         // is void, or the frame is a constructor's.
         void requireReturnsValue(ast::ASTNode* node, const std::string& resultType) const;
         // Throws when `returnValue` is known not to be a Promise, where the
         // frame has to return one and is not async.
         void requirePromise(ast::ASTNode* node, ast::ASTNode* returnValue, const std::string& returnType) const;
-        void emitReturnWithFinally(ast::ReturnNode* node, ast::ASTNode* returnValue);
-        void emitReturnWithOuterFinally(ast::ReturnNode* node, ast::ASTNode* returnValue);
-        void emitReturnValueBytecode(ast::ReturnNode* node, ast::ASTNode* returnValue);
-
-        // MYT-352: emit STACK_SCOPE_LEAVE × currentStackScopeDepth so a return
-        // drains open stack-object scopes before transferring control. Required
-        // for JIT inlining to be safe — when the callee frame is elided, the
-        // structural LEAVE after the body never runs, so the return path itself
-        // must carry the cleanup (mirrors break/continue's existing precedent
-        // in ControlFlowCompiler). Safe by the escape-analysis invariant: any
-        // object in the frame's stackObjects[] at return time has no live
-        // references past this scope.
-        void emitStackScopeLeavesBeforeReturn(ast::ASTNode* node);
 
         // Phase 4: Auto-boxing helper for return statements
         bool tryEmitReturnAutoBoxing(ast::ASTNode* returnValue);

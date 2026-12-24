@@ -43,6 +43,12 @@ namespace reflection
                                      const std::shared_ptr<environment::Environment>& env,
                                      const value::Value& value);
 
+        /// What getClass() answers. An object whose class was unloaded raises
+        /// IllegalStateException (MYT-745).
+        static value::Value mirrorOfValue(ReflectionContext& context,
+                                          const std::shared_ptr<environment::Environment>& env,
+                                          const value::Value& value);
+
         static value::Value mirrorOfValue(const std::shared_ptr<environment::Environment>& env,
                                           const value::Value& value);
 

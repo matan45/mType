@@ -54,7 +54,7 @@ namespace vm::runtime
             {
                 utils::FrameTrace(*this).describe(e);
                 auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset, targetDepth);
+                    e, instructionPointer, targetDepth);
                 if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
                 {
                     continue;
@@ -67,10 +67,6 @@ namespace vm::runtime
                     return false;
                 }
                 instructionPointer = handlerResult.newInstructionPointer;
-                if (handlerResult.jumpedToFinally)
-                {
-                    enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                }
                 continue;
             }
             catch (errors::ScriptException& e)
@@ -91,7 +87,7 @@ namespace vm::runtime
     VirtualMachine::NestedEntry VirtualMachine::captureNestedEntry() const noexcept
     {
         return NestedEntry{instructionPointer, callStack.size(), stackManager->size(),
-                           currentFinallyOffset, executionCtx ? executionCtx->program : program};
+                           executionCtx ? executionCtx->program : program};
     }
 
     void VirtualMachine::popFramesTo(size_t depth) noexcept
@@ -112,18 +108,9 @@ namespace vm::runtime
             stackManager->pop();
         }
         instructionPointer = entry.ip;
-        currentFinallyOffset = entry.finallyOffset;
         if (executionCtx)
         {
             executionCtx->program = entry.executionProgram;
-        }
-        // A finally block of a popped frame was running with an exception
-        // pending. Left set, the next TRY_BEGIN / TRY_END at that depth
-        // (ownsPendingException) would rethrow it in unrelated code.
-        if (pendingException != nullptr && pendingFinallyDepth != SIZE_MAX &&
-            pendingFinallyDepth > entry.depth)
-        {
-            clearPendingException();
         }
     }
 

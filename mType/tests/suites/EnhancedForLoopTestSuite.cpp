@@ -268,5 +268,10 @@ namespace tests::testSuite
                                   passPath + "forEachOverriddenListIterator.mt");
         addMtcRoundTripTest("ForEach Over ArrayList Variable Runs An Overridden iterator() (.mtc)",
                             passPath + "forEachOverriddenListIterator.mt");
+
+        addOutputVerificationTest("MYT-738 Exceptions And close() Of An Iterator",
+                                  passPath + "myt738IteratorMethods.mt");
+        addMtcRoundTripTest("MYT-738 Exceptions And close() Of An Iterator (.mtc)",
+                            passPath + "myt738IteratorMethods.mt");
     }
 }

@@ -7,6 +7,7 @@
 #include "SpecializedCollections.hpp"
 #include "ValueShim.hpp"
 #include "../constants/StdlibContract.hpp"
+#include "../environment/registry/ClassDefinition.hpp"
 
 namespace value
 {
@@ -27,11 +28,18 @@ namespace value
         }
     }
 
+    bool NativeStoreCall::accepts(const runtimeTypes::klass::ObjectInstance& collection, std::string_view methodName,
+                                  size_t argCount)
+    {
+        const Storage* store = collection.getSpecializedCollection();
+        return store && Storage::isInterceptedMethod(store->getKind(), methodName, argCount) &&
+               !collection.getClassDefinitionRaw()->isUnloaded();
+    }
+
     bool NativeStoreCall::tryInvoke(runtimeTypes::klass::ObjectInstance& collection, std::string_view methodName,
                                     std::span<const Value> args, environment::Environment* env, Value& out)
     {
-        const Storage* store = collection.getSpecializedCollection();
-        return store && Storage::isInterceptedMethod(store->getKind(), methodName, args.size()) &&
+        return accepts(collection, methodName, args.size()) &&
                tryInvokeIntercepted(collection, methodName, args, env, out);
     }
 
