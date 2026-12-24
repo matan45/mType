@@ -46,6 +46,18 @@ namespace vm::compiler::types
         return std::nullopt;
     }
 
+    std::optional<TypeArgumentViolation> GenericBoundChecker::checkParent(const std::string& type,
+                                                                          const Scope& scope) const
+    {
+        const bool hasArguments = type.find('<') != std::string::npos;
+        const auto* parameters = !hasArguments && scope.count(type) == 0 ? parametersOf(type) : nullptr;
+        if (parameters && !parameters->empty())
+        {
+            return wrongCount(type, parameters->size(), 0);
+        }
+        return check(type, scope);
+    }
+
     std::optional<std::string> GenericBoundChecker::unknownName(const std::string& type, const Scope& scope) const
     {
         static const std::unordered_set<std::string> builtIn{"Object", "Promise", "Array", "int",

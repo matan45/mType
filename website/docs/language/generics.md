@@ -33,6 +33,13 @@ Int result = intBox.getValue();
 
 Multiple type parameters use comma-separated syntax: `class Pair<A, B> { ... }`.
 
+A generic class or interface in an `extends` or `implements` clause needs its type arguments:
+
+```mtype
+class IntBox extends Box<Int> { }      // or: class Named<T> extends Box<T> { }
+class AnyBox extends Box { }           // error: Class 'Box' expects 1 type argument(s) but 0 provided
+```
+
 ## Generic Interface
 
 ```mtype
@@ -54,6 +61,17 @@ A method can introduce its own type parameter, independent of the class:
 class Utils {
     public static function <T> first(ArrayList<T> list): T {
         return list.get(0);
+    }
+}
+```
+
+A static member cannot use the type parameters of its class, since there is no object whose type arguments they would stand for. A static method declares its own:
+
+```mtype
+class Box<T> {
+    public static T? last;                              // error: Static field 'last' cannot use the type parameter 'T' of its class 'Box'
+    public static function <V> of(V value): Box<V> {    // right
+        return new Box<V>(value);
     }
 }
 ```

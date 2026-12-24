@@ -14,6 +14,11 @@ namespace ast
     struct GenericTypeParameter;
 }
 
+namespace ast::nodes::classes
+{
+    class ClassNode;
+}
+
 namespace vm::compiler::validation
 {
     /**
@@ -26,6 +31,10 @@ namespace vm::compiler::validation
      *
      * A bound itself must name known types: a misspelled one was satisfied by
      * every type argument.
+     *
+     * MYT-744: a generic parent needs its type arguments, and a static member
+     * cannot use the type parameters of its class: there is no object that
+     * would bind them.
      *
      * Imported files are not entered. The language server runs the same pass.
      */
@@ -54,10 +63,19 @@ namespace vm::compiler::validation
         types::GenericBoundChecker::Scope scope;
         // What each name entered into `scope` stood for before (nullopt: nothing).
         std::vector<std::pair<std::string, std::optional<std::vector<std::string>>>> replaced;
+        const ast::nodes::classes::ClassNode* enclosingClass = nullptr;
+        // While in a static member: "Static method 'make'", and the type
+        // parameters of its class that it does not declare itself.
+        std::string staticMember;
+        std::vector<std::string> unboundParameters;
 
         void visit(ast::ASTNode* node);
         void checkOwnTypes(ast::ASTNode* node);
         void leaveParameters(size_t enclosing);
+        void enterStaticMember(const std::string& member);
+        void leaveDeclaration(const ast::ASTNode* node);
+        void checkParents(const std::vector<std::string>& types, const ast::SourceLocation& location);
+        void checkBoundInStaticMember(const std::string& type, const ast::SourceLocation& location);
 
         // Each returns whether `node` is of its kind.
         bool checkTypeDeclaration(ast::ASTNode* node);

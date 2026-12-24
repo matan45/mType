@@ -1,4 +1,5 @@
 #include "TypeUseBoundsPass.hpp"
+#include <algorithm>
 #include <utility>
 #include "../analysis/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
@@ -58,6 +59,8 @@ namespace vm::compiler::validation
     {
         scope.clear();
         replaced.clear();
+        enclosingClass = nullptr;
+        unboundParameters.clear();
         visit(root);
     }
 
@@ -71,6 +74,33 @@ namespace vm::compiler::validation
         checkOwnTypes(node);
         analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
         leaveParameters(enclosing);
+        leaveDeclaration(node);
+    }
+
+    void TypeUseBoundsPass::enterStaticMember(const std::string& member)
+    {
+        if (!enclosingClass)
+        {
+            return;
+        }
+        staticMember = member;
+        for (const auto& parameter : enclosingClass->getGenericParameters())
+        {
+            unboundParameters.push_back(parameter.name);
+        }
+    }
+
+    void TypeUseBoundsPass::leaveDeclaration(const ast::ASTNode* node)
+    {
+        if (node == enclosingClass)
+        {
+            enclosingClass = nullptr;
+        }
+        else if (!unboundParameters.empty() && (dynamic_cast<const classes::MethodNode*>(node) ||
+                                                dynamic_cast<const classes::FieldNode*>(node)))
+        {
+            unboundParameters.clear();
+        }
     }
 
     void TypeUseBoundsPass::leaveParameters(size_t enclosing)
@@ -101,15 +131,16 @@ namespace vm::compiler::validation
     {
         if (auto* declared = dynamic_cast<classes::ClassNode*>(node))
         {
+            enclosingClass = declared;
             enterParameters(declared->getGenericParameters(), node->getLocation());
-            check(declared->getParentClassName(), node->getLocation());
-            checkAll(declared->getImplementedInterfaces(), node->getLocation());
+            checkParents({declared->getParentClassName()}, node->getLocation());
+            checkParents(declared->getImplementedInterfaces(), node->getLocation());
             return true;
         }
         if (auto* declared = dynamic_cast<classes::InterfaceNode*>(node))
         {
             enterParameters(declared->getGenericParameters(), node->getLocation());
-            checkAll(declared->getExtendedInterfaces(), node->getLocation());
+            checkParents(declared->getExtendedInterfaces(), node->getLocation());
             // AstChildren lists no children for an interface: it has no bodies.
             for (const auto& method : declared->getMethods())
             {
@@ -135,11 +166,19 @@ namespace vm::compiler::validation
     {
         if (auto* field = dynamic_cast<classes::FieldNode*>(node))
         {
+            if (field->getIsStatic())
+            {
+                enterStaticMember("Static field '" + field->getName() + "'");
+            }
             check(field->getGenericType().get(), node->getLocation());
             return true;
         }
         if (auto* method = dynamic_cast<classes::MethodNode*>(node))
         {
+            if (method->getIsStatic())
+            {
+                enterStaticMember("Static method '" + method->getName() + "'");
+            }
             checkSignature(*method);
             return true;
         }
@@ -234,6 +273,7 @@ namespace vm::compiler::validation
             replaced.emplace_back(parameter.name,
                                   outer == scope.end() ? std::nullopt : std::make_optional(outer->second));
             scope[parameter.name] = parameter.constraints;
+            std::erase(unboundParameters, parameter.name);
         }
         for (const auto& parameter : parameters)
         {
@@ -258,6 +298,7 @@ namespace vm::compiler::validation
 
     void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)
     {
+        checkBoundInStaticMember(type, location);
         // Most types take no arguments.
         if (type.find('<') == std::string::npos)
         {
@@ -269,11 +310,39 @@ namespace vm::compiler::validation
         }
     }
 
+    void TypeUseBoundsPass::checkBoundInStaticMember(const std::string& type, const ast::SourceLocation& location)
+    {
+        if (unboundParameters.empty())
+        {
+            return;
+        }
+        for (const auto& name : ::types::TypeConversionUtils::typeIdentifiers(type))
+        {
+            if (std::find(unboundParameters.begin(), unboundParameters.end(), name) != unboundParameters.end())
+            {
+                report({staticMember + " cannot use the type parameter '" + name + "' of its class '" +
+                        enclosingClass->getClassName() + "'"}, location);
+                return;
+            }
+        }
+    }
+
     void TypeUseBoundsPass::check(const ast::GenericType* type, const ast::SourceLocation& location)
     {
         if (type)
         {
             check(type->toString(), location);
+        }
+    }
+
+    void TypeUseBoundsPass::checkParents(const std::vector<std::string>& types, const ast::SourceLocation& location)
+    {
+        for (const auto& type : types)
+        {
+            if (const auto violation = checker.checkParent(type, scope))
+            {
+                report(*violation, location);
+            }
         }
     }
 

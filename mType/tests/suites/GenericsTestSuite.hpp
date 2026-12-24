@@ -19,6 +19,8 @@ namespace tests::testSuite
         void registerMyt630Tests();
         // MYT-498: members inherited from a generic parent, by bare name.
         void registerMyt498Tests();
+        // MYT-744: raw parents and class type parameters in static members.
+        void registerUnboundParameterTests();
     public:
         explicit GenericsTestSuite() : TestSuite("Generics Test Suite") {}
         void setupTests() override;

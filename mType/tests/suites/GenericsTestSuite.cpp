@@ -1615,5 +1615,46 @@ namespace tests::testSuite
                         errorPath + "myt744InterfacePromiseResult.mt",
                         TestType::ERROR_EXPECTED,
                         "myt744InterfacePromiseResult.mt:6:5: Type mismatch: cannot assign Promise<Int> to Int");
+        registerUnboundParameterTests();
+    }
+
+    void GenericsTestSuite::registerUnboundParameterTests()
+    {
+        addOutputVerificationTest("MYT-744 Static Members And Parents Of Generic Classes",
+                        passPath + "myt744StaticAndParents.mt");
+        addMtcRoundTripTest("MYT-744 Static Members And Parents Of Generic Classes (.mtc)",
+                        passPath + "myt744StaticAndParents.mt");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A generic parent class",
+                        errorPath + "myt744RawParentClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744RawParentClass.mt:6:7: Class 'Box' expects 1 type argument(s) but 0 provided");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A generic parent interface",
+                        errorPath + "myt744RawParentInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744RawParentInterface.mt:3:11: Interface 'Pair' expects 2 type argument(s) but 0 provided");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A generic interface in an implements clause",
+                        errorPath + "myt744RawImplements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744RawImplements.mt:4:7: Interface 'Source' expects 1 type argument");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A static method parameter",
+                        errorPath + "myt744StaticParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744StaticParameter.mt:4:5: Static method 'wrap' cannot use the type parameter 'T' of its class 'Box'");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A static method result",
+                        errorPath + "myt744StaticReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744StaticReturn.mt:4:5: Static method 'make' cannot use the type parameter 'T' of its class 'Box'");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A static method body",
+                        errorPath + "myt744StaticBody.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744StaticBody.mt:4:81: Static method 'test' cannot use the type parameter 'U' of its class 'Two'");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A lambda in a static method",
+                        errorPath + "myt744StaticLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744StaticLambda.mt:6:29: Static method 'run' cannot use the type parameter 'T' of its class 'Box'");
+        addTestFromFile("MYT-744 Unbound Type Parameter: A static field",
+                        errorPath + "myt744StaticField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744StaticField.mt:3:22: Static field 'last' cannot use the type parameter 'T' of its class 'Box'");
     }
 }
