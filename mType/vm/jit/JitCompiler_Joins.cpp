@@ -277,6 +277,7 @@ namespace vm::jit
                 case OpCode::JUMP_BACK:
                 case OpCode::JUMP_IF_FALSE:
                 case OpCode::JUMP_IF_TRUE:
+                case OpCode::JUMP_IF_NULL:
                 case OpCode::JUMP_IF_FALSE_OR_POP:
                 case OpCode::JUMP_IF_TRUE_OR_POP:
                     if (instr.hasOperands() && instr.inlineOperands[0] <= ip)

@@ -359,5 +359,7 @@ namespace tests::testSuite
         addMtcRoundTripTest("Null Boxes In == And != (.mtc)", passPath + "nullBoxEquality.mt");
         addOutputVerificationTest("Null Boxes In == And != In Compiled Code",
                         passPath + "nullBoxEqualityHotLoops.mt");
+        addOutputVerificationTest("Safe Navigation In Compiled Code",
+                        passPath + "safeNavigationHotLoops.mt");
     }
 }

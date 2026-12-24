@@ -93,6 +93,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::JUMP),
             static_cast<uint8_t>(OpCode::JUMP_IF_FALSE),
             static_cast<uint8_t>(OpCode::JUMP_IF_TRUE),
+            static_cast<uint8_t>(OpCode::JUMP_IF_NULL),
             static_cast<uint8_t>(OpCode::JUMP_IF_FALSE_OR_POP),
             static_cast<uint8_t>(OpCode::JUMP_IF_TRUE_OR_POP),
             static_cast<uint8_t>(OpCode::JUMP_BACK),
