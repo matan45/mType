@@ -13,7 +13,9 @@ namespace parser::utilities
         if (isAccessModifier(currentToken.type))
         {
             AccessModifier modifier = tokenTypeToAccessModifier(currentToken.type);
-            tokenStream.advance(); // Consume the modifier token
+            // Consume the modifier token
+            if (modifier == defaultModifier) tokenStream.advanceOverDefault();
+            else tokenStream.advance();
             return modifier;
         }
 

@@ -758,6 +758,7 @@ namespace parser
                 return std::make_unique<ThisConstructorCallNode>(std::move(arguments), callLocation);
             }
 
+            const std::string importedName = tokenStream.importedName(funcName);
             std::vector<std::string> genericTypeArguments;
             if (tokenStream.check(TokenType::LESS))
             {
@@ -775,7 +776,7 @@ namespace parser
             }
             auto call = std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
                                                            tokenStream.current().location);
-            call->setImportedName(tokenStream.importAliases().resolve(funcName));
+            call->setImportedName(importedName);
             return call;
         }
 
@@ -845,6 +846,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseScopeResolution(std::unique_ptr<ASTNode> expr)
     {
+        const auto* varNode = dynamic_cast<VariableNode*>(expr.get());
+        const std::string typeName = varNode ? tokenStream.importedName(varNode->getName()) : std::string();
         expectToken(TokenType::SCOPE);
 
         if (!tokenStream.check(TokenType::IDENTIFIER))
@@ -852,10 +855,9 @@ namespace parser
             throw ParseException("Expected identifier after '::'", tokenStream.current().location);
         }
 
-        if (auto varNode = dynamic_cast<VariableNode*>(expr.get()))
+        if (varNode)
         {
-            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(
-                tokenStream, tokenStream.importAliases().resolve(varNode->getName()));
+            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, typeName);
 
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
