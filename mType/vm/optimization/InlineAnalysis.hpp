@@ -39,7 +39,7 @@ namespace vm::optimization
         HAS_UPVALUES,
         HAS_SUPER_CALL,
         HAS_NESTED_CALL,
-        HAS_INTERNAL_JUMPS,
+        HAS_INTERNAL_JUMPS,          // legacy: every jump has an emitter now; kept for log stability
         SELF_RECURSIVE,
         DEPTH_EXCEEDED,
         IC_NOT_MONOMORPHIC,

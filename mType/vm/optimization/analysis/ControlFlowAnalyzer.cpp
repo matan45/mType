@@ -341,6 +341,7 @@ namespace vm::optimization::analysis
             case OpCode::RETURN:
             case OpCode::RETURN_VALUE:
             case OpCode::THROW:
+            case OpCode::RETHROW:
             case OpCode::HALT:
                 return true;
 

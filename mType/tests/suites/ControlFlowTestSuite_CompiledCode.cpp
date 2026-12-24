@@ -47,6 +47,8 @@ namespace tests::testSuite
             {"A Return In An Async Function", "jitReturnFromAsyncLoop", {}, 4},
             {"Static Fields", "jitStaticFields", {"everyKind/int", "Base::note/int$static"}, 3},
             {"A String Of Many Parts", "jitStringBuild", {"numbers/int,float,bool", "nested/int", "manyParts/int,float,string"}, 2},
+            {"A Try Statement Before It", "jitLoopAfterTryCatch", {}, 5},
+            {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
         };
 
         // Fixtures other suites compare the output of, with the code each is

@@ -5,6 +5,7 @@
 #include "JitHelpers.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../gc/GCConfig.hpp"
+#include "../../value/ValueType.hpp"
 #include <asmjit/x86.h>
 
 namespace vm::jit
@@ -52,6 +53,43 @@ namespace vm::jit
             auto it = frame.localJumpLabels.find(target);
             if (it == frame.localJumpLabels.end()) return nullptr;
             return &it->second;
+        }
+
+        // Pops the top value and jumps when it is null, as the interpreter's
+        // handleJumpIfNull does. A raw primitive never is.
+        void emitJumpIfNull(JitEmissionState& s, size_t target, const ExitHandler& onExit)
+        {
+            auto& cc = s.cc;
+            flushAllHints(s);
+            const SlotType type = popType(s);
+            s.stackDepth--;
+            if (!isBoxedSlotType(type)) return;
+
+            const int32_t slotOffset = static_cast<int32_t>(s.stackDepth * JitEmissionState::VALUE_SIZE);
+            Label isNull = cc.new_label();
+            Label notNull = cc.new_label();
+            // Ahead of the branch: it may box a slot, on both ways.
+            noteJump(s, target);
+            Gp tag = cc.new_gp32();
+            cc.movzx(tag, byte_ptr(s.boxedBase, slotOffset));
+            cc.cmp(tag, static_cast<int32_t>(value::ValueType::NULL_TYPE));
+            cc.je(isNull);
+            cc.cmp(tag, static_cast<int32_t>(value::ValueType::VOID));
+            cc.jne(notNull);
+            cc.bind(isNull);  // nothing to release
+            if (auto* lbl = findInlineJumpLabel(s, target))
+                cc.jmp(*lbl);
+            else if (onExit && s.labels.find(target) == s.labels.end())
+                onExit(s, target);
+            else
+                cc.jmp(s.labels[target]);
+            cc.bind(notNull);
+            Gp popped = cc.new_gp64();
+            cc.lea(popped, Mem(s.boxedBase, slotOffset));
+            InvokeNode* release;
+            cc.invoke(Out(release), reinterpret_cast<uint64_t>(jit_value_destroy),
+                      FuncSignature::build<void, value::Value*>());
+            release->set_arg(0, popped);
         }
 
         bool typedLocalSlotType(OpCode opcode, SlotType& out)
@@ -223,6 +261,10 @@ namespace vm::jit
                 }
                 return true;
             }
+
+            case OpCode::JUMP_IF_NULL:
+                emitJumpIfNull(s, instr.inlineOperands[0], onExit);
+                return true;
 
             case OpCode::JUMP_IF_FALSE_OR_POP:
             case OpCode::JUMP_IF_TRUE_OR_POP:

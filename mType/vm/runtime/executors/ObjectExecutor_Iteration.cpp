@@ -112,28 +112,26 @@ namespace vm::runtime
         invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
     }
 
+    // MYT-738: this only enters close(). What it returns comes later, for the
+    // POP the compiler emits; a pop here took a slot of the entered frame.
     void ObjectExecutor::handleIteratorClose(const bytecode::BytecodeProgram::Instruction& /*instr*/)
     {
         value::Value iteratorValue = context.stackManager->pop();
 
         if (value::isNullType(iteratorValue)) {
+            // A `break` out of a loop that indexes a list: there is no iterator.
+            context.stackManager->push(iteratorValue);
             return;
         }
 
         if (!value::isAnyObject(iteratorValue)) {
-            return;
+            utils::ErrorLocationHelper::throwRuntimeError(context,
+                "ITERATOR_CLOSE requires an iterator instance");
         }
 
         // MYT-208: pass receiver Value directly (covers OBJECT + STACK_OBJECT).
         std::string methodName = stdlib::iterator::CLOSE;
-        try {
-            invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
-            // close() returns void; pop the return value (matches try-with-resources).
-            context.stackManager->pop();
-        }
-        catch (...) {
-            // Ignore exceptions during cleanup (matches try-with-resources).
-        }
+        invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
     }
 
     // MYT-274 Phase 2: structural-equality fused-opcode handlers.

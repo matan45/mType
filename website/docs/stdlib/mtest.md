@@ -105,7 +105,7 @@ public class FixtureTest extends TestSuite {
     public constructor() : super() { }
 
     @BeforeAll
-    public function setupClass(): void { /* runs once before any @Test */ }
+    public static function setupClass(): void { /* runs once before any @Test */ }
 
     @BeforeEach
     public function setupCase(): void { /* runs before each @Test */ }
@@ -117,7 +117,7 @@ public class FixtureTest extends TestSuite {
     public function teardownCase(): void { /* runs after each @Test */ }
 
     @AfterAll
-    public function teardownClass(): void { /* runs once after all @Tests */ }
+    public static function teardownClass(): void { /* runs once after all @Tests */ }
 }
 ```
 
@@ -127,7 +127,11 @@ public class FixtureTest extends TestSuite {
 
 ```mtype
 @Test                              // ordinary test
+public function testAdds(): void { assertEqual(4, 2 + 2); }
+
 @Test(expected = "Exception")      // passes only if the body throws
+public function testThrows(): void { throw new Exception("expected"); }
+
 @Disabled(reason = "pending feature")
 @Test
 public function testNotYet(): void { fail("should not run"); }

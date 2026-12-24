@@ -22,15 +22,15 @@ namespace vm::compiler::types
      * (ExpressionCompiler::tryEmitOperatorOverloading) and type inference
      * (TypeInferenceEngine::tryBinaryOperatorOverload), for when a binary
      * operator on boxes (Int, Float, Bool, String) is a call of the box's
-     * method (`a + b` -> `a.add(b)`), and for which box operands of any
-     * other binary operator are unboxed. The two used to disagree:
-     * `intVar + boxedInt` was inferred as an `Int` (an overload) while the
-     * compiler emitted a primitive add.
+     * method (`a + b` -> `a.add(b)`; not `==` and `!=`, which take null), and
+     * for which box operands of any other binary operator are unboxed. The two
+     * used to disagree: `intVar + boxedInt` was inferred as an `Int` (an
+     * overload) while the compiler emitted a primitive add.
      */
     struct BoxOperatorPlan
     {
         std::string boxClass;    // the receiver's box class
-        std::string methodName;  // add, subtract, ..., equals, lessThan, ...
+        std::string methodName;  // add, subtract, ..., lessThan, ...
         bool boxLeft = false;    // a primitive literal on the left is boxed first
         bool boxRight = false;   // a primitive literal on the right is boxed first
 
@@ -43,7 +43,8 @@ namespace vm::compiler::types
                                                  token::TokenType op);
 
         // The type an operand of a binary operator that is not a box call is
-        // compiled as (`getValue()` is called on an unboxed operand):
+        // compiled as (`getValue()` is called on an unboxed operand; one of
+        // `==` and `!=` may be null and then stays null):
         //  - an Int or Float box is its int or float in an ordering
         //    comparison, facing a number in `==` / `!=` (MYT-609, MYT-611),
         //    and facing a number or another Int/Float box in + - * / %
@@ -53,5 +54,8 @@ namespace vm::compiler::types
         static value::ValueType unboxedOperand(value::ValueType type, const std::string& className,
                                                value::ValueType otherType, const std::string& otherClassName,
                                                token::TokenType op);
+
+        // `==` and `!=`: the operators that compare null instead of failing on it.
+        static bool isEquality(token::TokenType op);
     };
 }

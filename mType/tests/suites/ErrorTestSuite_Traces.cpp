@@ -74,5 +74,12 @@ namespace tests::testSuite
                           "uncaught exception of type 'StockException': only 3 left", 9,
                           {"take/int (" + errorPath + "myt743UncaughtSubclassMessage.mt:11:8)", "__script_main__ ("});
         });
+        addInterpreterCallbackTest("MYT-738 Report Of An Exception That Finally Blocks Let Wait", "",
+                                   [](services::ScriptInterpreter& interp) {
+            const std::string script = errorPath + "myt738UncaughtThroughFinally.mt";
+            requireReport(reportOf(interp, script), "MT-E5003",
+                          "uncaught exception of type 'RuntimeException': no rounds", 6,
+                          {"check/int (" + script + ":11:", "run/int (" + script + ":18:", "__script_main__ ("});
+        });
     }
 }

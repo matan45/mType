@@ -85,6 +85,8 @@ class Derived extends Base {
 Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
 
 ```mtype
+import * from "lib/reflect/Class.mt";   // for getClass()
+
 class Counter {
     protected int count = 0;
     public constructor() {}

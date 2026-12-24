@@ -17,10 +17,11 @@ namespace vm::jit
     //
     // Peek vs pop semantics:
     //   GET_ITERATOR   pops receiver, pushes iterator. Net: replace receiver.
-    //   HAS_NEXT/NEXT  POP receiver (post-MYT-156, matches handle*Next executors).
+    //   HAS_NEXT/NEXT/CLOSE
+    //                  POP receiver (post-MYT-156, matches handle*Next executors).
     //                  Result slot reuses the receiver's position; net stackDepth
     //                  change is 0.
-    //   CLOSE          pops receiver, no push. Helper swallows exceptions.
+    // A failed method leaves no result; the code stops there (MYT-738).
 
     static void emitCopyReceiverToCallArgs(JitEmissionState& s, int receiverStackIdx)
     {
@@ -74,6 +75,7 @@ namespace vm::jit
         inv->set_arg(3, onlyOverridden);
 
         emitDestroyCallArg0(s);
+        emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);
         s.stackDepth++;
@@ -98,6 +100,8 @@ namespace vm::jit
                   FuncSignature::build<void, value::Value*, JitContext*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
+        emitDestroyCallArg0(s);
+        emitPendingExceptionExit(s);
 
         // Unbox the bool into stackBase so JUMP_IF_FALSE / JUMP_IF_TRUE can
         // consume it from the primitive stack.
@@ -111,8 +115,6 @@ namespace vm::jit
         unbox->set_ret(0, unboxed);
         cc.mov(Mem(s.stackBase, s.stackDepth * 8), unboxed);
 
-        emitDestroyCallArg0(s);
-
         emitValueDestroy(s, s.stackDepth);
 
         s.slotTypes.push_back(SlotType::BOOL);
@@ -120,7 +122,8 @@ namespace vm::jit
         return true;
     }
 
-    bool emitIteratorNextOp(JitEmissionState& s)
+    // next() and close(): the method's boxed result replaces the receiver.
+    static void emitIteratorCall(JitEmissionState& s, void (*helper)(value::Value*, JitContext*))
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
@@ -134,34 +137,27 @@ namespace vm::jit
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_iterator_next),
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(helper),
                   FuncSignature::build<void, value::Value*, JitContext*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
 
         emitDestroyCallArg0(s);
+        emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);
         s.stackDepth++;
+    }
+
+    bool emitIteratorNextOp(JitEmissionState& s)
+    {
+        emitIteratorCall(s, jit_iterator_next);
         return true;
     }
 
     bool emitIteratorCloseOp(JitEmissionState& s)
     {
-        auto& cc = s.cc;
-
-        int receiverIdx = s.stackDepth - 1;
-        emitCopyReceiverToCallArgs(s, receiverIdx);
-        emitValueDestroy(s, receiverIdx);
-        popType(s);
-        s.stackDepth--;
-
-        InvokeNode* inv;
-        s.cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_iterator_close),
-                    FuncSignature::build<void, JitContext*>());
-        inv->set_arg(0, s.ctxPtr);
-
-        emitDestroyCallArg0(s);
+        emitIteratorCall(s, jit_iterator_close);
         return true;
     }
 

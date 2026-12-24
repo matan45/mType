@@ -16,6 +16,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
@@ -217,12 +218,9 @@ namespace vm::compiler::types
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
             // (`b.value` on a Bx<Num> is Num; it was unknown).
-            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), nullptr)) {
-                if (*fieldTypeName != "int" && *fieldTypeName != "float" &&
-                    *fieldTypeName != "string" && *fieldTypeName != "bool" &&
-                    *fieldTypeName != "void") {
-                    return *fieldTypeName;
-                }
+            const std::string fieldClass = receiverFieldClassName(className, memberAccess->getMemberName());
+            if (!fieldClass.empty()) {
+                return fieldClass;
             }
             auto classDef = environment->findClass(className);
             if (classDef) {
@@ -326,12 +324,6 @@ namespace vm::compiler::types
         bool isBoxTypeOp = (leftClassName == "Int" || leftClassName == "Float" ||
                             leftClassName == "Bool" || leftClassName == "String");
         if (!isBoxTypeOp) {
-            return "";
-        }
-
-        // equals() returns primitive bool, not a Bool object
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS)
-        {
             return "";
         }
 
@@ -443,6 +435,10 @@ namespace vm::compiler::types
 
         if (auto* memberAccess = dynamic_cast<ast::MemberAccessNode*>(node)) {
             return inferMemberAccessClassName(memberAccess);
+        }
+
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node)) {
+            return inferSuperFieldClassName(superField->getMemberName());
         }
 
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {

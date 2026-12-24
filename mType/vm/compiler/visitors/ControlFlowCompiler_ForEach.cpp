@@ -387,6 +387,7 @@ namespace vm::compiler::visitors
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             ctx.emitter.patchJump(step.noIterator);
 
             ctx.loopManager.exitLoop();
@@ -476,7 +477,6 @@ namespace vm::compiler::visitors
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
 
-            // Patch exit jump
             ctx.emitter.patchJump(exitJump);
 
             // `break` lands here so it still falls through to ITERATOR_CLOSE — otherwise
@@ -485,9 +485,9 @@ namespace vm::compiler::visitors
                 ctx.emitter.patchJump(breakJump);
             }
 
-            // Cleanup: Close the iterator
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
             ctx.loopManager.exitLoop();
         }
