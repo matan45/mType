@@ -1,0 +1,6 @@
+Int?: one, two, null, Int 9
+Bool: yes, no
+Float: two, two and a half, other
+String?: a, wanted, other
+int: boxed, two, other
+done

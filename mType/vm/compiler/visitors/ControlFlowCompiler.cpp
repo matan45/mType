@@ -1,14 +1,12 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
-#include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include "../types/NullConditionFacts.hpp"
@@ -123,119 +121,6 @@ namespace vm::compiler::visitors
     value::Value ControlFlowCompiler::compileDefaultCase(ast::DefaultCaseNode* node)
     {
         // Default case nodes are handled by SwitchNode
-        return std::monostate{};
-    }
-
-    value::Value ControlFlowCompiler::compileMatch(ast::MatchNode* node)
-    {
-        using namespace ast::nodes::statements;
-
-        // 1. Compile match expression and store in a temp local
-        node->getExpression()->accept(ctx.visitor);
-
-        ctx.variableTracker.beginScope();
-        ctx.variableTracker.declareLocal("$match_val", value::ValueType::VOID);
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        size_t matchSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-        size_t relativeMatchSlot = matchSlot;
-        if (ctx.functionFrameManager.isInFunction()) {
-            relativeMatchSlot = matchSlot - ctx.functionFrameManager.currentFrame().localStartSlot;
-        }
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-            static_cast<uint64_t>(relativeMatchSlot), node);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // STORE_LOCAL keeps the value
-
-        const auto& cases = node->getCases();
-        std::vector<size_t> endJumps;
-
-        for (size_t i = 0; i < cases.size(); ++i) {
-            if (auto* matchCase = dynamic_cast<MatchCaseNode*>(cases[i].get())) {
-                PatternKind kind = matchCase->getPatternKind();
-
-                if (kind == PatternKind::TYPE) {
-                    // TYPE PATTERN: case TypeName varName ->
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                        static_cast<uint64_t>(relativeMatchSlot), matchCase);
-
-                    emitInstanceOf(ctx, matchCase->getTypeName(), matchCase);
-
-                    size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
-                    // Bind the variable in a new scope
-                    ctx.variableTracker.beginScope();
-                    ctx.variableTracker.declareLocal(
-                        matchCase->getBindingName(),
-                        value::ValueType::OBJECT,
-                        matchCase->getTypeName()
-                    );
-                    ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-                    size_t bindSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-                    size_t relBindSlot = bindSlot;
-                    if (ctx.functionFrameManager.isInFunction()) {
-                        relBindSlot = bindSlot - ctx.functionFrameManager.currentFrame().localStartSlot;
-                    }
-
-                    // Load match value and store into binding variable
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                        static_cast<uint64_t>(relativeMatchSlot), matchCase);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                        static_cast<uint64_t>(relBindSlot), matchCase);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::POP, matchCase);
-
-                    // Compile body
-                    statementCleanup::compileStatement(ctx, matchCase->getBody());
-
-                    ctx.variableTracker.endScope();
-
-                    endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
-                    ctx.emitter.patchJump(jumpToNext);
-                }
-                else if (kind == PatternKind::VALUE) {
-                    // VALUE PATTERN: case expr ->
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                        static_cast<uint64_t>(relativeMatchSlot), matchCase);
-
-                    matchCase->getValueExpression()->accept(ctx.visitor);
-
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, matchCase);
-
-                    size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
-                    statementCleanup::compileStatement(ctx, matchCase->getBody());
-
-                    endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
-                    ctx.emitter.patchJump(jumpToNext);
-                }
-                else if (kind == PatternKind::NULL_PATTERN) {
-                    // NULL PATTERN: case null ->
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                        static_cast<uint64_t>(relativeMatchSlot), matchCase);
-
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, matchCase);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, matchCase);
-
-                    size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
-                    statementCleanup::compileStatement(ctx, matchCase->getBody());
-
-                    endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
-                    ctx.emitter.patchJump(jumpToNext);
-                }
-            }
-            else if (auto* defaultCase = dynamic_cast<MatchDefaultNode*>(cases[i].get())) {
-                // DEFAULT: default ->
-                statementCleanup::compileStatement(ctx, defaultCase->getBody());
-                endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
-            }
-        }
-
-        // Patch all end jumps
-        for (size_t jump : endJumps) {
-            ctx.emitter.patchJump(jump);
-        }
-
-        ctx.variableTracker.endScope();
-
         return std::monostate{};
     }
 

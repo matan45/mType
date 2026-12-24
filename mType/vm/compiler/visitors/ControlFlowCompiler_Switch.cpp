@@ -2,29 +2,31 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "CaseSubject.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
-#include "../../../errors/TypeException.hpp"
-#include "../../../types/TypeConversionUtils.hpp"
 
-// Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612, which
-// added the case-label check). A switch whose cases are all string literals
-// lowers to one SWITCH_STRING table; any other switch compares the stored
-// value with each case in turn (EQ, JUMP_IF_TRUE).
+// Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612). A
+// switch whose cases are all string literals lowers to one SWITCH_STRING
+// table; any other switch compares the stored value with each case in turn
+// (CaseSubject::emitComparison, JUMP_IF_TRUE).
 namespace vm::compiler::visitors
 {
     namespace
     {
-        bool isPrimitiveType(value::ValueType type)
+        // The labels of the cases, without `default`.
+        std::vector<ast::ASTNode*> labelsOf(const ast::SwitchNode& node)
         {
-            return type == value::ValueType::INT || type == value::ValueType::FLOAT ||
-                   type == value::ValueType::BOOL || type == value::ValueType::STRING;
-        }
-
-        bool isNumericType(value::ValueType type)
-        {
-            return type == value::ValueType::INT || type == value::ValueType::FLOAT;
+            std::vector<ast::ASTNode*> labels;
+            for (const auto& caseNode : node.getCases())
+            {
+                if (auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode.get()))
+                {
+                    labels.push_back(regularCase->getValue());
+                }
+            }
+            return labels;
         }
 
         // The number of string-literal cases when every non-default case is
@@ -56,10 +58,9 @@ namespace vm::compiler::visitors
         // smallest possible offset for the switch, which is strictly safe.
         ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset());
 
-        validateCaseLabels(node);
-
         // Compile switch expression
         node->getExpression()->accept(ctx.visitor);
+        CaseSubject(ctx, node).requireComparable(labelsOf(*node));
 
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
         if (stringCaseCount > 0)
@@ -68,40 +69,11 @@ namespace vm::compiler::visitors
         }
         else
         {
+            ctx.variableTracker.beginScope();
             compileValueSwitch(node);
+            ctx.variableTracker.endScope();
         }
         return std::monostate{};
-    }
-
-    // MYT-612: a case label of a primitive type must be comparable with a
-    // switch expression of a primitive type (the same types, or int with
-    // float), as for `==`. `case 1:` on a bool switch compiled and matched
-    // only through the run-time rule `true == 1`, which is gone.
-    void ControlFlowCompiler::validateCaseLabels(ast::SwitchNode* node) const
-    {
-        const value::ValueType switchType = ctx.typeInference.inferExpressionType(node->getExpression());
-        if (!isPrimitiveType(switchType))
-        {
-            return;
-        }
-        for (const auto& caseNode : node->getCases())
-        {
-            auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode.get());
-            if (!regularCase)
-            {
-                continue;
-            }
-            const value::ValueType caseType = ctx.typeInference.inferExpressionType(regularCase->getValue());
-            if (!isPrimitiveType(caseType) || caseType == switchType ||
-                (isNumericType(caseType) && isNumericType(switchType)))
-            {
-                continue;
-            }
-            throw errors::TypeException(
-                "Switch case value of type " + ::types::TypeConversionUtils::getTypeDisplayName(caseType) +
-                " cannot match a switch on " + ::types::TypeConversionUtils::getTypeDisplayName(switchType),
-                regularCase->getLocation());
-        }
     }
 
     void ControlFlowCompiler::compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount)
@@ -186,9 +158,9 @@ namespace vm::compiler::visitors
         size_t defaultBodyStart = SIZE_MAX;
         size_t defaultCaseIndex = SIZE_MAX;
 
-        ctx.variableTracker.beginScope();
-        const size_t switchValueSlot = storeSwitchValue(node);
-        const std::vector<size_t> caseBodyStarts = emitCaseComparisons(node, switchValueSlot, defaultCaseIndex);
+        CaseSubject subject(ctx, node);
+        subject.store(labelsOf(*node));
+        const std::vector<size_t> caseBodyStarts = emitCaseComparisons(node, subject, defaultCaseIndex);
 
         size_t jumpToDefaultOrEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
 
@@ -221,28 +193,11 @@ namespace vm::compiler::visitors
         }
 
         ctx.switchManager.exitSwitch();
-        ctx.variableTracker.endScope();
-    }
-
-    // Stores the switch value (already on the stack) in a hidden local and
-    // returns its frame-relative slot.
-    size_t ControlFlowCompiler::storeSwitchValue(ast::SwitchNode* node)
-    {
-        ctx.variableTracker.declareLocal("$switch_val", value::ValueType::VOID);
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        size_t switchValueSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-        if (ctx.functionFrameManager.isInFunction()) {
-            switchValueSlot -= ctx.functionFrameManager.currentFrame().localStartSlot;
-        }
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                     static_cast<uint64_t>(switchValueSlot), node);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-        return switchValueSlot;
     }
 
     // First pass: one comparison and conditional jump per case. Returns the
     // jump of each case (SIZE_MAX for the default case).
-    std::vector<size_t> ControlFlowCompiler::emitCaseComparisons(ast::SwitchNode* node, size_t switchValueSlot,
+    std::vector<size_t> ControlFlowCompiler::emitCaseComparisons(ast::SwitchNode* node, const CaseSubject& subject,
                                                                  size_t& defaultCaseIndex)
     {
         const auto& cases = node->getCases();
@@ -252,10 +207,7 @@ namespace vm::compiler::visitors
                 defaultCaseIndex = i;
                 caseBodyStarts.push_back(SIZE_MAX);
             } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(cases[i].get())) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                                             static_cast<uint64_t>(switchValueSlot), regularCase);
-                regularCase->getValue()->accept(ctx.visitor);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, regularCase);
+                subject.emitComparison(regularCase->getValue(), regularCase);
                 size_t jumpToCaseBody = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
                 caseBodyStarts.push_back(jumpToCaseBody);
             }

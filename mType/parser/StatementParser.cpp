@@ -389,7 +389,9 @@ namespace parser
                 }
                 else
                 {
-                    auto valueExpr = context.parseExpression();
+                    // Not a whole expression: `case limit -> { ... }` would
+                    // read as a lambda.
+                    auto valueExpr = expressionParser->parseTernary();
                     expectToken(TokenType::ARROW);
 
                     std::unique_ptr<ASTNode> body;

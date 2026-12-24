@@ -69,4 +69,12 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
                                      static_cast<uint64_t>(methodNameIndex), 0u, value);
     }
+
+    void BoxUnboxing::emitGetValueOrNull(CompilerContext& ctx, ast::ASTNode* value)
+    {
+        ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, value);
+        const size_t isNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, value);
+        emitGetValue(ctx, value);
+        ctx.emitter.patchJump(isNull);
+    }
 }

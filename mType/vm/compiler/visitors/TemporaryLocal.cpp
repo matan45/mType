@@ -21,16 +21,21 @@ namespace vm::compiler::visitors
 
     void TemporaryLocal::store() const
     {
-        emit(bytecode::OpCode::STORE_LOCAL);
+        emit(bytecode::OpCode::STORE_LOCAL, site);
     }
 
     void TemporaryLocal::load() const
     {
-        emit(bytecode::OpCode::LOAD_LOCAL);
+        loadAt(site);
     }
 
-    void TemporaryLocal::emit(bytecode::OpCode opcode) const
+    void TemporaryLocal::loadAt(ast::ASTNode* node) const
     {
-        ctx.emitter.emitWithLocation(opcode, static_cast<uint64_t>(slot), site);
+        emit(bytecode::OpCode::LOAD_LOCAL, node);
+    }
+
+    void TemporaryLocal::emit(bytecode::OpCode opcode, ast::ASTNode* node) const
+    {
+        ctx.emitter.emitWithLocation(opcode, static_cast<uint64_t>(slot), node);
     }
 }
