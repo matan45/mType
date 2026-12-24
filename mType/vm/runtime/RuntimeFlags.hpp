@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 namespace vm::runtime
 {
@@ -14,5 +15,11 @@ namespace vm::runtime
         // recompiling). MYT-629: process-wide by design (a command-line
         // switch), shared by every interpreter of the process.
         static inline bool disableStackScopeRelease = false;
+
+        // Calls of a function and iterations of a loop before the JIT compiles
+        // it (--jit-threshold, --osr-threshold); 0 keeps the defaults. Low
+        // values run a whole test suite in compiled code.
+        static inline uint32_t jitThreshold = 0;
+        static inline uint32_t osrThreshold = 0;
     };
 }

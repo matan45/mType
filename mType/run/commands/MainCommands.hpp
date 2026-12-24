@@ -13,6 +13,10 @@ namespace runMain::commands
     std::optional<int> handleVersionCommand(int argc, char* argv[]);
     std::optional<int> handleHelpCommand(int argc, char* argv[]);
 
+    // --jit-threshold=N and --osr-threshold=N, anywhere in argv, for every
+    // command that runs a script (docs: architecture/jit.md).
+    void applyJitThresholdFlags(int argc, char* argv[]);
+
     // Covers both `--tests` and `--test <suite>`. `testJitEnabled` is the
     // pre-scanned `--no-jit` value (MYT-259: `--no-jit` may appear in any
     // position relative to the test selector).
