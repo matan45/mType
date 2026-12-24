@@ -345,8 +345,14 @@ namespace vm::jit
     void jit_declare_var(JitContext* ctx, uint32_t nameIndex, uint32_t typeIndex,
                          const value::Value* val, uint8_t isFinal);
 
+    // MYT-738: STRING_BUILD on `count` boxed operands, which lie next to each
+    // other. The text replaces the first one, the others are destroyed. kJitOk,
+    // or kJitFault with the exception of a toString() pending and the operands
+    // as they were.
+    int64_t jit_string_build(value::Value* operands, uint64_t count, JitContext* ctx);
+
     // MYT-738: GET_STATIC and SET_STATIC of the instruction at `ip`, with the
-    // interpreter's checks (StaticFieldBinding). kJitOk, or kJitFault with the
+    // interpreter's checks (StaticFieldBindings). kJitOk, or kJitFault with the
     // interpreter's error pending.
     int64_t jit_get_static(value::Value* dest, JitContext* ctx, uint64_t ip);
     int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip);

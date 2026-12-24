@@ -38,6 +38,13 @@ namespace vm::jit
         }
     }
 
+    void emitBoxInPlace(JitEmissionState& s, int stackIdx, SlotType type)
+    {
+        Gp dest = s.cc.new_gp64();
+        s.cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * JitEmissionState::VALUE_SIZE)));
+        emitBox(s, dest, stackIdx, type);
+    }
+
     void emitUnbox(JitEmissionState& s, Gp srcAddr, int stackOff, SlotType type)
     {
         // MYT-211: emitUnbox crosses a cc.invoke boundary; flush any pending

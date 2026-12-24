@@ -3,12 +3,14 @@
 #include "PromiseObjectMethods.hpp"
 #include <cstddef>
 #include <sstream>
+#include <utility>
 #include <vector>
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/FlatMultiArray.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/SparseMultiArray.hpp"
+#include "../../../value/StringValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../constants/StdlibContract.hpp"
@@ -141,6 +143,16 @@ namespace vm::runtime::utils
     bool ValueConcat::concatenates(const value::Value& left, const value::Value& right)
     {
         return isConcatOperand(left) || isConcatOperand(right);
+    }
+
+    value::Value ValueConcat::join(std::span<const value::Value> operands, const ToStringInvoker* invoker)
+    {
+        std::string text;
+        text.reserve(operands.size() * 8);  // a guess
+        for (const auto& operand : operands) {
+            text += toString(operand, invoker);
+        }
+        return value::stringValue(std::move(text));
     }
 
     std::string ValueConcat::toString(const value::Value& val, const ToStringInvoker* invoker)

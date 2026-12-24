@@ -338,6 +338,8 @@ namespace vm::jit
     void emitPushNull(JitEmissionState& s);
     void emitBox(JitEmissionState& s, asmjit::x86::Gp destAddr,
                  int stackOff, SlotType type);
+    // The raw value of an operand slot into the slot's own place on the boxed stack.
+    void emitBoxInPlace(JitEmissionState& s, int stackIdx, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
                    int stackOff, SlotType type);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
