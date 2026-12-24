@@ -1,6 +1,7 @@
 #include "FunctionCompiler.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "LambdaTarget.hpp"
+#include "LambdaTargetCheck.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include <cstddef>
@@ -277,6 +278,8 @@ namespace vm::compiler::visitors
 
     value::Value FunctionCompiler::compileLambda(ast::LambdaNode* node)
     {
+        LambdaTargetCheck::require(ctx, *node);
+
         // MYT-629: numbered per program, not per process.
         std::string lambdaFuncName = ctx.program.nextLambdaName();
 
@@ -345,6 +348,8 @@ namespace vm::compiler::visitors
                                              analysis::CaptureStability stability)
     {
         auto* body = node->getBody();
+        // What the lambda is expected to be is not what its body is.
+        const ExpectedTypeScope bodyScope(ctx, types::ExpectedTypeContext::unknown());
         // MYT-608: a lambda may run after a field changed, so only variable
         // facts from outside hold in its body.
         types::NullNarrowingBarrier outerFieldFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::Paths);
@@ -355,9 +360,7 @@ namespace vm::compiler::visitors
 
         if (node->isExpressionLambda() && effectiveReturnType() == "void")
         {
-            // The value of the expression, if it has one, is dropped.
-            const ExpectedTypeScope scope(ctx, LambdaTarget::resultContext("void", body));
-            body->accept(ctx.visitor);
+            body->accept(ctx.visitor);  // its value, if it has one, is dropped
         }
         else if (node->isExpressionLambda())
         {
@@ -399,10 +402,7 @@ namespace vm::compiler::visitors
 
     void FunctionCompiler::compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result)
     {
-        const std::string returnType = effectiveReturnType();
-        // Without a known return type the result is compiled as it always was.
-        const ExpectedTypeScope scope(ctx, returnType.empty()
-            ? types::ExpectedTypeContext::none() : LambdaTarget::resultContext(returnType, result));
+        const ExpectedTypeScope scope(ctx, LambdaTarget::resultContext(effectiveReturnType(), result));
         validateReturnType(node, result);
         compileReturnValue(result);
     }

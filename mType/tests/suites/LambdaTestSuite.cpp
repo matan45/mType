@@ -454,5 +454,55 @@ namespace tests::testSuite
                         errorPath + "voidLambdaReturnsValue.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot return a value from a lambda for a method with return type 'void'");
+
+        // === MYT-744: every place that takes a lambda checks its target ===
+        addOutputVerificationTest("MYT-744 Places That Take A Lambda",
+                        passPath + "lambdaTargetPlaces.mt");
+        addMtcRoundTripTest("MYT-744 Places That Take A Lambda (.mtc)",
+                        passPath + "lambdaTargetPlaces.mt");
+        addTestFromFile("MYT-744 Lambda Parameter Count In An Argument",
+                        errorPath + "lambdaCountInArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Num'. Lambda has 0 parameter(s) but interface method 'run' expects 1");
+        addTestFromFile("MYT-744 Lambda Parameter Count In An Assignment",
+                        errorPath + "lambdaCountInReassignment.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Num'. Lambda has 2 parameter(s)");
+        addTestFromFile("MYT-744 Lambda Parameter Count In A Generic Call",
+                        errorPath + "lambdaCountInGenericCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+        addTestFromFile("MYT-744 Lambda Parameter Count In Generic Code",
+                        errorPath + "lambdaCountInGenericReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+        addTestFromFile("MYT-744 Lambda For Two Methods In An Argument",
+                        errorPath + "lambdaNotFunctionalInArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign lambda to non-functional interface 'Two'");
+        addTestFromFile("MYT-744 Lambda For A Class",
+                        errorPath + "lambdaForClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'Zed' is a class");
+        addTestFromFile("MYT-744 Lambda For A Promise",
+                        errorPath + "lambdaForPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'Promise<Zed>' is a class");
+        addTestFromFile("MYT-744 Lambda For An Array",
+                        errorPath + "lambdaForArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'Num[]' is an array");
+        addTestFromFile("MYT-744 Lambda For A Type Parameter",
+                        errorPath + "lambdaForTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'T' is a type parameter");
+        addTestFromFile("MYT-744 Lambda Parameters In A Generic Return",
+                        errorPath + "lambdaInGenericReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' not found on type parameter 'T'");
+        addTestFromFile("MYT-744 Lambda Parameters In A Generic Field",
+                        errorPath + "lambdaInGenericField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' not found on type parameter 'T'");
     }
 }

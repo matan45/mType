@@ -56,8 +56,6 @@ namespace vm::compiler::visitors
         // function) or an error.
         AssignmentTarget resolveAssignmentTarget(const std::string& name) const;
         void validateClassOrInterfaceType(ast::AssignmentNode* node);
-        void validateLambdaAssignment(ast::AssignmentNode* node, bool isReassignment,
-                                     const std::string& existingClassName);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitDefaultValue(ast::AssignmentNode* node);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,

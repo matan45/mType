@@ -164,14 +164,13 @@ namespace vm::compiler::visitors
     {
         // Each element compiles under its own element type (a nested literal
         // then takes the inner array type), not the whole array's type.
-        const auto elementContext = ExpectedTypeScope::forArrayElement(elementType);
         const auto& elements = node->getElements();
         for (size_t i = 0; i < elements.size(); ++i) {
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);  // Duplicate array reference
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(i))), node);
             {
-                ExpectedTypeScope scope(ctx, elementContext);
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(elements[i].get(), elementType));
                 elements[i]->accept(ctx.visitor);
             }
             // MYT-606: an int element of a float literal is stored as a float.
@@ -211,7 +210,7 @@ namespace vm::compiler::visitors
             validateElementStore(node, elementType);
             {
                 // MYT-606: a literal row takes the row type (`grid[0] = [1, 2]`).
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(node->getValue(), elementType));
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, node->getValue(), elementType));
                 node->getValue()->accept(ctx.visitor);
             }
             // MYT-649: `a[i] = boxed` on a string[] stores the string.

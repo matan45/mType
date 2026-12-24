@@ -447,7 +447,7 @@ namespace vm::compiler::visitors
         const std::string returnType = effectiveReturnType();
         {
             // MYT-606: a returned literal is built as the return type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(returnValue, returnType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, returnValue, returnType));
             returnValue->accept(ctx.visitor);
         }
         // MYT-606: `return 2;` from a float function returns a float.

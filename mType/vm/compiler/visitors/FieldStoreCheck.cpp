@@ -140,7 +140,7 @@ namespace vm::compiler::visitors
         {
             return types::ExpectedTypeContext::none();
         }
-        return ExpectedTypeScope::forLiteral(value, fieldTypeName(receiverType, fieldName));
+        return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
     }
 
     void FieldStoreCheck::validateStore(const std::string& receiverType,

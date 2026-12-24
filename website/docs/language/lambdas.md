@@ -121,6 +121,17 @@ A lambda made in a generic function keeps that call's type arguments: `function 
 
 ## Functional Interfaces
 
+Wherever a lambda stands (a declaration, an assignment, an argument, a field, an array element, a `return`), the type it is given to must be an interface with exactly one method, and the lambda must have as many parameters as that method. `Object` takes any lambda. Everything else is a compile error:
+
+```mtype
+function use(BiFunction f): void { }
+
+use(a -> a);                 // compile error: the method has two parameters
+Box box = a -> a;            // compile error: Box is a class
+```
+
+A lambda whose expression is itself a lambda needs parentheses: `() -> (x -> x + 1)`.
+
 The standard library provides ready-made SAM interfaces:
 
 - `Function<T, R>` — `apply(T): R`
