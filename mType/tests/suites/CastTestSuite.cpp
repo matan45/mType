@@ -244,7 +244,7 @@ namespace tests::testSuite
         // declared generic parameter of an enclosing class, and any
         // normally-constructed instance of such a class has its bindings
         // populated at `new Foo<T>(...)` time. The defensive error in
-        // TypeExecutor::resolveTypeParameter is still there, but it isn't
+        // TypeExecutor::isInstanceOfBoundType is still there, but it isn't
         // reachable through ordinary mType source, so there's no user-facing
         // test for it.
         addTestFromFile("isClassOf Malformed Parameterized",
@@ -577,6 +577,32 @@ namespace tests::testSuite
                         errorPath + "castNullToString.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast null to string");
+
+        // === MYT-741: a cast reads its type parameters like isClassOf ===
+        addOutputVerificationTest("MYT-741 Cast With Open Type Arguments",
+                        passPath + "castOpenArguments.mt");
+        addMtcRoundTripTest("MYT-741 Cast With Open Type Arguments (.mtc)",
+                        passPath + "castOpenArguments.mt");
+        addOutputVerificationTest("MYT-741 Cast With Open Type Arguments, Hot",
+                        passPath + "castOpenArgumentsHotLoop.mt");
+        addOutputVerificationTest("MYT-741 Cast To A Parameter Named Like A Class",
+                        passPath + "castParameterNamedLikeClass.mt");
+        addOutputVerificationTest("MYT-741 Cast To A Promise Type Argument",
+                        passPath + "castPromiseArgument.mt");
+        addOutputVerificationTest("MYT-741 Cast To An Unbound Parameter",
+                        passPath + "castUnboundParameter.mt");
+        addOutputVerificationTest("MYT-741 Cast To The Parameter Of The Running Code",
+                        passPath + "castParameterOfRunningCode.mt");
+        addOutputVerificationTest("MYT-741 Cast To An Array Is An Array",
+                        passPath + "castToArrayStaticType.mt");
+        addTestFromFile("MYT-741 Cast Mismatch In A Written Argument",
+                        errorPath + "castOpenArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Pair<Apple, Apple> to Pair<Pear, Apple>");
+        addTestFromFile("MYT-741 Cast Mismatch In An Open Array",
+                        errorPath + "castOpenArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot cast Apple[] to Pear[]");
 
         // === (Int) null is null, as (Pet) null ===
         addOutputVerificationTest("Cast Null To A Box Class",

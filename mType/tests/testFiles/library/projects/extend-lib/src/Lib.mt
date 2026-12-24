@@ -82,6 +82,18 @@ class LibHolder<T> {
     }
 }
 
+// MYT-741: casts to types that name the library's own type parameter.
+class LibCasts {
+    public static function <T> isHolderOf(Object o): bool {
+        try {
+            LibHolder<T> holder = (LibHolder<T>) o;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}
+
 class LibRunner {
     public int k;
 

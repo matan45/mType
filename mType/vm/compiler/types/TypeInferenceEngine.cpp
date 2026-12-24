@@ -223,6 +223,10 @@ namespace vm::compiler::types
             if (targetTypeName == "float") return value::ValueType::FLOAT;
             if (targetTypeName == "string") return value::ValueType::STRING;
             if (targetTypeName == "bool") return value::ValueType::BOOL;
+            // MYT-741: `return (T[]) o;` did not fit the return type T[].
+            if (::types::TypeConversionUtils::hasArraySuffix(targetTypeName) || targetTypeName.starts_with("Array<")) {
+                return value::ValueType::ARRAY;
+            }
             return value::ValueType::OBJECT;
         }
         return value::ValueType::VOID;

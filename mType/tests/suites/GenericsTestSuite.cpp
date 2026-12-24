@@ -600,8 +600,8 @@ namespace tests::testSuite
         addOutputVerificationTest("Generic Param Shadowing",
                     passPath + "genericParamShadowing.mt");
         // MYT-222 resolved — `(T)this` cast against a generic type-parameter
-        // resolves through TypeExecutor::handleCastTypeParam, dispatched via
-        // resolveTypeParameter against the receiver's class-level bindings.
+        // resolves through TypeExecutor::handleCastTypeParam against the
+        // receiver's class-level bindings.
         addOutputVerificationTest("CRTP Self Referential",
                     passPath + "crtpSelfReferential.mt");
         addOutputVerificationTest("Empty Generic Array",

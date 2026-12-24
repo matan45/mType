@@ -38,6 +38,15 @@ namespace vm::compiler::visitors
             }
             return out;
         }
+
+        // Emits `open` for a type that names a type parameter in scope, which
+        // the VM reads through its binding, else `closed`.
+        void emitTypeOp(CompilerContext& ctx, bytecode::OpCode closed, bytecode::OpCode open,
+                        const std::string& typeText, ast::ASTNode* node)
+        {
+            const uint64_t typeIndex = ctx.program.getConstantPool().addString(runtimeTypeSpelling(typeText));
+            ctx.emitter.emitWithLocation(mentionsTypeParamInScope(ctx, typeText) ? open : closed, typeIndex, node);
+        }
     }
 
     bool isTypeParamInScope(const CompilerContext& ctx, const std::string& name)
@@ -163,10 +172,12 @@ namespace vm::compiler::visitors
 
     void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node)
     {
-        const auto op = mentionsTypeParamInScope(ctx, typeText) ? bytecode::OpCode::INSTANCEOF_TYPEPARAM
-                                                                : bytecode::OpCode::INSTANCEOF;
-        const uint64_t typeIndex = ctx.program.getConstantPool().addString(runtimeTypeSpelling(typeText));
-        ctx.emitter.emitWithLocation(op, typeIndex, node);
+        emitTypeOp(ctx, bytecode::OpCode::INSTANCEOF, bytecode::OpCode::INSTANCEOF_TYPEPARAM, typeText, node);
+    }
+
+    void emitCast(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node)
+    {
+        emitTypeOp(ctx, bytecode::OpCode::CAST, bytecode::OpCode::CAST_TYPEPARAM, typeText, node);
     }
 
     void emitBindTypeArgs(CompilerContext& ctx,

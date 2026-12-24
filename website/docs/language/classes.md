@@ -226,7 +226,11 @@ is not an instance of the target:
 - A downcast succeeds only if the object really is of the target class:
   `(Derived) new Base(1)` fails, like `isClassOf`.
 - A cast to a generic type compares type arguments, which are invariant:
-  a `Box<Tag>` cannot be cast to `Box<Num>`.
+  a `Box<Tag>` cannot be cast to `Box<Num>`. In generic code a type parameter
+  stands for its type argument: `(Pair<Num, T>) o` compares both arguments, and
+  `(T[]) o` the element type.
+- A cast to a generic type without type arguments compares only the class.
+  Use it where any type argument will do: `List<T> that = (List) other;`.
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
   (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
