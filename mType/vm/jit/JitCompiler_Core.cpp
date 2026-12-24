@@ -25,14 +25,6 @@ namespace vm::jit
             return false;
         }
 
-        // MYT-291 workaround: asmjit's cc.finalize() crashes (0xC0000005)
-        // when a non-OSR function combines a regular loop (LOOP_START +
-        // JUMP_BACK) with a cascading short-circuit OR/AND chain of three
-        // or more JUMP_IF_*_OR_POPs. Reproduces in examples/code-editor's
-        // JsonCursor::skipWs. The IR survives emitFunctionBody; the crash
-        // is inside asmjit's own register allocator / assembler pass on
-        // the loop back-edge. Keep this narrow so unrelated loop/call
-        // functions and OSR-compiled top-level loops can still use the JIT.
         for (size_t ip = meta.startOffset; ip < endOffset; ++ip)
         {
             const auto& instr = program.getInstruction(ip);
@@ -42,9 +34,6 @@ namespace vm::jit
                 return false;
             }
         }
-        if (endOffset > meta.startOffset &&
-            hasUnsafeOrPopLoopShape(program, meta.startOffset, endOffset - 1))
-            return false;
         // MYT-291 follow-up: JsonNode::parseObject exposed a second unsafe
         // function-level shape: a regular loop with several boxed early
         // RETURN_VALUE exits returning the same object local. Until the

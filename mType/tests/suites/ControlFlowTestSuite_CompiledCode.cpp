@@ -19,5 +19,7 @@ namespace tests::testSuite
                                   passPath + "jitBoxedValueAsRawOperand.mt");
         addOutputVerificationTest("MYT-738 Array Length After A Loop Reassigns The Array",
                                   passPath + "jitArrayLengthAfterReassign.mt");
+        addOutputVerificationTest("MYT-738 Compiled Loop With A Chain Of Conditions",
+                                  passPath + "jitShapeOrChainInLoop.mt");
     }
 }
