@@ -13,6 +13,7 @@
 #include "../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../ast/utils/ImportClosure.hpp"
+#include "../../types/TypeConversionUtils.hpp"
 
 namespace optimizer::passes
 {
@@ -43,6 +44,37 @@ namespace optimizer::passes
             return registry;
         }
 
+        // The classes of `program`, each after its parent when that is one of
+        // them: the parent's generated constructors decide what the class gets.
+        std::vector<ClassNode*> parentsFirst(const ProgramNode& program)
+        {
+            std::vector<ClassNode*> declared;
+            std::unordered_map<std::string, ClassNode*> byName;
+            for (const auto& stmt : program.getStatements())
+            {
+                auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
+                if (!classNode) continue;
+                declared.push_back(classNode);
+                byName.emplace(classNode->getClassName(), classNode);
+            }
+
+            std::vector<ClassNode*> ordered;
+            std::unordered_set<const ClassNode*> placed;
+            for (auto* classNode : declared)
+            {
+                std::vector<ClassNode*> chain;
+                while (classNode && placed.insert(classNode).second)
+                {
+                    chain.push_back(classNode);
+                    const auto parent = byName.find(
+                        ::types::TypeConversionUtils::extractBaseTypeName(classNode->getParentClassName()));
+                    classNode = parent == byName.end() ? nullptr : parent->second;
+                }
+                ordered.insert(ordered.end(), chain.rbegin(), chain.rend());
+            }
+            return ordered;
+        }
+
         std::vector<const FieldNode*> concatFields(
             const std::vector<const FieldNode*>& a,
             const std::vector<const FieldNode*>& b)
@@ -64,6 +96,7 @@ namespace optimizer::passes
     void LombokSynthesisPass::processClass(
         ClassNode* classNode,
         const ClassRegistry& registry,
+        const environment::Environment& environment,
         const shared::GeneratedCodePlace& place,
         std::vector<std::unique_ptr<ASTNode>>& newClasses,
         std::unordered_set<std::string>& queuedBuilders)
@@ -161,7 +194,12 @@ namespace optimizer::passes
             for (const auto* f : own)
                 if (f->getIsFinal()) required.push_back(f);
 
-            const bool shouldGenerate = !required.empty() || classNode->getConstructorCount() == 0;
+            // It calls no parent constructor, so a class with another one does
+            // without it where the parent needs arguments.
+            const bool hasOther = classNode->getConstructorCount() > 0 || wantNoArgs || wantAllArgs || wantBuilder;
+            const bool shouldGenerate =
+                (!required.empty() || classNode->getConstructorCount() == 0) &&
+                !(hasOther && LombokPolicy::parentNeedsArguments(classNode, registry, environment));
             if (shouldGenerate)
             {
                 auto ptypes = LombokPolicy::toParameterTypes(required);
@@ -255,11 +293,9 @@ namespace optimizer::passes
         for (auto* module : programs)
         {
             std::vector<std::unique_ptr<ASTNode>> newClasses;
-            for (const auto& stmt : module->getStatements())
+            for (auto* classNode : parentsFirst(*module))
             {
-                auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
-                if (!classNode) continue;
-                processClass(classNode, registry, place, newClasses, queuedBuilders);
+                processClass(classNode, registry, *context.getEnvironment(), place, newClasses, queuedBuilders);
             }
 
             // Append companion builder classes after the walk (iterator

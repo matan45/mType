@@ -1,0 +1,20 @@
+base field 1
+Base()
+kid field 2
+Kid(int)
+Kid()
+1 2 5
+base field 3
+Base()
+kid field 4
+Kid(int)
+Kid()
+Kid(string)
+3 4 6
+base field 5
+Base()
+kid field 6
+Kid(int)
+Twin(string)
+twin 5 6 9
+9015000

@@ -56,6 +56,10 @@ namespace ast::nodes::classes
         [[nodiscard]] SuperConstructorCallNode* getSuperInitializer() const noexcept;
         [[nodiscard]] bool hasSuperInitializer() const noexcept;
 
+        // Whether the first statement is `this(...)`: the constructor it calls
+        // runs the parent's constructor and the field initializers.
+        [[nodiscard]] bool startsWithThisCall() const;
+
         AccessModifier getAccessModifier() const;
         void setAccessModifier(AccessModifier modifier);
 

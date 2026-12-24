@@ -16,6 +16,7 @@
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
+#include "../../../mType/optimizer/passes/lombok/LombokPolicy.hpp"
 #include "../../../mType/value/ValueType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 #include "TypeNames.hpp"
@@ -245,6 +246,12 @@ void SymbolRegistrationVisitor::processClassNode(ast::ASTNode* node) {
                 ctor->getParametersWithTypes(),
                 ctor->getBody(),
                 ctor->getAccessModifier()));
+        }
+        // An imported file has not been through the Lombok pass.
+        if (classNode->hasAnnotation("NoArgsConstructor") && !classDef->getConstructors().empty()
+            && !optimizer::passes::lombok::LombokPolicy::hasNoArgConstructor(classNode)) {
+            classDef->addConstructor(std::make_shared<runtimeTypes::klass::ConstructorDefinition>(
+                std::vector<std::pair<std::string, value::ParameterType>>{}, nullptr));
         }
 
         environment_->registerClass(className, classDef);

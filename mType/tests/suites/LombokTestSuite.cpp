@@ -250,6 +250,16 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-742 @Data on classes with many fields (.mtc)",
                             passPath + "data_many_fields_pass.mt");
 
+        // The constructor of @Data and a parent that needs arguments.
+        addOutputVerificationTest("@Data on a child of a parent that needs arguments",
+                                  passPath + "data_parent_needs_arguments_pass.mt");
+        addMtcRoundTripTest("@Data on a child of a parent that needs arguments (.mtc)",
+                            passPath + "data_parent_needs_arguments_pass.mt");
+        addTestFromFile("Only @Data on a child of a parent that needs arguments",
+                        errorPath + "data_parent_needs_arguments_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "data_parent_needs_arguments_error.mt:7:2: The constructor of 'Kid' needs ': super(...)'");
+
         addPlaceTests();
     }
 

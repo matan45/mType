@@ -459,7 +459,31 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Missing Super Call Error",
                         errorPath + "missingSuper.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "missingSuper.mt:18:5: The constructor of 'Car' needs ': super(...)' after its parameters: "
+                        "'Vehicle' has no constructor without parameters");
+        addTestFromFile("Missing Super Call Of A Class Without A Constructor",
+                        errorPath + "missingSuperNoConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingSuperNoConstructor.mt:7:16: Class 'Pet' needs a constructor with ': super(...)': "
+                        "'Animal' has no constructor without parameters");
+        addTestFromFile("Missing Super Call With A Generic Parent",
+                        errorPath + "missingSuperGenericParent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingSuperGenericParent.mt:12:12: The constructor of 'Box' needs ': super(...)'");
+        addTestFromFile("Missing Super Call Of An Exception Class",
+                        errorPath + "missingSuperException.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingSuperException.mt:10:12: The constructor of 'DiskException' needs ': super(...)'");
+        addTestFromFile("Super Call Beside This",
+                        errorPath + "superBesideThis.mt",
+                        TestType::ERROR_EXPECTED,
+                        "superBesideThis.mt:7:12: The constructor of 'Kid' starts with 'this(...)', "
+                        "which runs the one of 'Base': remove ': super(...)'");
+        addOutputVerificationTest("Parents Created Without Arguments", passPath + "implicitSuperParents.mt");
+        addMtcRoundTripTest("Parents Created Without Arguments (.mtc)", passPath + "implicitSuperParents.mt");
+        addOutputVerificationTest("This Call Runs The Parent Once", passPath + "thisRunsParentOnce.mt");
+        addMtcRoundTripTest("This Call Runs The Parent Once (.mtc)", passPath + "thisRunsParentOnce.mt");
         addTestFromFile("Invalid Super Placement Error",
                         errorPath + "invalidSuper.mt",
                         TestType::ERROR_EXPECTED);

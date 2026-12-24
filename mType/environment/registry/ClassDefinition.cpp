@@ -1,4 +1,5 @@
 #include "ClassDefinition.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include "../../value/ValueShim.hpp"
@@ -79,6 +80,13 @@ namespace runtimeTypes::klass
     const std::vector<std::shared_ptr<ConstructorDefinition>>& ClassDefinition::getConstructors() const
     {
         return constructors;
+    }
+
+    bool ClassDefinition::hasConstructorWithoutParameters() const
+    {
+        return constructors.empty() || std::any_of(constructors.begin(), constructors.end(), [](const auto& constructor) {
+            return constructor->getParameterCount() == 0;
+        });
     }
 
     void ClassDefinition::addInstanceField(const std::string& name, std::shared_ptr<FieldDefinition> field)
