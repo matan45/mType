@@ -247,6 +247,9 @@ namespace vm::bytecode
             case OpCode::CHECK_TYPE:
                 return 1;
 
+            case OpCode::LAMBDA:
+                return 5;
+
             // Default 0 preserves existing defensive checks for unaudited opcodes.
             default:
                 return 0;
@@ -282,6 +285,11 @@ namespace vm::bytecode
                         " operand(s) from caseCount but has " +
                         std::to_string(instr.numOperands()));
                 }
+            }
+            if (instr.opcode == OpCode::LAMBDA && !lambdaInterfaceTable.contains(instr.operandAt(3)))
+            {
+                throw std::runtime_error("Bytecode validation: LAMBDA at instruction " + std::to_string(ip) +
+                                         " names an interface the program does not list");
             }
         }
     }

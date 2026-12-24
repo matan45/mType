@@ -66,6 +66,10 @@ namespace vm::compiler::visitors
         // in an async function; "" outside a function or for `auto`.
         std::string effectiveReturnType() const;
 
+        // MYT-744: the same for a lambda whose results are not checked, "auto":
+        // the type a lambda it returns is made for, `Fn<T, T>` in generic code.
+        std::string uncheckedReturnType() const;
+
         // The returned value: auto-boxed or auto-unboxed when that applies,
         // otherwise compiled for the return type (MYT-606).
         void compileReturnValue(ast::ASTNode* returnValue);

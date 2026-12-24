@@ -508,6 +508,7 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'nope' not found on type parameter 'T'");
         addInheritedMethodTests();
+        addInterfaceTests();
     }
 
     void LambdaTestSuite::addInheritedMethodTests()
@@ -540,6 +541,19 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Null For The Stricter Of Two Inherited Methods",
                         errorPath + "myt744InheritedMethodNull.mt",
                         TestType::ERROR_EXPECTED,
-                        "null");
+                        "Cannot return nullable value from function with non-nullable return type 'Int'");
+    }
+
+    void LambdaTestSuite::addInterfaceTests()
+    {
+        // === MYT-744: a lambda knows its interface at run time ===
+        addOutputVerificationTest("MYT-744 The Interface Of A Lambda",
+                        passPath + "myt744LambdaInterface.mt");
+        addMtcRoundTripTest("MYT-744 The Interface Of A Lambda (.mtc)",
+                        passPath + "myt744LambdaInterface.mt");
+        addTestFromFile("MYT-744 Cast To Another Interface",
+                        errorPath + "myt744LambdaCastWrongInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast a lambda for Num to Printer");
     }
 }

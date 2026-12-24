@@ -59,6 +59,11 @@ namespace vm::compiler::visitors
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);
 
+    // Whether every name in `typeText` means something in the code being
+    // compiled: a class, an interface, a built-in type or a type parameter in
+    // scope. The type parameters of a callee do not.
+    bool namesKnownTypes(const CompilerContext& ctx, const std::string& typeText);
+
     // Emits the test `value isClassOf typeText` for the value on the stack.
     // A type that mentions a type parameter in scope ("T", "Pair<T>", "T[]")
     // is read through the parameter's binding at run time.

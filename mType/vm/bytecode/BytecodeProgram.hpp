@@ -16,6 +16,7 @@
 #include <iosfwd>
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
+#include "LambdaInterfaceTable.hpp"
 #include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
 #include "../../value/ValueType.hpp"
@@ -523,6 +524,7 @@ namespace vm::bytecode
         std::vector<InterfaceMetadata> interfaces;
         std::vector<AnnotationDeclData> annotationDeclarations;
         std::vector<std::string> staticInitializerFunctions;
+        LambdaInterfaceTable lambdaInterfaceTable;
         std::vector<GlobalVariableMetadata> globalVariables;
         ExceptionTable globalExceptionTable;
         size_t entryPoint;
@@ -872,6 +874,9 @@ namespace vm::bytecode
 
         void addStaticInitializerFunction(const std::string& functionName);
         const std::vector<std::string>& getStaticInitializerFunctions() const;
+
+        LambdaInterfaceTable& lambdaInterfaces() { return lambdaInterfaceTable; }
+        const LambdaInterfaceTable& lambdaInterfaces() const { return lambdaInterfaceTable; }
 
         bool hasAsyncFunctions() const;
         bool hasAwaitInstructions() const;

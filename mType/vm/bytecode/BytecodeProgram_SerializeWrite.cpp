@@ -93,6 +93,7 @@ namespace vm::bytecode
         writeAnnotationDeclarations(out);
         // MYT-290: static-initializer function names.
         BytecodeIOHelper::writeStringVector(out, staticInitializerFunctions);
+        lambdaInterfaceTable.write(out);
         // Top-level local names enable debugger variable inspection.
         BytecodeIOHelper::writeStringVector(out, topLevelLocalNames);
 

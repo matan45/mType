@@ -25,4 +25,7 @@ function <T> count(T a, int b): string { return "two " + b; }
 function <T> kind(Crate<T> c): string { return "crate"; }
 function <T> kind(T[] a): string { return "array of " + a.length; }
 function kind(Grower g): string { return "grower " + g.grow(1).grams; }
+function grower(): Object { Grower g = grams -> new Apple(grams); return g; }
+function <T> shower(string text): Object { return (Shower<T>) (value -> text); }
+function isGrower(Object o): bool { return o isClassOf Grower; }
 function async later(float f): Promise<Part> { return new Part(f / 4); }

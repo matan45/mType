@@ -1,5 +1,4 @@
 #include "ExpectedTypeScope.hpp"
-#include <algorithm>
 #include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
@@ -85,13 +84,8 @@ namespace vm::compiler::visitors
         {
             return expected;
         }
-        const auto names = ::types::TypeConversionUtils::typeIdentifiers(expected.expectedClassName);
-        const bool allKnown = std::all_of(names.begin(), names.end(), [&context](const std::string& name) {
-            return isTypeParamInScope(context, name) || context.env->findClass(name) || context.env->findInterface(name) ||
-                name == "Promise" ||
-                ::types::TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT;
-        });
-        return allKnown ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
+        return namesKnownTypes(context, expected.expectedClassName)
+            ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArgument(ast::ASTNode* argument, const std::string& parameterType)

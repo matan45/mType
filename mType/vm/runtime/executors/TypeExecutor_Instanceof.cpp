@@ -1,4 +1,5 @@
 #include "TypeExecutor.hpp"
+#include "../utils/LambdaInterface.hpp"
 #include "../utils/RuntimeSubtypeChecker.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../utils/NullCheckUtils.hpp"
@@ -41,7 +42,7 @@ namespace vm::runtime
         if (value::isValueObject(val)) {
             return checkInstanceofValueObject(val, targetTypeName, env);
         }
-        return false;
+        return value::isLambda(val) && utils::LambdaInterface::isInstance(val, targetTypeName, env);  // MYT-744
     }
 
     bool TypeExecutor::isSameArrayType(const std::string& arrayType, const std::string& targetType)

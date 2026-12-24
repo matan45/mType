@@ -14,5 +14,6 @@ namespace tests::testSuite
         void setupTests() override;
     private:
         void addInheritedMethodTests();
+        void addInterfaceTests();
     };
 }

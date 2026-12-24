@@ -56,7 +56,7 @@ if (element != null) {
 }
 ```
 
-Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class, a promise the built-in `Promise` class. `getClass()` is built in: it compiles to one native call, and `Object.getClass()` is final. On `null` it throws a `NullPointerException` a `catch` can take, as any other method does.
+Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class (its interface answers `isInstance`), a promise the built-in `Promise` class. `getClass()` is built in: it compiles to one native call, and `Object.getClass()` is final. On `null` it throws a `NullPointerException` a `catch` can take, as any other method does.
 
 ```mtype fixture=reflect/getClassOfValues.mt
 import * from "lib/reflect/Class.mt";
@@ -342,7 +342,7 @@ for (Parameter p : greet.getParameters()) {
 
 - **Static fields** take `null` as the receiver (any receiver is ignored, as in Java).
 - **Instance fields** need an instance of the declaring class; `null` or an object of another class throws `IllegalArgumentException`. The slot is the declaring class's own, so the `Field` of a shadowed `Base.tag` reads and writes `Base`'s slot. A field of a value-class instance can be read; writing one throws `UnsupportedOperationException` (value objects are copied, so the write would be lost).
-- **Values** are converted as an `invoke` argument is: `int` widens to `float`, `int` and `Int` box and unbox, a lambda fits a functional-interface field, `null` only goes into a field declared `?`. A field of type `T` takes the type argument of the closed type it was looked up through (`Int` for `Holder<Int>`), else anything. Anything else throws `IllegalArgumentException` and the field keeps its value.
+- **Values** are converted as an `invoke` argument is: `int` widens to `float`, `int` and `Int` box and unbox, a lambda fits a field of the interface it was made for (one made for no interface fits any functional one), `null` only goes into a field declared `?`. A field of type `T` takes the type argument of the closed type it was looked up through (`Int` for `Holder<Int>`), else anything. Anything else throws `IllegalArgumentException` and the field keeps its value.
 - **Access**: a private or protected field needs `setAccessible(true)` first (reflection has no caller context, so protected is treated like private), otherwise `IllegalAccessException`.
 - **Final fields**: an instance final can be written only after `setAccessible(true)`; a static final is never written (`IllegalAccessException`), because its class initializer owns it and annotation arguments fold its value at compile time.
 

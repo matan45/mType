@@ -38,6 +38,15 @@ namespace vm::compiler::visitors
             innerType.erase(innerType.find_last_not_of(" \t") + 1);
             return true;
         }
+
+        // What a function that declares `returnType` returns: no `?`, and
+        // the X of an async function's Promise<X>.
+        std::string resultType(const std::string& returnType, bool isAsync)
+        {
+            const std::string declared = ::types::TypeConversionUtils::stripNullable(returnType);
+            std::string promiseInnerType;
+            return isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType) ? promiseInnerType : declared;
+        }
     }
 
     void FunctionCompiler::validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue)
@@ -288,7 +297,8 @@ namespace vm::compiler::visitors
         const std::string returnType = effectiveReturnType();
         {
             // MYT-606: a returned literal is built as the return type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, returnValue, returnType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(
+                ctx, returnValue, returnType.empty() ? uncheckedReturnType() : returnType));
             returnValue->accept(ctx.visitor);
         }
         // MYT-606: `return 2;` from a float function returns a float.
@@ -302,16 +312,16 @@ namespace vm::compiler::visitors
             return "";
         }
         const auto& frame = ctx.functionFrameManager.currentFrame();
-        if (frame.returnType == "auto")
+        return frame.returnType == "auto" ? "" : resultType(frame.returnType, frame.isAsync);
+    }
+
+    std::string FunctionCompiler::uncheckedReturnType() const
+    {
+        if (!ctx.functionFrameManager.isInFunction())
         {
             return "";
         }
-        const std::string declared = ::types::TypeConversionUtils::stripNullable(frame.returnType);
-        std::string promiseInnerType;
-        if (frame.isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType))
-        {
-            return promiseInnerType;
-        }
-        return declared;
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        return resultType(frame.uncheckedReturnType, frame.isAsync);
     }
 }

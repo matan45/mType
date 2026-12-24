@@ -7,6 +7,7 @@
 #include "../../compiler/types/SupertypeProjector.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -58,10 +59,9 @@ namespace vm::runtime::utils
                               [&env](const std::string& a, const std::string& b) { return agree(a, b, env); });
         }
 
-        // "Box<*>" for a generic class that recorded no arguments.
-        std::string withArguments(const runtimeTypes::klass::ClassDefinition& classDef, const std::string& receiverType)
+        // "Box<*>" for a generic type that recorded no arguments.
+        std::string withArguments(size_t count, const std::string& receiverType)
         {
-            const size_t count = classDef.getGenericParameters().size();
             if (count == 0 || receiverType.find('<') != std::string::npos)
             {
                 return receiverType;
@@ -104,18 +104,29 @@ namespace vm::runtime::utils
                                     const std::string& targetType,
                                     const environment::Environment* env)
     {
-        if (RuntimeSubtypeChecker::isInstance(classDef, receiverType, targetType, env))
-        {
-            return true;
-        }
+        // Telling a final miss from an open one is only paid for on the way to
+        // an error.
+        return RuntimeSubtypeChecker::isInstance(classDef, receiverType, targetType, env) ||
+               mayFit(receiverType, classDef.getGenericParameters().size(), targetType, env);
+    }
+
+    bool CastCompatibility::canCastInterface(const std::string& interfaceType, const std::string& targetType,
+                                             const environment::Environment* env)
+    {
+        const auto definition = env ? env->findInterface(TypeConversionUtils::extractBaseTypeName(interfaceType)) : nullptr;
+        return RuntimeSubtypeChecker::isSubtype(interfaceType, targetType, env) ||
+               (definition && mayFit(interfaceType, definition->getGenericParameters().size(), targetType, env));
+    }
+
+    bool CastCompatibility::mayFit(const std::string& type, size_t parameterCount, const std::string& targetType,
+                                   const environment::Environment* env)
+    {
         if (!env || targetType.find('<') == std::string::npos)
         {
             return false;
         }
-        // A miss with every argument known is final; with unknown ones it is
-        // not. Telling them apart is only paid for on the way to an error.
         const auto seen = compiler::types::SupertypeProjector(*env).project(
-            withArguments(classDef, RuntimeSubtypeChecker::comparedName(receiverType)),
+            withArguments(parameterCount, RuntimeSubtypeChecker::comparedName(type)),
             TypeConversionUtils::extractBaseTypeName(RuntimeSubtypeChecker::comparedName(targetType)));
         return seen && mayBeSameType(*seen, targetType, env);
     }

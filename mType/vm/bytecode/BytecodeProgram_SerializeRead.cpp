@@ -41,6 +41,7 @@ namespace vm::bytecode
         program.readAnnotationDeclarations(in);
         // MYT-290: static-initializer function names.
         program.staticInitializerFunctions = BytecodeIOHelper::readStringVector(in);
+        program.lambdaInterfaceTable.read(in);
         // Top-level local names enable debugger variable inspection.
         program.topLevelLocalNames = BytecodeIOHelper::readStringVector(in);
         program.topLevelLocalCount = program.topLevelLocalNames.size();

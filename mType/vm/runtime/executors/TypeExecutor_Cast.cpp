@@ -3,6 +3,7 @@
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/CastCompatibility.hpp"
+#include "../utils/LambdaInterface.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
@@ -164,7 +165,7 @@ namespace vm::runtime
         // MYT-208: accept STACK_OBJECT — `(Point) p` on a stack-promoted local
         // is valid and cheap; raw pointer access is enough for the cast.
         if (!value::isAnyObject(val)) {
-            throwCastError("Cannot cast primitive type to " + targetTypeName);
+            return castLambda(val, targetTypeName);
         }
 
         auto* obj = value::asObjectInstanceRaw(val);
@@ -176,13 +177,24 @@ namespace vm::runtime
         // (a string built from the bindings) is only needed otherwise.
         const auto* classDef = obj->getClassDefinitionRaw();
         const std::string receiverType = rawTarget ? classDef->getName() : reconstructObjectFullType(obj);
-        if (utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
-            // Cast is a runtime type check — preserve the original Value's tag
-            // (OBJECT or STACK_OBJECT). Returning the raw `obj` pointer here
-            // would silently match Value(bool) via pointer→bool decay.
-            return val;
+        if (!utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
+            throwIncompatibleCastError(rawTarget ? reconstructObjectFullType(obj) : receiverType, targetTypeName);
         }
-        throwIncompatibleCastError(rawTarget ? reconstructObjectFullType(obj) : receiverType, targetTypeName);
+        // The original value, for its tag (OBJECT or STACK_OBJECT): the raw
+        // `obj` would silently match Value(bool) via pointer→bool decay.
+        return val;
+    }
+
+    // MYT-744: a lambda is what it was made for, whatever holds it now.
+    value::Value TypeExecutor::castLambda(const value::Value& val, const std::string& targetTypeName) {
+        if (!value::isLambda(val)) {
+            throwCastError("Cannot cast primitive type to " + targetTypeName);
+        }
+        if (!utils::LambdaInterface::canCast(val, targetTypeName, environment.get())) {
+            const std::string type = utils::LambdaInterface::of(*value::asLambda(val));
+            throwCastError("Cannot cast " + (type.empty() ? "a lambda" : "a lambda for " + type) + " to " +
+                           targetTypeName);
+        }
         return val;
     }
 

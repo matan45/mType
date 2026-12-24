@@ -115,6 +115,7 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-552 Async Rejection Unwrapped", passPath + "invokeAsyncRejectionUnwrapped.mt");
         addOutputVerificationTest("MYT-743 Async Target Fails With An Error Of The Run Time",
                                   passPath + "myt743InvokeAsyncError_pass.mt");
+        addOutputVerificationTest("MYT-744 A Lambda As Argument And Field Value", passPath + "myt744LambdaArguments.mt");
         // "Without lib/reflect the original propagates" is host-driven since
         // MYT-555 (setupMyt555Tests).
 

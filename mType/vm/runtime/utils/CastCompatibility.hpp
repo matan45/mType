@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <string>
 
 namespace environment { class Environment; }
@@ -34,6 +35,11 @@ namespace vm::runtime::utils
                             const std::string& targetType,
                             const environment::Environment* env);
 
+        // MYT-744: the same for a value that is only known to implement an
+        // interface: a lambda, by the one it was made for ("Fn<Int, Text>").
+        static bool canCastInterface(const std::string& interfaceType, const std::string& targetType,
+                                     const environment::Environment* env);
+
         // Whether two types, spacing aside, are the same as far as they are
         // known: "Pair<Num,T>" and "Pair<Num,Tag>", "T[]" and "Num[]".
         static bool mayBeSameType(const std::string& left, const std::string& right,
@@ -43,5 +49,11 @@ namespace vm::runtime::utils
         // interface or a built-in type: an unsubstituted type parameter.
         static bool hasUnknownTypeArguments(const std::string& typeName,
                                             const environment::Environment* env);
+
+    private:
+        // A miss with every argument known is final; with unknown ones it is
+        // not. `parameterCount` is that of the class or interface of `type`.
+        static bool mayFit(const std::string& type, size_t parameterCount, const std::string& targetType,
+                           const environment::Environment* env);
     };
 }

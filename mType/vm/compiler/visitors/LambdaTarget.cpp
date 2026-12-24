@@ -53,6 +53,18 @@ namespace vm::compiler::visitors
         return target;
     }
 
+    std::string LambdaTarget::runtimeType(const CompilerContext& ctx)
+    {
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const std::string type = TypeConversionUtils::stripNullable(expected.expectedClassName);
+        const std::string baseName = TypeConversionUtils::extractBaseTypeName(type);
+        if (TypeConversionUtils::hasArraySuffix(type) || !ctx.env->findInterface(baseName))
+        {
+            return "";
+        }
+        return expected.isActive && namesKnownTypes(ctx, type) ? type : baseName;
+    }
+
     std::string LambdaTarget::resolve(const ::types::UnifiedTypePtr& type) const
     {
         return ::types::TypeSubstitutionService().resolveGenericType(type->toString(), bindings);
@@ -81,6 +93,12 @@ namespace vm::compiler::visitors
             type += "?";
         }
         return type;
+    }
+
+    std::string LambdaTarget::uncheckedReturnType() const
+    {
+        const std::string type = signature->returnType ? resolve(signature->returnType) : "";
+        return TypeConversionUtils::hasArraySuffix(type) || namesOwnParameter(type) ? "" : type;
     }
 
     std::string LambdaTarget::asyncReturnType(const CompilerContext& ctx, const std::string& type,
@@ -121,16 +139,21 @@ namespace vm::compiler::visitors
 
     bool LambdaTarget::isKnownType(const CompilerContext& ctx, const std::string& typeText) const
     {
+        const auto identifiers = TypeConversionUtils::typeIdentifiers(typeText);
+        return !mentionsTypeParamInScope(ctx, typeText) && !namesOwnParameter(typeText) &&
+            std::all_of(identifiers.begin(), identifiers.end(), [&](const std::string& name) {
+                return name == "Promise" || name == "void" || name == "Array" ||
+                    TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT ||
+                    ctx.env->findClass(name) || ctx.env->findInterface(name);
+            });
+    }
+
+    bool LambdaTarget::namesOwnParameter(const std::string& typeText) const
+    {
         const auto& own = signature->genericParameters;
         const auto identifiers = TypeConversionUtils::typeIdentifiers(typeText);
-        return !mentionsTypeParamInScope(ctx, typeText) &&
-            std::all_of(identifiers.begin(), identifiers.end(), [&](const std::string& name) {
-                const bool isOwnParameter = std::any_of(own.begin(), own.end(),
-                                                        [&](const auto& parameter) { return parameter.name == name; });
-                return !isOwnParameter &&
-                    (name == "Promise" || name == "void" || name == "Array" ||
-                     TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT ||
-                     ctx.env->findClass(name) || ctx.env->findInterface(name));
-            });
+        return std::any_of(own.begin(), own.end(), [&](const auto& parameter) {
+            return std::find(identifiers.begin(), identifiers.end(), parameter.name) != identifiers.end();
+        });
     }
 }

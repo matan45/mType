@@ -1,0 +1,10 @@
+11
+21
+31
+Argument 1 of Target.num(Num): expected Num, got lambda
+true false false
+4
+open
+true false true
+21
+Cannot set field Target.field of type Num to lambda

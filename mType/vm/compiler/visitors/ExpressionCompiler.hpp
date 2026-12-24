@@ -48,8 +48,8 @@ namespace vm::compiler::visitors
                                        token::TokenType op);
 
         // MYT-744: whether `operand` has an interface type that is a `target`
-        // anyway. Such a cast has nothing to check, and would refuse a lambda,
-        // which does not know its interface at run time.
+        // anyway. Such a cast has nothing to check, and would refuse a lambda
+        // that was made for no interface (reflection passes those on).
         bool isInterfaceUpcast(ast::ASTNode* operand, const std::string& target) const;
 
         // Boxes the primitive literal just compiled into `boxClass`.

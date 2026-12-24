@@ -30,12 +30,12 @@ namespace vm::runtime
         ~LambdaExecutor() = default;
 
         inline void handleLambda(const bytecode::BytecodeProgram::Instruction& instr) {
-            // Operands layout: [lambdaStart, paramCount, captureCount, parentLocalCount, functionNameIdx,
+            // Operands layout: [lambdaStart, paramCount, captureCount, interface, functionNameIdx,
             //                   captureSlot1, ..., captureSlotN,
             //                   paramNameIdx1, ..., paramNameIdxN,
             //                   capturedNameIdx1, ..., capturedNameIdxN,
-            //                   parentNameIdx1, parentSlot1, ...   (programs before MYT-612)
             //                   captureModeWord1, ...]            (MYT-612)
+            // `interface` is a position in the program's LambdaInterfaceTable.
             size_t lambdaStart = instr.inlineOperands[0];
             size_t paramCount = instr.inlineOperands[1];
             size_t captureCount = instr.inlineOperands[2];
@@ -48,6 +48,7 @@ namespace vm::runtime
             lambda->definingProgram = context.program;
             lambda->definingProgramId = context.program->id();
             lambda->definingProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
+            lambda->interfaceType = context.program->lambdaInterfaces().at(instr.operandAt(3));
 
             // MYT-197: intern the constant-pool string once at lambda creation;
             // every subsequent invocation just copies the 4-byte handle.
@@ -74,13 +75,10 @@ namespace vm::runtime
         }
 
     private:
-        // MYT-612: one bit per capture after the names (and after the parent
-        // name/slot pairs older programs carry): set means by value. A program
-        // compiled before has no such words: every capture is by reference.
+        // MYT-612: one bit per capture after the names: set means by value.
         inline void readCaptureModes(const bytecode::BytecodeProgram::Instruction& instr,
-                                     BytecodeLambda& lambda, size_t afterNames) const {
+                                     BytecodeLambda& lambda, size_t modesStart) const {
             const size_t captureCount = lambda.capturedNames.size();
-            const size_t modesStart = afterNames + 2 * static_cast<size_t>(instr.operandAt(3));
             if (captureCount == 0 || instr.numOperands() <= modesStart) {
                 return;
             }

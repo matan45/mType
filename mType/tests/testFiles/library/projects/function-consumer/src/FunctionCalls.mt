@@ -18,11 +18,17 @@ class App {
         print(Tools::holds<Golden>(golden) + " " + Tools::holds<Apple>(golden) + " " + Tools::kind(golden) + " "
             + Tools::half(3) + " " + new Tools().keeps<Golden>(golden));
 
+        // A lambda keeps its interface from one program to the other.
+        Grower mine = g -> new Apple(g + 1);
+        print(isGrower(mine) + " " + isGrower(App::theirs()) + " " + ((Grower) App::theirs()).grow(6).grams + " "
+            + (shower<Apple>("a") isClassOf Shower<Apple>) + " " + (shower<Apple>("a") isClassOf Shower<Part>));
+
         float sum = 0.0;
         for (int i = 0; i < 3000; i++) { sum = sum + half(i % 2); }
         print(sum);
         App::wait();
     }
 
+    public static function theirs(): Object { return grower(); }
     public static function async wait(): Promise<void> { Part part = await later(6); print(part.size); }
 }
