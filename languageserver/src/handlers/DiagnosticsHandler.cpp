@@ -80,8 +80,8 @@ namespace mtype::lsp
         std::string line;
         int lineNumber = 0;
 
-        // Regex to match: import ... from "path"
-        std::regex importRegex("import\\s+.*\\s+from\\s+\"([^\"]+)\"");
+        // import ... from "path" at the start of a line, not in a comment
+        std::regex importRegex("^\\s*import\\s+.*\\s+from\\s+\"([^\"]+)\"");
 
         // Get the directory of the current file
         std::string currentFilePath = UriUtils::uriToFilePath(doc->uri);

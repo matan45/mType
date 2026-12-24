@@ -91,8 +91,6 @@ project "mtype-common"
       "mType/token/**.cpp",
       "mType/constants/**.hpp",
       "mType/constants/**.cpp",
-      "mType/circularDependency/**.hpp",
-      "mType/circularDependency/**.cpp",
       "mType/util/**.hpp",
       "mType/util/**.cpp",
       "mType/errors/SourceLocation.hpp",
@@ -637,7 +635,6 @@ project "mtype-language-server-lib"
       "mType/ast/AccessModifier.cpp",
       "mType/ast/GenericType.cpp",
       "mType/ast/GenericTypeParameter.cpp",
-      "mType/ast/GenericTypeSubstitutionContext.cpp",
       "mType/ast/nodes/**/*.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
       "mType/ast/utils/InterfaceShape.cpp",
@@ -735,10 +732,6 @@ project "mtype-language-server-lib"
       -- MYT-718: which interfaces get a proxy class, for the error about a
       -- missing import of lib/reflect's Proxy.mt.
       "mType/optimizer/passes/proxy/ProxyPolicy.cpp",
-
-      "mType/circularDependency/CircularDependencyDetector.cpp",
-      "mType/circularDependency/DependencyPatternAnalyzer.cpp",
-      "mType/circularDependency/DependencyTypeUtils.cpp",
 
       "mType/value/StringPool.cpp",
       "mType/value/InternedString.cpp",

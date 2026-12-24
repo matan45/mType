@@ -34,7 +34,7 @@ namespace vm::compiler::types
         const std::string& sourceType,
         const std::string& targetBase,
         std::unordered_set<std::string>& visited,
-        int depth) const
+        size_t depth) const
     {
         const std::string baseName = substitution.extractBaseTypeName(sourceType);
         if (baseName == targetBase)
@@ -66,23 +66,27 @@ namespace vm::compiler::types
         const std::string& sourceType,
         const std::string& targetBase) const
     {
-        std::unordered_set<std::string> path;
-        return farthestFrom(sourceType, targetBase, path);
+        std::unordered_map<std::string, std::optional<Supertype>> known;
+        return farthestFrom(sourceType, targetBase, known, 0);
     }
 
     std::optional<SupertypeProjector::Supertype> SupertypeProjector::farthestFrom(
         const std::string& sourceType,
         const std::string& targetBase,
-        std::unordered_set<std::string>& path) const
+        std::unordered_map<std::string, std::optional<Supertype>>& known,
+        size_t depth) const
     {
         const std::string baseName = substitution.extractBaseTypeName(sourceType);
         if (baseName == targetBase)
         {
             return Supertype{sourceType, 0};
         }
-        if (path.size() >= MAX_DEPTH || !path.insert(baseName).second)
+        // A type reached on several ways is looked at once: interfaces that
+        // extend two others at every level have 2^levels ways up.
+        const auto [seen, isNew] = known.try_emplace(sourceType);
+        if (!isNew || depth >= MAX_DEPTH)
         {
-            return std::nullopt;
+            return seen->second;
         }
 
         const auto bindings = bindParameters(baseName, substitution.extractTypeArguments(sourceType));
@@ -90,13 +94,13 @@ namespace vm::compiler::types
         for (const auto& supertype : substitutedSupertypes(baseName, bindings.value_or(
                  std::unordered_map<std::string, std::string>{})))
         {
-            auto found = farthestFrom(supertype, targetBase, path);
+            auto found = farthestFrom(supertype, targetBase, known, depth + 1);
             if (found && (!result || found->steps + 1 > result->steps))
             {
                 result = Supertype{found->type, found->steps + 1};
             }
         }
-        path.erase(baseName);
+        known[sourceType] = result;
         return result;
     }
 

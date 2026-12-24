@@ -78,6 +78,15 @@ namespace tests::testSuite
         addOutputVerificationTest("Objects That Outlive Their Scope",
                         passPath + "outlives_scope.mt");
 
+        // The object's own code keeps it: a constructor that stores `this` or
+        // makes a lambda, toString() called by + or a cast. These crashed.
+        addOutputVerificationTest("Objects Kept By Their Own Code",
+                        passPath + "kept_by_own_code.mt");
+
+        // A stack object in a function whose lambda outlives the call.
+        addOutputVerificationTest("Stack Object Beside A Lambda",
+                        passPath + "beside_a_lambda.mt");
+
         // A global keeps its object after the script's own code has ended.
         addInterpreterCallbackTest("Globals Read After The Run", "",
             [passPath = passPath](services::ScriptInterpreter& interpreter) {

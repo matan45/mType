@@ -108,7 +108,7 @@ namespace vm::compiler::registration
             const RequiredInterface& node,
             std::vector<RequiredInterface>& out,
             std::unordered_set<std::string>& seen,
-            int depth
+            size_t depth
         ) const;
         // MYT-581: by name plus parameter count (without `this`), most-derived
         // declaring class first. `std::nullopt` arity = by name only, first

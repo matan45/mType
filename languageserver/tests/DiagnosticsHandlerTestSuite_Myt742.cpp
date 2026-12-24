@@ -6,6 +6,7 @@
 
 #include "TempDir.hpp"
 #include "TestFixtures.hpp"
+#include "../src/handlers/DiagnosticsHandler.hpp"
 #include "../src/utils/LspDiagnosticConverter.hpp"
 #include "../src/utils/UriUtils.hpp"
 
@@ -66,7 +67,30 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
             "}\n"
             "class Half extends Shape { public function scale(int by): int { return by; } }\n"
             "class Both extends Half { public function scale(int x, int y): int { return x * y; } }\n",
-            "5:7: Concrete class 'Half' must implement all abstract methods: scale\n");
+            "5:7: Concrete class 'Half' must implement all abstract methods: scale(int,int)\n");
+    });
+
+    harness.addTest("MYT-742 abstract overloads of one arity are told apart by their types", []() {
+        const std::string bag =
+            "class Apple { }\n"
+            "abstract class Bag<T> {\n"
+            "    public abstract function put(T x): string;\n"
+            "    public abstract function put(int x): string;\n"
+            "    public abstract function <A> pick(A a, T b): A;\n"
+            "}\n"
+            "abstract class Mid<K, V> extends Bag<V> { public function put(int x): string { return \"int\"; } }\n";
+        requireErrors(bag +
+            "class Full extends Mid<int[], Apple?> {\n"
+            "    public function put(Apple x): string { return \"Apple\"; }\n"
+            "    public function <B> pick(B a, Apple? b): B { return a; }\n"
+            "}\n",
+            "");
+        requireErrors(bag +
+            "class Part extends Mid<int[], Apple> {\n"
+            "    public function put(Apple x): string { return \"Apple\"; }\n"
+            "    public function <B> pick(Apple a, B b): B { return b; }\n"
+            "}\n",
+            "8:7: Concrete class 'Part' must implement all abstract methods: pick(A,Apple)\n");
     });
 
     harness.addTest("MYT-742 a concrete class with an abstract method of its own", []() {
@@ -80,6 +104,58 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
             "class Tag extends Named { @Getter private string name = \"n\"; }\n"
             "abstract class Source<T> { public abstract function next(T last): T; }\n"
             "class Same<U> extends Source<U> { public function next(U last): U { return last; } }\n",
+            "");
+    });
+
+    harness.addTest("MYT-742 an interface method may be implemented with other nullability", []() {
+        const std::string clauses =
+            "class Apple { }\n"
+            "interface Sink<T> { function take(T x): string; }\n"
+            "interface Source<T> { function last(): T; function next(): T?; }\n"
+            "interface Row<T> { function all(T[] more): T[]; }\n";
+        requireErrors(clauses +
+            "class WideSink implements Sink<Apple> { public function take(Apple? x): string { return \"\"; } }\n"
+            "class SureSource implements Source<Apple?> {\n"
+            "    public function last(): Apple { return new Apple(); }\n"
+            "    public function next(): Apple { return new Apple(); }\n"
+            "}\n"
+            "class SureRow implements Row<Apple?> { public function all(Apple[] more): Apple[] { return more; } }\n",
+            "");
+        requireErrors(clauses +
+            "class StrictSink implements Sink<Apple?> { public function take(Apple x): string { return \"\"; } }\n"
+            "class VagueSource implements Source<Apple> {\n"
+            "    public function last(): Apple? { return null; }\n"
+            "    public function next(): Apple? { return null; }\n"
+            "}\n",
+            "5:7: class 'StrictSink' must implement interface method 'take'\n"
+            "6:7: class 'VagueSource' must implement interface method 'last'\n");
+    });
+
+    harness.addTest("MYT-742 an import in a comment names no missing module", []() {
+        auto docMgr = makeDocManager("file:///comment.mt",
+            "// This file stays so `import * from \".../reflect/Annotation.mt\"`\n"
+            "// keeps working.\n"
+            "import * from \"gone.mt\";\n"
+            "  import { A } from \"gone/too.mt\";\n");
+        DiagnosticsHandler handler(docMgr.get());
+        std::string missing;
+        handler.setPublisher([&missing](const std::string&, const std::vector<Diagnostic>& published) {
+            for (const auto& d : published) {
+                if (d.message.find("cannot find module") == std::string::npos) continue;
+                missing += std::to_string(d.range.start.line + 1) + ": " + d.message + "\n";
+            }
+        });
+        handler.publishDiagnostics("file:///comment.mt");
+        require(missing.find("Annotation") == std::string::npos && missing.find("3: ") != std::string::npos &&
+                    missing.find("4: ") != std::string::npos,
+                "only the imports of lines 3 and 4 are missing, got:\n" + missing);
+    });
+
+    harness.addTest("MYT-742 @Override on a method of an interface further up", []() {
+        requireErrors(
+            "interface Source<T> { function next(T last): T; }\n"
+            "interface Middle<K, V> extends Source<V> { }\n"
+            "class Same<U> implements Middle<int[], U> { @Override public function next(U last): U { return last; } }\n",
             "");
     });
 

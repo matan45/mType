@@ -1259,7 +1259,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-732 Abstract Method Implemented With Another Type Argument",
                         errorPath + "myt732AbstractMismatch.mt",
                         TestType::ERROR_EXPECTED,
-                        "invariance violation in class 'Sub': method 'take'");
+                        "Concrete class 'Sub' must implement all abstract methods: take(Bag<Apple>)");
         addTestFromFile("MYT-732 Final Method Overridden Through A Type Parameter",
                         errorPath + "myt732FinalThroughTypeParameter.mt",
                         TestType::ERROR_EXPECTED,

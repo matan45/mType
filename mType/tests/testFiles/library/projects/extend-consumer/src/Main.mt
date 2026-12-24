@@ -50,6 +50,17 @@ class Apple {
     }
 }
 
+class AppleBag extends LibCountingBag<Square, Apple> {
+    @Override
+    public function put(Apple x): string { return "apple " + x.weight; }
+
+    @Override
+    public function put(Apple[] xs, int start): string { return "apples " + start; }
+
+    @Override
+    public function put(Apple? x, string note): string { return x == null ? note : "maybe"; }
+}
+
 class AppleHolder extends LibHolder<Apple> {
     public constructor(Apple a) : super(a) { }
 
@@ -125,7 +136,14 @@ class App {
         App::annotations();
         App::libraryOnLibrary();
         App::openCasts();
+        App::abstractOverloads();
         App::hotLoop();
+    }
+
+    public static function abstractOverloads(): void {
+        LibBag<Apple> bag = new AppleBag();
+        print("overloads: " + bag.put(new Apple(3)) + ", " + bag.put(4) + ", " + bag.put(new Apple[1], 0) + ", "
+            + bag.put(null, "none"));
     }
 
     public static function openCasts(): void {

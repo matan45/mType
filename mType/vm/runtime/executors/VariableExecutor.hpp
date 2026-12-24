@@ -185,7 +185,7 @@ namespace vm::runtime
             // read back its argument.
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             // Push value back for assignment expressions
@@ -299,7 +299,7 @@ namespace vm::runtime
                     (*context.stackManager)[stackPos] = tosRef;
                     if (!context.callStack.empty() && context.callStack.back().sharedFrame)
                     {
-                        context.callStack.back().sharedFrame->setLocal(slot, tosRef);
+                        context.callStack.back().sharedFrame->mirrorLocal(slot, tosRef);
                     }
                     value::ValueType tag = tosRef.tag();
                     tryPromoteStoreLocal(tag);
@@ -347,7 +347,7 @@ namespace vm::runtime
             // Mirror into an existing SharedStackFrame (a lambda frame's too, MYT-612).
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             context.stackManager->push(val);
@@ -627,7 +627,7 @@ namespace vm::runtime
             // incorrectly capture ordinary stack-promoted locals.
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             context.stackManager->push(val);

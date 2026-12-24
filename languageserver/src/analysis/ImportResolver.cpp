@@ -98,7 +98,7 @@ std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
 // result as incomplete.
 std::vector<ImportSpec> regexImportSpecs(const std::string& content) {
     std::vector<ImportSpec> specs;
-    static const std::regex importRegex("import\\s+.*\\s+from\\s+\"([^\"]+)\"");
+    static const std::regex importRegex("^\\s*import\\s+.*\\s+from\\s+\"([^\"]+)\"");
     std::istringstream stream(content);
     std::string line;
     while (std::getline(stream, line)) {

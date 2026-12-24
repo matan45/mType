@@ -78,7 +78,6 @@ namespace vm::compiler
         , functionRegistrar(env, program)
         , compileTimeValidator(std::make_unique<validation::CompileTimeValidator>(env, program))
         , fieldInitValidator(std::make_unique<validation::FieldInitializationValidator>(env))
-        , staticFieldInitDetector(std::make_shared<circularDependency::CircularDependencyDetector>())
         , context(*this, program, env, emitter, variableTracker, globalRegistry,
                   functionFrameManager, loopManager, switchManager, exceptionManager,
                   typeInference, typeValidator, typeSubstitutionService)
@@ -121,8 +120,6 @@ namespace vm::compiler
         // checks (MYT-50 missing-@Override, etc.) can push warnings into
         // this compiler's sink. Picked up by the CLI driver after compile().
         classRegistrar.setBytecodeCompiler(this);
-
-        context.staticFieldInitDetector = staticFieldInitDetector;
     }
 
     bytecode::BytecodeProgram BytecodeCompiler::compile(ast::ASTNode* root)

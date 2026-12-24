@@ -1,5 +1,6 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../MethodSignature.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -21,7 +22,6 @@ namespace vm::runtime
     std::pair<std::shared_ptr<runtimeTypes::klass::MethodDefinition>, std::string>
     ObjectInstanceHelper::findSuperMethod(const runtimeTypes::klass::ClassDefinition& cls,
                                           const std::string& methodName, size_t argCount) const {
-        constexpr int MAX_DEPTH = 64;
         std::string parentName = cls.getParentClassName();
         // MYT-721: the compiler names the overload it chose ("Parent::m/int").
         // That lookup walks up by itself; a bare name is the first of its arity.
@@ -33,7 +33,7 @@ namespace vm::runtime
                 return {found.method, found.definingClassName};
             }
         }
-        for (int depth = 0; depth < MAX_DEPTH && !parentName.empty(); ++depth) {
+        for (size_t depth = 0; depth < constants::security::MAX_INHERITANCE_DEPTH && !parentName.empty(); ++depth) {
             // "BaseContainer<T>" -> "BaseContainer"
             const std::string baseName = ::types::TypeConversionUtils::extractBaseTypeName(parentName);
             auto ancestor = environment->getClassRegistry()->findClass(baseName);
@@ -180,6 +180,30 @@ namespace vm::runtime
                                     : errors::SourceLocation());
     }
 
+    // MYT-212: the slot that `super.name` means, the nearest ancestor's own one.
+    // A lookup by name on the instance would find the field that hides it.
+    size_t ObjectInstanceHelper::findSuperFieldSlot(const std::string& currentClassName,
+                                                    const std::string& fieldName) const {
+        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
+        if (!classDef) {
+            throw errors::RuntimeException("Current class not found: " + currentClassName);
+        }
+        if (!classDef->hasParentClass()) {
+            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
+        }
+        auto ancestor = classDef->getParentClass();
+        for (size_t depth = 0; ancestor && depth < constants::security::MAX_INHERITANCE_DEPTH;
+             ++depth, ancestor = ancestor->getParentClass()) {
+            if (!ancestor->getField(fieldName)) continue;
+            const size_t slot = ancestor->getOwnFieldIndex(fieldName);
+            if (slot == SIZE_MAX) {
+                throw errors::RuntimeException("Field '" + fieldName + "' has no indexed slot in " + ancestor->getName());
+            }
+            return slot;
+        }
+        throw errors::RuntimeException("Field '" + fieldName + "' not found in parent class chain of " + currentClassName);
+    }
+
     void ObjectInstanceHelper::handleSuperGetField(const bytecode::BytecodeProgram::Instruction& instr) {
         // operand[0] = current class name (the class whose method we're executing)
         // operand[1] = member/field name
@@ -192,43 +216,7 @@ namespace vm::runtime
         }
 
         auto* instance = context.callStack.back().getThisInstanceRaw();
-
-        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
-        if (!classDef) {
-            throw errors::RuntimeException("Current class not found: " + currentClassName);
-        }
-
-        if (!classDef->hasParentClass()) {
-            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
-        }
-
-        // MYT-212: walk parent chain for the first ancestor that declares the
-        // field, then read its OWN slot. The previous code called
-        // instance->getFieldValue(name), which routes via the instance's
-        // runtime class (Child) and so returned the most-derived (shadowed)
-        // value — exactly what super.x is supposed to skip.
-        auto parent = classDef->getParentClass();
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> owner;
-        auto current = parent;
-        int depth = 0;
-        while (current && depth < 20) {
-            if (current->getField(memberName)) {
-                owner = current;
-                break;
-            }
-            current = current->getParentClass();
-            ++depth;
-        }
-        if (!owner) {
-            throw errors::RuntimeException("Field '" + memberName + "' not found in parent class chain of " + currentClassName);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(memberName);
-        if (slot == SIZE_MAX) {
-            throw errors::RuntimeException("Field '" + memberName + "' has no indexed slot in " + owner->getName());
-        }
-
-        context.stackManager->push(instance->getFieldByIndex(slot));
+        context.stackManager->push(instance->getFieldByIndex(findSuperFieldSlot(currentClassName, memberName)));
     }
 
     void ObjectInstanceHelper::handleSuperSetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -243,40 +231,7 @@ namespace vm::runtime
         }
 
         auto* instance = context.callStack.back().getThisInstanceRaw();
-
-        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
-        if (!classDef) {
-            throw errors::RuntimeException("Current class not found: " + currentClassName);
-        }
-
-        if (!classDef->hasParentClass()) {
-            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
-        }
-
-        value::Value assignValue = context.stackManager->pop();
-
-        // MYT-212: write to parent's OWN slot (see handleSuperGetField for rationale).
-        auto parent = classDef->getParentClass();
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> owner;
-        auto current = parent;
-        int depth = 0;
-        while (current && depth < 20) {
-            if (current->getField(memberName)) {
-                owner = current;
-                break;
-            }
-            current = current->getParentClass();
-            ++depth;
-        }
-        if (!owner) {
-            throw errors::RuntimeException("Field '" + memberName + "' not found in parent class chain of " + currentClassName);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(memberName);
-        if (slot == SIZE_MAX) {
-            throw errors::RuntimeException("Field '" + memberName + "' has no indexed slot in " + owner->getName());
-        }
-
-        instance->setFieldByIndex(slot, assignValue);
+        const size_t slot = findSuperFieldSlot(currentClassName, memberName);
+        instance->setFieldByIndex(slot, context.stackManager->pop());
     }
 }

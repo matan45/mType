@@ -46,13 +46,11 @@ namespace vm::runtime
             return std::monostate{};  // sentinel for not found
         }
 
+        // A variable a lambda captures. The frame outlives the call that made
+        // it, so it never holds a stack object, whose pointer ends with that
+        // call: EscapeAnalysisPass keeps every object a lambda names on the
+        // heap, and the assert backs that.
         void setLocal(size_t slot, const value::Value& value) {
-            // MYT-208 defense-in-depth: SharedStackFrame outlives the creating
-            // CallFrame (heap-allocated, captured by lambdas). A STACK_OBJECT
-            // here would be a borrowed pointer into a frame that's already
-            // gone. EscapeAnalysisPass::walkLambdaCaptures marks every
-            // referenced local as escaping precisely to prevent promotion in
-            // this case; the assert backs that static guarantee.
             assert(!value::isStackObject(value) &&
                    "SharedStackFrame::setLocal: STACK_OBJECT captured by lambda — "
                    "EscapeAnalysisPass should have demoted this allocation");
@@ -64,6 +62,17 @@ namespace vm::runtime
 
         void setLocal(const std::string& name, size_t slot, const value::Value& value) {
             nameToSlot[name] = slot;
+            setLocal(slot, value);
+        }
+
+        // The function's own store to any of its locals, once it has a shared
+        // frame. No lambda names a variable that holds a stack object, so its
+        // slot stays empty here and the function reads its operand stack.
+        void mirrorLocal(size_t slot, const value::Value& value) {
+            if (value::isStackObject(value)) {
+                setLocal(slot, std::monostate{});
+                return;
+            }
             setLocal(slot, value);
         }
 

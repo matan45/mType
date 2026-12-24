@@ -17,7 +17,6 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../analysis/InterfaceConformance.hpp"
-#include "../analysis/InterfaceHierarchyWalker.hpp"
 #include "../analysis/MemberHits.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include <algorithm>
@@ -225,59 +224,8 @@ std::string trimTypeBaseName(const std::string& name) {
     return generic == std::string::npos ? name : name.substr(0, generic);
 }
 
-std::string renderType(
-    const types::UnifiedTypePtr& type,
-    const std::unordered_map<std::string, std::string>& substitutions)
-{
-    if (!type) return "void";
-    // MYT-496 — structural: registered types now keep their generic
-    // arguments, so `List<T>` must substitute to `List<String>` too.
-    return mtype::lsp::analysis::substituteTypeName(type->toString(), substitutions);
-}
-
-std::string methodSignatureKey(
-    const MethodSignature& sig,
-    const std::unordered_map<std::string, std::string>& substitutions)
-{
-    std::stringstream key;
-    key << sig.name << "(";
-    for (size_t i = 0; i < sig.parameters.size(); ++i) {
-        if (i > 0) key << ",";
-        key << renderType(sig.parameters[i].second, substitutions);
-    }
-    key << ")";
-    return key.str();
-}
-
-struct RequiredMethod {
-    const MethodSignature* signature = nullptr;
-    std::unordered_map<std::string, std::string> substitutions;
-};
-
-// Hierarchy traversal delegates to analysis::walkInterfaceHierarchy so the
-// implement-interface-methods quick fix and DocumentManager's missing-
-// methods diagnostic stay in lock-step. The walker substitutes parent
-// generic args recursively (so `Child<T> extends Parent<List<T>>` viewed
-// as `Child<int>` resolves to `Parent<List<int>>`), which matches the
-// compiler-side InterfaceRegistrar; the previous local implementation
-// only substituted at the leaf, dropping coverage on multi-level chains.
-void collectInterfaceMethods(
-    const std::string& interfaceName,
-    const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
-    const ::types::TypeSubstitutionService& subst,
-    std::vector<RequiredMethod>& out,
-    std::unordered_set<std::string>& emitted)
-{
-    mtype::lsp::analysis::walkInterfaceHierarchy(interfaceName, registry, subst,
-        [&](const runtimeTypes::klass::InterfaceDefinition& iface,
-            const std::unordered_map<std::string, std::string>& substitutions) {
-            for (const auto& sig : iface.getMethodSignatures()) {
-                const std::string key = methodSignatureKey(sig, substitutions);
-                if (emitted.insert(key).second) {
-                    out.push_back(RequiredMethod{&sig, substitutions});
-                }
-            }
-        });
+std::string typeNameOrVoid(const types::UnifiedTypePtr& type) {
+    return type ? type->toString() : "void";
 }
 
 std::vector<const ast::nodes::classes::ClassNode*> getTopLevelClasses(const Document* doc) {
@@ -383,65 +331,36 @@ std::unordered_set<std::string> collectClassGenericParams(
     return params;
 }
 
-// MYT-594 — `ownerArgs` maps the declaring class's type parameters into the
-// implementing class's scope (empty for the class's own methods).
-bool existingMethodMatches(
-    const runtimeTypes::klass::MethodDefinition& method,
-    const MethodSignature& sig,
-    const std::unordered_map<std::string, std::string>& substitutions,
-    const mtype::lsp::analysis::TypeArgMap& ownerArgs)
-{
-    if (method.getName() != sig.name) return false;
-    if (method.getParameters().size() != sig.parameters.size()) return false;
-
-    const auto& existingUnifiedParams = method.getUnifiedParameters();
-    if (existingUnifiedParams.size() == sig.parameters.size()) {
-        for (size_t i = 0; i < sig.parameters.size(); ++i) {
-            if (!existingUnifiedParams[i].second) continue;
-            const std::string expected = renderType(sig.parameters[i].second, substitutions);
-            const std::string existing = mtype::lsp::analysis::substituteTypeName(
-                existingUnifiedParams[i].second->toString(), ownerArgs);
-            if (existing != expected) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
 // MYT-594 — a method the class inherits satisfies the interface too, so it is
 // not offered as a stub; an inherited ABSTRACT method does not, for a concrete
 // class (same rule as the missing-method diagnostic).
 bool classHasMethod(
     const mtype::lsp::analysis::TypeHierarchy& hierarchy,
     const runtimeTypes::klass::ClassDefinition& cls,
-    const RequiredMethod& required)
+    const MethodSignature& required)
 {
-    if (!required.signature) return true;
-    return mtype::lsp::analysis::classChainProvides(hierarchy, cls, required.signature->name,
+    return mtype::lsp::analysis::classChainProvides(hierarchy, cls, required.name,
         [&required](const runtimeTypes::klass::MethodDefinition& method,
                     const mtype::lsp::analysis::TypeArgMap& ownerArgs) {
-            return existingMethodMatches(method, *required.signature, required.substitutions, ownerArgs);
+            return mtype::lsp::analysis::overloadHasParametersOf(method, required, ownerArgs);
         });
 }
 
 std::string buildMethodStub(
-    const RequiredMethod& required,
+    const MethodSignature& sig,
     std::unordered_set<std::string>& referencedTypes)
 {
-    const auto& sig = *required.signature;
     std::stringstream methodBuilder;
     methodBuilder << "public function " << sig.name << "(";
 
     for (size_t i = 0; i < sig.parameters.size(); ++i) {
         if (i > 0) methodBuilder << ", ";
-        const std::string typeName = renderType(sig.parameters[i].second, required.substitutions);
+        const std::string typeName = typeNameOrVoid(sig.parameters[i].second);
         methodBuilder << typeName << " " << sig.parameters[i].first;
         extractTypeNames(typeName, referencedTypes);
     }
 
-    const std::string returnTypeName = renderType(sig.returnType, required.substitutions);
+    const std::string returnTypeName = typeNameOrVoid(sig.returnType);
     methodBuilder << "): " << returnTypeName;
     extractTypeNames(returnTypeName, referencedTypes);
 
@@ -953,22 +872,17 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
         return actions;
     }
 
-    std::vector<RequiredMethod> requiredMethods;
+    std::vector<MethodSignature> requiredMethods;
     std::unordered_set<std::string> emittedMethodKeys;
     ::types::TypeSubstitutionService subst;
     for (const auto& interfaceName : implementedInterfaces) {
-        collectInterfaceMethods(
-            interfaceName,
-            interfaceRegistry,
-            subst,
-            requiredMethods,
-            emittedMethodKeys);
+        mtype::lsp::analysis::collectInterfaceSignatures(
+            interfaceName, interfaceRegistry, requiredMethods, emittedMethodKeys, subst);
     }
 
     const mtype::lsp::analysis::TypeHierarchy hierarchy(*doc->environment);
-    std::vector<RequiredMethod> missingMethods;
+    std::vector<MethodSignature> missingMethods;
     for (const auto& required : requiredMethods) {
-        if (!required.signature) continue;
         if (!classHasMethod(hierarchy, *classDef, required)) {
             missingMethods.push_back(required);
         }
