@@ -100,6 +100,8 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | `Int` → `int` | `boxed.getValue()`. |
 | anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
 
+The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
+
 A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.
 
 ## Increment and decrement

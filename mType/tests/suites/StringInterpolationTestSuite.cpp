@@ -70,5 +70,10 @@ namespace tests::testSuite
         addMtcRoundTripTest("Adjacent Parts Are Not Added (.mtc)", passPath + "adjacentParts.mt");
         addTestFromFile("Nullable Operand Inside A Hole", errorPath + "nullableOperandInHole.mt",
                         TestType::ERROR_EXPECTED, "Cannot apply '+' to a nullable operand");
+
+        // === An interpolated string in a hole of another ===
+        addOutputVerificationTest("Nested Interpolation", passPath + "nestedInterpolation.mt");
+        addTestFromFile("Nested Interpolation Not Closed", errorPath + "nestedUnterminated.mt",
+                        TestType::ERROR_EXPECTED);
     }
 }
