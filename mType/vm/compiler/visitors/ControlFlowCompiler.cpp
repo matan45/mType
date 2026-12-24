@@ -16,6 +16,7 @@ namespace vm::compiler::visitors
     ControlFlowCompiler::ControlFlowCompiler(CompilerContext& context)
         : ctx(context)
         , tryHelper(std::make_unique<TryStatementHelper>(context))
+        , exits(context)
     {
     }
 
@@ -94,7 +95,7 @@ namespace vm::compiler::visitors
         if (!conditionFacts.whenFalseNonNull.empty() && !node->getElseStatement())
         {
             const bool inLoop = ctx.loopManager.isInLoop();
-            const bool breakExits = breakBindsToLoop();   // MYT-384: was inLoop && !isInSwitch()
+            const bool breakExits = exits.breakBindsToLoop();   // MYT-384: was inLoop && !isInSwitch()
             const bool thenExits = inLoop
                 ? validation::ReturnPathValidator::pathAlwaysExitsLoopIteration(
                       node->getThenStatement(), breakExits)
@@ -124,57 +125,12 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
-    bool ControlFlowCompiler::breakBindsToLoop() const
-    {
-        if (!ctx.loopManager.isInLoop()) {
-            return false;
-        }
-        if (!ctx.switchManager.isInSwitch()) {
-            return true;
-        }
-        // Both active: the loop is nested deeper iff it was entered later
-        // (strictly larger offset). Equal offsets cannot occur for genuine
-        // nesting — compileSwitch emits >= 1 instruction before any case body.
-        return ctx.loopManager.getLoopStart()
-             > ctx.switchManager.getCurrentSwitchEntryOffset();
-    }
-
     value::Value ControlFlowCompiler::compileBreak(ast::BreakNode* node)
     {
-        // Synthesize one STACK_SCOPE_LEAVE per active stack-scope between
-        // the current emission point and the enclosing loop's entry depth
-        // so pool slots allocated inside the loop body are returned before
-        // the break jump. Switch contexts are not stack-scope-emitting so
-        // only the loop branch needs the delta.
-        //
-        // MYT-382/MYT-384: bind break to the INNERMOST breakable construct.
-        // The innermost-construct decision lives in breakBindsToLoop() so this
-        // emit path and compileIf's guard-narrowing predicate can't drift.
         if (!ctx.switchManager.isInSwitch() && !ctx.loopManager.isInLoop()) {
             throw errors::ParseException("Break outside of loop or switch", node->getLocation());
         }
-        const bool breakToSwitch = !breakBindsToLoop();
-
-        if (breakToSwitch) {
-            size_t breakJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-            ctx.switchManager.registerBreak(breakJump);
-        } else {
-            const uint32_t leaveCount = ctx.loopManager.getOpenStackScopeDepthInLoop();
-            for (uint32_t i = 0; i < leaveCount; ++i) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::STACK_SCOPE_LEAVE, node);
-            }
-            // If we're in a try block with a finally (but NOT already inside
-            // the finally), register the break jump with the exception manager
-            // so the finally block creates a trampoline that executes finally
-            // before breaking the loop.
-            if (ctx.exceptionManager.hasPendingFinally() && !ctx.exceptionManager.isInFinally()) {
-                size_t breakJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-                ctx.exceptionManager.registerBreakJump(breakJump);
-            } else {
-                size_t breakJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-                ctx.loopManager.registerBreak(breakJump);
-            }
-        }
+        exits.leave(control::TryExit::BREAK, node);
         return std::monostate{};
     }
 
@@ -183,26 +139,7 @@ namespace vm::compiler::visitors
         if (!ctx.loopManager.isInLoop()) {
             throw errors::ParseException("Continue outside of loop", node->getLocation());
         }
-
-        // Same stack-scope unwind as compileBreak: emit one LEAVE per active
-        // scope inside the current loop body so re-entering the body via the
-        // continue target leaves stackObjectsCount at the loop-entry value.
-        const uint32_t leaveCount = ctx.loopManager.getOpenStackScopeDepthInLoop();
-        for (uint32_t i = 0; i < leaveCount; ++i) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STACK_SCOPE_LEAVE, node);
-        }
-
-        // If we're in a try block with a finally (but NOT already inside the
-        // finally), register the continue jump with the exception manager so
-        // the finally block creates a trampoline that executes finally before
-        // continuing the loop.
-        if (ctx.exceptionManager.hasPendingFinally() && !ctx.exceptionManager.isInFinally()) {
-            size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-            ctx.exceptionManager.registerContinueJump(continueJump);
-        } else {
-            size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-            ctx.loopManager.registerContinue(continueJump);
-        }
+        exits.leave(control::TryExit::CONTINUE, node);
         return std::monostate{};
     }
 

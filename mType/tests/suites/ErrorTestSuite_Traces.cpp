@@ -85,5 +85,12 @@ namespace tests::testSuite
             requireReport(reportOf(interp, script), "MT-E5003", "uncaught exception of type 'Exception': too late for 3", 8,
                           {"late/int (" + script + ":10:14)", "__script_main__ (", "  awaited at " + script + ":10:1"});
         });
+        addInterpreterCallbackTest("MYT-738 Report Of An Exception That Finally Blocks Let Wait", "",
+                                   [](services::ScriptInterpreter& interp) {
+            const std::string script = errorPath + "myt738UncaughtThroughFinally.mt";
+            requireReport(reportOf(interp, script), "MT-E5003",
+                          "uncaught exception of type 'RuntimeException': no rounds", 6,
+                          {"check/int (" + script + ":11:", "run/int (" + script + ":18:", "__script_main__ ("});
+        });
     }
 }

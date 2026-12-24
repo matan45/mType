@@ -3,10 +3,11 @@
 
 namespace vm::compiler::control
 {
-    void SwitchContextManager::enterSwitch(size_t entryOffset)
+    void SwitchContextManager::enterSwitch(size_t entryOffset, uint32_t stackScopeDepth)
     {
         SwitchContext ctx;
         ctx.entryOffset = entryOffset;
+        ctx.stackScopeDepthAtEntry = stackScopeDepth;
         switchStack.push_back(ctx);
     }
 
@@ -53,5 +54,13 @@ namespace vm::compiler::control
             throw errors::RuntimeException("Not in a switch context");
         }
         return switchStack.back().entryOffset;
+    }
+
+    uint32_t SwitchContextManager::getSwitchStackScopeDepth() const
+    {
+        if (switchStack.empty()) {
+            throw errors::RuntimeException("Not in a switch context");
+        }
+        return switchStack.back().stackScopeDepthAtEntry;
     }
 }

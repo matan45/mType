@@ -49,12 +49,8 @@ namespace vm::bytecode
                 case OpCode::TRY_BEGIN:
                 case OpCode::CATCH:
                 case OpCode::FINALLY:
-                    // The handler offset itself is a control-flow target, as
-                    // is the jump operand (handler address) if present.
+                    // The exception table jumps here.
                     markFusionUnsafe(i);
-                    if (instr.hasOperands()) {
-                        markFusionUnsafe(instr.inlineOperands[0]);
-                    }
                     break;
 
                 case OpCode::LOOP_START:

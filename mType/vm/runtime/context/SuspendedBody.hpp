@@ -1,10 +1,8 @@
 #pragma once
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <vector>
 #include "SavedCallStacks.hpp"
-#include "../../../errors/UserException.hpp"
 #include "../../../value/ValueType.hpp"
 
 namespace vm::runtime
@@ -19,13 +17,6 @@ namespace vm::runtime
         std::vector<value::Value> operands;
         size_t stackBase = 0;
         size_t instructionPointer = 0;
-        size_t finallyOffset = SIZE_MAX;
-
-        // A finally block of the body that awaits while an exception is
-        // propagating: the exception, and the owning frame's depth in the body.
-        std::unique_ptr<errors::UserException> pendingException;
-        size_t pendingFinallyOffset = SIZE_MAX;
-        size_t pendingFinallyDepth = 0;
 
         SuspendedBody() = default;
         SuspendedBody(const SuspendedBody&) = delete;

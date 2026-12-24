@@ -12,6 +12,7 @@ namespace errors
     class ScriptException;
     class UserException;
 }
+namespace value { class Value; }
 
 namespace vm::runtime::utils
 {
@@ -45,6 +46,9 @@ namespace vm::runtime::utils
 
         // A `stackTrace` field: the place, then the calls.
         std::string text(const errors::SourceLocation& at) const;
+
+        // The place in the `stackTrace` field of `exception`.
+        static std::optional<errors::SourceLocation> thrownAt(const value::Value& exception);
 
     private:
         // Read at the first use: an error that has its place and its calls

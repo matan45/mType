@@ -296,41 +296,13 @@ namespace vm::compiler::visitors
             }
         }
 
-        if (ctx.functionFrameManager.isInFunction())
+        if (!returnValue)
         {
-            // If we're already inside the finally block, return directly — don't
-            // jump to finally again.
-            if (ctx.exceptionManager.hasPendingFinally() && !ctx.exceptionManager.isInFinally())
-            {
-                emitReturnWithFinally(node, returnValue);
-            }
-            else if (ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else if (!ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else
-            {
-                emitReturnValueBytecode(node, returnValue);
-            }
+            emitBareReturnValue(node);
         }
-        else
-        {
-            // Not in a function context — fallback.
-            if (returnValue)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-            else
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-        }
-
+        // Fallback to ReturnNode when the value's location is missing/invalid.
+        const bool hasPlace = returnValue && returnValue->getLocation().getLine() > 0;
+        exits.leave(control::TryExit::RETURN, hasPlace ? returnValue : node);
         return std::monostate{};
     }
 

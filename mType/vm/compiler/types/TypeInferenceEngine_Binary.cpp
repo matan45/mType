@@ -13,6 +13,20 @@
 
 namespace vm::compiler::types
 {
+    namespace
+    {
+        // MYT-738: whether `operand + other`, no box call and no sum, puts the
+        // two texts together (utils::ValueConcat) because of this operand: a
+        // string, a String or Bool box, or a bool facing an object. Only a
+        // string counted, so `text + 1.5` with a String was typed as float.
+        bool makesConcatenation(value::ValueType type, const std::string& className, value::ValueType otherType)
+        {
+            return type == value::ValueType::STRING ||
+                   (type == value::ValueType::OBJECT && (className == "String" || className == "Bool")) ||
+                   (type == value::ValueType::BOOL && otherType == value::ValueType::OBJECT);
+        }
+    }
+
     bool TypeInferenceEngine::tryBinaryOperatorOverload(
         ast::BinaryOpNode* binOp,
         value::ValueType /*leftType*/,
@@ -34,34 +48,11 @@ namespace vm::compiler::types
         return true;
     }
 
-    value::ValueType TypeInferenceEngine::inferOverloadedBinaryType(token::TokenType op) const
-    {
-        // equals() returns primitive bool by Object-interface contract
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS)
-        {
-            return value::ValueType::BOOL;
-        }
-
-        // lessThan/greaterThan etc. return Bool objects
-        if (op == token::TokenType::LESS || op == token::TokenType::GREATER ||
-            op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS)
-        {
-            return value::ValueType::OBJECT;
-        }
-
-        return value::ValueType::OBJECT;
-    }
-
     value::ValueType TypeInferenceEngine::inferArithmeticBinaryType(
         token::TokenType op,
         value::ValueType leftType,
         value::ValueType rightType) const
     {
-        if (op == token::TokenType::PLUS &&
-            (leftType == value::ValueType::STRING || rightType == value::ValueType::STRING)) {
-            return value::ValueType::STRING;
-        }
-
         if (op == token::TokenType::PLUS || op == token::TokenType::MINUS ||
             op == token::TokenType::MULTIPLY || op == token::TokenType::DIVIDE) {
             if (leftType == value::ValueType::FLOAT || rightType == value::ValueType::FLOAT) {
@@ -104,7 +95,7 @@ namespace vm::compiler::types
         std::string leftClassName;
         if (tryBinaryOperatorOverload(binOp, leftType, rightType, leftClassName))
         {
-            return inferOverloadedBinaryType(op);
+            return value::ValueType::OBJECT;  // a box's method returns a box
         }
 
         // MYT-612: a box operand the compiler unboxes counts as its primitive
@@ -116,6 +107,12 @@ namespace vm::compiler::types
         const auto unboxedLeft = BoxOperatorPlan::unboxedOperand(leftType, leftClass, rightType, rightClass, op);
         rightType = BoxOperatorPlan::unboxedOperand(rightType, rightClass, leftType, leftClass, op);
         leftType = unboxedLeft;
+
+        if (op == token::TokenType::PLUS && (makesConcatenation(leftType, leftClass, rightType) ||
+                                             makesConcatenation(rightType, rightClass, leftType)))
+        {
+            return value::ValueType::STRING;
+        }
 
         auto arith = inferArithmeticBinaryType(op, leftType, rightType);
         if (arith != value::ValueType::VOID) {

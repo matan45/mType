@@ -1,4 +1,5 @@
 #include "ExceptionHandler.hpp"
+#include "FrameLayout.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -98,11 +99,6 @@ namespace vm::runtime::utils
             // Restore program pointer when unwinding across library boundaries
             restoreProgramForCurrentFrame();
         }
-    }
-
-    bool ExceptionHandler::isInFinallyBlock(size_t catchIP, size_t currentFinallyOffset) const
-    {
-        return catchIP == currentFinallyOffset;
     }
 
     void ExceptionHandler::cleanupStack(size_t targetFrameBase)
@@ -207,10 +203,22 @@ namespace vm::runtime::utils
         return callSiteIP;
     }
 
+    void ExceptionHandler::dropOperands()
+    {
+        if (callStack.empty())
+        {
+            return;
+        }
+        const CallFrame& frame = callStack.back();
+        if (const auto locals = localSlotCount(*program, frame))
+        {
+            cleanupStack(frame.localBase + *locals);
+        }
+    }
+
     bool ExceptionHandler::tryHandlerAt(const bytecode::ExceptionTable& table,
                                         size_t ip,
                                         const errors::UserException& e,
-                                        size_t currentFinallyOffset,
                                         std::optional<size_t> unwindFloor,
                                         HandlingResult& result)
     {
@@ -220,46 +228,23 @@ namespace vm::runtime::utils
         {
             return false;
         }
-        if (handler->hasFinallyHandler() && isInFinallyBlock(handler->finallyIP, currentFinallyOffset))
-        {
-            // Already running this finally block: don't jump to it again,
-            // keep unwinding.
-            return false;
-        }
-        if (handler->hasCatchHandler() &&
-            table.isTypeCompatible(e.getExceptionTypeName(), handler->exceptionType, e.getExceptionValue()))
-        {
-            // Jump to the CATCH handler (its type matches the exception),
-            // unwinding to its frame, and push the exception for STORE_LOCAL.
-            unwindCallFrames(handler->catchIP, unwindFloor);
-            stackManager->push(e.getExceptionValue());
-            result.handled = true;
-            result.newInstructionPointer = handler->catchIP;
-            result.jumpedToFinally = false;
-            return true;
-        }
-        if (handler->hasFinallyHandler())
-        {
-            // Jump to the FINALLY handler (no catch, or it did not match):
-            // the exception is rethrown when the finally block ends.
-            result.handled = true;
-            result.newInstructionPointer = handler->finallyIP;
-            result.jumpedToFinally = true;
-            return true;
-        }
-        return false;
+        const size_t handlerIP = handler->hasCatchHandler() ? handler->catchIP : handler->finallyIP;
+        unwindCallFrames(handlerIP, unwindFloor);
+        dropOperands();
+        stackManager->push(e.getExceptionValue());
+        result.handled = true;
+        result.newInstructionPointer = handlerIP;
+        return true;
     }
 
     ExceptionHandler::HandlingResult ExceptionHandler::handleUserException(
         const errors::UserException& e,
         size_t currentIP,
-        size_t currentFinallyOffset,
         std::optional<size_t> unwindFloor)
     {
         HandlingResult result;
         result.handled = false;
         result.newInstructionPointer = currentIP;
-        result.jumpedToFinally = false;
 
         // MYT-643: the frames at and below the floor belong to the code that
         // called into the VM from native code. That code's own loop searches
@@ -273,7 +258,7 @@ namespace vm::runtime::utils
         }
 
         // A handler in the current scope.
-        if (tryHandlerAt(*getExceptionTable(), currentIP, e, currentFinallyOffset, unwindFloor, result))
+        if (tryHandlerAt(*getExceptionTable(), currentIP, e, unwindFloor, result))
         {
             return result;
         }
@@ -297,7 +282,7 @@ namespace vm::runtime::utils
             {
                 return result;  // MYT-643: the caller is below the floor
             }
-            if (tryHandlerAt(*getExceptionTable(), callSiteIP, e, currentFinallyOffset, unwindFloor, result))
+            if (tryHandlerAt(*getExceptionTable(), callSiteIP, e, unwindFloor, result))
             {
                 return result;
             }

@@ -89,6 +89,9 @@ namespace vm::compiler::types
             const ast::SourceLocation& location
         ) const;
 
+        // The operator as written ("+"), for messages.
+        static std::string binaryOperatorText(token::TokenType op);
+
         // Whether `left == right` compiles for operands of these types (a type
         // that is not known, and null, compare with anything).
         bool isEqualityComparable(value::ValueType leftType, const std::string& leftClassName,

@@ -37,16 +37,12 @@ namespace vm::runtime
     public:
         explicit ParkedExecution(VirtualMachine& owner)
             : vm(owner), instructionPointer(owner.instructionPointer), taskId(owner.currentTaskId),
-              finallyOffset(owner.currentFinallyOffset), pendingException(std::move(owner.pendingException)),
-              pendingFinallyOffset(owner.pendingFinallyOffset), pendingFinallyDepth(owner.pendingFinallyDepth),
               program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
               activation(owner.activation),
               mode(owner.awaitMode, AwaitMode::SuspendTask)
         {
             stack.swap(vm.stackManager->getStack());
             callStack.swap(vm.callStack);
-            vm.clearPendingException();
-            vm.currentFinallyOffset = SIZE_MAX;
             vm.activation = nullptr;
             vm.parkedStacks.push_back({&stack, &callStack});
         }
@@ -59,10 +55,6 @@ namespace vm::runtime
             vm.callStack.swap(callStack);
             vm.instructionPointer = instructionPointer;
             vm.currentTaskId = taskId;
-            vm.currentFinallyOffset = finallyOffset;
-            vm.pendingException = std::move(pendingException);
-            vm.pendingFinallyOffset = pendingFinallyOffset;
-            vm.pendingFinallyDepth = pendingFinallyDepth;
             vm.program = program;
             if (vm.executionCtx) vm.executionCtx->program = executing;
             vm.activation = activation;
@@ -74,10 +66,6 @@ namespace vm::runtime
         std::vector<CallFrame> callStack;
         size_t instructionPointer;
         size_t taskId;
-        size_t finallyOffset;
-        std::unique_ptr<errors::UserException> pendingException;
-        size_t pendingFinallyOffset;
-        size_t pendingFinallyDepth;
         const bytecode::BytecodeProgram* program;
         const bytecode::BytecodeProgram* executing;
         const jit::JitActivation* activation;

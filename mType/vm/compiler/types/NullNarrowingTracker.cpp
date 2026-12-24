@@ -35,7 +35,7 @@ namespace vm::compiler::types
     bool NullNarrowingTracker::isClosureAssigned(const std::string& key) const
     {
         const std::string root = key.substr(0, key.find('.'));
-        if (root == "this")
+        if (root == "this" || root == "super")
         {
             return false;
         }

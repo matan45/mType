@@ -18,4 +18,12 @@ namespace vm::runtime::utils
      * value raises the same RuntimeException the interpreter always raised.
      */
     [[noreturn]] void throwUserValue(const VirtualMachine& vm, const value::Value& exceptionValue);
+
+    /**
+     * Throws an exception again that a finally block let wait (RETHROW). It
+     * stays the one that was thrown: its `stackTrace` is not written again,
+     * and its place is the first one there, or else the one of the
+     * instruction that runs.
+     */
+    [[noreturn]] void rethrowUserValue(const VirtualMachine& vm, const value::Value& exceptionValue);
 }

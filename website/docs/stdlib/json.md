@@ -58,10 +58,10 @@ print(u.name);   // Alice
 print(u.age);    // 30
 ```
 
-If the receiver type is fully inferable at the call site (rare in practice — usually you'll need `deserializeAs`):
+A text that names the class itself, as `Json::serialize` writes it (`"__type": "User"`), needs no class name:
 
 ```mtype
-User u = Json::<User>deserialize(raw);
+User u = Json::deserialize<User>(Json::serialize(user));
 ```
 
 ### What deserializing sets
