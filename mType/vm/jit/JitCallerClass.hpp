@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include "../../errors/SourceLocation.hpp"
 
 namespace vm::jit
@@ -17,6 +18,9 @@ namespace vm::jit
         // Inside a JIT-inlined callee body that is the callee's owner class,
         // not the outer function's.
         static std::string of(const JitContext& ctx);
+
+        // Whether that is `className`, without a copy of the name.
+        static bool is(const JitContext& ctx, std::string_view className);
 
         // The class in a function's qualified name ("A::f/int" -> "A"), "" for
         // a global function.

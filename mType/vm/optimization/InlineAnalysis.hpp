@@ -59,7 +59,7 @@ namespace vm::optimization
         CALLEE_NATIVE,
         CALLEE_NOT_FOUND,
         // MYT-185: emitted for callee bodies containing opcodes the JIT
-        // inliner's codegen loop does not handle (e.g. STRING_BUILD). The
+        // inliner's codegen loop does not handle (e.g. LAMBDA). The
         // slow-path generic dispatch honours these opcodes via the interpreter
         // bailout, so rejecting inlining is safe and correct.
         HAS_UNSUPPORTED_OPCODE,

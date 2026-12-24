@@ -20,6 +20,7 @@ namespace vm::jit
         switch (instr.opcode)
         {
             case OpCode::PUSH_STRING:    return emitPushStringOp(s, instr);
+            case OpCode::STRING_BUILD:   return emitStringBuildOp(s, instr);
             case OpCode::GET_STATIC:     return emitGetStaticOp(s);
             case OpCode::SET_STATIC:     return emitSetStaticOp(s);
             case OpCode::GET_FIELD:

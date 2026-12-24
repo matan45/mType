@@ -261,6 +261,7 @@ namespace vm::bytecode
             state.cachedFieldShape = nullptr;
         }
         primitiveWrapperCache.clear();
+        staticFieldBindings.reset();  // they keep the fields of a removed class alive
         objectConstructionCache.clear();
     }
 

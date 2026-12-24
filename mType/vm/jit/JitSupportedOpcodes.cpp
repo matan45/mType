@@ -103,6 +103,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::CALL_FAST),
 
             static_cast<uint8_t>(OpCode::PUSH_STRING),
+            static_cast<uint8_t>(OpCode::STRING_BUILD),
 
             static_cast<uint8_t>(OpCode::GET_FIELD),
             static_cast<uint8_t>(OpCode::GET_FIELD_CACHED),    // MYT-194
