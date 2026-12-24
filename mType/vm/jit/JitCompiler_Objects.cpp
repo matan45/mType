@@ -135,10 +135,12 @@ namespace vm::jit
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:
             {
-                if (!emitCreatePromiseOp(s))
+                // A compiled loop leaves the value to the interpreter, which
+                // resumes at this instruction and makes the promise.
+                if (!s.isOSRCompilation && !emitCreatePromiseOp(s))
                     return false;
                 bytecode::BytecodeProgram::Instruction ret(OpCode::RETURN_VALUE);
-                return emitControlFlowOps(s, ret, nullptr);
+                return emitControlFlowOps(s, ret, s.isOSRCompilation && s.osrExit ? *s.osrExit : ExitHandler{});
             }
             case OpCode::AWAIT:
                 return emitAwaitOp(s);

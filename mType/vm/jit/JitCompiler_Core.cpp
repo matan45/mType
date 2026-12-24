@@ -48,20 +48,6 @@ namespace vm::jit
         for (size_t ip = loopStartOffset; ip <= loopEndOffset; ++ip)
         {
             const auto& instr = program.getInstruction(ip);
-            // MYT-259: OSR-emitted RETURN/RETURN_VALUE now push the return
-            // value onto the interpreter's operand stack and resume at the
-            // RETURN_VALUE opcode itself (see emitReturnValueOp), so loops
-            // with early-return statements compile correctly.
-            // CREATE_PROMISE_RETURN_VALUE remains OSR-unsafe — its async-
-            // promise wrap is fused into the opcode and the OSR-resume path
-            // doesn't yet replay it; an OSR'd async function with an early
-            // return still falls through. Re-enable once the OSR push
-            // helper grows a promise-wrap variant.
-            if (instr.opcode == OpCode::CREATE_PROMISE_RETURN_VALUE)
-            {
-                if (outOpcode) *outOpcode = instr.opcode;
-                return false;
-            }
             if (!supportsOpcode(instr.opcode))
             {
                 if (outOpcode) *outOpcode = instr.opcode;

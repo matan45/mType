@@ -31,5 +31,7 @@ namespace tests::testSuite
                                   passPath + "jitShapeCallsInBranch.mt");
         addOutputVerificationTest("MYT-738 Throw Out Of A Compiled Loop",
                                   passPath + "jitThrowFromCompiledLoop.mt");
+        addOutputVerificationTest("MYT-738 Return Out Of A Compiled Loop Of An Async Function",
+                                  passPath + "jitReturnFromAsyncLoop.mt");
     }
 }
