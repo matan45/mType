@@ -1,5 +1,6 @@
 #include "ExpressionCompiler.hpp"
 #include "BoxUnboxing.hpp"
+#include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
@@ -20,6 +21,7 @@ namespace vm::compiler::visitors
         }
         else if (compiled != type)
         {
+            NullableValueCheck::requireNonNullOperand(ctx, operand, op);
             BoxUnboxing::emitGetValue(ctx, operand);
         }
 

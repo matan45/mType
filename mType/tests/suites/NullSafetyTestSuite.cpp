@@ -1,4 +1,7 @@
 #include "NullSafetyTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -361,5 +364,16 @@ namespace tests::testSuite
                         passPath + "nullBoxEqualityHotLoops.mt");
         addOutputVerificationTest("Safe Navigation In Compiled Code",
                         passPath + "safeNavigationHotLoops.mt");
+
+        // === The other operators need a box that is not null ===
+        addOutputVerificationTest("Operators On Boxes That Were Checked",
+                        passPath + "nullableOperandChecked.mt");
+        for (const auto& [fixture, op] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullableOperandLess", "<"}, {"nullableOperandRight", ">="}, {"nullableOperandAdd", "+"},
+                 {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}})
+        {
+            addTestFromFile("Operator On A Nullable Box: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
+        }
     }
 }

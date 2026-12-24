@@ -11,6 +11,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
@@ -199,11 +200,13 @@ namespace vm::compiler::visitors
         // a + b -> a.add(b): the receiver, then the argument, each boxed when
         // it is a primitive literal.
         compileLeftOperand(left);
+        NullableValueCheck::requireNonNullOperand(ctx, left, op);
         if (plan->boxLeft)
         {
             emitBoxLiteral(plan->boxClass, left);
         }
         right->accept(ctx.visitor);
+        NullableValueCheck::requireNonNullOperand(ctx, right, op);
         if (plan->boxRight)
         {
             emitBoxLiteral(plan->boxClass, right);

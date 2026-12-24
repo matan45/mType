@@ -74,6 +74,8 @@ print(count != 2);      // true
 print(count == null);   // true
 ```
 
+The arithmetic operators and `<`, `<=`, `>`, `>=` need a value: `count + 1` or `count < 2` on an `Int?` is a compile error until a null check comes first (`if (count != null) { ... }`).
+
 ## `Box<T>`
 
 A generic single-slot holder for any class type. A type argument is a class, so a primitive goes in as its wrapper (`Box<string>` is a compile error):
