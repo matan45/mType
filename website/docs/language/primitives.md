@@ -65,17 +65,18 @@ print(boxed.compareTo(new Int(10)));  // 1 (greater)
 
 ## `Box<T>`
 
-A generic single-slot holder for any type:
+A generic single-slot holder for any class type. A type argument is a class, so a primitive goes in as its wrapper (`Box<string>` is a compile error):
 
 ```mtype
 import * from "lib/primitives/Box.mt";
+import * from "lib/primitives/String.mt";
 
-Box<string> name = new Box<string>("World");
-name.set("mType");
-print(name.get());  // mType
+Box<String> name = new Box<String>(new String("World"));
+name.setValue(new String("mType"));
+print(name.getValue());  // mType
 ```
 
-Useful when you need to pass a primitive by reference into a closure or generic API.
+Useful when a closure or a generic API needs a value that can be replaced.
 
 ## Conversion
 
