@@ -205,10 +205,8 @@ namespace vm::compiler::visitors
         else
         {
             // MYT-721: inside a class too (the last registered overload ran there).
-            bool hasGenericTypeArgs = node->hasGenericTypeArguments();
-            std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
             resolvedFunctionName = overloadResolver->resolveFunctionOverload(
-                functionName, arguments, node->getLocation(), hasGenericTypeArgs, genericTypeArgs);
+                functionName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
         bool hasGenericBindings = setupGenericTypeBindings(node, resolvedFunctionName);

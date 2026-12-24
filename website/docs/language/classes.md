@@ -155,6 +155,8 @@ new Report(pet);         // animal: the declared type of `pet` decides
 
 A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
 
+Functions choose in the same way. A lambda fits an interface with one method that has as many parameters ([Lambdas](lambdas.md#functional-interfaces)). An overload with type parameters is chosen when none of the others accepts the arguments; a call with explicit type arguments, `f<Int>(x)`, chooses among the overloads with as many type parameters.
+
 ## Final
 
 - `final class C` — cannot be extended.

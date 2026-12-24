@@ -609,5 +609,23 @@ namespace tests::testSuite
                         passPath + "castNullToBoxClass.mt");
         addMtcRoundTripTest("Cast Null To A Box Class (.mtc)",
                         passPath + "castNullToBoxClass.mt");
+
+        // === MYT-744: a cast names the interface of a lambda ===
+        addOutputVerificationTest("MYT-744 Cast Of A Lambda",
+                        passPath + "castLambda.mt");
+        addMtcRoundTripTest("MYT-744 Cast Of A Lambda (.mtc)",
+                        passPath + "castLambda.mt");
+        addTestFromFile("MYT-744 Cast Of A Lambda To A Class",
+                        errorPath + "castLambdaToClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'Zed' is a class");
+        addTestFromFile("MYT-744 Cast Of A Lambda To A Primitive",
+                        errorPath + "castLambdaToPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'int' is a primitive type");
+        addTestFromFile("MYT-744 Cast Of A Lambda With Another Parameter Count",
+                        errorPath + "castLambdaParameterCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Num'");
     }
 }

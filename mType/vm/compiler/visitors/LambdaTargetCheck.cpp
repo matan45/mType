@@ -67,6 +67,10 @@ namespace vm::compiler::visitors
         {
             return "a type parameter";
         }
+        if (TypeConversionUtils::stringToValueType(type) != value::ValueType::OBJECT)
+        {
+            return "a primitive type";
+        }
         const bool isClass = type != "Object" &&
             (ctx.env->findClass(TypeConversionUtils::extractBaseTypeName(type)) ||
              ::types::BuiltinPromise::isNamedBy(type, ctx.env.get()));

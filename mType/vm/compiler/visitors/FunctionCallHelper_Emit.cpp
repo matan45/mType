@@ -47,7 +47,7 @@ namespace vm::compiler::visitors
         if (!className.empty())
         {
             resolvedMethodName = overloadResolver->resolveStaticMethodOverload(
-                className, methodName, arguments, node->getLocation());
+                className, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
         // MYT-610: compiled against the resolved overload's parameters, so an

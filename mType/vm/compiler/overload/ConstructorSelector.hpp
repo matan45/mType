@@ -51,6 +51,7 @@ namespace vm::compiler::overload
             const Constructor* constructor;
             CandidateMatch match;
             bool complete;  // every argument's conversion is known
+            bool takesLambdas;
         };
 
         visitors::CompilerContext& ctx;

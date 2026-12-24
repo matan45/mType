@@ -1,0 +1,11 @@
+num 2, 5, string s
+object zero object
+load 4
+zero
+num first, zero second
+fn 6, sup 7
+fn 7, sup 7
+class interface
+num 2, zero 5, num, pet, zero, object, num 6, zero 9
+num 3, 5, num 4, zero 5
+fn 1, sup 2, fn 1, sup 2

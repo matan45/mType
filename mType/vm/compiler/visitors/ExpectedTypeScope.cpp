@@ -47,11 +47,9 @@ namespace vm::compiler::visitors
         {
             return types::ExpectedTypeContext::openType(type);
         }
-        if (type.empty() || ::types::TypeConversionUtils::stringToValueType(type) != value::ValueType::OBJECT)
-        {
-            return types::ExpectedTypeContext::unknown();
-        }
-        return types::ExpectedTypeContext(value::ValueType::OBJECT, type);
+        const value::ValueType valueType = ::types::TypeConversionUtils::stringToValueType(type);
+        return type.empty() || valueType == value::ValueType::VOID ? types::ExpectedTypeContext::unknown()
+                                                                   : types::ExpectedTypeContext(valueType, type);
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forOwnTarget(const CompilerContext& context, ast::ASTNode* value,

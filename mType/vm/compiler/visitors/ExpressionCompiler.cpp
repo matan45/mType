@@ -10,7 +10,11 @@
 #include <cstdint>
 #include "LiteralCompiler.hpp"
 #include "ArrayCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -217,10 +221,39 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileCast(ast::CastExpression* node)
     {
-        node->getExpression()->accept(ctx.visitor);
-        emitCast(ctx, node->getTargetType()->toString(), node);
+        auto* operand = node->getExpression();
+        const std::string target = node->getTargetType()->toString();
+        if (dynamic_cast<ast::LambdaNode*>(operand))
+        {
+            // MYT-744: the cast names the interface the lambda implements.
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, operand, target));
+            operand->accept(ctx.visitor);
+            return std::monostate{};
+        }
+        const bool isUpcast = isInterfaceUpcast(operand, target);
+        operand->accept(ctx.visitor);
+        if (!isUpcast)
+        {
+            emitCast(ctx, target, node);
+        }
 
         return std::monostate{};
+    }
+
+    bool ExpressionCompiler::isInterfaceUpcast(ast::ASTNode* operand, const std::string& target) const
+    {
+        using ::types::TypeConversionUtils;
+        const std::string source = TypeConversionUtils::canonicalTypeName(
+            TypeConversionUtils::stripNullable(ctx.typeInference.inferExpressionClassName(operand)));
+        const std::string wanted = TypeConversionUtils::canonicalTypeName(TypeConversionUtils::stripNullable(target));
+        if (!ctx.env->findInterface(TypeConversionUtils::extractBaseTypeName(source)) ||
+            isTypeParamInScope(ctx, source))
+        {
+            return false;
+        }
+        const std::string wantedBase = TypeConversionUtils::extractBaseTypeName(wanted);
+        const auto projected = types::SupertypeProjector(*ctx.env).project(source, wantedBase);
+        return wanted == "Object" || (projected && (*projected == wanted || wanted == wantedBase));
     }
 
     value::Value ExpressionCompiler::compileInstanceOf(ast::InstanceOfExpression* node)

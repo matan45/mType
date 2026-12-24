@@ -130,6 +130,23 @@ use(a -> a);                 // compile error: the method has two parameters
 Box box = a -> a;            // compile error: Box is a class
 ```
 
+With several overloads the number of parameters chooses. When two interfaces fit, the call is ambiguous; a cast names the one you mean:
+
+```mtype
+interface Reader { function read(): string; }
+interface Printer { function show(int page): void; }
+interface Counter { function add(int n): void; }
+
+function use(Reader r): void { }
+function use(Printer p): void { }
+function use(Counter c): void { }
+
+use(() -> "text");             // Reader
+use((Printer) (n -> print(n))); // without the cast: ambiguous with Counter
+```
+
+A cast has to name the interface at the lambda itself. A lambda does not know it when the program runs, so `(Printer) object` fails for a lambda that an `Object` holds.
+
 A lambda whose expression is itself a lambda needs parentheses: `() -> (x -> x + 1)`.
 
 The standard library provides ready-made SAM interfaces:
