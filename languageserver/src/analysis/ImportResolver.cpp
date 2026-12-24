@@ -1,10 +1,12 @@
 #include "ImportResolver.hpp"
+#include "BestEffortLexer.hpp"
 #include "EnvironmentMerge.hpp"
 #include "SymbolRegistrationVisitor.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
 #include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
+#include "../imports/ImportStatements.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
 #include "../../../mType/parser/Parser.hpp"
 #include "../../../mType/services/ImportManager.hpp"
@@ -25,7 +27,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <regex>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -70,8 +71,7 @@ const ast::nodes::statements::ProgramNode* asProgram(const ast::ASTNode* node) {
     return dynamic_cast<const ast::nodes::statements::ProgramNode*>(node);
 }
 
-// The import statements of a parsed file. Multi-line imports and
-// `import lib` forms come out right, unlike the line regex below.
+// The import statements of a parsed file.
 std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
     std::vector<ImportSpec> specs;
     const auto* program = asProgram(root);
@@ -93,21 +93,16 @@ std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
     return specs;
 }
 
-// Fallback for a document whose current content doesn't parse: a line
-// regex. It misses multi-line and library imports, so callers treat the
-// result as incomplete.
-std::vector<ImportSpec> regexImportSpecs(const std::string& content) {
+// Fallback for a document whose current content doesn't parse. The tokens may
+// stop at a lexer error, so callers treat the result as incomplete. (Those of
+// `doc` are still the previous content's.)
+std::vector<ImportSpec> typedImportSpecs(const Document& doc) {
     std::vector<ImportSpec> specs;
-    static const std::regex importRegex("^\\s*import\\s+.*\\s+from\\s+\"([^\"]+)\"");
-    std::istringstream stream(content);
-    std::string line;
-    while (std::getline(stream, line)) {
-        std::smatch match;
-        if (std::regex_search(line, match, importRegex)) {
-            ImportSpec spec;
-            spec.path = match[1].str();
-            specs.push_back(std::move(spec));
-        }
+    const auto tokens = analysis::lexBestEffort(doc.uri, doc.content).tokens;
+    for (auto& imported : imports::scanImportedPaths(tokens, doc.content)) {
+        ImportSpec spec;
+        spec.path = std::move(imported.path);
+        specs.push_back(std::move(spec));
     }
     return specs;
 }
@@ -222,15 +217,15 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     }
 
     // After a failed parse the retained last-good AST still names the
-    // imports the line regex can't see (multi-line, `import lib`), and the
-    // regex adds what was typed since. Duplicates are harmless: `visited`
+    // imports after the error and the `import lib` ones, and the tokens add
+    // what was typed since. Duplicates are harmless: `visited`
     // and `typeNames` are sets. Either way the list may be off, so the
     // summary is incomplete.
     bool complete = astIsCurrent && !doc->ast.empty();
     auto specs = doc->ast.empty() ? std::vector<ImportSpec>{}
                                   : collectImportSpecs(doc->ast.front().get());
     if (!complete) {
-        auto typed = regexImportSpecs(doc->content);
+        auto typed = typedImportSpecs(*doc);
         specs.insert(specs.end(), std::make_move_iterator(typed.begin()),
                      std::make_move_iterator(typed.end()));
     }
@@ -247,6 +242,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     if (astIsCurrent) {
         reportMissingProxyLibrary(*doc, docPath, visited, summary);
         reportDuplicateTypes(*doc, docPath, visited, summary);
+        reportDuplicateFunctions(*doc, docPath, visited, summary);
         reportCircularImport(*doc, docPath, summary);
     }
     return summary;
@@ -330,6 +326,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
             entry.getClassCall = parsed->getFirstGetClassCall();
             entry.reflectionLibrary = ast::utils::declaresReflectionClass(*parsed);
             entry.types = ast::utils::declaredTypes(*parsed);
+            entry.functions = analysis::declaredFunctions(*parsed);
         }
 
         for (const auto& spec : collectImportSpecs(program.get())) {

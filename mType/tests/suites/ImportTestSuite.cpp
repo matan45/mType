@@ -398,6 +398,21 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED,
                             "myt743MissingImport.mt:3:1: File does not exist: ./no/such/shape.mt");
         }
+        addTestFromFile("MYT-743 A Folder Is Reported At Its Import",
+                        "mType/tests/testFiles/import/error/myt743ImportFolder.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743ImportFolder.mt:3:1: Path is not a regular file: ");
+
+        // MYT-742: functions follow the rule of classes, private ones too.
+        for (const char* script : {"myt742FunctionInTwoImports", "myt742FunctionAlsoImported", "myt742PrivateFunctionTwice"})
+        {
+            addTestFromFile(std::string("MYT-742 Function Declared Twice: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "Duplicate function signature: 'area(int)' has already been declared at ");
+        }
+        addOutputVerificationTest("MYT-742 One Function File Through Two Imports",
+                        "mType/tests/testFiles/import/pass/myt742FunctionOnce.mt");
 
         addDiamondTests();
     }

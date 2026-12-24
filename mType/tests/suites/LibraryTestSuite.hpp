@@ -26,6 +26,7 @@ namespace tests::testSuite
         void setupFormatV16Tests();  // MYT-611 (LibraryTestSuite_FormatV16.cpp)
         void setupFormatV19Tests();  // MYT-545 (LibraryTestSuite_FormatV19.cpp)
         void setupFormatV20Tests();  // MYT-651 (LibraryTestSuite_FormatV20.cpp)
+        void setupDamagedFileTests();  // MYT-739 (LibraryTestSuite_DamagedFiles.cpp)
         void setupMainExtendsLibTests();  // MYT-719 (LibraryTestSuite_MainExtendsLib.cpp)
         void setupWaitTests();            // LibraryTestSuite_Waits.cpp
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)

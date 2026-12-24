@@ -90,6 +90,9 @@ namespace tests::testSuite
                 {"other indentation", replaced(kClass, "    ", "\t")},
                 {"a space in '>>'", replaced(kClass, "Box<Box<T>>", "Box< Box<T> >")},
                 {"code before and after", "int before = 1;\n" + kClass + "int after = 2;\n"},
+                {"a field without its default modifier", replaced(kClass, "private ", "")},
+                {"a constructor without its default modifier", replaced(kClass, "public constructor", "constructor")},
+                {"the default modifier of a class", replaced(kClass, "class Box", "public class Box")},
             };
             for (const auto& [what, text] : same)
             {
@@ -109,6 +112,9 @@ namespace tests::testSuite
                 {"another part of an interpolated string", replaced(kClass, "$\"[", "$\"(")},
                 {"another annotation argument", replaced(kClass, "= true", "= false")},
                 {"a renamed method", replaced(kClass, "text()", "show()")},
+                {"another modifier of a field", replaced(kClass, "private ", "protected ")},
+                {"no modifier for a public field", replaced(kClass, "public int n", "int n")},
+                {"another modifier of the class", replaced(kClass, "class Box", "private class Box")},
             };
             for (const auto& [what, text] : others)
             {
@@ -125,6 +131,29 @@ namespace tests::testSuite
                     "another class under the same alias is other code");
             require(fast == fingerprintOf("import { Fast as Other } from \"./impl.mt\";\n" + replaced(user, "Impl", "Other")),
                     "another alias of the same class is the same code");
+
+            // Where a type or a function is named after the import, by a call.
+            for (const std::string call : {"Impl::made()", "Impl(1)", "Impl<Int>(1)", "Impl::made<Int>(1)", "Impl::LIMIT"})
+            {
+                const std::string caller = "class User { public function get(): int { return " + call + "; } }\n";
+                require(fingerprintOf("import { Fast as Impl } from \"./impl.mt\";\n" + caller) !=
+                            fingerprintOf("import { Slow as Impl } from \"./impl.mt\";\n" + caller),
+                        "another symbol under the same alias is other code in " + call);
+            }
+        }
+
+        // A member or a variable that has the name of an alias is not the import.
+        void checkMemberNamedLikeAlias()
+        {
+            const std::string shape = "class Shape {\n    public int size;\n    public constructor(int size) { this.size = size; }\n"
+                                      "    public function area(Shape other): int {\n        int side = other.size;\n"
+                                      "        return side * this.size + other.side(size);\n    }\n"
+                                      "    public function side(int n): int { return n; }\n}\n";
+            const uint64_t plain = fingerprintOf(shape);
+            require(plain == fingerprintOf("import { Fast as size } from \"./impl.mt\";\n" + shape),
+                    "an alias with the name of a field and a parameter should not change the fingerprint");
+            require(plain == fingerprintOf("import { Fast as side } from \"./impl.mt\";\n" + shape),
+                    "an alias with the name of a variable and a method should not change the fingerprint");
         }
 
         Fingerprints fingerprintsOf(const vm::bytecode::BytecodeProgram& program)
@@ -332,6 +361,7 @@ namespace tests::testSuite
             {"A class's fingerprint: the same text", checkSameText},
             {"A class's fingerprint: another text", checkOtherText},
             {"A class's fingerprint: import aliases", checkImportAlias},
+            {"A class's fingerprint: a member named like an alias", checkMemberNamedLikeAlias},
             {"A class's fingerprint: optimizer and .mtc file", checkPassesAndFiles},
             {"A class's fingerprint: library and program", checkLibraryAndProgram},
             {"Other code in the library", checkOtherCode},

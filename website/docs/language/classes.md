@@ -37,7 +37,7 @@ class Person {
 | `private` | Only inside the declaring class |
 | `protected` | Inside the class and subclasses |
 
-A field or method without a modifier defaults to `public`.
+A field or method without a modifier is `private`, a constructor `public`. The methods of an interface are always public.
 
 ## Inheritance
 
@@ -159,6 +159,8 @@ new Report(pet);         // animal: the declared type of `pet` decides
 A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
 
 Functions choose in the same way. A lambda fits an interface with one method that has as many parameters ([Lambdas](lambdas.md#functional-interfaces)). An overload with type parameters is chosen when none of the others accepts the arguments; a call with explicit type arguments, `f<Int>(x)`, chooses among the overloads with as many type parameters.
+
+Two declarations of one name must differ in their parameter types. Another return type, other parameter names or another number of type parameters is not enough: `function <A> f(A a)` and `function <A, B> f(A a)` are a duplicate, for functions as for methods.
 
 ## Final
 

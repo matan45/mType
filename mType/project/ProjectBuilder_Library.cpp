@@ -40,15 +40,13 @@ namespace project
 
         bool wasBuiltFrom(uint64_t sourceHash, const std::string& libraryPath)
         {
-            std::ifstream file(libraryPath, std::ios::binary);
-            if (!file) return false;
             try
             {
-                return mtclib::MtcLibSerializer::deserialize(file).metadata.sourceHash == sourceHash;
+                return mtclib::MtcLibSerializer::readFile(libraryPath).metadata.sourceHash == sourceHash;
             }
             catch (...)
             {
-                return false;  // corrupt, or of another format version
+                return false;  // not there, damaged, or of another format version
             }
         }
     }

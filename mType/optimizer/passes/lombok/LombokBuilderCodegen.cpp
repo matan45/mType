@@ -97,11 +97,34 @@ namespace optimizer::passes::lombok
             }
             return renamed;
         }
+
+        // The builder's part for the target's `field`. Its own field is mutable
+        // and default-initialized (uninitialized fields are legal in mType and
+        // read as null/zero until set fluently). The setter:
+        // `<Builder> <field>(<T> <field>) { this.<field> = <field>; return this; }`
+        void addField(ClassNode& builder, const FieldNode& field, const std::string& builderType,
+                      const SourceLocation& at)
+        {
+            const std::string& name = field.getName();
+            builder.addField(std::make_unique<FieldNode>(
+                name, cloneFieldType(&field), /*initValue*/ nullptr,
+                /*isStatic*/ false, /*isFinal*/ false, AccessModifier::PRIVATE, at));
+
+            std::vector<std::unique_ptr<ASTNode>> stmts;
+            stmts.push_back(makeThisFieldAssign(name, makeVar(name, at), at));
+            stmts.push_back(makeReturn(makeThis(at), at));
+
+            std::vector<GenericParam> params;
+            params.emplace_back(name, cloneFieldType(&field));
+            builder.addMethod(makeMethod(name, typeFromText(builderType), params, makeBlock(std::move(stmts), at),
+                                         /*isStatic*/ false, at));
+        }
     }
 
     std::unique_ptr<ClassNode> LombokBuilderCodegen::buildBuilderClass(
         const ClassNode* owner,
         const std::vector<const FieldNode*>& allFields,
+        const shared::GeneratedCodePlace& place,
         const SourceLocation& at)
     {
         const std::string builderName = builderClassName(owner->getClassName());
@@ -111,34 +134,7 @@ namespace optimizer::passes::lombok
         const std::string builderType = typeWith(builderName, typeParameters);
         const std::string ownerType = typeWith(owner->getClassName(), typeParameters);
 
-        // One mutable field per target field, default-initialized (uninitialized
-        // fields are legal in mType and read as null/zero until set fluently).
-        for (const auto* f : allFields)
-        {
-            auto field = std::make_unique<FieldNode>(
-                f->getName(), cloneFieldType(f), /*initValue*/ nullptr,
-                /*isStatic*/ false, /*isFinal*/ false, AccessModifier::PRIVATE, at);
-            builder->addField(std::move(field));
-        }
-
-        // Fluent setter per field: `<Builder> <field>(<T> <field>) { this.<field> = <field>; return this; }`
-        for (const auto* f : allFields)
-        {
-            std::vector<std::unique_ptr<ASTNode>> stmts;
-            stmts.push_back(makeThisFieldAssign(f->getName(), makeVar(f->getName(), at), at));
-            stmts.push_back(makeReturn(makeThis(at), at));
-
-            std::vector<GenericParam> params;
-            params.emplace_back(f->getName(), cloneFieldType(f));
-
-            builder->addMethod(makeMethod(
-                f->getName(),
-                typeFromText(builderType),
-                params,
-                makeBlock(std::move(stmts), at),
-                /*isStatic*/ false,
-                at));
-        }
+        for (const auto* f : allFields) addField(*builder, *f, builderType, place.of(*f, "Builder"));
 
         // `<Owner> build() { return new <Owner>(f0, f1, ...); }`
         {

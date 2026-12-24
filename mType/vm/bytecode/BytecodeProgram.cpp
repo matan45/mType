@@ -1,4 +1,5 @@
 #include "BytecodeProgram.hpp"
+#include "OpCodeOperands.hpp"
 #include <atomic>
 #include <cstddef>
 #include <stdexcept>
@@ -150,116 +151,12 @@ namespace vm::bytecode
         return copy;
     }
 
-    namespace
-    {
-        // MYT-318: per-opcode minimum operand count. Verified once at program
-        // load by validateInstructionOperands(); executors covered here may
-        // omit the runtime `if (numOperands() == 0) throw...` defensive check.
-        //
-        // Conservative — any opcode not listed defaults to 0 (no requirement,
-        // preserving the existing defensive-check semantics for unaudited
-        // opcodes). Runtime-only opcodes (CALL_METHOD_CACHED, LOAD_LOCAL_INT,
-        // etc.) inherit their generic form's operand contract via in-place
-        // rewrite (operands aren't mutated), so the same minimum applies.
-        constexpr uint8_t opcodeMinOperands(OpCode op) noexcept
-        {
-            switch (op)
-            {
-            case OpCode::PUSH_INT:
-            case OpCode::PUSH_FLOAT:
-            case OpCode::PUSH_STRING:
-            case OpCode::PUSH_BOOL:
-                return 1;
-
-            case OpCode::SWITCH_STRING:
-                return 2;
-
-            case OpCode::LOAD_LOCAL:
-            case OpCode::LOAD_LOCAL_INT:
-            case OpCode::LOAD_LOCAL_FLOAT:
-            case OpCode::LOAD_LOCAL_BOOL:
-            case OpCode::LOAD_LOCAL_BOXED_INST:
-            case OpCode::STORE_LOCAL_INT:
-            case OpCode::STORE_LOCAL_FLOAT:
-            case OpCode::STORE_LOCAL_BOOL:
-            case OpCode::STORE_LOCAL_BOXED_INST:
-            case OpCode::LOAD_GLOBAL:
-            case OpCode::STORE_GLOBAL:
-            case OpCode::LOAD_VAR:
-            case OpCode::LOAD_VAR_CACHED:
-            case OpCode::DECLARE_VAR:
-                return 1;
-
-            // STORE_LOCAL: 1 operand minimum (slot), optional 2nd (varName).
-            case OpCode::STORE_LOCAL:
-            case OpCode::STORE_VAR:
-            case OpCode::STORE_VAR_CACHED:
-                return 1;
-
-            case OpCode::GET_FIELD:
-            case OpCode::SET_FIELD:
-            case OpCode::GET_FIELD_FAST:
-            case OpCode::SET_FIELD_FAST:
-            case OpCode::INLINE_SET_FIELD:
-            case OpCode::INLINE_GET_FIELD:
-            case OpCode::GET_FIELD_CACHED:
-            case OpCode::SET_FIELD_CACHED:
-                return 1;
-
-            case OpCode::JUMP:
-            case OpCode::JUMP_IF_FALSE:
-            case OpCode::JUMP_IF_TRUE:
-            case OpCode::JUMP_IF_NULL:
-            case OpCode::JUMP_BACK:
-            case OpCode::JUMP_IF_FALSE_OR_POP:
-            case OpCode::JUMP_IF_TRUE_OR_POP:
-                return 1;
-
-            // MYT-202 fused superinstructions.
-            case OpCode::LOAD_STORE_LOCAL:
-            case OpCode::LOAD_GET_FIELD:
-            case OpCode::LOAD_LOAD_ADD_INT:
-            case OpCode::LOAD_LOAD_SUB_INT:
-            case OpCode::LOAD_LOAD_MUL_INT:
-                return 2;
-            case OpCode::ADD_INT_STORE_LOCAL:
-                return 1;
-
-            // Fused local-array op (compiler-emitted).
-            case OpCode::ARRAY_LENGTH_LOCAL:
-                return 1;
-
-            case OpCode::CALL:
-            case OpCode::CALL_FAST:
-            case OpCode::CALL_METHOD:
-            case OpCode::CALL_METHOD_CACHED:
-            case OpCode::CALL_METHOD_POLY_CACHED:
-            case OpCode::CALL_STATIC:
-            case OpCode::INVOKE:
-            case OpCode::SUPER_INVOKE:
-            case OpCode::TAIL_CALL:
-                return 2;
-
-            case OpCode::INSTANCEOF:
-            case OpCode::INSTANCEOF_TYPEPARAM:
-            case OpCode::CAST:
-            case OpCode::CAST_TYPEPARAM:
-            case OpCode::CHECK_TYPE:
-                return 1;
-
-            // Default 0 preserves existing defensive checks for unaudited opcodes.
-            default:
-                return 0;
-            }
-        }
-    }
-
     void BytecodeProgram::validateInstructionOperands() const
     {
         for (size_t ip = 0; ip < instructions.size(); ++ip)
         {
             const auto& instr = instructions[ip];
-            uint8_t required = opcodeMinOperands(instr.opcode);
+            const uint8_t required = operandsOf(instr.opcode).least;
             if (instr.numOperands() < required)
             {
                 throw std::runtime_error(

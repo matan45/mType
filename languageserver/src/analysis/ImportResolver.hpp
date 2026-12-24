@@ -12,6 +12,7 @@
 #include "../../../mType/util/ReflectionLibraryErrors.hpp"
 #include "../DocumentManager.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
+#include "DeclaredFunctions.hpp"
 #include "ImportSummary.hpp"
 
 namespace ast::nodes::statements { class ProgramNode; }
@@ -139,6 +140,7 @@ private:
         std::optional<errors::SourceLocation> getClassCall;
         bool reflectionLibrary = false;
         std::vector<util::DeclaredType> types;
+        std::vector<analysis::DeclaredFunction> functions;
     };
 
     // Goes from the file `start` along the imports, depth first, each file once:
@@ -180,10 +182,14 @@ private:
     // library's Class.mt too.
     void mergeImplicitReflection(const Document& doc, bool astIsCurrent, MergeTarget& target,
                                  std::unordered_set<std::string>& visited, ImportSummary& summary);
-    // ImportResolver_Duplicates.cpp: a name declared both here and in an
-    // imported file, or in two imported files.
+    // ImportResolver_Duplicates.cpp: a type or function declared both here and
+    // in an imported file, or in two imported files.
     void reportDuplicateTypes(const Document& doc, const std::string& docPath,
                               const std::unordered_set<std::string>& visited, ImportSummary& summary);
+    void reportDuplicateFunctions(const Document& doc, const std::string& docPath,
+                                  const std::unordered_set<std::string>& visited, ImportSummary& summary);
+    std::vector<std::string> importedFiles(const std::string& docPath,
+                                           const std::unordered_set<std::string>& visited) const;
     std::optional<errors::SourceLocation> importThatBrings(const ast::nodes::statements::ProgramNode& program,
                                                            const std::string& docPath, const std::string& file);
 

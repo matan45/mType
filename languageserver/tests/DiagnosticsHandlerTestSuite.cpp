@@ -50,6 +50,24 @@ std::string diagnosticsOf(const std::string& source) {
     return text;
 }
 
+// The paths of the imports that are reported as missing, as
+// "line:column path", 1-based.
+std::string missingModules(const std::string& source) {
+    auto docMgr = makeDocManager("file:///imports.mt", source);
+    DiagnosticsHandler handler(docMgr.get());
+    std::string text;
+    handler.setPublisher([&text](const std::string&, const std::vector<Diagnostic>& published) {
+        const std::string start = "cannot find module '";
+        for (const auto& d : published) {
+            if (d.message.rfind(start, 0) != 0) continue;
+            text += std::to_string(d.range.start.line + 1) + ":" + std::to_string(d.range.start.character + 1) + " " +
+                    d.message.substr(start.size(), d.message.find('\'', start.size()) - start.size()) + "\n";
+        }
+    });
+    handler.publishDiagnostics("file:///imports.mt");
+    return text;
+}
+
 } // namespace
 
 void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -535,6 +553,19 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "interface Sink<T> { function take(T x): void; }\n"
             "class Eat implements Sink<Bag<Apple?>> { public function take(Bag<Apple> x): void { } }\n");
         require(text.find("take") == std::string::npos, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-742 only an import statement can miss its module", []() {
+        std::string found = missingModules("// import * from \"a.mt\";\n"
+                                           "/* import { A } from \"b.mt\"; */\n"
+                                           "string s = \"import * from \\\"c.mt\\\";\";\n"
+                                           "import lib { B } from \"D\";\n");
+        require(found.empty(), "none is a file that is imported: " + found);
+
+        found = missingModules("import {\n    A, // of the other file\n    B\n}\n  from \"./missing.mt\";\n"
+                               "import * from \"later.mt\"\n");
+        require(found == "5:9 ./missing.mt\n6:16 later.mt\n",
+                "over several lines, and without its semicolon: " + found);
     });
 
     registerMyt735DiagnosticsTests(harness);

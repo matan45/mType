@@ -2,7 +2,6 @@
 #include <cstddef>
 #include "../../project/mtclib/MtcLibSerializer.hpp"
 #include "../../project/mtclib/LibrarySymbolProvider.hpp"
-#include <fstream>
 #include <stdexcept>
 #include <cstring>
 
@@ -12,14 +11,8 @@ namespace vm::runtime
                                       VirtualMachine& vm,
                                       std::shared_ptr<environment::Environment> env)
     {
-        std::ifstream inFile(path, std::ios::binary);
-        if (!inFile) {
-            throw std::runtime_error("Could not open library file: " + path);
-        }
-
         auto lib = std::make_unique<project::mtclib::MtcLibProgram>(
-            project::mtclib::MtcLibSerializer::deserialize(inFile));
-        inFile.close();
+            project::mtclib::MtcLibSerializer::readFile(path));
 
         // Check if already loaded
         const std::string& libName = lib->metadata.name;

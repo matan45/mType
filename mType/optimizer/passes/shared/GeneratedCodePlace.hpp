@@ -10,9 +10,10 @@
 
 namespace optimizer::passes::shared
 {
-    // MYT-743: the place a generated member is reported at: the annotation that
-    // asked for it, else the class. The language server turns places off, it
-    // takes a node without one for generated code (see TypeGraphExtractor).
+    // MYT-743: the place a generated member is reported at: the field it is for,
+    // else the annotation that asked for it, else the class. The language server
+    // turns places off, it takes a node without one for generated code (see
+    // TypeGraphExtractor).
     class GeneratedCodePlace
     {
     public:
@@ -30,18 +31,16 @@ namespace optimizer::passes::shared
             return owner.getLocation();
         }
 
-        // An annotation on the field itself wins over one on its class.
-        errors::SourceLocation of(const ast::FieldNode& field, const ast::ClassNode& owner,
-                                  std::initializer_list<const char*> annotations) const
+        // Of a member for one field: its `annotation`, else the field, whose
+        // type or name is what can be wrong about the member.
+        errors::SourceLocation of(const ast::FieldNode& field, const char* annotation) const
         {
-            for (const auto& annotation : field.getAnnotations())
+            if (!positioned) return errors::SourceLocation();
+            for (const auto& own : field.getAnnotations())
             {
-                if (positioned && annotation && annotation->getName() == *annotations.begin())
-                {
-                    return annotation->getLocation();
-                }
+                if (own && own->getName() == annotation) return own->getLocation();
             }
-            return of(owner, annotations);
+            return field.getLocation();
         }
 
     private:

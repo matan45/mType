@@ -21,6 +21,7 @@
 
 #include <iostream>
 #include <memory>
+#include <unordered_map>
 #include <utility>
 
 namespace mtype::lsp::analysis
@@ -35,29 +36,29 @@ namespace mtype::lsp::analysis
             return key.find('.') == std::string::npos;
         }
 
-        // Best-effort kind detection by inspecting top-level program
-        // children. The visitor doesn't return kind, so we walk the
-        // ProgramNode children directly.
-        WorkspaceSymbolKind detectKindFromAst(ast::ASTNode* program, const std::string& name)
+        // What each top-level name of the program is, by its first
+        // declaration: the visitor doesn't return kinds.
+        std::unordered_map<std::string, WorkspaceSymbolKind> topLevelKinds(ast::ASTNode* program)
         {
+            std::unordered_map<std::string, WorkspaceSymbolKind> kinds;
             auto* prog = dynamic_cast<ast::ProgramNode*>(program);
-            if (!prog) return WorkspaceSymbolKind::Unknown;
+            if (!prog) return kinds;
             for (const auto& stmt : prog->getStatements())
             {
                 if (auto* cls = dynamic_cast<ast::ClassNode*>(stmt.get()))
                 {
-                    if (cls->getClassName() == name) return WorkspaceSymbolKind::Class;
+                    kinds.emplace(cls->getClassName(), WorkspaceSymbolKind::Class);
                 }
-                if (auto* iface = dynamic_cast<ast::InterfaceNode*>(stmt.get()))
+                else if (auto* iface = dynamic_cast<ast::InterfaceNode*>(stmt.get()))
                 {
-                    if (iface->getName() == name) return WorkspaceSymbolKind::Interface;
+                    kinds.emplace(iface->getName(), WorkspaceSymbolKind::Interface);
                 }
-                if (auto* fn = dynamic_cast<ast::FunctionNode*>(stmt.get()))
+                else if (auto* fn = dynamic_cast<ast::FunctionNode*>(stmt.get()))
                 {
-                    if (fn->getName() == name) return WorkspaceSymbolKind::Function;
+                    kinds.emplace(fn->getName(), WorkspaceSymbolKind::Function);
                 }
             }
-            return WorkspaceSymbolKind::Unknown;
+            return kinds;
         }
 
         // Throws on any syntax error: the parser has no error recovery.
@@ -81,6 +82,7 @@ namespace mtype::lsp::analysis
             SymbolRegistrationVisitor visitor(env);
             visitor.processProgram(program, fileUri);
 
+            const auto kinds = topLevelKinds(program);
             std::vector<WorkspaceSymbol> symbols;
             for (const auto& [key, info] : visitor.getSymbolLocations())
             {
@@ -91,7 +93,8 @@ namespace mtype::lsp::analysis
                 sym.fileUri = fileUri;
                 sym.line = info.line;
                 sym.column = info.column;
-                sym.kind = detectKindFromAst(program, key);
+                const auto kind = kinds.find(key);
+                sym.kind = kind == kinds.end() ? WorkspaceSymbolKind::Unknown : kind->second;
                 symbols.push_back(std::move(sym));
             }
             return symbols;
