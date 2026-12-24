@@ -6,6 +6,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <string>
 #include <utility>
@@ -22,10 +23,15 @@ namespace vm::jit
     {
         using FunctionMetadata = bytecode::BytecodeProgram::FunctionMetadata;
 
+        const std::string& frameNameOf(const FunctionMetadata& function)
+        {
+            return function.mangledName.empty() ? function.name : function.mangledName;
+        }
+
         vm::runtime::CallFrame methodFrame(const JitContext* ctx,
                                            const bytecode::BytecodeProgram* calleeProgram,
-                                           const std::string& qualifiedName,
-                                           const std::string& definingClassName,
+                                           bytecode::FunctionNameHandle frameName,
+                                           std::string definingClassName,
                                            size_t argCountPlusReceiver)
         {
             const size_t savedStackSize = ctx->stackManager ? ctx->stackManager->size() : 0;
@@ -33,8 +39,8 @@ namespace vm::jit
             frame.returnAddress = ctx->vm->getInstructionPointer();
             frame.frameBase = savedStackSize;
             frame.localBase = savedStackSize;
-            frame.functionName = calleeProgram->internFrameName(qualifiedName);
-            frame.definingClassName = definingClassName;
+            frame.functionName = frameName;
+            frame.definingClassName = std::move(definingClassName);
             frame.programIndex = jitProgramIndexOf(ctx, calleeProgram);
             if (argCountPlusReceiver > 0)
             {
@@ -49,7 +55,7 @@ namespace vm::jit
 
         void initNestedContext(JitContext& nestedCtx, JitContext* ctx,
                                const bytecode::BytecodeProgram* calleeProgram,
-                               const std::string& definingClassName, size_t argCountPlusReceiver)
+                               bytecode::FunctionNameHandle frameName, size_t argCountPlusReceiver)
         {
             nestedCtx.args = ctx->callArgs;
             nestedCtx.argCount = argCountPlusReceiver;
@@ -60,8 +66,13 @@ namespace vm::jit
             nestedCtx.vm = ctx->vm;
             nestedCtx.jitCodeCache = ctx->jitCodeCache;
             nestedCtx.icTable = ctx->icTable;
-            nestedCtx.callingClassName = definingClassName.empty() ? JitCallerClass::of(*ctx) : definingClassName;
+            nestedCtx.callingFunction = frameName;
         }
+    }
+
+    uint32_t jitFrameNameId(const bytecode::BytecodeProgram& program, const void* funcMetadata)
+    {
+        return program.internFrameName(frameNameOf(*static_cast<const FunctionMetadata*>(funcMetadata))).id;
     }
 
     // Direct JIT->JIT method dispatch recreates the runtime boundary that
@@ -74,7 +85,8 @@ namespace vm::jit
                                  const void* cachedJit,
                                  const bytecode::BytecodeProgram* calleeProgram,
                                  const void* funcMetadata,
-                                 size_t argCountPlusReceiver)
+                                 size_t argCountPlusReceiver,
+                                 uint32_t frameNameId)
     {
         if (ctx->pendingException) return;
         if (!cachedJit || !ctx->vm) return;
@@ -90,15 +102,13 @@ namespace vm::jit
         }
 
         auto fn = reinterpret_cast<void(*)(JitContext*)>(const_cast<void*>(cachedJit));
-        const std::string& qualifiedName = funcMeta->mangledName.empty()
-            ? funcMeta->name : funcMeta->mangledName;
-        std::string definingClassName;
-        const size_t colonPos = qualifiedName.find("::");
-        if (colonPos != std::string::npos)
-            definingClassName = qualifiedName.substr(0, colonPos);
+        const bytecode::FunctionNameHandle frameName{ frameNameId };
+        std::string definingClassName = JitCallerClass::ofFunction(frameNameOf(*funcMeta));
 
         JitContext nestedCtx{};
-        initNestedContext(nestedCtx, ctx, calleeProgram, definingClassName, argCountPlusReceiver);
+        initNestedContext(nestedCtx, ctx, calleeProgram, frameName, argCountPlusReceiver);
+        if (definingClassName.empty())
+            nestedCtx.callingClassName = JitCallerClass::of(*ctx);
 
         // MYT-611: the frame push is inside the try. At the call-stack limit
         // it throws the stack-overflow error, which used to leave this helper
@@ -106,7 +116,7 @@ namespace vm::jit
         bool framePushed = false;
         ctx->vm->incrementJitNativeDepth();
         try {
-            ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, qualifiedName, definingClassName,
+            ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, frameName, std::move(definingClassName),
                                                argCountPlusReceiver));
             framePushed = true;
             fn(&nestedCtx);

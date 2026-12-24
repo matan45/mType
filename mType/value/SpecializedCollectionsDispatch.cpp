@@ -87,7 +87,7 @@ namespace value
     {
         if (methodName == stdlib::hashMap::PUT)
         {
-            out = put(std::move(key), args[0], args[1]);
+            out = put(key, args[0], args[1]);
             return true;
         }
         if (methodName == stdlib::hashMap::GET)
@@ -123,7 +123,7 @@ namespace value
     {
         if (methodName == stdlib::hashSet::ADD)
         {
-            out = add(std::move(key), args[0]);
+            out = add(key, args[0]);
             return true;
         }
         if (methodName == stdlib::hashSet::CONTAINS)

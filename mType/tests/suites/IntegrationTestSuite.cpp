@@ -948,5 +948,6 @@ namespace tests::testSuite
                         passPath + "jitDirectFunctionDispatch_pass.mt");
 
         setupMyt646Tests();
+        setupMyt745Tests();
     }
 }

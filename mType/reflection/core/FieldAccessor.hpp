@@ -105,8 +105,8 @@ namespace reflection
                                        const value::Value& receiver, const char* verb);
         static value::Value converted(environment::NativeContext& ctx, const InvocationPlan& plan,
                                       const value::Value& newValue);
-        /// `target` names the place in the message ("field Box.n").
+        /// `kind` and `name` name the place in the message ("field ", "Box.n").
         static value::Value converted(environment::NativeContext& ctx, const ParameterCheck& check,
-                                      const std::string& target, const value::Value& newValue);
+                                      const char* kind, const std::string& name, const value::Value& newValue);
     };
 }

@@ -15,6 +15,35 @@
 
 namespace value
 {
+    namespace
+    {
+        const char* boxClassName(PrimitiveTypeTag tag)
+        {
+            switch (tag)
+            {
+            case PrimitiveTypeTag::INT: return "Int";
+            case PrimitiveTypeTag::FLOAT: return "Float";
+            case PrimitiveTypeTag::BOOL: return "Bool";
+            case PrimitiveTypeTag::STRING: return "String";
+            default: return nullptr;
+            }
+        }
+
+        std::shared_ptr<runtimeTypes::klass::ObjectInstance> cachedBox(
+            PrimitiveTypeTag tag, const Value& key,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
+        {
+            switch (tag)
+            {
+            case PrimitiveTypeTag::INT: return IntegerCache::getInt(asInt(key), classDef);
+            case PrimitiveTypeTag::FLOAT: return FloatCache::getFloat(asFloat(key), classDef);
+            case PrimitiveTypeTag::BOOL: return BoolCache::getBool(asBool(key), classDef);
+            case PrimitiveTypeTag::STRING: return StringCache::getString(std::string(asStringView(key)), classDef);
+            default: return nullptr;
+            }
+        }
+    }
+
     bool SpecializedCollectionStorage::extractKey(const Value& value, Key& out) const
     {
         out = Key{};
@@ -24,44 +53,27 @@ namespace value
 
     bool SpecializedCollectionStorage::extractPrimitiveKey(const Value& value, Key& out) const
     {
-        out.tag = keyTag_;
-
-        Value source = value;
+        out.primitive = value;
         if (isValueObject(value))
         {
-            auto obj = asValueObject(value);
+            const auto& obj = asValueObject(value);
             if (!obj || obj->getPrimitiveTag() != keyTag_) return false;
-            source = obj->getFieldByIndex(0);
+            out.primitive = obj->getFieldByIndex(0);
         }
         else if (isAnyObject(value))
         {
             auto* obj = asObjectInstanceRaw(value);
             if (!obj || obj->getPrimitiveTag() != keyTag_) return false;
-            source = obj->getFieldByIndex(0);
+            out.primitive = obj->getFieldByIndex(0);
         }
 
         switch (keyTag_)
         {
-        case PrimitiveTypeTag::INT:
-            if (!isInt(source)) return false;
-            out.intValue = asInt(source);
-            return true;
-        case PrimitiveTypeTag::FLOAT:
-            if (!isFloat(source)) return false;
-            out.floatValue = asFloat(source);
-            return true;
-        case PrimitiveTypeTag::BOOL:
-            if (!isBool(source)) return false;
-            out.boolValue = asBool(source);
-            return true;
-        case PrimitiveTypeTag::STRING:
-            // MYT-317: SSO-aware. Folds all three string forms into one branch.
-            if (isAnyString(source))
-            {
-                out.stringValue = std::string(asStringView(source));
-                return true;
-            }
-            return false;
+        case PrimitiveTypeTag::INT: return isInt(out.primitive);
+        case PrimitiveTypeTag::FLOAT: return isFloat(out.primitive);
+        case PrimitiveTypeTag::BOOL: return isBool(out.primitive);
+        // MYT-317: all three string forms.
+        case PrimitiveTypeTag::STRING: return isAnyString(out.primitive);
         default:
             return false;
         }
@@ -89,83 +101,19 @@ namespace value
 
     Value SpecializedCollectionStorage::keyOf(const Entry& entry, environment::Environment* env) const
     {
-        return mode_ == Mode::SHAPE ? entry.original : boxPrimitiveKey(entry.key, env);
+        return mode_ == Mode::SHAPE ? entry.key : boxPrimitiveKey(entry.key, env);
     }
 
-    Value SpecializedCollectionStorage::boxPrimitiveKey(const Key& key, environment::Environment* env) const
+    Value SpecializedCollectionStorage::boxPrimitiveKey(const Value& key, environment::Environment* env) const
     {
-        if (!env)
-        {
-            switch (key.tag)
-            {
-            case PrimitiveTypeTag::INT: return key.intValue;
-            case PrimitiveTypeTag::FLOAT: return key.floatValue;
-            case PrimitiveTypeTag::BOOL: return key.boolValue;
-            case PrimitiveTypeTag::STRING: return stringValue(key.stringValue);
-            default: return nullptr;
-            }
-        }
-
-        const char* className = nullptr;
-        switch (key.tag)
-        {
-        case PrimitiveTypeTag::INT: className = "Int"; break;
-        case PrimitiveTypeTag::FLOAT: className = "Float"; break;
-        case PrimitiveTypeTag::BOOL: className = "Bool"; break;
-        case PrimitiveTypeTag::STRING: className = "String"; break;
-        default: return nullptr;
-        }
-
-        auto classDef = env->findClass(className);
+        if (!env) return key;
+        const char* className = boxClassName(keyTag_);
+        auto classDef = className ? env->findClass(className) : nullptr;
         if (!classDef) return nullptr;
-
-        if (key.tag == PrimitiveTypeTag::INT)
-        {
-            if (auto cached = IntegerCache::getInt(key.intValue, classDef))
-            {
-                return cached;
-            }
-        }
-        if (key.tag == PrimitiveTypeTag::BOOL)
-        {
-            if (auto cached = BoolCache::getBool(key.boolValue, classDef))
-            {
-                return cached;
-            }
-        }
-        if (key.tag == PrimitiveTypeTag::FLOAT)
-        {
-            if (auto cached = FloatCache::getFloat(key.floatValue, classDef))
-            {
-                return cached;
-            }
-        }
-        if (key.tag == PrimitiveTypeTag::STRING)
-        {
-            if (auto cached = StringCache::getString(key.stringValue, classDef))
-            {
-                return cached;
-            }
-        }
+        if (auto cached = cachedBox(keyTag_, key, classDef)) return cached;
 
         auto boxed = std::make_shared<ValueObject>(classDef);
-        switch (key.tag)
-        {
-        case PrimitiveTypeTag::INT:
-            boxed->setFieldByIndex(0, key.intValue);
-            break;
-        case PrimitiveTypeTag::FLOAT:
-            boxed->setFieldByIndex(0, key.floatValue);
-            break;
-        case PrimitiveTypeTag::BOOL:
-            boxed->setFieldByIndex(0, key.boolValue);
-            break;
-        case PrimitiveTypeTag::STRING:
-            boxed->setFieldByIndex(0, stringValue(key.stringValue));
-            break;
-        default:
-            return nullptr;
-        }
+        boxed->setFieldByIndex(0, key);
         return boxed;
     }
 
@@ -189,7 +137,7 @@ namespace value
         size_t index = 0;
         for (const auto& entry : entries_)
         {
-            if (!entry.occupied) continue;
+            if (!entry.occupied()) continue;
             array->set(index++, keyOf(entry, env));
         }
         return array;
@@ -201,7 +149,7 @@ namespace value
         size_t index = 0;
         for (const auto& entry : entries_)
         {
-            if (!entry.occupied) continue;
+            if (!entry.occupied()) continue;
             array->set(index++, entry.value);
         }
         return array;
@@ -213,7 +161,7 @@ namespace value
         for (size_t slot = 0; slot < entries_.size(); ++slot)
         {
             const Entry& entry = entries_[slot];
-            if (!entry.occupied) continue;
+            if (!entry.occupied()) continue;
             keys.set(slot, keyOf(entry, env));
             if (values) values->set(slot, entry.value);
             hashes.set(slot, entry.hash);

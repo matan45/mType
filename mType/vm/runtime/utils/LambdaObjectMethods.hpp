@@ -2,6 +2,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include "../../../value/ValueType.hpp"
 
 namespace environment { class Environment; }
@@ -24,6 +25,12 @@ namespace vm::runtime::utils
     class LambdaObjectMethods
     {
     public:
+        // Whether a call by this name can be one of Object's methods at all.
+        static bool isObjectCall(std::string_view methodName) noexcept
+        {
+            return methodName.starts_with("Object::");
+        }
+
         // False, leaving `out` untouched, when the call is not one of these.
         static bool tryInvoke(const value::Value& lambda, const std::string& methodName,
                               std::span<const value::Value> args,

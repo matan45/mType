@@ -21,17 +21,9 @@ namespace vm::runtime
             segments[i - 1] = context.stackManager->pop();
         }
 
-        // Pre-calculate total size estimate for reservation
-        std::string result;
-        result.reserve(count * 8); // rough estimate
-
         std::optional<VmToStringInvoker> invoker;  // MYT-612: a declared toString() is called
         if (vm) invoker.emplace(*vm);
-        for (const auto& seg : segments) {
-            result += utils::ValueConcat::toString(seg, invoker ? &*invoker : nullptr);
-        }
-
-        context.stackManager->push(value::stringValue(std::move(result)));
+        context.stackManager->push(utils::ValueConcat::join(segments, invoker ? &*invoker : nullptr));
     }
 
     value::Value ArithmeticExecutor::performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op) {

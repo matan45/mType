@@ -25,7 +25,9 @@ namespace vm::jit
         s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
         const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
                              emitControlFlowOps(s, instr, onExit) || emitObjectOps(s, instr);
-        if (!handled) s.compileFailed = true;
+        // Checked after the fact: the code is dropped, so nothing it writes past
+        // the operand stack's end is ever written.
+        if (!handled || !checkOpStackHeadroom(s, 0)) s.compileFailed = true;
     }
 
     void emitValueDestroy(JitEmissionState& s, int slotOffset)
@@ -159,7 +161,6 @@ namespace vm::jit
                 case OpCode::SUPER_INVOKE: case OpCode::SUPER_CONSTRUCTOR:
                 case OpCode::SUPER_GET_FIELD: case OpCode::SUPER_SET_FIELD:
                 case OpCode::GET_SUPER:
-                case OpCode::STRING_BUILD:
                 case OpCode::JUMP_IF_NULL:
                 // MYT-601: mirrors the InlineAnalysis type-parameter deny-list.
                 case OpCode::INSTANCEOF_TYPEPARAM:
@@ -193,7 +194,8 @@ namespace vm::jit
             }
             switch (si.opcode)
             {
-                case OpCode::PUSH_STRING: case OpCode::GET_FIELD:
+                case OpCode::PUSH_STRING: case OpCode::STRING_BUILD:
+                case OpCode::GET_FIELD:
                 case OpCode::GET_FIELD_CACHED: case OpCode::SET_FIELD_CACHED:
                 case OpCode::SET_FIELD:   case OpCode::INLINE_SET_FIELD:
                 case OpCode::INLINE_GET_FIELD:
@@ -324,14 +326,12 @@ namespace vm::jit
         return targets;
     }
 
-    void emitMemoryInit(Compiler& cc,
-                        Gp localsBase, size_t localCount,
-                        Gp boxedBase, size_t boxedCount)
+    void emitMemoryInit(Compiler& cc, JitFrameExtent& extent, Gp localsBase, Gp boxedBase)
     {
         Gp initBase = cc.new_gp64();
         cc.mov(initBase, localsBase);
         Gp initCount = cc.new_gp64();
-        cc.mov(initCount, static_cast<int64_t>(localCount));
+        extent.loadLocalCount(cc, initCount);
         InvokeNode* initLocals;
         cc.invoke(Out(initLocals), reinterpret_cast<uint64_t>(jit_locals_init),
                   FuncSignature::build<void, value::Value*, size_t>());
@@ -341,7 +341,7 @@ namespace vm::jit
         Gp bsBase = cc.new_gp64();
         cc.mov(bsBase, boxedBase);
         Gp bsCount = cc.new_gp64();
-        cc.mov(bsCount, static_cast<int64_t>(boxedCount));
+        extent.loadOperandCount(cc, bsCount);
         InvokeNode* initBoxed;
         cc.invoke(Out(initBoxed), reinterpret_cast<uint64_t>(jit_locals_init),
                   FuncSignature::build<void, value::Value*, size_t>());

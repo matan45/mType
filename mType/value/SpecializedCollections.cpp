@@ -128,16 +128,16 @@ namespace value
             }
             return static_cast<int64_t>(h);
         }
-        switch (key.tag)
+        switch (keyTag_)
         {
         case PrimitiveTypeTag::INT:
-            return ::value::hashutils::intHash(key.intValue);
+            return ::value::hashutils::intHash(asInt(key.primitive));
         case PrimitiveTypeTag::FLOAT:
-            return ::value::hashutils::floatHash(key.floatValue);
+            return ::value::hashutils::floatHash(asFloat(key.primitive));
         case PrimitiveTypeTag::BOOL:
-            return ::value::hashutils::boolHash(key.boolValue);
+            return ::value::hashutils::boolHash(asBool(key.primitive));
         case PrimitiveTypeTag::STRING:
-            return ::value::hashutils::stringHash(key.stringValue);
+            return ::value::hashutils::stringHash(asStringView(key.primitive));
         default:
             return 0;
         }
@@ -150,21 +150,21 @@ namespace value
             // The object's fields as they are now, as its generated equals()
             // reads them: a key changed after put() is no longer found.
             Key current;
-            return extractShapeKey(entry.original, current) && current.shapeInts == key.shapeInts;
+            return extractShapeKey(entry.key, current) && current.shapeInts == key.shapeInts;
         }
         switch (keyTag_)
         {
         case PrimitiveTypeTag::INT:
-            return entry.key.intValue == key.intValue;
+            return asInt(entry.key) == asInt(key.primitive);
         case PrimitiveTypeTag::FLOAT:
             // MYT-621: -0.0 and 0.0 are two keys, as in HashMap.mt, which
             // compares the stored hash (of the bit pattern) before equals.
-            return entry.key.floatValue == key.floatValue &&
-                   std::signbit(entry.key.floatValue) == std::signbit(key.floatValue);
+            return asFloat(entry.key) == asFloat(key.primitive) &&
+                   std::signbit(asFloat(entry.key)) == std::signbit(asFloat(key.primitive));
         case PrimitiveTypeTag::BOOL:
-            return entry.key.boolValue == key.boolValue;
+            return asBool(entry.key) == asBool(key.primitive);
         case PrimitiveTypeTag::STRING:
-            return entry.key.stringValue == key.stringValue;
+            return asStringView(entry.key) == asStringView(key.primitive);
         default:
             return false;
         }
@@ -175,7 +175,7 @@ namespace value
         // Always ends: growAfterInsert() keeps a quarter of the slots free.
         const size_t mask = entries_.size() - 1;
         size_t slot = static_cast<size_t>(hash) & mask;
-        while (entries_[slot].occupied)
+        while (entries_[slot].occupied())
         {
             if (entries_[slot].hash == hash && holdsKey(entries_[slot], key))
             {
@@ -202,7 +202,7 @@ namespace value
     {
         const size_t mask = entries_.size() - 1;
         size_t slot = static_cast<size_t>(entry.hash) & mask;
-        while (entries_[slot].occupied) slot = (slot + 1) & mask;
+        while (entries_[slot].occupied()) slot = (slot + 1) & mask;
         entries_[slot] = std::move(entry);
     }
 
@@ -213,7 +213,7 @@ namespace value
         entries_.resize(normalizeCapacity(newCapacity));
         for (auto& entry : oldEntries)
         {
-            if (entry.occupied) reinsert(std::move(entry));
+            if (entry.occupied()) reinsert(std::move(entry));
         }
     }
 
@@ -224,7 +224,7 @@ namespace value
         --count_;
 
         size_t probe = (slot + 1) & mask;
-        while (entries_[probe].occupied)
+        while (entries_[probe].occupied())
         {
             Entry moved = std::move(entries_[probe]);
             entries_[probe] = Entry{};
@@ -233,21 +233,17 @@ namespace value
         }
     }
 
-    void SpecializedCollectionStorage::occupy(size_t slot, Key key, int64_t hash, const Value& keyValue)
+    void SpecializedCollectionStorage::occupy(size_t slot, const Key& key, int64_t hash, const Value& keyValue)
     {
         Entry& entry = entries_[slot];
-        if (mode_ == Mode::SHAPE)
-        {
-            // A stack object dies with its frame; an equal heap copy stays.
-            entry.original = keyValue.tag() == ValueType::STACK_OBJECT ? boxShapeKey(key) : keyValue;
-        }
-        entry.occupied = true;
-        entry.key = std::move(key);
+        if (mode_ == Mode::PRIMITIVE) entry.key = key.primitive;
+        // A stack object dies with its frame; an equal heap copy stays.
+        else entry.key = keyValue.tag() == ValueType::STACK_OBJECT ? boxShapeKey(key) : keyValue;
         entry.hash = hash;
         ++count_;
     }
 
-    Value SpecializedCollectionStorage::put(Key key, const Value& keyValue, const Value& value)
+    Value SpecializedCollectionStorage::put(const Key& key, const Value& keyValue, const Value& value)
     {
         const int64_t hash = rawHash(key);
         bool found = false;
@@ -258,7 +254,7 @@ namespace value
             entries_[slot].value = value;
             return oldValue;
         }
-        occupy(slot, std::move(key), hash, keyValue);
+        occupy(slot, key, hash, keyValue);
         entries_[slot].value = value;
         growAfterInsert();
         return nullptr;
@@ -299,24 +295,24 @@ namespace value
         return found;
     }
 
-    bool SpecializedCollectionStorage::add(Key key, const Value& item)
+    bool SpecializedCollectionStorage::add(const Key& key, const Value& item)
     {
         const int64_t hash = rawHash(key);
         bool found = false;
         const size_t slot = findSlot(key, hash, found);
         if (found) return false;
-        occupy(slot, std::move(key), hash, item);
+        occupy(slot, key, hash, item);
         growAfterInsert();
         return true;
     }
 
-    // The primitive keys hold no reference (`original` is void there).
+    // The primitive keys hold no reference to an object.
     void SpecializedCollectionStorage::visitReferenceValues(const std::function<void(const Value&)>& callback) const
     {
         for (const auto& entry : entries_)
         {
-            if (!entry.occupied) continue;
-            if (mode_ == Mode::SHAPE) callback(entry.original);
+            if (!entry.occupied()) continue;
+            if (mode_ == Mode::SHAPE) callback(entry.key);
             if (kind_ == Kind::MAP) callback(entry.value);
         }
     }

@@ -63,6 +63,12 @@ namespace vm::jit::ic
     void InlineCacheTable::clearCachedJitForFunction(const void* evictedJit)
     {
         if (!evictedJit) return;
+        clearCachedJit(tables, evictedJit);
+        for (const auto& old : retired) clearCachedJit(*old, evictedJit);
+    }
+
+    void InlineCacheTable::clearCachedJit(Tables& tables, const void* evictedJit)
+    {
         for (auto& [site, cache] : tables.methodCaches)
         {
             for (uint8_t i = 0; i < cache.entryCount; ++i)
@@ -75,12 +81,6 @@ namespace vm::jit::ic
             // Phase 2c: walk the wide tier for the evicted JitFunction too.
             if (cache.wide) cache.wide->clearCachedJitForFunction(evictedJit);
         }
-    }
-
-    void InlineCacheTable::clear()
-    {
-        tables = Tables{};
-        retired.clear();
     }
 
     void InlineCacheTable::retireAll()

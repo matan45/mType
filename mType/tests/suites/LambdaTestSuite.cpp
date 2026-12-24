@@ -345,6 +345,9 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-723 Object Methods On A Lambda (.mtc)",
                         passPath + "myt723LambdaObjectMethods.mt");
 
+        addOutputVerificationTest("MYT-745 Lambda Calls Mixed With Object's Methods",
+                        passPath + "myt745LambdaCallByName.mt");
+
         addOutputVerificationTest("MYT-724 Method.invoke Of An Object Method On A Lambda",
                         passPath + "myt724LambdaInvokeObjectMethod.mt");
 
