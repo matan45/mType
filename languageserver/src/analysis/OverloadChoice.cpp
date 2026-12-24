@@ -1,5 +1,6 @@
 #include "OverloadChoice.hpp"
 
+#include "OperationTypes.hpp"
 #include "ReceiverTypeResolver.hpp"
 #include "TypeNames.hpp"
 
@@ -109,6 +110,8 @@ namespace mtype::lsp::analysis
         if (const auto* lambda = dynamic_cast<const nodes::LambdaNode*>(argument)) {
             return ParameterType::forLambda(lambda->getParameters().size());
         }
+        const auto operand = [this](const ast::ASTNode* node) { return argumentType(node); };
+        if (const auto type = argument ? operationType(*argument, operand) : std::nullopt) return type;
         const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(argument)));
         if (name.empty()) return std::nullopt;
         return parameterTypeNamed(name, env_);
