@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include "../runtime/utils/EqualsOverload.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
@@ -172,6 +173,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount + 1);
 
         // Without an IC table or VM, fall back to the resolution path.
         if (!ctx->icTable || !ctx->vm)

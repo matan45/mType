@@ -2,6 +2,7 @@
 
 #include <asmjit/x86.h>
 #include <cstddef>
+#include <vector>
 #include "JitCallSites.hpp"
 
 namespace vm::jit
@@ -27,6 +28,27 @@ namespace vm::jit
     // that have one already belong to a body inlined there.
     void notePlaceOfCalls(JitEmissionState& s, const asmjit::BaseNode* before, std::size_t instruction);
 
-    // Finalizes the code, as Compiler::finalize does, and collects its calls.
-    asmjit::Error finalizeWithCallSites(asmjit::x86::Compiler& cc, const asmjit::CodeHolder& code, JitCallSites& sites);
+    // Collects the calls of the code while finalizeAndStore writes it.
+    class CallSiteCollector
+    {
+    public:
+        // After register allocation, which drops the calls nothing can reach.
+        // The labels do not change the code any more, and stand right behind
+        // the call, before the moves that take its result.
+        asmjit::Error labelCalls(asmjit::x86::Compiler& cc);
+
+        // After the code is written, when the labels have their offsets.
+        JitCallSites collect(const asmjit::x86::Compiler& cc, const asmjit::CodeHolder& code) const;
+
+    private:
+        struct NotedCall
+        {
+            asmjit::InvokeNode* node;
+            const JitPlaceNote* note;
+            asmjit::Label returnsTo;
+            bool isRecursive;
+        };
+
+        std::vector<NotedCall> calls;
+    };
 }

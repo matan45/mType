@@ -188,6 +188,7 @@ namespace vm::jit
                                   int64_t index, uint64_t ip);
 
     void jit_value_copy(value::Value* dest, const value::Value* src);
+    void jit_value_move(value::Value* dest, value::Value* src);
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val);
     void jit_value_swap(value::Value* a, value::Value* b);
 

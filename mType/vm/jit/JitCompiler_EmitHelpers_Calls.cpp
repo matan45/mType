@@ -3,12 +3,8 @@
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
 #include <string>
-#include <utility>
-#include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
-#include "JitPlaceNotes.hpp"
 #include "../../value/ValueShim.hpp"
 
 namespace vm::jit
@@ -357,34 +353,5 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*>());
             inv->set_arg(0, addr);
         }
-    }
-
-    bool finalizeAndStore(Compiler& cc, CodeHolder& code,
-                          JitCodeCache& codeCache, uint32_t programId, const std::string& key,
-                          size_t& compileCount, size_t& bailoutCount)
-    {
-        JitCallSites sites;
-        Error err = finalizeWithCallSites(cc, code, sites);
-        if (err != Error::kOk)
-        {
-            std::cerr << "[JIT] finalize failed for '" << key << "': "
-                      << DebugUtils::error_as_string(err) << "\n";
-            bailoutCount++;
-            return false;
-        }
-
-        JitFunction fn = nullptr;
-        err = codeCache.getRuntime().add(&fn, &code);
-        if (err != Error::kOk)
-        {
-            std::cerr << "[JIT] runtime add failed for '" << key << "': "
-                      << DebugUtils::error_as_string(err) << "\n";
-            bailoutCount++;
-            return false;
-        }
-
-        codeCache.store(programId, key, fn, std::move(sites));
-        compileCount++;
-        return true;
     }
 }

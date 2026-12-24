@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include <optional>
 #include "../runtime/utils/TypeArgResolution.hpp"
 #include "../../value/ValueShim.hpp"
@@ -253,6 +254,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -282,6 +284,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -357,6 +360,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -382,6 +386,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {

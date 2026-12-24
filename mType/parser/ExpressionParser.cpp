@@ -465,6 +465,22 @@ namespace parser
             }
         }
 
+        // Whether an expression can start with `type`.
+        bool canStartOperand(TokenType type)
+        {
+            switch (type)
+            {
+            case TokenType::MINUS:
+            case TokenType::PLUS:
+            case TokenType::INCREMENT:
+            case TokenType::DECREMENT:
+            case TokenType::LBRACKET:
+                return true;
+            default:
+                return canStartCastOperand(type);
+            }
+        }
+
         // How a type-argument list starting at a `<` ends.
         enum class TypeArgsEnd
         {
@@ -676,7 +692,13 @@ namespace parser
         }
         tokenStream.advance();
 
-        auto targetType = TypeParser::parseGenericType(tokenStream);
+        // `x isClassOf Q ? a : b` is a conditional: the `?` is the type's only
+        // where no operand follows it.
+        auto targetType = TypeParser::parseNonNullType(tokenStream);
+        if (tokenStream.check(TokenType::QUESTION) && !canStartOperand(tokenStream.peek().type))
+        {
+            TypeParser::parseNullableSuffix(tokenStream, *targetType);
+        }
 
         return std::make_unique<InstanceOfExpression>(
             std::move(left),

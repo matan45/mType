@@ -47,6 +47,17 @@ namespace vm::jit
     class JitCompiler
     {
     public:
+        // Local slots a compiled function or loop may have.
+        static constexpr size_t MAX_LOCAL_COUNT = 1024;
+
+        // Instructions a compiled function or loop may have. asmjit's register
+        // allocator keeps a bit per register and block, so its time and memory
+        // grow with the square of the code: 20,000 instructions took 270 MB,
+        // 70,000 took 2.1 GB. The largest function of the standard library and
+        // of the editor test has 325, the equals() of a record with 300 fields
+        // 2,400.
+        static constexpr size_t MAX_COMPILED_INSTRUCTIONS = 10000;
+
         JitCompiler();
 
         bool compile(const std::string& functionName,
@@ -58,6 +69,10 @@ namespace vm::jit
         size_t getBailoutCount() const { return bailoutCount; }
         const std::array<uint64_t, 256>& getFunctionBailoutOpcodes() const { return functionBailoutOpcodes; }
         const std::array<uint64_t, 256>& getOSRBailoutOpcodes() const { return osrBailoutOpcodes; }
+        // Refused functions by reason; the index is an OSRBailoutReason. Those
+        // of loops are in their profiles (LoopProfile::bailoutReason).
+        using BailoutReasonCounts = std::array<uint64_t, OSR_BAILOUT_REASONS>;
+        const BailoutReasonCounts& getFunctionBailoutReasons() const { return functionBailoutReasons; }
 
         // MYT-172 AC #3: inline field-IC hit/miss counters bumped from JIT
         // emitted code. Pointers are baked as immediates at emit time, so
@@ -108,6 +123,9 @@ namespace vm::jit
                             uint8_t* outOffendingOpcode = nullptr);
 
     private:
+        // Counts a refused function; false, for the caller to return.
+        bool refuseFunction(OSRBailoutReason reason);
+
         bool canCompile(const bytecode::BytecodeProgram::FunctionMetadata& meta,
                         const bytecode::BytecodeProgram& program,
                         bytecode::OpCode* outOpcode = nullptr) const;
@@ -129,7 +147,8 @@ namespace vm::jit
                                  ic::TypeFeedbackCollector* typeFeedback,
                                  JitJoinFacts& joinFacts);
 
-        // One emission of a loop, as compileFunctionOnce.
+        // One emission of a loop, as compileFunctionOnce. `reason` is why it
+        // was refused, with the opcode if there is one to blame.
         struct LoopRange
         {
             size_t start;
@@ -167,6 +186,7 @@ namespace vm::jit
         size_t compileCount = 0;
         size_t bailoutCount = 0;
         std::array<uint64_t, 256> functionBailoutOpcodes = {};
+        BailoutReasonCounts functionBailoutReasons = {};
         std::array<uint64_t, 256> osrBailoutOpcodes = {};
         uint64_t inlineFieldICHits = 0;
         uint64_t inlineFieldICMisses = 0;

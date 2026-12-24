@@ -157,7 +157,6 @@ namespace vm::jit
         // MYT-211: return-value plumbing crosses helper invokes; flush.
         flushAllHints(s);
         auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
 
         if (isPrimReturn)
         {
@@ -169,20 +168,11 @@ namespace vm::jit
             cc.lea(retAddr, Mem(s.ctxPtr, offsetof(JitContext, returnValue)));
             emitUnbox(s, retAddr, s.stackDepth, retSlot);
             s.slotTypes.push_back(retSlot);
+            s.stackDepth++;
         }
         else
         {
-            Gp retAddr = cc.new_gp64();
-            cc.lea(retAddr, Mem(s.ctxPtr, offsetof(JitContext, returnValue)));
-            Gp destAddr = cc.new_gp64();
-            cc.lea(destAddr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
-            InvokeNode* cpInv;
-            cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                      FuncSignature::build<void, value::Value*, const value::Value*>());
-            cpInv->set_arg(0, destAddr);
-            cpInv->set_arg(1, retAddr);
-            s.slotTypes.push_back(SlotType::BOXED);
+            emitReturnValueCopyBoxed(s);
         }
-        s.stackDepth++;
     }
 }

@@ -33,8 +33,6 @@ namespace vm::jit
                     JitCompiler& compiler,
                     JitCodeCache& codeCache);
 
-        const OSRResult& getLastResult() const { return lastResult; }
-
         LoopProfiler& getLoopProfiler() { return loopProfiler; }
         const LoopProfiler& getLoopProfiler() const { return loopProfiler; }
 
@@ -46,7 +44,6 @@ namespace vm::jit
 
     private:
         LoopProfiler loopProfiler;
-        OSRResult lastResult;
 
         size_t runningLoops = 0;
 
@@ -70,14 +67,16 @@ namespace vm::jit
                            vm::runtime::VirtualMachine& vm,
                            JitCodeCache& codeCache);
 
-        // Write updated locals back to interpreter stack
-        void writeBackState(const OSRResult& result,
+        // Writes the loop's locals back to the interpreter's frame, which goes
+        // on at `resumeIP`.
+        void writeBackState(const std::vector<value::Value>& locals,
+                           size_t resumeIP,
                            const OSRState& state,
                            vm::runtime::ExecutionContext& context);
 
         // Resume the interpreter at the loop's back edge with `locals` (the
         // locals at OSR entry, or the loop's current ones after a fault exit).
-        void resumeAtBackEdge(std::vector<value::Value> locals,
+        void resumeAtBackEdge(const std::vector<value::Value>& locals,
                               const OSRState& state,
                               vm::runtime::ExecutionContext& context);
 

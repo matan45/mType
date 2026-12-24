@@ -151,6 +151,10 @@ namespace vm::jit
         // owned by JitCompiler.
         InlineDecisionCounters* inlineDecisions = nullptr;
 
+        // Instructions of callees this body may still inline: with its own
+        // they stay near JitCompiler::MAX_COMPILED_INSTRUCTIONS.
+        size_t inlineBudget = 0;
+
         // MYT-163: name of the top-level function currently being compiled.
         // Used by InlineAnalysis::checkInlineEligibility to reject self-recursive
         // inline candidates. Empty for OSR emission (self-recursion already
@@ -508,7 +512,9 @@ namespace vm::jit
     void emitMemoryInit(asmjit::x86::Compiler& cc, JitFrameExtent& extent,
                         asmjit::x86::Gp localsBase, asmjit::x86::Gp boxedBase);
 
-    bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
-                          JitCodeCache& codeCache, uint32_t programId, const std::string& key,
-                          size_t& compileCount, size_t& bailoutCount);
+    // Allocates the registers, writes the code of `func` and stores it under
+    // `key`. NONE when that worked (JitCompiler_Finalize.cpp).
+    OSRBailoutReason finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
+                                      asmjit::FuncNode* func, JitCodeCache& codeCache,
+                                      uint32_t programId, const std::string& key);
 }

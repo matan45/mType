@@ -304,11 +304,9 @@ namespace vm::jit
                     else            cc.jnz(s.labels[target]);
                 }
 
-                // Fall-through path: pop the condition value. The bytecode
-                // compiler guarantees BOOL/INT primitive on top at short-
-                // circuit sites (ExpressionCompiler.cpp:63-68, 92-97), so no
-                // boxed destroy is needed — mirrors the existing JUMP_IF_
-                // FALSE/TRUE primitive-only contract.
+                // Fall-through path: pop the condition value. A boxed one
+                // needs no destroy, as at JUMP_IF_FALSE/TRUE: it is a bool,
+                // which the next write to its slot replaces.
                 popType(s);
                 s.stackDepth--;
                 return true;

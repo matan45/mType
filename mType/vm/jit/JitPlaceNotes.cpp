@@ -25,27 +25,6 @@ namespace vm::jit
             return cc._builder_arena.new_oneshot<JitPlaceNote>(note);
         }
 
-        struct NotedCall
-        {
-            InvokeNode* node;
-            const JitPlaceNote* note;
-            Label returnsTo;
-            bool isRecursive;
-        };
-
-        std::vector<NotedCall> notedCalls(const Compiler& cc)
-        {
-            std::vector<NotedCall> calls;
-            for (BaseNode* node = cc.first_node(); node; node = node->next())
-            {
-                if (!node->is_invoke()) continue;
-                const auto* note = node->user_data_as_ptr<const JitPlaceNote>();
-                // Only a function's call of itself goes to a label.
-                if (note) calls.push_back({node->as<InvokeNode>(), note, Label(), node->as<InvokeNode>()->target().is_label()});
-            }
-            return calls;
-        }
-
         // From a frame's return address to that of a call it makes: what the
         // prologue takes and the address the call pushes.
         std::size_t frameBytesOf(const Compiler& cc)
@@ -102,24 +81,26 @@ namespace vm::jit
         }
     }
 
-    Error finalizeWithCallSites(Compiler& cc, const CodeHolder& code, JitCallSites& sites)
+    Error CallSiteCollector::labelCalls(Compiler& cc)
     {
-        ASMJIT_PROPAGATE(cc.run_passes());
-        // Only now: register allocation drops the calls nothing can reach. The
-        // labels do not change the code any more, and stand right behind the
-        // call, before the moves that take its result.
-        auto calls = notedCalls(cc);
+        for (BaseNode* node = cc.first_node(); node; node = node->next())
+        {
+            if (!node->is_invoke()) continue;
+            const auto* note = node->user_data_as_ptr<const JitPlaceNote>();
+            // Only a function's call of itself goes to a label.
+            if (note) calls.push_back({node->as<InvokeNode>(), note, Label(), node->as<InvokeNode>()->target().is_label()});
+        }
         for (auto& call : calls)
         {
             call.returnsTo = cc.new_label();
             cc.set_cursor(call.node);
             ASMJIT_PROPAGATE(cc.bind(call.returnsTo));
         }
-        Assembler assembler(cc.code());
-        assembler.add_encoding_options(cc.encoding_options());
-        assembler.add_diagnostic_options(cc.diagnostic_options());
-        ASMJIT_PROPAGATE(cc.serialize_to(&assembler));
+        return Error::kOk;
+    }
 
+    JitCallSites CallSiteCollector::collect(const Compiler& cc, const CodeHolder& code) const
+    {
         PlaceTable table;
         std::vector<JitCallSites::Call> collected;
         collected.reserve(calls.size());
@@ -128,7 +109,6 @@ namespace vm::jit
             collected.push_back({static_cast<std::uint32_t>(code.label_offset(call.returnsTo)),
                                  table.indexOf(call.note), call.isRecursive});
         }
-        sites = JitCallSites(std::move(table.places), std::move(collected), frameBytesOf(cc));
-        return Error::kOk;
+        return JitCallSites(std::move(table.places), std::move(collected), frameBytesOf(cc));
     }
 }

@@ -246,7 +246,9 @@ namespace vm::jit
             }
         }
 
-        bool emitFunctionBody(Compiler& cc, Gp ctxPtr,
+        // NONE when the body is complete. When `joinFacts` changed, it has to
+        // be emitted again, whatever the reason says.
+        OSRBailoutReason emitFunctionBody(Compiler& cc, Gp ctxPtr,
                                const bytecode::BytecodeProgram& program,
                                const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
                                CompilationFrame& frame,
@@ -286,6 +288,7 @@ namespace vm::jit
             s.inlineFieldSetICHits = metrics.inlineFieldSetICHits;
             s.inlineFieldSetICMisses = metrics.inlineFieldSetICMisses;
             s.inlineDecisions = metrics.inlineDecisions;
+            s.inlineBudget = JitCompiler::MAX_COMPILED_INSTRUCTIONS - instrCount;
             s.tailCallsOptimized = metrics.tailCallsOptimized;
             s.selfDirectCalls = metrics.selfDirectCalls;
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
@@ -324,11 +327,11 @@ namespace vm::jit
             emitCodegenLoop(s, startOffset, instrCount, program);
 
             if (joinFacts.changed)
-                return false;
+                return OSRBailoutReason::CODEGEN_FAILURE;
             if (s.compileFailed)
             {
                 (*metrics.bailoutOpcodes)[s.emittedOpcode]++;
-                return false;
+                return OSRBailoutReason::CODEGEN_FAILURE;
             }
 
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
@@ -350,7 +353,8 @@ namespace vm::jit
                 emitCleanup(s);
                 cc.ret();
             }
-            return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()));
+            return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
+                ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
         }
     }
 
@@ -383,18 +387,28 @@ namespace vm::jit
             &functionBailoutOpcodes,
         };
 
-        if (!emitFunctionBody(cc, ctxPtr, program, funcMeta, frame, typeFeedback,
-                               &codeCache, func->label(), metrics, joinFacts))
+        OSRBailoutReason reason = emitFunctionBody(cc, ctxPtr, program, funcMeta, frame, typeFeedback,
+                                                   &codeCache, func->label(), metrics, joinFacts);
+        if (joinFacts.changed)
         {
-            if (joinFacts.changed)
-                restoreEmissionCounters(before);
-            else
-                bailoutCount++;
+            restoreEmissionCounters(before);
             return false;
         }
+        if (reason == OSRBailoutReason::NONE)
+        {
+            cc.end_func();
+            reason = finalizeAndStore(cc, code, func, codeCache, program.id(), functionName);
+        }
+        if (reason != OSRBailoutReason::NONE) return refuseFunction(reason);
+        compileCount++;
+        return true;
+    }
 
-        cc.end_func();
-        return finalizeAndStore(cc, code, codeCache, program.id(), functionName, compileCount, bailoutCount);
+    bool JitCompiler::refuseFunction(OSRBailoutReason reason)
+    {
+        bailoutCount++;
+        functionBailoutReasons[static_cast<size_t>(reason)]++;
+        return false;
     }
 
     bool JitCompiler::compile(const std::string& functionName,
@@ -414,20 +428,17 @@ namespace vm::jit
         OpCode offendingOpcode = OpCode::OPCODE_SENTINEL_;
         if (!canCompile(*funcMeta, program, &offendingOpcode))
         {
-            bailoutCount++;
             if (offendingOpcode != OpCode::OPCODE_SENTINEL_)
                 functionBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            return false;
+            return refuseFunction(OSRBailoutReason::UNSUPPORTED_OPCODE);
         }
+        if (funcMeta->instructionCount > MAX_COMPILED_INSTRUCTIONS)
+            return refuseFunction(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);
 
         size_t localCount = funcMeta->localCount;
         if (localCount == 0) localCount = 1;
-        constexpr size_t MAX_LOCAL_COUNT = 1024;
         if (localCount > MAX_LOCAL_COUNT)
-        {
-            bailoutCount++;
-            return false;
-        }
+            return refuseFunction(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
 
         JitJoinFacts joinFacts;
         while (!compileFunctionOnce(functionName, *funcMeta, localCount, program, codeCache,

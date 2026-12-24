@@ -1,7 +1,9 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <sstream>
+#include <utility>
 #include <variant>
 #include <vector>
 #include "JitActivation.hpp"
@@ -168,6 +170,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -204,6 +207,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -363,6 +367,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -419,6 +424,11 @@ namespace vm::jit
     void jit_value_copy(value::Value* dest, const value::Value* src)
     {
         *dest = *src;
+    }
+
+    void jit_value_move(value::Value* dest, value::Value* src)
+    {
+        *dest = std::move(*src);
     }
 
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val)

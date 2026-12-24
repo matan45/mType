@@ -59,6 +59,12 @@ namespace parser
         return parseNestedGenericType(stream, nesting);
     }
 
+    std::shared_ptr<ast::GenericType> TypeParser::parseNonNullType(TokenStream& stream)
+    {
+        int nesting = 0;
+        return parseNestedNonNullType(stream, nesting);
+    }
+
     void TypeParser::countNesting(const TokenStream& stream, int& nesting)
     {
         if (++nesting > constants::security::MAX_TYPE_NESTING)
@@ -70,6 +76,38 @@ namespace parser
     }
 
     std::shared_ptr<ast::GenericType> TypeParser::parseNestedGenericType(TokenStream& stream, int& nesting)
+    {
+        auto type = parseNestedNonNullType(stream, nesting);
+        // MYT-600: same pending-'>' rule as `[]`.
+        if (stream.checkInGenericList(TokenType::QUESTION))
+        {
+            parseNullableSuffix(stream, *type);
+        }
+        return type;
+    }
+
+    void TypeParser::parseNullableSuffix(TokenStream& stream, ast::GenericType& type)
+    {
+        if (!type.isGenericParameter() && !type.isParameterized())
+        {
+            const ValueType vt = type.getConcreteType();
+            if (vt == ValueType::INT || vt == ValueType::FLOAT ||
+                vt == ValueType::BOOL || vt == ValueType::STRING)
+            {
+                throw ParseException(
+                    "Primitive types cannot be nullable. Use boxed type instead",
+                    stream.location());
+            }
+            if (vt == ValueType::VOID)
+            {
+                throw ParseException("void cannot be nullable", stream.location());
+            }
+        }
+        stream.advance(); // consume '?'
+        type.setNullable(true);
+    }
+
+    std::shared_ptr<ast::GenericType> TypeParser::parseNestedNonNullType(TokenStream& stream, int& nesting)
     {
         TokenType currentType = stream.current().type;
 
@@ -215,29 +253,6 @@ namespace parser
             }
 
             baseType = currentType;
-        }
-
-        // Check for nullable type suffix '?' (MYT-600: same pending-'>' rule as `[]`)
-        if (stream.checkInGenericList(TokenType::QUESTION))
-        {
-            // Validate: primitive types cannot be nullable
-            if (!baseType->isGenericParameter() && !baseType->isParameterized())
-            {
-                ValueType vt = baseType->getConcreteType();
-                if (vt == ValueType::INT || vt == ValueType::FLOAT ||
-                    vt == ValueType::BOOL || vt == ValueType::STRING)
-                {
-                    throw ParseException(
-                        "Primitive types cannot be nullable. Use boxed type instead",
-                        stream.location());
-                }
-                if (vt == ValueType::VOID)
-                {
-                    throw ParseException("void cannot be nullable", stream.location());
-                }
-            }
-            stream.advance(); // consume '?'
-            baseType->setNullable(true);
         }
 
         return baseType;

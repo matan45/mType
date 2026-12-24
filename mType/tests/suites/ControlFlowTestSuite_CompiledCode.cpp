@@ -51,9 +51,27 @@ namespace tests::testSuite
             {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
         };
 
+        // Fixtures other suites compare the output of, with the code each is
+        // about. Their other loops hold a `try`, or share a frame with lambdas,
+        // and stay in the interpreter.
+        const std::string kFixtures = "mType/tests/testFiles/";
+        const std::vector<ShapeProgram> kOfOtherSuites = {
+            {"Lambda Calls By Name", "lambda/pass/myt745LambdaCallByName", {"run/Op,Op,Named,int"}, 1},
+            {"Refused Field Sets", "reflection/pass/myt745FieldSetErrorsHot", {"store/Field,Holder,int"}, 1},
+            {"Compound Assignment Targets", "arrays/pass/compoundTargetHotLoops", {}, 4},
+            {"Casts Of Type Parameters", "cast/pass/castOpenArgumentsHotLoop", {"weigh/Object,Object", "Cell::weigh/Object"}, 1},
+            {"Keys Of The Native Stores", "collections/pass/myt745NativeStoreKeys", {}, 6},
+            {"Length Of A Reassigned Array", "controlFlow/pass/jitArrayLengthAfterReassign", {}, 1},
+            {"Boxed Values As Raw Operands", "controlFlow/pass/jitBoxedValueAsRawOperand", {}, 3},
+            {"Float Object Comparisons", "controlFlow/pass/jitFloatBoxComparisons", {}, 2},
+            {"For-Each Over A Subclass Of ArrayList", "controlFlow/pass/jitForEachSubclassOfArrayList", {}, 1},
+            {"Static Fields In Inlined Callees", "controlFlow/pass/jitStaticFieldInInlinedCallee", {}, 1},
+            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes", {}, 6},
+        };
+
         // The output tests pass too when the JIT refuses a function again and
         // the interpreter runs it; this check does not.
-        void requireCompiled(ScriptInterpreter& interp, const ShapeProgram& shape, const std::string& path)
+        void requireCompiled(ScriptInterpreter& interp, const ShapeProgram& shape, const std::string& path, bool everyLoop)
         {
             const auto vm = interp.getVM();
             if (vm->isJitEnabled())
@@ -74,7 +92,7 @@ namespace tests::testSuite
             size_t compiled = 0;
             for (const auto& [id, profile] : vm->getOSRManager()->getLoopProfiler().getProfiles())
             {
-                require(!profile.osrFailed, "a loop failed to compile: " +
+                require(!everyLoop || !profile.osrFailed, "a loop failed to compile: " +
                         std::string(vm::jit::osrBailoutReasonName(profile.bailoutReason)));
                 compiled += profile.osrCompiled ? 1 : 0;
             }
@@ -180,7 +198,13 @@ namespace tests::testSuite
             const std::string path = passPath + shape.file + ".mt";
             addOutputVerificationTest("MYT-738 Compiled Loop With " + shape.name, path);
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
-                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path); });
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
+        }
+        for (const auto& shape : kOfOtherSuites)
+        {
+            const std::string path = kFixtures + shape.file + ".mt";
+            addInterpreterCallbackTest("MYT-745 Is Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
         }
         addInterpreterCallbackTest("MYT-738 Static Fields Of A Library Class (.mtcLib)", "", checkLibraryStatics);
         addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
