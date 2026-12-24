@@ -22,6 +22,12 @@ namespace tests::testSuite
                 type + "'";
         }
 
+        // The error stands at the null itself: "7:15".
+        std::string nullAt(const std::string& file, const std::string& place, const std::string& type)
+        {
+            return file + ":" + place + ": Cannot assign null to non-nullable type '" + type + "'";
+        }
+
         std::string unassigned(const std::string& name, const std::string& type)
         {
             return "Variable '" + name + "' of type '" + type + "' is read before it is assigned";
@@ -54,11 +60,11 @@ namespace tests::testSuite
     void NonNullSlotTestSuite::addConditionalTests()
     {
         addError("Conditional: Null Arm Into A Variable", "myt735TernaryNullArm.mt",
-                 assigned("Apple"));
+                 nullAt("myt735TernaryNullArm.mt", "7:15", "Apple"));
         addError("Conditional: Nullable Arm Into A Variable", "myt735TernaryNullableArm.mt",
                  assigned("Apple"));
         addError("Conditional: Null In A Nested Conditional", "myt735TernaryNestedNull.mt",
-                 assigned("Apple"));
+                 nullAt("myt735TernaryNestedNull.mt", "7:60", "Apple"));
         addError("Conditional: As An Argument", "myt735TernaryArgument.mt",
                  passed("weigh", "Apple"));
         addError("Conditional: As A Constructor Argument", "myt735TernaryConstructorArgument.mt",
@@ -66,9 +72,9 @@ namespace tests::testSuite
         addError("Conditional: As A Return Value", "myt735TernaryReturn.mt",
                  returned("Apple"));
         addError("Conditional: Into A Field", "myt735TernaryFieldStore.mt",
-                 assigned("Apple"));
+                 nullAt("myt735TernaryFieldStore.mt", "9:11", "Apple"));
         addError("Conditional: A Null Arm Beside An Array", "myt735TernaryArray.mt",
-                 assigned("int[]"));
+                 nullAt("myt735TernaryArray.mt", "3:17", "int[]"));
         addError("Conditional: A Field Of It", "myt735TernaryMember.mt",
                  "Cannot access field 'grams' on nullable receiver");
         addAllowed("Narrowed And Nullable-Target Conditionals", "myt735ConditionalAllowed.mt");
@@ -110,7 +116,7 @@ namespace tests::testSuite
         addError("Field Of A Bound Receiver: Nullable Variable", "myt735BoundReceiverNullable.mt",
                  assigned("Apple"));
         addError("Field Of A Bound Receiver: Conditional Expression", "myt735BoundReceiverConditional.mt",
-                 assigned("Apple"));
+                 nullAt("myt735BoundReceiverConditional.mt", "12:11", "Apple"));
     }
 
     // An interface parameter of a non-null type argument takes no null.
