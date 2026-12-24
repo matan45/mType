@@ -68,6 +68,10 @@ namespace vm::runtime
         void enterSuperMethod(const MethodBody& body, const std::string& ownerName,
                               const value::Value& thisValue, std::span<const value::Value> args);
         void reportSuperMethodEntry(const std::string& qualifiedName, size_t startOffset) const;
+        // Pushes the slots of the callee's locals behind `this` and its `argCount`
+        // arguments. Without them the first store to a local inside an expression
+        // would write over the operands below it.
+        void reserveLocals(const bytecode::BytecodeProgram::FunctionMetadata& callee, size_t argCount) const;
 
         // Object creation helpers
         std::string parseGenericTypeArguments(const std::string& fullClassName,

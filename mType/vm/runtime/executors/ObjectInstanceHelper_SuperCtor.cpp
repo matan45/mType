@@ -101,6 +101,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
+            reserveLocals(*funcMetadata, argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;
@@ -219,6 +220,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
+            reserveLocals(*funcMetadata, argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;

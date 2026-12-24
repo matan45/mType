@@ -143,6 +143,7 @@ namespace vm::runtime
         for (const value::Value& arg : args) {
             context.stackManager->push(arg);
         }
+        reserveLocals(*body.function, args.size());
 
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;

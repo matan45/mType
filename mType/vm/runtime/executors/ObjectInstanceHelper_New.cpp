@@ -158,8 +158,18 @@ namespace vm::runtime
         for (size_t i = 0; i < argCount; ++i) {
             context.stackManager->push(args[i]);
         }
+        reserveLocals(*funcMetadata, argCount);
 
         context.instructionPointer = funcMetadata->startOffset - 1;
+    }
+
+    void ObjectInstanceHelper::reserveLocals(const bytecode::BytecodeProgram::FunctionMetadata& callee,
+                                             size_t argCount) const
+    {
+        for (size_t i = 1 + argCount; i < callee.localCount; ++i)
+        {
+            context.stackManager->push(std::monostate{});
+        }
     }
 
     void ObjectInstanceHelper::handleNewObject(const bytecode::BytecodeProgram::Instruction& instr) {

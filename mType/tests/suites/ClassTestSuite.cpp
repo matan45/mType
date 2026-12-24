@@ -1215,5 +1215,9 @@ namespace tests::testSuite
             addTestFromFile("Super Call: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        // === Constructors and super methods have room for the locals of an expression ===
+        addOutputVerificationTest("Locals Inside Expressions", passPath + "localsInsideExpressions.mt");
+        addMtcRoundTripTest("Locals Inside Expressions (.mtc)", passPath + "localsInsideExpressions.mt");
     }
 }
