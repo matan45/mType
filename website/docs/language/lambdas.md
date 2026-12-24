@@ -130,6 +130,15 @@ use(a -> a);                 // compile error: the method has two parameters
 Box box = a -> a;            // compile error: Box is a class
 ```
 
+Own and inherited methods count together. A method that is declared again counts once:
+
+```mtype
+interface Reader<T> { function read(string line): T; }
+interface IntReader extends Reader<Int> { }
+
+IntReader reader = line -> new Int(1);
+```
+
 With several overloads the number of parameters chooses. When two interfaces fit, the call is ambiguous; a cast names the one you mean:
 
 ```mtype

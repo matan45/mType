@@ -5,6 +5,7 @@
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
+#include "../../../environment/registry/FunctionalMethod.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include <algorithm>
@@ -323,8 +324,9 @@ namespace vm::compiler::overload
             return {ConversionType::GENERIC_PARAMETER, 1};
         }
         const auto interfaceDef = environment.findInterface(::types::TypeConversionUtils::extractBaseTypeName(target));
-        const auto* method = interfaceDef ? interfaceDef->getFunctionalMethod() : nullptr;
-        return method && method->parameters.size() == parameterCount
+        const auto method = interfaceDef
+            ? runtimeTypes::klass::FunctionalMethod::of(environment, *interfaceDef) : std::nullopt;
+        return method && method->signature->parameters.size() == parameterCount
             ? ParameterConversion(ConversionType::EXACT_MATCH) : ParameterConversion();
     }
 

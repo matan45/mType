@@ -85,9 +85,9 @@ interface Counter {
 Two methods with the same name and the same parameter count in one interface
 are a compile error ("declares method 'put' twice with 1 parameters"):
 overloads that differ only by parameter type are not supported. An interface
-with two methods is not a functional interface, so a lambda cannot be assigned
-to it. `toString()`, `hashCode()` and `equals(Object)` do not count next to
-another method, because every value has them already.
+with two methods, inherited ones included, is not a functional interface, so a
+lambda cannot be assigned to it. `toString()`, `hashCode()` and `equals(Object)`
+do not count next to another method, because every value has them already.
 
 ## Extending an Interface
 

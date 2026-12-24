@@ -669,6 +669,24 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "expected 1 Type hint (the parameter of run)");
     });
 
+    harness.addTest("MYT-744 type hint for a lambda when the interface inherits its method", []() {
+        const std::string src =
+            "class Text { }\n"
+            "class Num { }\n"
+            "interface Fn<A, B> {\n"
+            "    function apply(A value): B;\n"
+            "}\n"
+            "interface Back<X, Y> extends Fn<Y, X> { }\n"
+            "interface Length extends Back<Num, Text> { }\n"
+            "Length length = text -> new Num();\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, ": Text", InlayHintKind::Type) == 1,
+            "expected the hint ': Text', what the extends clauses make of A");
+    });
+
     harness.addTest("no type hint when enclosing function returns void", []() {
         const std::string src =
             "function make(): void {\n"

@@ -12,5 +12,7 @@ namespace tests::testSuite
     public:
         explicit LambdaTestSuite() : TestSuite("Lambda Test Suite") {}
         void setupTests() override;
+    private:
+        void addInheritedMethodTests();
     };
 }

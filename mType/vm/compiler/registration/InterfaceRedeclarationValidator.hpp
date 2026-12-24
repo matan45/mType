@@ -2,10 +2,10 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
-#include <vector>
 #include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../environment/Environment.hpp"
+#include "../../../environment/registry/BoundSignature.hpp"
+#include "../../../environment/registry/InterfaceAncestor.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 
 namespace vm::compiler::registration
@@ -28,33 +28,22 @@ namespace vm::compiler::registration
         void validate(const ast::nodes::classes::InterfaceNode& node) const;
 
     private:
-        using Bindings = std::unordered_map<std::string, std::string>;
         using Signature = runtimeTypes::klass::MethodSignature;
+        using Ancestor = runtimeTypes::klass::InterfaceAncestor;
+        using BoundSignature = runtimeTypes::klass::BoundSignature;
 
-        // An interface `node` extends, directly or not, with its type
-        // parameters as `node` binds them.
-        struct Ancestor
-        {
-            std::string type;  // "Source<Apple>"
-            std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> definition;
-            Bindings bindings;
-        };
-
-        // One redeclaration, both sides readable by position of the methods'
-        // own type parameters.
+        // One redeclaration, as written and bound.
         struct Pair
         {
             const ast::nodes::classes::InterfaceNode& node;
             const Signature& own;
             const Ancestor& ancestor;
             const Signature& inherited;
-            Bindings ownBindings;
-            Bindings inheritedBindings;
+            BoundSignature boundOwn;
+            BoundSignature boundInherited;
         };
 
         std::shared_ptr<environment::Environment> environment;
-
-        std::vector<Ancestor> ancestorsOf(const std::string& interfaceName) const;
 
         static Pair match(const ast::nodes::classes::InterfaceNode& node, const Signature& own,
                           const Ancestor& ancestor, const Signature& inherited);

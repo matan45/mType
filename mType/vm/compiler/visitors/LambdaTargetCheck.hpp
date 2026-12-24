@@ -8,10 +8,10 @@ namespace vm::compiler::visitors
 {
     /**
      * MYT-744: whether a lambda fits the type its place asks for: Object, or
-     * an interface with one method that takes as many parameters. Asked where
-     * a lambda is compiled, so it holds for a declaration, an assignment, an
-     * argument, a field, an array element and a return value alike; only
-     * declarations were checked.
+     * an interface with one method, own or inherited, that takes as many
+     * parameters. Asked where a lambda is compiled, so it holds for a
+     * declaration, an assignment, an argument, a field, an array element and a
+     * return value alike; only declarations were checked.
      */
     class LambdaTargetCheck
     {
@@ -20,7 +20,7 @@ namespace vm::compiler::visitors
         static void require(const CompilerContext& ctx, const ast::LambdaNode& lambda);
 
     private:
-        static void requireMethod(const std::string& interfaceName,
+        static void requireMethod(const CompilerContext& ctx,
                                   const runtimeTypes::klass::InterfaceDefinition& interfaceDef,
                                   const ast::LambdaNode& lambda);
         // What `type` is instead of an interface; "" when it takes a lambda or is not known.

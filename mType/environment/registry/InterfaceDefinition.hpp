@@ -15,11 +15,6 @@ namespace runtimeTypes::klass {
     class ClassDefinition;
 }
 
-namespace ast::nodes::expressions {
-    class LambdaNode;
-    class LambdaInterfaceInvocationNode;
-}
-
 namespace runtimeTypes::klass {
     
     // Method signature for interface methods
@@ -84,28 +79,6 @@ namespace runtimeTypes::klass {
             }
             return false;
         }
-
-        /**
-         * Whether a lambda can implement this interface: it extends no other
-         * and has a single method, not counting redeclared methods of Object
-         * (every value has those, as in Java).
-         */
-        bool isFunctionalInterface() const { return getFunctionalMethod() != nullptr; }
-
-        // The method a lambda implements; nullptr if not a functional interface.
-        const MethodSignature* getFunctionalMethod() const;
-
-        // Whether the method is one of Object's that this interface only
-        // redeclares: it is not the method a lambda implements. An interface
-        // whose only method is e.g. `toString(): string` declares its own.
-        bool redeclaresObjectMethod(const std::string& methodName, size_t paramCount) const;
-    
-        /**
-         * Create anonymous class from lambda for this interface
-         */
-        std::shared_ptr<ClassDefinition> createLambdaImplementation(
-            ast::nodes::expressions::LambdaNode* lambda,
-            const std::string& fullInterfaceName = "") const;
 
         // Interface inheritance support
         void addExtendedInterface(const std::string& interfaceName) {
@@ -175,18 +148,5 @@ namespace runtimeTypes::klass {
 
     private:
         DefinitionOrigin origin;
-
-        // Helper method to convert UnifiedType to ValueType
-        value::ValueType convertUnifiedTypeToValueType(const ::types::UnifiedTypePtr& type) const;
-
-        // Helper methods for createLambdaImplementation
-        std::string createAnonymousClassName(ast::nodes::expressions::LambdaNode* lambda) const;
-        std::vector<std::pair<std::string, value::ValueType>> mapLambdaParameters(
-            ast::nodes::expressions::LambdaNode* lambda,
-            const MethodSignature* samMethod) const;
-        std::shared_ptr<ast::nodes::expressions::LambdaInterfaceInvocationNode> createLambdaInvocationNode(
-            std::shared_ptr<ast::nodes::expressions::LambdaNode> lambdaSharedPtr,
-            const MethodSignature* samMethod,
-            const std::vector<std::pair<std::string, value::ValueType>>& methodParams) const;
     };
 }

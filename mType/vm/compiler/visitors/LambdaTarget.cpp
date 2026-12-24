@@ -6,6 +6,7 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../environment/registry/FunctionalMethod.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -13,6 +14,7 @@
 
 namespace vm::compiler::visitors
 {
+    using runtimeTypes::klass::FunctionalMethod;
     using ::types::TypeConversionUtils;
 
     namespace
@@ -29,23 +31,25 @@ namespace vm::compiler::visitors
         const auto expected = ctx.getCurrentExpectedTypeContext();
         const auto interfaceDef = expected.expectedType == value::ValueType::OBJECT
             ? ctx.env->findInterface(expected.getBaseClassName()) : nullptr;
-        LambdaTarget target;
-        target.signature = interfaceDef && interfaceDef->isFunctionalInterface()
-            ? interfaceDef->getFunctionalMethod() : nullptr;
-        if (!target.signature || target.signature->parameters.size() != lambda.getParameters().size())
+        const auto method = interfaceDef ? FunctionalMethod::of(*ctx.env, *interfaceDef) : std::nullopt;
+        if (!method || method->signature->parameters.size() != lambda.getParameters().size())
         {
             return std::nullopt;
         }
+        LambdaTarget target;
+        target.signature = method->signature;
         target.interfaceName = expected.getBaseClassName();
+        std::unordered_map<std::string, std::string> arguments;
         if (expected.hasGenericArguments())
         {
-            const auto arguments = expected.extractGenericArguments();
+            const auto types = expected.extractGenericArguments();
             const auto& parameters = interfaceDef->getGenericParameters();
-            for (size_t i = 0; i < parameters.size() && i < arguments.size(); ++i)
+            for (size_t i = 0; i < parameters.size() && i < types.size(); ++i)
             {
-                target.bindings[parameters[i].name] = arguments[i];
+                arguments[parameters[i].name] = types[i];
             }
         }
+        target.bindings = method->isInherited ? method->bindingsFor(arguments) : arguments;
         return target;
     }
 

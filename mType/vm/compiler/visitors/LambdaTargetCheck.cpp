@@ -1,12 +1,14 @@
 #include "LambdaTargetCheck.hpp"
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
+#include "../../../environment/registry/FunctionalMethod.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
+    using runtimeTypes::klass::FunctionalMethod;
     using ::types::TypeConversionUtils;
 
     void LambdaTargetCheck::require(const CompilerContext& ctx, const ast::LambdaNode& lambda)
@@ -23,7 +25,7 @@ namespace vm::compiler::visitors
         const auto interfaceDef = isArray ? nullptr : ctx.env->findInterface(baseName);
         if (interfaceDef)
         {
-            requireMethod(baseName, *interfaceDef, lambda);
+            requireMethod(ctx, *interfaceDef, lambda);
             return;
         }
         const std::string kind = isArray ? "an array" : otherKind(ctx, type);
@@ -34,28 +36,31 @@ namespace vm::compiler::visitors
         }
     }
 
-    void LambdaTargetCheck::requireMethod(const std::string& interfaceName,
+    void LambdaTargetCheck::requireMethod(const CompilerContext& ctx,
                                           const runtimeTypes::klass::InterfaceDefinition& interfaceDef,
                                           const ast::LambdaNode& lambda)
     {
-        const auto* method = interfaceDef.isFunctionalInterface() ? interfaceDef.getFunctionalMethod() : nullptr;
-        if (!method)
+        const std::string& interfaceName = interfaceDef.getName();
+        const auto functional = FunctionalMethod::of(*ctx.env, interfaceDef);
+        if (!functional)
         {
+            const bool inherits = !interfaceDef.getExtendedInterfaces().empty();
             throw errors::TypeException(
                 "Cannot assign lambda to non-functional interface '" + interfaceName + "'. " +
                     "Lambdas can only be assigned to interfaces with exactly one method. " +
                     "Interface '" + interfaceName + "' has " +
-                    std::to_string(interfaceDef.getMethodSignatures().size()) + " methods. " +
+                    std::to_string(FunctionalMethod::methodsOf(*ctx.env, interfaceDef).size()) + " methods" +
+                    (inherits ? " (inherited ones included). " : ". ") +
                     "Consider using a functional interface (single method) or implement the interface explicitly.",
                 lambda.getLocation());
         }
         const size_t given = lambda.getParameters().size();
-        const size_t wanted = method->parameters.size();
+        const size_t wanted = functional->signature->parameters.size();
         if (given != wanted)
         {
             throw errors::TypeException(
                 "Lambda parameter count mismatch for interface '" + interfaceName + "'. " +
-                    "Lambda has " + std::to_string(given) + " parameter(s) but interface method '" + method->name +
+                    "Lambda has " + std::to_string(given) + " parameter(s) but interface method '" + functional->signature->name +
                     "' expects " + std::to_string(wanted) + " parameter(s).",
                 lambda.getLocation());
         }
