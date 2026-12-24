@@ -112,6 +112,8 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::SET_FIELD_TYPED),     // MYT-212/MYT-225
             static_cast<uint8_t>(OpCode::INLINE_GET_FIELD),
             static_cast<uint8_t>(OpCode::INLINE_SET_FIELD),
+            static_cast<uint8_t>(OpCode::GET_STATIC),
+            static_cast<uint8_t>(OpCode::SET_STATIC),
 
             static_cast<uint8_t>(OpCode::CALL_METHOD),
             static_cast<uint8_t>(OpCode::CALL_METHOD_CACHED),  // MYT-173

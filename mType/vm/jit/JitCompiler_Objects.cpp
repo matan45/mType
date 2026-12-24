@@ -20,6 +20,8 @@ namespace vm::jit
         switch (instr.opcode)
         {
             case OpCode::PUSH_STRING:    return emitPushStringOp(s, instr);
+            case OpCode::GET_STATIC:     return emitGetStaticOp(s);
+            case OpCode::SET_STATIC:     return emitSetStaticOp(s);
             case OpCode::GET_FIELD:
             case OpCode::GET_FIELD_CACHED:
                 // CACHED routes through the same emit path as GET_FIELD.

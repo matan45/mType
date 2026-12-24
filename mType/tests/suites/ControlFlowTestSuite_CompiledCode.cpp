@@ -33,5 +33,7 @@ namespace tests::testSuite
                                   passPath + "jitThrowFromCompiledLoop.mt");
         addOutputVerificationTest("MYT-738 Return Out Of A Compiled Loop Of An Async Function",
                                   passPath + "jitReturnFromAsyncLoop.mt");
+        addOutputVerificationTest("MYT-738 Static Fields In Compiled Code",
+                                  passPath + "jitStaticFields.mt");
     }
 }

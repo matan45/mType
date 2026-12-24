@@ -194,6 +194,7 @@ namespace vm::jit
                 // MYT-204: _CACHED variants follow the same boxed-mode rule.
                 case OpCode::LOAD_VAR:    case OpCode::STORE_VAR:
                 case OpCode::LOAD_VAR_CACHED: case OpCode::STORE_VAR_CACHED:
+                case OpCode::GET_STATIC:  case OpCode::SET_STATIC:
                 case OpCode::NEW_OBJECT:
                 case OpCode::NEW_STACK:   // MYT-134
                 case OpCode::NEW_VALUE_OBJECT: case OpCode::OBJECT_TO_VALUE:
