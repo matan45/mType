@@ -9,6 +9,7 @@
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
+#include "IntOperand.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -91,7 +92,7 @@ namespace vm::compiler::visitors
             {
                 auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
                 indexAccessNode->getCollection()->accept(ctx.visitor);
-                indexAccessNode->getIndex()->accept(ctx.visitor);
+                IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
 
                 FieldAccessEmitter fields(ctx);
                 fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), node);
@@ -253,7 +254,7 @@ namespace vm::compiler::visitors
         });
         indexAccessNode->getCollection()->accept(ctx.visitor);
         target.keepArray();
-        indexAccessNode->getIndex()->accept(ctx.visitor);
+        IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
         target.keepIndex();
         compileFieldValue(receiverType, memberName, node->getValue());
         FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());

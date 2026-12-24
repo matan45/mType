@@ -5,6 +5,7 @@
 #include <cstdint>
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
+#include "../jit/JitSupportedOpcodes.hpp"
 #include "../jit/ic/InlineCacheTypes.hpp"
 #include "../../constants/StdlibContract.hpp"
 #include <string>
@@ -122,16 +123,6 @@ namespace vm::optimization
                         return InlineDecision::INLINE_VALUE_REQUIRES_MATERIALISATION;
                     break;
 
-                // MYT-185: STRING_BUILD has no JIT emitter. The emission loop
-                // in tryEmitInlinedMethodCall silently skips unknown opcodes
-                // (emitObjectOps's default case), leaving the compile-time
-                // stackDepth/slotTypes out of sync with runtime state. Any
-                // callee containing STRING_BUILD (e.g. `return a + ":" + b`
-                // where the compiler fuses concats into a single build) must
-                // bail to the generic slow path until a JIT handler lands.
-                case OpCode::STRING_BUILD:
-                    return InlineDecision::HAS_UNSUPPORTED_OPCODE;
-
                 // MYT-601: an inlined body has no call frame of its own, so a
                 // type parameter would resolve against the caller's frame
                 // (INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM), and bindings staged
@@ -202,7 +193,11 @@ namespace vm::optimization
                 // jumps, so all the standard eligibility checks downstream
                 // pass without further special-casing.
 
+                // MYT-185, MYT-738: an opcode without an emitter, as
+                // STRING_BUILD. The generic call runs the callee instead.
                 default:
+                    if (!vm::jit::canInlineOpcode(instr.opcode))
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
                     break;
             }
         }

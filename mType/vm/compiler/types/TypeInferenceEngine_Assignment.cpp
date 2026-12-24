@@ -1,5 +1,4 @@
 #include "TypeInferenceEngine.hpp"
-#include <memory>
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -11,26 +10,65 @@
 // in Java and C#: the value was converted to that type when it was stored.
 // Whether it can be null is up to the value. An assignment had no type at all:
 // `string s = (count = 5);` compiled.
+//
+// The target is inferred through a node that reads it and lives for the call
+// only. inferExpressionType and inferExpressionClassName keep their results by
+// the node's address, except a variable's, so an element and a field do not go
+// through them: a later node at the same address would get this one's type.
 namespace vm::compiler::types
 {
-    std::unique_ptr<ast::ASTNode> TypeInferenceEngine::readOfAssignmentTarget(ast::ASTNode* node) const
+    namespace
+    {
+        ast::IndexAccessNode readOf(const ast::IndexAssignmentNode& element)
+        {
+            return ast::IndexAccessNode(element.getObjectShared(), element.getIndexShared(), element.getLocation());
+        }
+
+        ast::MemberAccessNode readOf(const ast::MemberAssignmentNode& member)
+        {
+            return ast::MemberAccessNode(member.getObjectShared(), member.getMemberName(), /*isStatic*/ false,
+                                         member.getLocation(), member.getIsSafe());
+        }
+    }
+
+    value::ValueType TypeInferenceEngine::inferAssignmentType(ast::ASTNode* node) const
     {
         if (const auto* variable = dynamic_cast<const ast::AssignmentNode*>(node))
         {
-            return std::make_unique<ast::VariableNode>(variable->getVariableName(), variable->getLocation());
+            ast::VariableNode read(variable->getVariableName(), variable->getLocation());
+            return inferExpressionType(&read);
         }
         if (const auto* element = dynamic_cast<const ast::IndexAssignmentNode*>(node))
         {
-            return std::make_unique<ast::IndexAccessNode>(element->getObjectShared(), element->getIndexShared(),
-                                                          element->getLocation());
+            ast::IndexAccessNode read = readOf(*element);
+            return inferIndexAccessType(&read);
         }
         if (const auto* member = dynamic_cast<const ast::MemberAssignmentNode*>(node))
         {
-            return std::make_unique<ast::MemberAccessNode>(member->getObjectShared(), member->getMemberName(),
-                                                           /*isStatic*/ false, member->getLocation(),
-                                                           member->getIsSafe());
+            ast::MemberAccessNode read = readOf(*member);
+            return inferMemberAccessType(&read);
         }
-        return nullptr;
+        return value::ValueType::VOID;
+    }
+
+    std::string TypeInferenceEngine::inferAssignmentClassName(ast::ASTNode* node) const
+    {
+        if (const auto* variable = dynamic_cast<const ast::AssignmentNode*>(node))
+        {
+            ast::VariableNode read(variable->getVariableName(), variable->getLocation());
+            return inferExpressionClassName(&read);
+        }
+        if (const auto* element = dynamic_cast<const ast::IndexAssignmentNode*>(node))
+        {
+            ast::IndexAccessNode read = readOf(*element);
+            return inferIndexAccessClassName(&read);
+        }
+        if (const auto* member = dynamic_cast<const ast::MemberAssignmentNode*>(node))
+        {
+            ast::MemberAccessNode read = readOf(*member);
+            return inferMemberAccessClassName(&read);
+        }
+        return "";
     }
 
     bool TypeInferenceEngine::inferAssignmentNullable(ast::ASTNode* node) const

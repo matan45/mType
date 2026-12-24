@@ -23,5 +23,6 @@ namespace tests::testSuite
         // MYT-650: MethodResolver's prefix fallback through the method-key
         // index (ExecutorIsolationTestSuite_MethodResolver.cpp).
         void setupMethodResolverTests();
+        void setupCallNameTests();
     };
 }

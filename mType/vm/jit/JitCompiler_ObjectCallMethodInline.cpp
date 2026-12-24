@@ -132,11 +132,6 @@ namespace vm::jit
         // emitReturnValueOp has already decremented s.stackDepth and popped
         // the type. The boxed result sits at s.boxedBase[receiverStackIdx],
         // matching the slow path's boxed write via emitReturnValueCopyBoxed.
-        //
-        // The slow path also mirrors the boxed value to s.stackBase via
-        // jit_unbox_int. The fast path must do the same so downstream
-        // boxed-mode consumers (ADD_INT, outer RETURN_VALUE, CONCAT_STRING,
-        // etc.) read consistent physical state at endLabel.
         ExitHandler onExit = [endLabel, receiverStackIdx, localsBaseSlot, callee]
             (JitEmissionState& es, size_t /*target*/) {
             emitInlineReturnMaterialize(es, receiverStackIdx, es.lastReturnSlotType);
@@ -399,9 +394,8 @@ namespace vm::jit
 
             // Per-shape onExit. Captures this iteration's callee pointer so
             // emitInlineLocalDestroy releases the correct parameter set, and
-            // mirrors the boxed return to stackBase so the shared endLabel
-            // join has consistent runtime state across all shapes and the
-            // slow path.
+            // boxes a raw return so the shared endLabel join has consistent
+            // runtime state across all shapes and the slow path.
             ExitHandler onExit = [endLabel, receiverStackIdx, localsBaseSlot, callee]
                 (JitEmissionState& es, size_t /*target*/) {
                 emitInlineReturnMaterialize(es, receiverStackIdx, es.lastReturnSlotType);

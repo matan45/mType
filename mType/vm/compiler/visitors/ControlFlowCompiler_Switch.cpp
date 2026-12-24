@@ -5,6 +5,7 @@
 #include "CaseSubject.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 
 // Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612). A
@@ -63,7 +64,8 @@ namespace vm::compiler::visitors
         CaseSubject(ctx, node).requireComparable(labelsOf(*node));
 
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
-        if (stringCaseCount > 0)
+        // Two operands a case, after the default target and the count.
+        if (stringCaseCount > 0 && 2 + 2 * stringCaseCount <= constants::security::MAX_OPERANDS_PER_INSTR)
         {
             compileStringSwitch(node, stringCaseCount);
         }

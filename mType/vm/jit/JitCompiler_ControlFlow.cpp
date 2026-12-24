@@ -169,14 +169,13 @@ namespace vm::jit
             {
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
-                popType(s);
+                const SlotType condType = popType(s);
                 // MYT-611: the condition is read from memory (after an inlined
                 // call its register is set on one path only), so its hint is
                 // dropped here, as POP drops its slot's.
                 dropDeadHints(s);
+                Gp cond = emitOperandPayload(s, s.stackDepth, condType, SlotType::BOOL);
                 noteJump(s, target);
-                Gp cond = cc.new_gp64();
-                cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
 
                 if (auto* lbl = findInlineJumpLabel(s, target))
@@ -201,11 +200,10 @@ namespace vm::jit
             {
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
-                popType(s);
+                const SlotType condType = popType(s);
                 dropDeadHints(s);  // MYT-611: as JUMP_IF_FALSE
+                Gp cond = emitOperandPayload(s, s.stackDepth, condType, SlotType::BOOL);
                 noteJump(s, target);
-                Gp cond = cc.new_gp64();
-                cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
 
                 if (auto* lbl = findInlineJumpLabel(s, target))
@@ -241,9 +239,8 @@ namespace vm::jit
                 // jump on the taken path, so we flush the cache (memory must
                 // hold the value) before testing.
                 flushAllHints(s);
+                Gp cond = emitOperandPayload(s, s.stackDepth - 1, topType(s), SlotType::BOOL);
                 noteShortCircuitJump(s, target);
-                Gp cond = cc.new_gp64();
-                cc.mov(cond, Mem(s.stackBase, (s.stackDepth - 1) * 8));
                 cc.test(cond, cond);
 
                 if (auto* lbl = findInlineJumpLabel(s, target))

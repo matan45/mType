@@ -6,6 +6,7 @@
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
+#include "IntOperand.hpp"
 #include "TemporaryLocal.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -278,7 +279,7 @@ namespace vm::compiler::visitors
         // what it stored: [array, index] stay for the store.
         element->getCollection()->accept(ctx.visitor);
         array.store();
-        element->getIndex()->accept(ctx.visitor);
+        IntOperand::compile(ctx, element->getIndex(), "Array index");
         index.store();
         array.load();
         index.load();

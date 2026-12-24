@@ -47,7 +47,11 @@ namespace vm::jit
     void JitFieldAccess::requireAccess(const FieldBinding& field, const std::string& fieldName, JitContext* ctx,
                                        size_t ip)
     {
-        if (field.isPublic())
+        // The compiler emits INLINE_GET_FIELD for reads it allows itself (a
+        // for-each reads ArrayList's private fields); the interpreter does not
+        // check it either.
+        if (field.isPublic() ||
+            ctx->program->getInstructions()[ip].opcode == bytecode::OpCode::INLINE_GET_FIELD)
         {
             return;
         }

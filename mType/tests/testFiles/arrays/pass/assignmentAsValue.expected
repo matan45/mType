@@ -5,6 +5,7 @@ loop 4 3
 row 43 8 7
 string b!b!
 float 3 2
+mixed 5x72.58xy 3qtrue
 order shop value array value array value 16
 value object 7 7
 argument 8 i=1

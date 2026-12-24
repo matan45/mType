@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include "CompilerContext.hpp"
+#include "IntOperand.hpp"
 #include "TemporaryLocal.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -181,7 +182,7 @@ namespace vm::compiler::visitors
         // stack for the read.
         element->getCollection()->accept(ctx.visitor);
         array.store();
-        element->getIndex()->accept(ctx.visitor);
+        IntOperand::compile(ctx, element->getIndex(), "Array index");
         index.store();
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, site);
         emitChanged();

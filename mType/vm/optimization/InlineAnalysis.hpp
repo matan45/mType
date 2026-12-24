@@ -86,39 +86,10 @@ namespace vm::optimization
     // (inlineStack.size()). F-a originally shipped depth 1; F-b raised to
     // 2 for nested-inline support.
     //
-    // MYT-252: kept at 2 (the original F-b nested-inline target). Two
-    // distinct bugs were on the path here:
-    //
-    //  (a) GET_FIELD on a primitive field in usesBoxedTypes mode wrote
-    //      only to boxedBase, but downstream NOT / JUMP_IF_FALSE /
-    //      JUMP_IF_TRUE / arith read raw primitives from stackBase —
-    //      CALL_METHOD's slow path mirrors via emitReturnValueCopyBoxed
-    //      (MYT-154); GET_FIELD had no equivalent. Fixed in
-    //      emitGetFieldHelperInvoke + tryEmitInlinedFieldGet (this branch).
-    //
-    //  (b) A separate hang on stream_pipeline_hot triggers when both
-    //      count()'s outer loop AND FilteringIterator::advance()'s inner
-    //      loop become hot enough to OSR-compile (M >= ~6 elements).
-    //      Once both are OSR'd, count()'s depth-2 inlined view of
-    //      hasNextElement reads it as permanently true.
-    //
-    //      Confirmed OSR-specific (historically): with OSR disabled but
-    //      inlining on (function-level JIT only), depth-2 inlined chain
-    //      compiles and runs correctly. The InlineAnalysis decision
-    //      sequence is identical between passing (M=4) and hanging
-    //      (M=10) runs — the bug is in OSR codegen / re-entry, not
-    //      in inline eligibility. Tracked as MYT-254. Cousin of
-    //      MYT-248/249/250 silent-OSR family (which itself was rooted
-    //      in operand-stack overrun and fixed in MYT-251).
-    //
-    // Workaround for (b) until MYT-254 lands: lower this constant to 0
-    // or 1, which keeps depth-1 inlining but disables depth-2.
-    // (The OSR/inlining MTYPE_DISABLE_* env vars referenced in earlier
-    // comment revisions were removed alongside MYT-251 — the only
-    // remaining knob is this constant.)
-    //
-    // The "InlineDepthGuard" hypothesis from earlier comment iterations
-    // was unrelated and stays reverted.
+    // MYT-254: at depth 2 a stream pipeline of 6 or more elements could hang
+    // once count()'s loop and FilteringIterator::advance()'s were both compiled
+    // by OSR: the inlined hasNextElement read as permanently true. It does not
+    // hang any more (jitStreamPipelineSizes.mt runs those sizes).
     constexpr size_t INLINE_DEPTH_LIMIT = 2;
 
     // MYT-251: `isOSRCompilation` makes the OSR-context signal explicit.

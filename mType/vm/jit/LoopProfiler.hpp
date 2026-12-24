@@ -21,7 +21,7 @@ namespace vm::jit
         SHARED_FRAME_REJECTION,      // captureState(): function has a shared (lambda-capture) frame
         NO_FUNCTION_FRAME,           // captureState(): callStack empty or function metadata missing → localCount = 0
         OPERAND_STACK_NOT_EMPTY,     // captureState(): values left on operand stack at back-edge
-        UNSUPPORTED_OPCODE,          // canCompileLoopOSR(): opcode not in getSupportedOpcodes
+        UNSUPPORTED_OPCODE,          // canCompileLoopOSR(): an opcode supportsOpcode refuses
         LOCAL_COUNT_EXCEEDED,        // compileLoopOSR(): localCount > MAX_LOCAL_COUNT
         CODEGEN_FAILURE,             // Generic compileFailed during emission
         FINALIZE_FAILURE             // finalizeAndStore(): asmjit finalize/add rejected the emitted IR

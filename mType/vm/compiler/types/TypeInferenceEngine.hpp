@@ -46,8 +46,8 @@ namespace vm::compiler::types
         value::ValueType inferExpressionType(ast::ASTNode* node) const;
         std::string inferExpressionClassName(ast::ASTNode* node) const;
 
-        // Keeps what is inferred for binary operations from here until the
-        // first operand that is not one is compiled. Compiling a chain
+        // Keeps what is inferred from here until the first operand that is not
+        // a binary operation is compiled. Compiling a chain
         // `a + b + c + ...` goes down its left operands and asks for each
         // one's type and class name; nothing is compiled and no narrowing or
         // binding changes on the way down, so the answers of the first level
@@ -66,7 +66,7 @@ namespace vm::compiler::types
             void end()
             {
                 engine.binaryChainOpen = false;
-                engine.forgetBinaryInferences();
+                engine.forgetInferences();
             }
 
         private:
@@ -90,13 +90,13 @@ namespace vm::compiler::types
         private:
             void swapWithEngine()
             {
-                types.swap(engine.binaryTypeMemo);
-                classNames.swap(engine.binaryClassNameMemo);
+                types.swap(engine.typeMemo);
+                classNames.swap(engine.classNameMemo);
             }
 
             const TypeInferenceEngine& engine;
-            std::unordered_map<const ast::BinaryOpNode*, value::ValueType> types;
-            std::unordered_map<const ast::BinaryOpNode*, std::string> classNames;
+            std::unordered_map<const ast::ASTNode*, value::ValueType> types;
+            std::unordered_map<const ast::ASTNode*, std::string> classNames;
         };
 
         // Nullability inference - returns true if expression may evaluate to null
@@ -292,6 +292,11 @@ namespace vm::compiler::types
         value::ValueType normalizeFieldValueType(
             value::ValueType type, const std::string& typeName) const;
 
+        // inferExpressionType and inferExpressionClassName for anything but a
+        // literal or a variable, without the kept results.
+        value::ValueType inferOperationType(ast::ASTNode* node) const;
+        std::string inferOperationClassName(ast::ASTNode* node) const;
+
         // Helper methods for inferExpressionType
         value::ValueType inferLiteralType(ast::ASTNode* node) const;
         value::ValueType inferVariableType(ast::VariableNode* varNode) const;
@@ -304,10 +309,10 @@ namespace vm::compiler::types
         value::ValueType inferIndexAccessType(ast::nodes::expressions::IndexAccessNode* indexAccess) const;
         value::ValueType inferTernaryType(ast::nodes::expressions::TernaryExpNode* ternary) const;
 
-        // An assignment used as a value (TypeInferenceEngine_Assignment.cpp).
-        // The target of the assignment `node` as an expression that reads it,
-        // whose type the assignment has; null for any other node.
-        std::unique_ptr<ast::ASTNode> readOfAssignmentTarget(ast::ASTNode* node) const;
+        // An assignment used as a value (TypeInferenceEngine_Assignment.cpp);
+        // VOID, "" and false for any other node.
+        value::ValueType inferAssignmentType(ast::ASTNode* node) const;
+        std::string inferAssignmentClassName(ast::ASTNode* node) const;
         bool inferAssignmentNullable(ast::ASTNode* node) const;
 
         // Helper methods for inferExpressionClassName
@@ -479,30 +484,31 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(
             const std::string& qualifiedName) const;
 
-        // The type and class name of the binary operations inferred during
-        // one outermost inference of a binary operation. Inferring `a + b`
-        // asks for each operand's type, and BoxOperatorPlan and the class-name
-        // inference ask again, so a chain `a + b + c + ...` was inferred 2^n
-        // times: 24 terms took 30 seconds to compile. The results are kept
-        // only while the outermost call runs, or a BinaryChainScope keeps them;
-        // nothing they depend on changes meanwhile (inference does not modify
-        // the compiler's state).
-        class BinaryInferenceScope
+        // The type and class name of the operations inferred during one
+        // outermost inference. Inferring `a + b` asks for each operand's type,
+        // and BoxOperatorPlan and the class-name inference ask again; a call
+        // asks for its receiver and, once per candidate overload, for its
+        // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
+        // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
+        // kept only while the outermost call runs, or a BinaryChainScope keeps
+        // them; nothing they depend on changes meanwhile (inference does not
+        // modify the compiler's state).
+        class InferenceScope
         {
         public:
-            explicit BinaryInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            explicit InferenceScope(const TypeInferenceEngine& engine) : engine(engine)
             {
-                ++engine.binaryInferenceDepth;
+                ++engine.inferenceDepth;
             }
-            ~BinaryInferenceScope()
+            ~InferenceScope()
             {
-                if (--engine.binaryInferenceDepth == 0 && !engine.binaryChainOpen)
+                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
                 {
-                    engine.forgetBinaryInferences();
+                    engine.forgetInferences();
                 }
             }
-            BinaryInferenceScope(const BinaryInferenceScope&) = delete;
-            BinaryInferenceScope& operator=(const BinaryInferenceScope&) = delete;
+            InferenceScope(const InferenceScope&) = delete;
+            InferenceScope& operator=(const InferenceScope&) = delete;
 
         private:
             const TypeInferenceEngine& engine;
@@ -511,15 +517,15 @@ namespace vm::compiler::types
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
-        void forgetBinaryInferences() const
+        void forgetInferences() const
         {
-            binaryTypeMemo.clear();
-            binaryClassNameMemo.clear();
+            typeMemo.clear();
+            classNameMemo.clear();
         }
 
-        mutable int binaryInferenceDepth = 0;
+        mutable int inferenceDepth = 0;
         mutable bool binaryChainOpen = false;
-        mutable std::unordered_map<const ast::BinaryOpNode*, value::ValueType> binaryTypeMemo;
-        mutable std::unordered_map<const ast::BinaryOpNode*, std::string> binaryClassNameMemo;
+        mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
+        mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
     };
 }

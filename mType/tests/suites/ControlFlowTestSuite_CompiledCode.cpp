@@ -1,0 +1,145 @@
+#include "ControlFlowTestSuite.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "../testFramework/TempProjects.hpp"
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../value/ValueShim.hpp"
+#include "../../vm/jit/JitCodeCache.hpp"
+#include "../../vm/jit/JitProfiler.hpp"
+#include "../../vm/jit/LoopProfiler.hpp"
+#include "../../vm/jit/OSRManager.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+
+// MYT-738: wrong results of compiled code, and the loop and function shapes the
+// JIT used to refuse because of them.
+namespace tests::testSuite
+{
+    using namespace testFramework;
+    using services::ScriptInterpreter;
+
+    namespace
+    {
+        void require(bool condition, const std::string& message)
+        {
+            if (!condition) throw std::runtime_error(message);
+        }
+
+        // A program of one refused shape: the functions that have to be
+        // compiled, and how many of its loops while they run.
+        struct ShapeProgram
+        {
+            std::string name;
+            std::string file;
+            std::vector<std::string> functions;
+            size_t loops;
+        };
+
+        const std::vector<ShapeProgram> kShapes = {
+            {"A Chain Of Conditions", "jitShapeOrChainInLoop", {"Cursor::skipBlanks/int[]", "count/int"}, 3},
+            {"Several Returns Of Objects", "jitEarlyBoxedReturns", {"find/Node,int", "pair/int", "text/int", "any/int"}, 5},
+            {"A Dead Store Of An Index", "jitShapeDeadStoreIndex", {"indexOf/int[],int"}, 4},
+            {"A Global Array", "jitShapeGlobalArrayInLoop", {"push/int", "pop"}, 3},
+            {"Calls In A Branch", "jitShapeCallsInBranch", {"fill/int"}, 4},
+            {"A Throw", "jitThrowFromCompiledLoop", {}, 2},
+            {"A Return In An Async Function", "jitReturnFromAsyncLoop", {}, 4},
+            {"Static Fields", "jitStaticFields", {"everyKind/int", "Base::note/int$static"}, 3},
+        };
+
+        // The output tests pass too when the JIT refuses a function again and
+        // the interpreter runs it; this check does not.
+        void requireCompiled(ScriptInterpreter& interp, const ShapeProgram& shape, const std::string& path)
+        {
+            const auto vm = interp.getVM();
+            if (vm->isJitEnabled())
+            {
+                // The counts of kShapes hold for these, whatever
+                // --jit-threshold and --osr-threshold say.
+                vm->getJitProfiler()->setHotThreshold(100);
+                vm->getOSRManager()->getLoopProfiler().setOsrThreshold(500);
+            }
+            interp.runScript(path);
+            if (!vm->isJitEnabled())
+                return;  // the --no-jit pass: running the script is the check
+
+            for (const auto& function : shape.functions)
+                require(vm->getJitCodeCache()->contains(vm->getProgram()->id(), function),
+                        function + " should be compiled");
+
+            size_t compiled = 0;
+            for (const auto& [id, profile] : vm->getOSRManager()->getLoopProfiler().getProfiles())
+            {
+                require(!profile.osrFailed, "a loop failed to compile: " +
+                        std::string(vm::jit::osrBailoutReasonName(profile.bailoutReason)));
+                compiled += profile.osrCompiled ? 1 : 0;
+            }
+            require(compiled >= shape.loops, "compiled loops: expected " + std::to_string(shape.loops) + ", got " +
+                                             std::to_string(compiled));
+        }
+
+        const std::string kMeterLibrary =
+            "class Meter {\n"
+            "  private static int total = 0;\n"
+            "  public static int step = 1;\n"
+            "  public static function tick(): int { Meter::total = Meter::total + Meter::step; return Meter::total; }\n"
+            "  public static function run(int n): int {\n"
+            "    int t = 0;\n"
+            "    for (int i = 0; i < n; i++) { t = t + weigh(i); }\n"
+            "    return t;\n  }\n}\n"
+            "function weigh(int i): int { return Meter::step * i; }\n";
+
+        const std::string kMeterProgram =
+            "import lib \"MeterLib\";\n"
+            "class App {\n"
+            "  public static function run(int n): int {\n"
+            "    int t = 0;\n"
+            "    for (int i = 0; i < n; i++) { Meter::step = i % 3 + 1; t = t + Meter::tick() + scaled(i); }\n"
+            "    return t;\n  }\n}\n"
+            "function scaled(int i): int { return Meter::step + i; }\n";
+
+        void requireCall(ScriptInterpreter& interp, const std::string& className, int64_t expected)
+        {
+            const value::Value result = interp.callStaticMethod(className, "run", {value::Value(int64_t{2000})});
+            require(value::isInt(result), className + "::run should return an int");
+            require(value::asInt(result) == expected, className + "::run: expected " + std::to_string(expected) +
+                                                      ", got " + std::to_string(value::asInt(result)));
+        }
+
+        // The loops of the program and of the library inline a function that
+        // reads a static field of the library's class.
+        void checkLibraryStatics(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jitstatics");
+            const auto library = projects.library("MeterLib", kMeterLibrary);
+            loadWithLibraries(interp, projects.program(kMeterProgram, "MeterLib"), {library});
+            requireCall(interp, "App", 6003665);
+            requireCall(interp, "Meter", 3998000);
+        }
+    }
+
+    void ControlFlowTestSuite::addCompiledCodeTests()
+    {
+        addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
+                                  passPath + "jitFloatBoxComparisons.mt");
+        addOutputVerificationTest("MYT-738 Compiled For-Each Over A Subclass Of ArrayList",
+                                  passPath + "jitForEachSubclassOfArrayList.mt");
+        addOutputVerificationTest("MYT-738 Static Fields In Inlined Callees",
+                                  passPath + "jitStaticFieldInInlinedCallee.mt");
+        addOutputVerificationTest("MYT-738 Boxed Ints And Bools As Indexes, Sizes And Conditions",
+                                  passPath + "jitBoxedValueAsRawOperand.mt");
+        addOutputVerificationTest("MYT-738 Array Length After A Loop Reassigns The Array",
+                                  passPath + "jitArrayLengthAfterReassign.mt");
+        addOutputVerificationTest("MYT-738 Stream Pipelines Of Every Size In Compiled Code",
+                                  passPath + "jitStreamPipelineSizes.mt");
+        for (const auto& shape : kShapes)
+        {
+            const std::string path = passPath + shape.file + ".mt";
+            addOutputVerificationTest("MYT-738 Compiled Loop With " + shape.name, path);
+            addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path); });
+        }
+        addInterpreterCallbackTest("MYT-738 Static Fields Of A Library Class (.mtcLib)", "", checkLibraryStatics);
+    }
+}

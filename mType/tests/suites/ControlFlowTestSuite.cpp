@@ -531,6 +531,8 @@ namespace tests::testSuite
         addOutputVerificationTest("JIT Calls Keep The Inner Catch",
                                   passPath + "jitCallsKeepInnerCatch.mt");
 
+        addCompiledCodeTests();
+
         // === MYT-637: deep recursion under the JIT stays on the native stack ===
         // The JIT bounded its native recursion by a frame count (256), not by
         // bytes; ~4 KB frames overflowed a 1 MB stack from depth ~250 and the

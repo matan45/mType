@@ -43,6 +43,19 @@ mType --jit-stats <script.mt>
 
 prints JIT compilation counts and the time spent in JITed code after the script finishes.
 
+Two options for debugging the JIT itself change when it compiles:
+
+```bash
+mType --jit-threshold=2 --osr-threshold=3 <script.mt>
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--jit-threshold=N` | 100 | Compile a function on its N-th call. |
+| `--osr-threshold=N` | 500 | Compile a running loop after N iterations. |
+
+With low values nearly all code runs compiled, so a wrong result of the JIT shows in a short program. They also work with `--run-cached`, `--tests` and `--test <suite>`. Compare with `--no-jit`.
+
 ## Limitations
 
 The JIT favors code that touches primitives and small monomorphic call sites. Highly polymorphic or boxing-heavy paths can stay in the interpreter. See [Reference / Limitations](../reference/limitations.md) for known JIT corner cases.

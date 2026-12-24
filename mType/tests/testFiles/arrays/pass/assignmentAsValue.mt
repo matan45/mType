@@ -60,6 +60,16 @@ print("string " + word + s[1]);
 float wide = (f[0] = 3);
 print("float " + wide + " " + (f[1] += 2));
 
+// Several assignments of different types in one expression.
+function join(int number, string text, bool flag): string { return number + text + flag; }
+Shop first = shops[0];
+bool[] flags = [false];
+string mixed = (a[2] = 5) + (s[0] = "x") + (first.v = 7) + (Shop::rate = 2.5);
+mixed += (first.v += 1) + (s[0] += "y");
+print("mixed " + mixed + " " + join(a[2] = 3, s[0] = "q", flags[0] = true));
+Shop::rate = 1.5;
+first.v = 1;
+
 string trace = "";
 function shop(int index): Shop { trace += "shop "; return shops[index]; }
 function shopsOf(): Shop[] { trace += "array "; return shops; }
