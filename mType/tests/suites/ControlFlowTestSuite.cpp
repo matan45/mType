@@ -635,6 +635,10 @@ namespace tests::testSuite
         addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
+        addTestFromFile("Match Type Pattern With Type Arguments",
+                        errorPath + "matchPatternTypeArguments.mt", TestType::ERROR_EXPECTED,
+                        "matchPatternTypeArguments.mt:8:17: A type pattern takes no type arguments");
+
         addDuplicateCaseTests();
     }
 

@@ -490,11 +490,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Lambda Parameter Count In A Generic Call",
                         errorPath + "lambdaCountInGenericCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+                        "Lambda parameter count mismatch for interface 'Fn<Zed>'. Lambda has 0 parameter(s)");
         addTestFromFile("MYT-744 Lambda Parameter Count In Generic Code",
                         errorPath + "lambdaCountInGenericReturn.mt",
                         TestType::ERROR_EXPECTED,
-                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+                        "Lambda parameter count mismatch for interface 'Fn<T>'. Lambda has 0 parameter(s)");
         addTestFromFile("MYT-744 Lambda For Two Methods In An Argument",
                         errorPath + "lambdaNotFunctionalInArgument.mt",
                         TestType::ERROR_EXPECTED,

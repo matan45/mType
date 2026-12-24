@@ -23,7 +23,7 @@ namespace vm::compiler::visitors
         const auto interfaceDef = isArray ? nullptr : ctx.env->findInterface(baseName);
         if (interfaceDef)
         {
-            requireMethod(baseName, *interfaceDef, lambda);
+            requireMethod(type, *interfaceDef, lambda);
             return;
         }
         const std::string kind = isArray ? "an array" : otherKind(ctx, type);
