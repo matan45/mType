@@ -755,5 +755,47 @@ namespace tests::testSuite
         // both paths reach.
         addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
                         passPath + "lengthOfChosenArray.mt");
+
+        // === MYT-738: an index and a size are an int, or an Int that is unboxed ===
+        addOutputVerificationTest("MYT-738 An Int As Index And Size Is Unboxed",
+                        passPath + "arrayIndexUnboxesInt.mt");
+        addMtcRoundTripTest("MYT-738 An Int As Index And Size Is Unboxed (.mtc)",
+                        passPath + "arrayIndexUnboxesInt.mt");
+        addTestFromFile("MYT-738 String Index",
+                        errorPath + "arrayIndexString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addTestFromFile("MYT-738 Float Index",
+                        errorPath + "arrayIndexFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got float");
+        addTestFromFile("MYT-738 Bool Index",
+                        errorPath + "arrayIndexBool.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got bool");
+        addTestFromFile("MYT-738 Null Index",
+                        errorPath + "arrayIndexNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got null");
+        addTestFromFile("MYT-738 Unchecked Int? Index",
+                        errorPath + "arrayIndexNullableInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'int'");
+        addTestFromFile("MYT-738 Type Parameter Index",
+                        errorPath + "arrayIndexTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got T");
+        addTestFromFile("MYT-738 String Index Before A Field Store",
+                        errorPath + "arrayIndexObjectField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addTestFromFile("MYT-738 String Size",
+                        errorPath + "arraySizeString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size must be an int, got string");
+        addTestFromFile("MYT-738 Null Size",
+                        errorPath + "arraySizeNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size must be an int, got null");
     }
 }

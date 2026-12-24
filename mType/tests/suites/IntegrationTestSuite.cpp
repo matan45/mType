@@ -887,10 +887,7 @@ namespace tests::testSuite
 
         // MYT-291: regression guard for the asmjit cc.finalize crash on a
         // regular loop containing a 3+ JUMP_IF_*_OR_POP short-circuit
-        // chain (JsonCursor::skipWs shape). Currently passes because
-        // canCompile bails the pattern; once the underlying JIT codegen
-        // issue is fixed, the canCompile heuristic comes out and this
-        // test continues passing as a real JIT-compiled regression check.
+        // chain (JsonCursor::skipWs shape). MYT-738: the JIT compiles it.
         addOutputVerificationTest("MYT-291 JIT OR-chain in loop",
                         passPath + "jitOrChainInLoop_pass.mt");
         addOutputVerificationTest("MYT-291 code-editor JSON LSP startup",
@@ -923,12 +920,14 @@ namespace tests::testSuite
                         passPath + "myt308JitHeapDeadStoreSentinel.mt");
         // MYT-308 follow-up: same heap-over-global-arrays shape *without*
         // the dead-store sentinel (the variant rts_step13.mt actually uses).
-        // shouldCompileFunction() rejects it via hasGlobalArrayLoopShape, but
-        // OSR's shouldCompileLoopForOSR previously did not — so back-edge
-        // tier-up still compiled the inner while and crashed after ~3s of
-        // demo runtime. Pins the OSR gate so it cannot silently regress.
+        // Back-edge tier-up compiled the inner while and crashed after ~3s of
+        // demo runtime. MYT-738: both functions and their loops are compiled.
         addOutputVerificationTest("MYT-308 JIT heap global-array OSR",
                         passPath + "myt308JitHeapGlobalArrayOsr.mt");
+        // MYT-738: the program that the JIT's refusals of loop shapes were
+        // made for, with a scripted user.
+        addOutputVerificationTest("MYT-738 Code Editor Without A Window",
+                        passPath + "headlessEditor/headlessEditor.mt");
 
         // MYT-314 regression: a hot non-looping leaf function must tier up
         // via PROFILE_ENTER -> JitProfiler::recordEntry -> JitCompiler::

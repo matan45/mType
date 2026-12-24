@@ -26,6 +26,10 @@ namespace vm::optimization::patterns
 
         std::string getName() const override { return "JumpThreading"; }
         int getPriority() const override { return 60; }
+        // A jump over each function body makes the top level of a program one
+        // chain of jumps. Last to first, each finds its target already
+        // threaded; first to last, each walks the rest of the chain.
+        bool isAppliedBackwardsFirst() const override { return true; }
 
     private:
         /**

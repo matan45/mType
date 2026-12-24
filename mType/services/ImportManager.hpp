@@ -3,7 +3,9 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <vector>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <filesystem>
 #include "../ast/ASTNode.hpp"
 
@@ -55,7 +57,33 @@ namespace services
         // Loaded library names (for deduplication)
         std::unordered_set<std::string> loadedLibraries;
 
+        // A file whose imports are being resolved, and how far that has come.
+        struct OpenFile
+        {
+            ast::ASTNode* ast;
+            std::string path;
+            std::vector<ast::ImportNode*> imports;
+            size_t next = 0;
+        };
+
     public:
+        // Puts the current file path back at its end.
+        class CurrentFileScope
+        {
+        public:
+            explicit CurrentFileScope(ImportManager& manager)
+                : manager(manager), savedPath(manager.currentFilePath)
+            {
+            }
+            ~CurrentFileScope() { manager.currentFilePath.swap(savedPath); }
+            CurrentFileScope(const CurrentFileScope&) = delete;
+            CurrentFileScope& operator=(const CurrentFileScope&) = delete;
+
+        private:
+            ImportManager& manager;
+            std::string savedPath;
+        };
+
         explicit ImportManager();
 
         ~ImportManager();
@@ -121,22 +149,16 @@ namespace services
         
         // Mark a file as evaluated
         void markAsEvaluated(const std::string& rawPath);
-        
-        // Check if a file is currently being evaluated (for circular import detection)
-        bool isBeingEvaluated(const std::string& rawPath);
-        
-        // Mark a file as currently being evaluated
-        void markAsBeingEvaluated(const std::string& rawPath);
-        
-        // Mark a file as no longer being evaluated
-        void unmarkAsBeingEvaluated(const std::string& rawPath);
 
         // Get list of imported files
         std::vector<std::string> getImportedFiles() const;
 
-        // Recursively resolve all imports in an AST. Throws on a circular
-        // import, as ImportResolver does when a script is run.
-        void resolveAllImports(ast::ASTNode* root);
+        // Resolves all imports in an AST and in the files they name, however
+        // long the chain: one file after another, not inside one another.
+        // Calls `onFileResolved` with each file, dependencies first. Throws on
+        // a circular import.
+        void resolveAllImports(ast::ASTNode* root,
+                               const std::function<void(ast::ASTNode*)>& onFileResolved = {});
 
         // Resolve circular imports instead: the dependency graph shows them.
         void keepCircularImports();
@@ -146,9 +168,10 @@ namespace services
         void markLibraryLoaded(const std::string& libraryName);
 
     private:
-        // Import resolution helpers
-        void handleUnresolvedImport(ast::ImportNode* importNode, const std::string& filePath);
-        void resolveImportsInChildren(ast::ASTNode* node);
+        // Import resolution helpers. resolveImport returns the file when its
+        // own imports are still to be resolved.
+        std::optional<OpenFile> resolveImport(ast::ImportNode& import);
+        bool isBeingEvaluated(const std::string& rawPath);
 
         // Path resolution and checking helpers
         bool safeCheckInSet(const std::string& rawPath,

@@ -240,5 +240,9 @@ namespace tests::testSuite
                         "Cannot pass nullable value to non-nullable constructor parameter 1. Parameter type is 'Apple'");
         addOutputVerificationTest("Generated equality with nullable wrapper fields",
                                   passPath + "data_nullable_box_equality_pass.mt");
+        addOutputVerificationTest("MYT-742 @Data on classes with many fields",
+                                  passPath + "data_many_fields_pass.mt");
+        addMtcRoundTripTest("MYT-742 @Data on classes with many fields (.mtc)",
+                            passPath + "data_many_fields_pass.mt");
     }
 }

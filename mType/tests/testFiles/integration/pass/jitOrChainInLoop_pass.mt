@@ -14,15 +14,12 @@
 //     } else { return; }
 //   }
 //
-// Workaround landed: JitCompiler::canCompile bails on functions matching
-// LOOP_START + JUMP_BACK + 3+ JUMP_IF_*_OR_POPs. With the workaround the
-// program below runs cleanly under JIT; without it, the JIT-compiled
-// body crashes once skipWs-shape methods cross the 100-call hot threshold.
+// The JIT refused such functions until MYT-738; now it compiles them.
 //
 // EXPECTED:
 //   ok
 //
-// ACTUAL (broken, before workaround):
+// ACTUAL (broken, 2026-05):
 //   FATAL: structured exception 0xc0000005 ... — likely JIT-emitted code
 //   dereferenced freed/invalid memory.
 //

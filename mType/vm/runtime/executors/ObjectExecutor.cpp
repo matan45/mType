@@ -3,6 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/StaticFieldBinding.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 
@@ -91,95 +92,26 @@ namespace vm::runtime
     // inlining. handleGetFieldTyped / handleSetFieldTyped are in
     // ObjectExecutor_Fields.cpp.
 
-    void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction& instr) {
-        if (instr.numOperands() == 0) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "GET_STATIC requires operand");
-        }
-
-        const std::string& qualifiedName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-
-        size_t colonPos = qualifiedName.find("::");
-        if (colonPos == std::string::npos) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "GET_STATIC requires qualified name (ClassName::fieldName): " + qualifiedName);
-        }
-
-        std::string className = qualifiedName.substr(0, colonPos);
-        std::string fieldName = qualifiedName.substr(colonPos + 2);
-
-        auto classRegistry = environment->getClassRegistry();
-        auto classDef = classRegistry->findClass(className);
-        if (!classDef) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "Class not found: " + className);
-        }
-
-        auto fieldDef = classDef->getField(fieldName);
-        if (!fieldDef) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        if (!fieldDef->isStatic()) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "Field '" + fieldName + "' is not static");
-        }
-
-        auto accessContext = createAccessContext(className, false);
-        validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-
-        value::Value fieldValue = fieldDef->getValue();
-        context.stackManager->push(fieldValue);
+    void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction&) {
+        const auto target = utils::StaticFieldBinding::resolve(
+            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        if (!target.field.isPublic()) requireFieldAccess(target.field, target.name);
+        context.stackManager->push(target.field.definition->getValue());
     }
 
-    void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction& instr) {
-        if (instr.numOperands() == 0) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "SET_STATIC requires operand");
-        }
-
-        const std::string& qualifiedName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-        value::Value newValue = context.stackManager->pop();
-
-        size_t colonPos = qualifiedName.find("::");
-        if (colonPos == std::string::npos) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "SET_STATIC requires qualified name (ClassName::fieldName): " + qualifiedName);
-        }
-
-        std::string className = qualifiedName.substr(0, colonPos);
-        std::string fieldName = qualifiedName.substr(colonPos + 2);
-
-        auto classRegistry = environment->getClassRegistry();
-        auto classDef = classRegistry->findClass(className);
-        if (!classDef) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "Class not found: " + className);
-        }
-
-        auto fieldDef = classDef->getField(fieldName);
-        if (!fieldDef) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        if (!fieldDef->isStatic()) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "Field '" + fieldName + "' is not static");
-        }
-
-        if (fieldDef->isFinal()) {
-            // Allow initialization of final fields when not yet initialized.
-            if (fieldDef->isInitialized()) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "Cannot assign to final static field '" + qualifiedName + "'");
-            }
-        }
+    void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction&) {
+        const value::Value newValue = context.stackManager->pop();
+        const auto target = utils::StaticFieldBinding::resolve(
+            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        target.requireAssignable(*context.program, context.instructionPointer);
 
         // A static initializer runs in global scope, for its class. Any other
         // store there is checked by the compiler
         // (FieldStoreCheck::checkStaticAccessFromGlobalScope).
-        if (!isGlobalScope()) {
-            auto accessContext = createAccessContext(className, true);
-            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
+        if (!target.field.isPublic() && !isGlobalScope()) {
+            requireFieldAccess(target.field, target.name);
         }
-
-        fieldDef->setValue(newValue);
+        target.field.definition->setValue(newValue);
     }
 
     void ObjectExecutor::handleSuperConstructor(const bytecode::BytecodeProgram::Instruction& instr) {

@@ -109,11 +109,9 @@ namespace vm::jit
         std::unordered_map<size_t, asmjit::x86::Vec> invariantFloatLocals;
         std::unordered_map<size_t, SlotType> localTypes;
         bool compileFailed = false;
-        // MYT-148: when compileFailed is set during OSR emission, record which
-        // gate tripped so compileLoopOSR can mark the loop profile with a
-        // diagnosable reason. Ignored by function-level compilation.
-        OSRBailoutReason osrBailoutReason = OSRBailoutReason::NONE;
-        uint8_t osrBailoutOpcode = 0;
+        // The opcode being emitted: when compileFailed is set, the one that
+        // failed, for --jit-stats (MYT-148, MYT-738).
+        uint8_t emittedOpcode = 0;
         size_t currentIP = 0;
         std::unordered_map<size_t, asmjit::Label> labels;
 
@@ -173,9 +171,8 @@ namespace vm::jit
         // RETURN_VALUE emission, set BEFORE emitReturnValueOp calls popType,
         // so inline onExit handlers can tell whether the return value lives
         // in boxedBase (isBoxedSlotType true) or stackBase (INT/FLOAT/BOOL).
-        // The materialize helper boxes in one direction or mirrors in the
-        // other so the fast-path physical state matches the slow path's
-        // emitReturnValueCopyBoxed at endLabel.
+        // The materialize helper boxes the latter, so that the fast path ends
+        // as the slow path's emitReturnValueCopyBoxed does.
         SlotType lastReturnSlotType = SlotType::BOXED;
 
         // Self-recursive tail-call optimization: entry label for the function
@@ -347,12 +344,13 @@ namespace vm::jit
                  int stackOff, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
                    int stackOff, SlotType type);
-    // MYT-609: a helper wrote a BOXED slot: mirror its primitive payload into
-    // stackBase (jit_unbox_int, 0 for non-numbers), as GET_FIELD does, so an
-    // emitter reading stackBase directly (array index, array size) sees it.
-    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
                            SlotType type, SlotType targetType);
+    // MYT-738: the int or the bool in an operand slot, whatever the slot's
+    // type. The payload of a BOXED slot is in its Value only; it is also left
+    // in stackBase, where the target of a short-circuit jump reads a BOOL.
+    asmjit::x86::Gp emitOperandPayload(JitEmissionState& s, int stackIdx,
+                                       SlotType type, SlotType targetType);
     void emitBoxOrCopy(JitEmissionState& s, asmjit::x86::Gp destAddr,
                        int stackOff, SlotType type);
     SlotType popType(JitEmissionState& s);
@@ -420,6 +418,12 @@ namespace vm::jit
     bool emitObjectOps(JitEmissionState& s,
                        const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Emits one instruction with the emitter that takes it. The compile fails
+    // when none does.
+    void emitInstruction(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr,
+                         const ExitHandler& onExit);
+
     void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
@@ -448,14 +452,13 @@ namespace vm::jit
 
     // MYT-185/186/187: at every inline fast-path RETURN_VALUE, converge the
     // runtime physical state with the slow path's emitReturnValueCopyBoxed
-    // output so the join at endLabel is consistent regardless of which path
-    // executed. Dispatch by the snapshotted return SlotType:
+    // output (a Value in boxedBase) so the join at endLabel is consistent
+    // regardless of which path executed. Dispatch by the snapshotted return
+    // SlotType:
     //   - INT/BOOL/FLOAT: value is in stackBase (LOAD_LOCAL/PUSH_INT/ADD_INT
     //     etc. in boxed-mode emission leave primitives raw in stackBase);
-    //     box into boxedBase so downstream boxed consumers get a valid Value.
-    //   - BOXED family: value is in boxedBase; mirror to stackBase via
-    //     jit_unbox_int (returns 0 for non-numeric variants — harmless, and
-    //     matches what the slow path writes for string/object returns).
+    //     box into boxedBase.
+    //   - BOXED family: value is in boxedBase already.
     void emitInlineReturnMaterialize(JitEmissionState& s, int receiverStackIdx,
                                      SlotType returnSlotType);
 

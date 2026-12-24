@@ -53,9 +53,8 @@ namespace vm::jit
         {
             case OpCode::NOT:
             {
-                Gp val = cc.new_gp64();
+                Gp val = emitOperandPayload(s, s.stackDepth - 1, topType(s), SlotType::BOOL);
                 Gp result = cc.new_gp64();
-                cc.mov(val, Mem(s.stackBase, (s.stackDepth - 1) * 8));
                 cc.xor_(result, result);
                 cc.test(val, val);
                 cc.sete(result.r8());

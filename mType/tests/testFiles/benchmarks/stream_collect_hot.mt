@@ -7,7 +7,7 @@
 // The position-weighted checksum catches dropped or reordered elements.
 //
 // Inner sequence: M = 8 elements.
-// Why 8 (MYT-254): docs/limitations.md records a depth-2 OSR inlining hang
+// Why 8 (MYT-254): docs/limitations.md recorded a depth-2 OSR inlining hang
 // when a terminal loop and an inner iterator's advance() loop are both
 // OSR-compiled (reported at ~6 or more elements). This pipeline has no
 // iterator with its own loop (ListIterator has none), but M stays at 8, the

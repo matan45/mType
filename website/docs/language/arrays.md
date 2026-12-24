@@ -38,6 +38,8 @@ print(a[2]);            // 99
 
 Out-of-range access throws `IndexOutOfBoundsException`.
 
+An index is an `int`, or an `Int`, which is unboxed. The same holds for the size in `new int[n]`. Any other type is a compile error (`Array index must be an int, got string`), and so is an `Int?` that is not checked for `null`.
+
 ## `length`
 
 Every array exposes a `length` property:
