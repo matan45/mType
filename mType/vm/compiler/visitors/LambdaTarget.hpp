@@ -27,9 +27,10 @@ namespace vm::compiler::visitors
         std::string resolve(const ::types::UnifiedTypePtr& type) const;
 
         // What the frame of the lambda returns, for its results to be checked
-        // and converted like a method's. "auto" (neither) where that is not
-        // known or nothing is returned: void, a type parameter that is not
-        // bound here, and a Promise that the run time makes of the result.
+        // and converted like a method's; "auto" (neither) where that is not
+        // known, as for a type parameter that is not bound here. An async
+        // lambda gives a Promise: an error where the method returns another
+        // type, void and Object aside.
         std::string returnType(const CompilerContext& ctx, const ast::LambdaNode& lambda) const;
 
         // What a lambda with that frame return type expects `result` to be: a
@@ -41,8 +42,13 @@ namespace vm::compiler::visitors
 
     private:
         const runtimeTypes::klass::MethodSignature* signature = nullptr;
+        std::string interfaceName;
         std::unordered_map<std::string, std::string> bindings;
 
         bool isKnownType(const CompilerContext& ctx, const std::string& typeText) const;
+        // The frame's return type for an async lambda that implements a method
+        // with the return type `type`, which is no Promise<X>.
+        std::string asyncReturnType(const CompilerContext& ctx, const std::string& type,
+                                    const ast::LambdaNode& lambda) const;
     };
 }

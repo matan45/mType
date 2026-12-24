@@ -204,7 +204,8 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
         if (other == null || !(other isClassOf Map)) {
             return false;
         }
-        Map<K,V> that = (Map<K,V>) other;
+        // Raw: a map with other type arguments can be equal too.
+        Map<K,V> that = (Map) other;
         if (that.size() != this.size()) {
             return false;
         }

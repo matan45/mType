@@ -43,6 +43,11 @@ namespace vm::compiler::visitors
                                        ast::ASTNode* right,
                                        token::TokenType op);
 
+        // MYT-744: whether `operand` has an interface type that is a `target`
+        // anyway. Such a cast has nothing to check, and would refuse a lambda,
+        // which does not know its interface at run time.
+        bool isInterfaceUpcast(ast::ASTNode* operand, const std::string& target) const;
+
         // Boxes the primitive literal just compiled into `boxClass`.
         void emitBoxLiteral(const std::string& boxClass, ast::ASTNode* literal);
         value::Value compileShortCircuit(ast::BinaryOpNode* node, value::ValueType leftType,

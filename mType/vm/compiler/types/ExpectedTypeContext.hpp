@@ -62,6 +62,15 @@ namespace vm::compiler::types
             return context;
         }
 
+        // The same for a type whose type parameters are not resolved here, as
+        // in an argument of a generic call: only its name says something.
+        static ExpectedTypeContext openType(const std::string& className)
+        {
+            ExpectedTypeContext context = unknown();
+            context.expectedClassName = className;
+            return context;
+        }
+
         // Factory method for creating context from type name
         static ExpectedTypeContext fromTypeName(value::ValueType type, const std::string& className)
         {

@@ -93,7 +93,7 @@ function main(): void {
     print(process(intBox));           // Should call Box<Int> overload
     print(process(strBox));           // Should call Box<String> overload
     print(process(nestedIntBox));     // Should call Box<Box<Int>> overload
-    print(process<Box<Bool>>(boolBox)); // Should call Box<T> overload with explicit type
+    print(process<Bool>(boolBox)); // Should call Box<T> overload with explicit type
 
     print("");
     print("=== Multi-Parameter Generic Overload Tests ===");

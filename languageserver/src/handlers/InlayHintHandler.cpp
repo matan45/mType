@@ -187,7 +187,7 @@ std::optional<analysis::MethodHit> receiverMethodHit(
     if (!doc || !doc->environment) return std::nullopt;
     const ReceiverTypeResolver resolver(doc->environment, &doc->ast, callLine, 0);
     // MYT-533 — a `T` receiver's methods are its bound's.
-    const auto receiverType = resolver.eraseTypeParameter(resolver.lookupVariableType(receiverName));
+    const auto receiverType = resolver.eraseTypeParameter(resolver.lookupVariableType(receiverName), method);
     return firstMethodHit(doc, analysis::typeNameOf(receiverType), method, /*isStatic*/ false);
 }
 

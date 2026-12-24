@@ -1,0 +1,8 @@
+Shelf: 2
+  T: Measured Named
+  U: Object
+Rack: 1
+  T: Measured Named
+put: 1
+  V: Named Measured
+true

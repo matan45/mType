@@ -30,12 +30,12 @@ namespace vm::compiler::types
         if (auto* onThis = callOnThis(funcCall)) {
             return inferMethodCallType(onThis);
         }
-        const auto* funcMetadata = findCallMetadata(
-            callNameInContext(funcCall),
-            funcCall->getArgumentCount(),
-            funcCall->getArguments());
+        const auto* funcMetadata = findCallMetadata(funcCall);
         if (isUnboundGenericReturn(funcMetadata)) {
-            return value::ValueType::VOID;
+            // `T` returned by `id<Apple>(x)` is an Apple; unknown until the
+            // call is compiled when its type arguments are inferred.
+            const std::string bound = inferFunctionCallClassName(funcCall);
+            return bound.empty() ? value::ValueType::VOID : classifyReturnTypeName(bound);
         }
         if (funcMetadata && !funcMetadata->returnType.empty()) {
             const std::string& returnType = funcMetadata->returnType;
@@ -59,8 +59,7 @@ namespace vm::compiler::types
             if (auto* onThis = callOnThis(funcCall)) {
                 return isVoidCall(onThis);
             }
-            const auto* metadata = findCallMetadata(
-                callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
+            const auto* metadata = findCallMetadata(funcCall);
             return metadata && metadata->returnType == "void";
         }
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
@@ -131,11 +130,7 @@ namespace vm::compiler::types
         }
         std::string className = resolveMethodCallReceiverClassName(methodCall);
         if (!className.empty()) {
-            std::string methodName = className + "::" + methodCall->getMethodName();
-            const auto* funcMetadata = findOverloadMetadata(
-                methodName,
-                methodCall->getArgumentCount(),
-                methodCall->getArguments());
+            const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
 
             bool genericArityMatches = funcMetadata &&
                 (!methodCall->hasGenericTypeArguments() ||

@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ast { class ASTNode; }
 namespace mtype::lsp { class ReceiverTypeResolver; }
@@ -39,7 +40,10 @@ namespace mtype::lsp::analysis
     // nullopt for a bare name or a free call: not a member position.
     std::optional<CompletionReceiver> completionReceiverOf(const ast::ASTNode* placeholder);
 
-    // The receiver's type spelling ("Box<Int>", "Foo[]"), "" when it can't be
-    // typed. `resolver` must carry the CompletionScope of the same parse.
-    std::string receiverTypeName(const CompletionReceiver& receiver, const ReceiverTypeResolver& resolver);
+    // The spellings of the types the receiver's members are looked up on
+    // ("Box<Int>", "Foo[]"; several for a type parameter with several bounds),
+    // none when it can't be typed. `resolver` must carry the CompletionScope of
+    // the same parse.
+    std::vector<std::string> receiverTypeNames(const CompletionReceiver& receiver,
+                                               const ReceiverTypeResolver& resolver);
 }

@@ -671,6 +671,29 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
             "below the class its T is not in scope");
     });
 
+    harness.addTest("MYT-740 a T with several bounds erases to the one that has the member", []() {
+        const std::string src =
+            "interface Named { function name(): string; }\n"          // 0
+            "interface Sized { function size(): int; }\n"             // 1
+            "class Bag<U extends Sized, T extends Named, T extends U> {\n" // 2
+            "    public T item;\n"                                    // 3
+            "    public function m(): void {\n"                       // 4
+            "        item.size();\n"                                  // 5
+            "    }\n"                                                 // 6
+            "}\n";                                                    // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 5, 13);
+        const auto item = resolver.lookupVariableType("item");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "size")) == "Sized", "size() is Sized's");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "name")) == "Named", "name() is Named's");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "nope")) == "Named",
+            "the first bound when none has the member");
+        require(resolver.memberTypeNames(item) == std::vector<std::string>{"Named", "Sized"},
+            "every bound, the chain through U followed");
+    });
+
     harness.addTest("MYT-497 bare inherited field from a generic parent substitutes", []() {
         const std::string src = std::string(kBareFieldPrelude) +
             "class Car extends Holder<Engine> {\n"                  // 11

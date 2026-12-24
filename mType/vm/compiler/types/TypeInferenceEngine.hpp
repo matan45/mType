@@ -9,6 +9,7 @@
 #include "../variables/VariableTracker.hpp"
 #include "../variables/GlobalVariableRegistry.hpp"
 #include "../../../token/TokenType.hpp"
+#include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
 #include <string>
 #include <memory>
@@ -136,6 +137,12 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata* classMethodSignature(
             const std::string& resolvedName, size_t argCount) const;
 
+        // The function or static method a resolved call name ("f/int",
+        // "Cls::m/int$static") stands for: the program's, a native, or the
+        // signature of a linked library's. nullptr when it is unknown.
+        const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(const std::string& resolvedName,
+                                                                          size_t argCount) const;
+
         // MYT-597: the names of the method-level type parameters (`R` of
         // `function <R> drainTo(...)`) that same interface method declares,
         // in order; empty for a non-generic method. nullopt when the receiver
@@ -230,9 +237,6 @@ namespace vm::compiler::types
             size_t argCount,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
-        // MYT-608: findOverloadMetadata for a call by name; a static
-        // `Cls::m(...)` that `Cls` inherits is looked up on the nearest
-        // ancestor declaring `m`, the class the call binds to.
         // MYT-608: the name a function call resolves under: an unqualified
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
@@ -250,10 +254,10 @@ namespace vm::compiler::types
 
         int objectArgumentScore(const std::string& argClassName, const std::string& paramType) const;
 
-        const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
-            const std::string& callName,
-            size_t argCount,
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+        // MYT-608: the function a call by name runs. A static `Cls::m(...)`
+        // is the overload its arguments choose; one that `Cls` inherits is
+        // looked up on the nearest ancestor declaring `m`.
+        const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(ast::FunctionCallNode* funcCall) const;
 
         // Scores one overload candidate for findOverloadMetadata: arity first,
         // then per-argument type compatibility. nullopt when it cannot accept
@@ -344,9 +348,9 @@ namespace vm::compiler::types
             value::ValueType leftType,
             value::ValueType rightType) const;
 
-        // Resolve instance-method overload (className::methodName) by argument
-        // arity and type compatibility: findOverloadMetadata on the qualified
-        // name. Used by inferMethodCallClassName.
+        // The function metadata of a method that has no overloads; nullptr
+        // for an overloaded one. The metadata's name "Cls::m" stands for the
+        // overload registered last, so a call had that one's return type.
         const bytecode::BytecodeProgram::FunctionMetadata* findInstanceMethodMetadata(
             const std::string& className,
             ast::MethodCallNode* methodCall) const;
@@ -399,6 +403,18 @@ namespace vm::compiler::types
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;
+
+        // Whether the class has or inherits several methods of that name,
+        // static ones and others together: they share the metadata's name.
+        bool isOverloadedMethod(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                const std::string& methodName) const;
+
+        // The overload the call compiles to; nullptr when none or several fit.
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethodOverload(
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& overloads,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::vector<std::string>& typeArguments) const;
 
         std::string applyGenericMethodReturnSubstitutions(
             std::string returnType,
@@ -481,8 +497,6 @@ namespace vm::compiler::types
         bool superMemberNullable(const ast::ASTNode* node) const;
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
-        const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(
-            const std::string& qualifiedName) const;
 
         // The type and class name of the operations inferred during one
         // outermost inference. Inferring `a + b` asks for each operand's type,
@@ -517,6 +531,8 @@ namespace vm::compiler::types
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        mutable LibraryFunctionSignatures librarySignatures;
+
         void forgetInferences() const
         {
             typeMemo.clear();

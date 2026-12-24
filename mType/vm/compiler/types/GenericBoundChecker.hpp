@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -15,19 +16,16 @@ namespace ast
 
 namespace vm::compiler::types
 {
-    struct BoundViolation
+    // What is wrong with the type arguments of a written type, as reported.
+    struct TypeArgumentViolation
     {
-        std::string argument;  // "Pear"
-        std::string type;      // "Sink<Pear>"
-        std::string parameter; // "T"
-        std::string bound;     // "Named", as declared
-
-        [[nodiscard]] std::string message() const;
+        std::string message;
     };
 
     /**
-     * MYT-731: whether the type arguments of a written type satisfy the bounds
-     * of its type parameters (`class Sink<T extends Named>`, `Sink<Pear>`).
+     * MYT-731: whether the type arguments of a written type are as many as its
+     * type parameters and satisfy their bounds
+     * (`class Sink<T extends Named>`, `Sink<Pear>`).
      *
      * An argument satisfies a bound when it is the bound or a subtype of it
      * with the same type arguments; the bound is read with every parameter
@@ -44,7 +42,7 @@ namespace vm::compiler::types
         explicit GenericBoundChecker(const environment::Environment& environment);
 
         // The first violation in `type`, its nested type arguments included.
-        [[nodiscard]] std::optional<BoundViolation> check(const std::string& type, const Scope& scope) const;
+        [[nodiscard]] std::optional<TypeArgumentViolation> check(const std::string& type, const Scope& scope) const;
 
         // The first name in `type` that is no class, interface, built-in type
         // or type parameter in `scope`.
@@ -59,8 +57,12 @@ namespace vm::compiler::types
 
         [[nodiscard]] const std::vector<ast::GenericTypeParameter>* parametersOf(const std::string& baseName) const;
 
-        [[nodiscard]] std::optional<BoundViolation> checkArguments(
+        [[nodiscard]] std::optional<TypeArgumentViolation> checkArguments(
             const std::string& type, const std::vector<std::string>& arguments, const Scope& scope) const;
+
+        // "Class 'Box' expects 1 type argument(s) but 2 provided".
+        [[nodiscard]] TypeArgumentViolation wrongCount(const std::string& baseName, size_t expected,
+                                                       size_t provided) const;
 
         [[nodiscard]] bool satisfies(const std::string& argument, const std::string& bound, const Scope& scope,
                                      std::unordered_set<std::string>& visited) const;

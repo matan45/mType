@@ -668,6 +668,10 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
 
+      -- MYT-744: the choice of an overload, shared the same way.
+      "mType/vm/compiler/overload/OverloadResolver.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
+
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
       "mType/vm/compiler/types/TypeParameterNullability.cpp",

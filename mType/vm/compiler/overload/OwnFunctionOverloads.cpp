@@ -8,7 +8,7 @@ namespace vm::compiler::overload
 {
     OwnFunctionOverloads::Overloads OwnFunctionOverloads::forCall(
         const Overloads& overloads, const ArgumentTypes& argumentTypes,
-        const ast::SourceLocation& location, const environment::Environment& environment)
+        const environment::Environment& environment)
     {
         Overloads own;
         std::copy_if(overloads.begin(), overloads.end(), std::back_inserter(own),
@@ -17,7 +17,7 @@ namespace vm::compiler::overload
         {
             return overloads;
         }
-        const auto result = OverloadResolver::resolveFunctionOverload(own, argumentTypes(), location, environment);
+        const auto result = OverloadResolver::resolveFunctionOverload(own, argumentTypes(), {}, environment);
         const bool accepted = result.isAmbiguous || result.selectedOverload;
         return accepted ? own : overloads;
     }

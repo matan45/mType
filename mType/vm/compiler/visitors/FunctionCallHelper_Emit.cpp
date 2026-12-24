@@ -47,7 +47,7 @@ namespace vm::compiler::visitors
         if (!className.empty())
         {
             resolvedMethodName = overloadResolver->resolveStaticMethodOverload(
-                className, methodName, arguments, node->getLocation());
+                className, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
         // MYT-610: compiled against the resolved overload's parameters, so an
@@ -137,7 +137,7 @@ namespace vm::compiler::visitors
             ctx.compileTimeValidator->validateFunctionExists(plainFunctionName, node->getLocation(), currentClassName);
         }
 
-        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
+        const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
 
         for (size_t i = 0; i < arguments.size(); ++i)
         {

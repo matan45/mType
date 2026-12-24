@@ -246,6 +246,8 @@ namespace tests::testSuite
         // implemented natural ordering; replaced by the two tests below.
         addOutputVerificationTest("MYT-576 Stream sorted() Natural Order",
                                   passPath + "streamSortedNatural.mt");
+        addOutputVerificationTest("MYT-741 Stream sorted() On Inherited Comparable",
+                                  passPath + "streamSortedInheritedComparable.mt");
         addTestFromFile("MYT-576 Stream sorted() On Non-Comparable Elements",
                        errorPath + "streamSortedNotComparable.mt",
                        TestType::ERROR_EXPECTED,

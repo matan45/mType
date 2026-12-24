@@ -237,5 +237,40 @@ namespace tests::testSuite
 
         addOutputVerificationTest("Primitive Argument For A Nullable Box",
                         passPath + "primitiveForNullableBox.mt");
+
+        // === MYT-744: lambdas and generic functions choose their overload ===
+        addOutputVerificationTest("MYT-744 Lambda Chooses An Overload",
+                        passPath + "lambdaOverloads.mt");
+        addMtcRoundTripTest("MYT-744 Lambda Chooses An Overload (.mtc)",
+                        passPath + "lambdaOverloads.mt");
+        addOutputVerificationTest("MYT-744 Choice Among Generic Functions",
+                        passPath + "genericFunctionChoice.mt");
+        addMtcRoundTripTest("MYT-744 Choice Among Generic Functions (.mtc)",
+                        passPath + "genericFunctionChoice.mt");
+        addTestFromFile("MYT-744 Lambda Fits Two Overloads",
+                        errorPath + "lambdaOverloadAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'go'");
+        addTestFromFile("MYT-744 Lambda Fits Two Constructors",
+                        errorPath + "lambdaConstructorAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'Runner'");
+        addTestFromFile("MYT-744 Lambda Fits No Constructor",
+                        errorPath + "lambdaOverloadNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Runner'");
+        addTestFromFile("MYT-744 Explicit Type Argument Of An Overload",
+                        errorPath + "genericOverloadTypeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'show' parameter 1 expects Box<Box<Int>> but got Box<Int>");
+
+        addOutputVerificationTest("Overloaded Method Result Types",
+                        passPath + "overloadResultTypes.mt");
+        addMtcRoundTripTest("Overloaded Method Result Types (.mtc)",
+                        passPath + "overloadResultTypes.mt");
+        addTestFromFile("Overloaded Method Nullable Result",
+                        errorPath + "overloadResultNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable");
     }
 }

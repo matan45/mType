@@ -13,7 +13,6 @@
 #include "../../../ast/nodes/statements/ForNode.hpp"
 #include "../../../ast/nodes/statements/TryNode.hpp"
 #include "../../../ast/nodes/statements/CatchNode.hpp"
-#include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include <vector>
 
@@ -57,8 +56,6 @@ namespace vm::compiler::visitors
         // function) or an error.
         AssignmentTarget resolveAssignmentTarget(const std::string& name) const;
         void validateClassOrInterfaceType(ast::AssignmentNode* node);
-        void validateLambdaAssignment(ast::AssignmentNode* node, bool isReassignment,
-                                     const std::string& existingClassName);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitDefaultValue(ast::AssignmentNode* node);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
@@ -79,9 +76,6 @@ namespace vm::compiler::visitors
         // stack: a typed declaration in a function, or MYT-609's `x = value;`.
         void declareAndStoreLocal(ast::AssignmentNode* node, value::ValueType type,
                                   const std::string& className, bool nullable);
-
-        // Helper for lambda return type validation
-        std::vector<ast::nodes::functions::ReturnNode*> collectReturnStatements(ast::ASTNode* node);
 
         // Phase 4: Auto-boxing helper
         // Returns true if auto-boxing was applied and bytecode was emitted

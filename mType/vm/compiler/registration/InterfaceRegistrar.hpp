@@ -118,6 +118,9 @@ namespace vm::compiler::registration
             const std::string& methodName,
             std::optional<size_t> arity
         ) const;
+        // MYT-740: a method's own type parameter may not be named like one of
+        // the interface, as in a class.
+        static void rejectShadowingTypeParameters(ast::nodes::classes::InterfaceNode* interfaceNode);
         // MYT-581: same-name methods of one interface must differ in arity.
         void rejectSameArityOverloads(ast::nodes::classes::InterfaceNode* interfaceNode,
                                       const runtimeTypes::klass::InterfaceDefinition& interfaceDef) const;

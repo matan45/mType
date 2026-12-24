@@ -573,7 +573,7 @@ namespace vm::compiler::visitors
 
             // MYT-228: stage method-level type-arg bindings into the next frame.
             // Class-level bindings (on the receiver via ObjectInstance::genericTypeBindings)
-            // don't need forwarding — resolveTypeParameter walks them via getThisInstanceRaw.
+            // don't need forwarding — the callee's frame reads them from its receiver.
             // Skip BIND_TYPE_ARGS for primitive-optimized opcodes — those don't push a
             // CallFrame so there'd be nothing to consume the staged bindings.
             bool isPrimitiveOptimized =

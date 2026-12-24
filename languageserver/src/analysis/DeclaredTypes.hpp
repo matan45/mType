@@ -37,13 +37,13 @@ namespace mtype::lsp::analysis
     // MYT-533 — what a receiver typed by the type parameter `name` erases to
     // where `callable` (a FunctionNode or MethodNode; may be null) and `cls`
     // (may be null) are in scope. The callable's own type parameters shadow
-    // the class's. The first `extends` bound's spelling ("Fruit",
-    // "Comparable<T>") — the compiler parses at most one per parameter —
-    // "Object" for an unbounded one, nullopt when neither declares `name`.
+    // the class's. The spellings of its `extends` bounds ("Fruit",
+    // "Comparable<T>"; MYT-740: several for `<T extends A, T extends B>`),
+    // none for an unbounded one, nullopt when neither declares `name`.
     // Reads the declared parameters only, never the shape of a type.
-    std::optional<std::string> typeParameterBound(const std::string& name,
-                                                  const ast::ASTNode* callable,
-                                                  const ast::nodes::classes::ClassNode* cls);
+    std::optional<std::vector<std::string>> typeParameterBounds(const std::string& name,
+                                                                const ast::ASTNode* callable,
+                                                                const ast::nodes::classes::ClassNode* cls);
 
     // int / float / string / bool for an integer, float, string or bool
     // literal; null for anything else.

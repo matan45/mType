@@ -1,5 +1,6 @@
 #pragma once
 #include "ValueType.hpp"
+#include <cstddef>
 #include <string>
 #include <optional>
 #include "../errors/TypeResolutionException.hpp"
@@ -19,6 +20,10 @@ namespace value {
         // distinguish `int[]` from `string[]` instead of collapsing both to
         // "array".
         std::optional<std::string> arrayElementTypeName;
+        // MYT-744: set for a lambda argument. It takes the type of the
+        // parameter it is passed to, and itself only says how many parameters
+        // it has.
+        std::optional<size_t> lambdaParameterCount;
         bool nullable = false;                     // Whether this parameter accepts null
 
         // Default constructor for basic types
@@ -51,6 +56,12 @@ namespace value {
         static ParameterType forArray(const std::string& fullArrayTypeName) {
             ParameterType param(ValueType::ARRAY);
             param.arrayElementTypeName = fullArrayTypeName;
+            return param;
+        }
+
+        static ParameterType forLambda(size_t parameterCount) {
+            ParameterType param(ValueType::LAMBDA);
+            param.lambdaParameterCount = parameterCount;
             return param;
         }
 
@@ -142,6 +153,7 @@ namespace value {
                    interfaceName == other.interfaceName &&
                    className == other.className &&
                    arrayElementTypeName == other.arrayElementTypeName &&
+                   lambdaParameterCount == other.lambdaParameterCount &&
                    nullable == other.nullable;
         }
 

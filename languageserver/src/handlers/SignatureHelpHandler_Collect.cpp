@@ -169,14 +169,18 @@ std::vector<SignatureInfo> SignatureHelpHandler::methodSignatures(const Resoluti
     if (site.kind == analysis::CalleeKind::StaticMethod) {
         return methodsOf(*at.env, site.receiverText, site.name, analysis::MemberScope::Static);
     }
-    return methodsOf(*at.env, receiverType(at, site.receiverText), site.name, analysis::MemberScope::Instance);
+    for (const auto& type : receiverTypes(at, site.receiverText)) {
+        auto methods = methodsOf(*at.env, type, site.name, analysis::MemberScope::Instance);
+        if (!methods.empty()) return methods;
+    }
+    return {};
 }
 
 std::vector<SignatureInfo> SignatureHelpHandler::constructorSignatures(const Resolution& at,
                                                                        const analysis::CallSite& site) const {
     std::string type = site.name;
-    if (site.kind == analysis::CalleeKind::ThisConstructor) type = receiverType(at, "this");
-    if (site.kind == analysis::CalleeKind::SuperConstructor) type = receiverType(at, "super");
+    if (site.kind == analysis::CalleeKind::ThisConstructor) type = enclosingType(at, "this");
+    if (site.kind == analysis::CalleeKind::SuperConstructor) type = enclosingType(at, "super");
     const std::string className = analysis::TypeHierarchy::baseName(type);
     if (className.empty()) return {};
 
@@ -190,17 +194,20 @@ std::vector<SignatureInfo> SignatureHelpHandler::constructorSignatures(const Res
     return out;
 }
 
-// The full type spelling of a receiver expression ("Box<Int>", "Shape"), ""
-// when it can't be typed. `this` / `super` go straight to the resolver: they
-// don't parse as expressions on their own.
-std::string SignatureHelpHandler::receiverType(const Resolution& at, const std::string& receiverText) const {
-    if (receiverText.empty()) return {};
-    if (receiverText == "this" || receiverText == "super") {
-        const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
-        return analysis::typeNameOf(resolver.lookupVariableType(receiverText));
-    }
-    return analysis::resolveReceiverExpressionType(receiverText, at.env, at.roots,
-                                                   at.line, at.character, at.scope);
+// The full type spelling of `this` / `super`, "" outside a class. They don't
+// parse as expressions on their own.
+std::string SignatureHelpHandler::enclosingType(const Resolution& at, const std::string& thisOrSuper) {
+    const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
+    return analysis::typeNameOf(resolver.lookupVariableType(thisOrSuper));
+}
+
+// The full type spellings of a receiver expression ("Box<Int>", "Shape"; each
+// bound of a type parameter), empty when it can't be typed.
+std::vector<std::string> SignatureHelpHandler::receiverTypes(const Resolution& at,
+                                                             const std::string& receiverText) {
+    if (receiverText == "this" || receiverText == "super") return {enclosingType(at, receiverText)};
+    return analysis::resolveReceiverExpressionTypes(receiverText, at.env, at.roots,
+                                                    at.line, at.character, at.scope);
 }
 
 } // namespace mtype::lsp
