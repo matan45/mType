@@ -118,11 +118,11 @@ namespace vm::compiler::visitors
         // Null narrowing tracker for smart casts
         types::NullNarrowingTracker nullNarrowing;
 
-        // PHASE 3: Cache for resolved generic function call return types
-        // Maps FunctionCallNode* -> resolved className (e.g., "Int" instead of "T")
-        // This cache is populated during function call compilation (while bindings are active)
-        // and queried later during type checking (after bindings are popped)
-        std::unordered_map<const ast::ASTNode*, std::string> resolvedFunctionCallTypes;
+        // The types found while an expression was compiled, for what is
+        // checked after it: the result of a generic function call ("Int"
+        // instead of "T"; its bindings are popped by then), and what the
+        // branches of a conditional expression left ("" when not known).
+        std::unordered_map<const ast::ASTNode*, std::string> resolvedTypes;
 
         // MYT-XXX (top-level decl promotion): identifier names referenced from
         // any nested non-lambda function/method body in the program. A

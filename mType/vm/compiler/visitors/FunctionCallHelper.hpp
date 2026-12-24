@@ -1,6 +1,7 @@
 #pragma once
 #include "CompilerContext.hpp"
 #include "../overload/OverloadResolutionHelper.hpp"
+#include "../types/TypeArgumentInference.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include <vector>
@@ -47,15 +48,11 @@ namespace vm::compiler::visitors
         bool isHashCodeOfThisInOwnHashCode(const std::string& functionName,
                                            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
-        std::string inferTypeFromArgument(ast::ASTNode* argument);
-
-        // PHASE 3: Advanced type inference helpers
-        void inferFromArguments(
-            const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-            std::unordered_map<std::string, std::string>& typeBindings,
-            const ast::SourceLocation& location
-        );
+        // The types of the function's type parameters in this call.
+        types::TypeArgumentInference::Bindings explicitTypeArguments(
+            const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+        types::TypeArgumentInference::Bindings inferredTypeArguments(
+            const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function);
 
         void inferFromReturnType(
             const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,

@@ -1,5 +1,6 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
+#include "ConditionalBranches.hpp"
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
@@ -149,6 +150,17 @@ namespace vm::compiler::visitors
                                                          const ast::SourceLocation& location,
                                                          bool isNullable,
                                                          const std::unordered_set<std::string>* calleeTypeParameters)
+    {
+        ConditionalBranches::forEach(ctx, argument, location, [&](ast::ASTNode* value, const auto& place) {
+            validateArgumentValue(methodName, paramIndex, expectedType, value, place, isNullable, calleeTypeParameters);
+        });
+    }
+
+    void ParameterValidator::validateArgumentValue(const std::string& methodName, size_t paramIndex,
+                                                   const std::string& expectedType, ast::ASTNode* argument,
+                                                   const ast::SourceLocation& location,
+                                                   bool isNullable,
+                                                   const std::unordered_set<std::string>* calleeTypeParameters)
     {
         // Resolve generic type parameters if present
         std::string resolvedExpectedType = ctx.resolveGenericType(expectedType);

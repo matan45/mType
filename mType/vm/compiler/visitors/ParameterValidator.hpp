@@ -74,6 +74,34 @@ namespace vm::compiler::visitors
             bool isNullable = false,
             const std::unordered_set<std::string>* calleeTypeParameters = nullptr);
 
+        struct ConstructorParameter
+        {
+            size_t position;  // the first one is 1
+            const value::ParameterType& type;
+            const std::unordered_map<std::string, std::string>& bindings;
+            const std::unordered_set<std::string>* classTypeParameters;
+
+            std::string bind(const std::string& typeName) const;
+        };
+        void validateConstructorArgument(const ConstructorParameter& parameter, ast::ASTNode* argument,
+                                         const ast::SourceLocation& location);
+        void validateConstructorArray(const ConstructorParameter& parameter, ast::ASTNode* argument,
+                                      const ast::SourceLocation& location);
+        void validateConstructorObject(const ConstructorParameter& parameter, ast::ASTNode* argument,
+                                       value::ValueType argType, const ast::SourceLocation& location);
+        void validateConstructorPrimitive(const ConstructorParameter& parameter, ast::ASTNode* argument,
+                                          value::ValueType argType, const ast::SourceLocation& location);
+
+        // validateSingleParameterType for one value: a branch of a conditional expression.
+        void validateArgumentValue(
+            const std::string& methodName,
+            size_t paramIndex,
+            const std::string& expectedType,
+            ast::ASTNode* argument,
+            const ast::SourceLocation& location,
+            bool isNullable,
+            const std::unordered_set<std::string>* calleeTypeParameters);
+
         std::unordered_set<std::string> collectCalleeTypeParameters(
             const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
             const std::string& qualifiedName) const;

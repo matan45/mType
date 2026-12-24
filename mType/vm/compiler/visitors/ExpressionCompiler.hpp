@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
+#include <vector>
 #include "CompilerContext.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
@@ -34,6 +36,8 @@ namespace vm::compiler::visitors
         value::Value compileInstanceOf(ast::InstanceOfExpression* node);
 
     private:
+        void compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull, const std::string& type);
+
         CompilerContext& ctx;
         LiteralCompiler& literalCompiler;
         ArrayCompiler& arrayCompiler;

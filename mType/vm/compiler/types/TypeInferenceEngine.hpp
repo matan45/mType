@@ -9,9 +9,9 @@
 #include "../variables/VariableTracker.hpp"
 #include "../variables/GlobalVariableRegistry.hpp"
 #include "../../../token/TokenType.hpp"
+#include "ConditionalType.hpp"
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
-#include <functional>
 #include <string>
 #include <memory>
 #include <optional>
@@ -47,6 +47,9 @@ namespace vm::compiler::types
         // Type inference methods
         value::ValueType inferExpressionType(ast::ASTNode* node) const;
         std::string inferExpressionClassName(ast::ASTNode* node) const;
+        // The type an argument gives to a type parameter ("int", "Animal[]",
+        // "Dog"); "" when it is not known.
+        std::string argumentTypeName(ast::ASTNode* argument) const;
 
         // Keeps what is inferred from here until the first operand that is not
         // a binary operation is compiled. Compiling a chain
@@ -190,11 +193,15 @@ namespace vm::compiler::types
         // and closes scopes in it (the arms of a conditional expression).
         void setNullNarrowingTracker(NullNarrowingTracker* tracker);
 
-        // Whether a name is a type parameter where the code being compiled stands.
-        void setTypeParameterOracle(std::function<bool(const std::string&)> oracle);
+        // Knows what is assignable, and the type parameters where the code
+        // being compiled stands.
+        void setTypeValidator(const TypeValidator* validator);
 
-        // PHASE 3: Set reference to resolved function call types cache
-        void setResolvedFunctionCallTypes(const std::unordered_map<const ast::ASTNode*, std::string>* cache);
+        // The types found while an expression was compiled (CompilerContext::resolvedTypes).
+        void setResolvedTypes(const std::unordered_map<const ast::ASTNode*, std::string>* types);
+
+        // MYT-744: the type `c ? a : b` leaves (TypeInferenceEngine_Conditional.cpp).
+        ConditionalType::Result conditionalType(ast::nodes::expressions::TernaryExpNode* ternary) const;
 
         // Set current class context for field type inference
         void setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod, bool staticMethod = false);
@@ -238,8 +245,8 @@ namespace vm::compiler::types
         const variables::VariableTracker& variableTracker;
         const variables::GlobalVariableRegistry& globalRegistry;
         NullNarrowingTracker* nullNarrowingTracker = nullptr;
-        std::function<bool(const std::string&)> isTypeParameterInScope;
-        const std::unordered_map<const ast::ASTNode*, std::string>* resolvedFunctionCallTypes = nullptr;  // PHASE 3
+        const TypeValidator* typeValidator = nullptr;
+        const std::unordered_map<const ast::ASTNode*, std::string>* resolvedTypes = nullptr;
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
         bool inStaticMethod = false;    // MYT-608: whether we're in a static method
@@ -289,6 +296,14 @@ namespace vm::compiler::types
         // parameters or an array of one (`<T> deserializeAs(...): T`): what it
         // returns depends on the call's type arguments.
         static bool returnsOwnTypeParameter(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
+
+        // What a call of `function` returns, a primitive included; "" when a
+        // type parameter it names is bound by nothing but the expected type.
+        std::string functionCallResult(ast::FunctionCallNode* funcCall,
+                                       const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+        // In the order of its type parameters; none when one is not known.
+        std::vector<std::string> inferredTypeArguments(
+            ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
 
         // Resolves a "Class::FIELD" scope-qualified name to its static field
         // definition. Returns nullptr when varName is not qualified, names an
@@ -459,8 +474,9 @@ namespace vm::compiler::types
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
         // MYT-735: a cast changes the class of a value, not whether it is null.
         bool inferCastNullable(ast::CastExpression* castExpr) const;
-        // MYT-735: null in either arm, each under what the condition checked.
+        // MYT-735: null in either branch, each under what the condition checked.
         bool inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const;
+        ConditionalType::Branch conditionalBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull) const;
 
         // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`:
         // the `?` of its type as the caller sees it, only the outer one.

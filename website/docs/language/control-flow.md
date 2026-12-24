@@ -19,6 +19,29 @@ if (x > 0) {
 }
 ```
 
+## Conditional expression
+
+`condition ? a : b` evaluates one of its two branches. Where the value is used for something with a type (a declaration, an assignment, an argument, a return value, a field, an array element, the result of a lambda), each branch must have that type:
+
+```mtype
+Shape shape = isRound ? new Circle() : new Square();
+IntOp op = isDouble ? x -> x * 2 : x -> x + 1;
+Cat pet = isRound ? new Cat() : new Dog();   // error: cannot assign Dog to Cat
+```
+
+The expression itself has one type, whichever branch runs:
+
+| Branches | Type |
+|---|---|
+| the same type | that type |
+| a primitive and its own wrapper (`1` and an `Int`) | the primitive; the wrapper is unboxed |
+| the same, and one of them may be null | the wrapper, which may be null |
+| two kinds of numbers (`1` and `2.5`, `1` and a `Float`) | `float` |
+| `null` and a class type | that class type, which may be null |
+| `null` and a primitive | the wrapper, which may be null |
+| two class types | the one that accepts the other, else their nearest common superclass, else the only interface both implement, else `Object` |
+| a primitive and anything else (`1` and `"a"`) | none: a compile error |
+
 ## Loops
 
 ### `for`

@@ -39,12 +39,23 @@ namespace vm::compiler::types
         typeParameterBounds = std::move(bounds);
     }
 
+    bool TypeValidator::isTypeParameterInScope(const std::string& name) const
+    {
+        return typeParameterOracle && typeParameterOracle(name);
+    }
+
+    std::vector<std::string> TypeValidator::boundsOfTypeParameter(const std::string& name) const
+    {
+        return typeParameterBounds && isTypeParameterInScope(name) ? typeParameterBounds(name)
+                                                                   : std::vector<std::string>{};
+    }
+
     bool TypeValidator::typeParameterWidensTo(
         const std::string& target,
         const std::string& source,
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        if (!typeParameterOracle || !typeParameterOracle(source))
+        if (!isTypeParameterInScope(source))
         {
             return false;
         }
@@ -55,18 +66,18 @@ namespace vm::compiler::types
         // A bound can be another parameter (`U extends T`).
         std::vector<std::string> pending{source};
         std::unordered_set<std::string> visited{source};
-        while (typeParameterBounds && !pending.empty())
+        while (!pending.empty())
         {
             const std::string parameter = pending.back();
             pending.pop_back();
-            for (const auto& declared : typeParameterBounds(parameter))
+            for (const auto& declared : boundsOfTypeParameter(parameter))
             {
                 const std::string bound = ::types::TypeConversionUtils::stripNullable(declared);
                 if (bound == target)
                 {
                     return true;
                 }
-                if (typeParameterOracle(bound))
+                if (isTypeParameterInScope(bound))
                 {
                     if (visited.insert(bound).second) pending.push_back(bound);
                 }
@@ -255,7 +266,7 @@ namespace vm::compiler::types
 
     bool TypeValidator::isTypeParameterName(const std::string& name) const
     {
-        if (typeParameterOracle && typeParameterOracle(name))
+        if (isTypeParameterInScope(name))
         {
             return true;
         }

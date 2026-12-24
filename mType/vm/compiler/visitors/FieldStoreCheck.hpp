@@ -119,7 +119,9 @@ namespace vm::compiler::visitors
         std::optional<FieldTarget> resolveField(const std::string& receiverType,
                                                 const std::string& fieldName) const;
         bool acceptsNull(const FieldTarget& target) const;
-        // The class half of validateStore: `value`'s type against the field's.
+        // validateStore for one value: a branch of a conditional expression.
+        void validateValue(const FieldTarget& target, ast::ASTNode* value, const ast::SourceLocation& location) const;
+        // The class half of it: `value`'s type against the field's.
         void validateStoredClass(const FieldTarget& target, ast::ASTNode* value,
                                  const ast::SourceLocation& location) const;
     };

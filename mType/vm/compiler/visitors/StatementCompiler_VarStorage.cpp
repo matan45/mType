@@ -1,8 +1,6 @@
 #include "StatementCompiler.hpp"
-#include "NullableValueCheck.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "VoidValueCheck.hpp"
-#include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
@@ -61,31 +59,8 @@ namespace vm::compiler::visitors
             return;
         }
 
-        const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        const std::string& targetClassName = target.className;
-        // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
-        // declaration `Animal[] a = [new Dog()]` (MYT-137).
-        const std::string valueClassName = retypeArrayLiteralForTarget(
-            ctx, value, targetClassName,
-            ctx.typeInference.inferExpressionClassName(value), node->getLocation());
-
-        ctx.typeValidator.validateAssignment(targetType, targetClassName, valueType, valueClassName,
-                                             ctx.typeInference.isEffectivelyNullLiteral(value),
-                                             node->getLocation(), target.nullable);
-        // MYT-624: `b = a;` with a nullable `a` on a variable declared without
-        // `?` (after the type check, so a wrong class is reported as that).
-        if (!target.nullable)
-        {
-            NullableValueCheck::requireNonNull(
-                ctx, value,
-                targetClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(targetType)
-                                        : targetClassName,
-                node->getLocation());
-        }
-        if (targetType != value::ValueType::OBJECT)
-        {
-            BoxUnboxing::unboxTo(ctx, targetType, value, valueType, valueClassName);
-        }
+        validateAssignedValue({targetType, target.className, target.nullable}, value, node->getLocation());
+        BoxUnboxing::unboxTo(ctx, targetType, value);
     }
 
     void StatementCompiler::emitVariableDeclaration(ast::AssignmentNode* node)

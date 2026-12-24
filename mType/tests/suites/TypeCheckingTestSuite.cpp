@@ -891,7 +891,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-720 Ternary Null To An Int",
                         errorPath + "myt720TernaryNullToInt.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot assign nullable value to non-nullable type 'int'");
+                        "Cannot assign null to primitive type 'int'");
         addTestFromFile("MYT-720 Ternary Null To A String Argument",
                         errorPath + "myt720TernaryNullToStringArg.mt",
                         TestType::ERROR_EXPECTED,
@@ -938,5 +938,64 @@ namespace tests::testSuite
                         "Type mismatch: cannot assign float to int");
 
         addPrimitiveToObjectTests();
+        addConditionalTypeTests();
+    }
+
+    void TypeCheckingTestSuite::addConditionalTypeTests()
+    {
+        // MYT-744: `c ? a : b` has one type, and each branch is checked at its
+        // own place against what the value is used for.
+        addOutputVerificationTest("MYT-744 Types Of Conditional Expressions",
+                        passPath + "myt744ConditionalTypes.mt");
+        addMtcRoundTripTest("MYT-744 Types Of Conditional Expressions (.mtc)",
+                        passPath + "myt744ConditionalTypes.mt");
+        addTestFromFile("MYT-744 Conditional: A Declaration",
+                        errorPath + "myt744ConditionalLocalClass.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLocalClass.mt:17:28: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Assignment",
+                        errorPath + "myt744ConditionalAssignment.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalAssignment.mt:18:30: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Argument",
+                        errorPath + "myt744ConditionalArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalArgument.mt:18:33: Function 'pet' parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Method Argument",
+                        errorPath + "myt744ConditionalMethodArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalMethodArgument.mt:18:44: Method 'pet' parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Constructor Argument",
+                        errorPath + "myt744ConditionalConstructorArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalConstructorArgument.mt:18:38: Constructor parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Return",
+                        errorPath + "myt744ConditionalReturn.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalReturn.mt:17:58: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: A Field",
+                        errorPath + "myt744ConditionalField.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalField.mt:19:67: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Element",
+                        errorPath + "myt744ConditionalElement.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalElement.mt:18:28: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Array Literal",
+                        errorPath + "myt744ConditionalLiteral.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLiteral.mt:17:10: Array literal type mismatch: expected 'Animal' but got 'Car' at index 0");
+        addTestFromFile("MYT-744 Conditional: A Lambda Result",
+                        errorPath + "myt744ConditionalLambdaResult.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLambdaResult.mt:17:25: Cannot return nullable value from function with non-nullable return type 'int'");
+        addTestFromFile("MYT-744 Conditional: A Nested Conditional",
+                        errorPath + "myt744ConditionalNested.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNested.mt:17:59: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Int And A String",
+                        errorPath + "myt744ConditionalNoCommonType.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNoCommonType.mt:17:12: The branches of a conditional expression have no common type: int and string");
+        addTestFromFile("MYT-744 Conditional: An Int And An Object",
+                        errorPath + "myt744ConditionalPrimitiveObject.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalPrimitiveObject.mt:17:17: The branches of a conditional expression have no common type: Dog and int");
+        addTestFromFile("MYT-744 Conditional: A Primitive For A Box",
+                        errorPath + "myt744ConditionalBoxedFloat.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalBoxedFloat.mt:17:18: Type mismatch: cannot assign primitive int to object type Float");
+        addTestFromFile("MYT-744 Conditional: A Box That May Be Null",
+                        errorPath + "myt744ConditionalNullableBox.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNullableBox.mt:18:20: Cannot assign nullable value to non-nullable type 'int'");
+        addTestFromFile("MYT-744 Result Of A Generic Call Stored Into An Element",
+                        errorPath + "myt744GenericCallElement.mt", TestType::ERROR_EXPECTED,
+                        "myt744GenericCallElement.mt:19:9: Type mismatch: cannot assign Dog to Cat");
     }
 }

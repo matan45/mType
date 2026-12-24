@@ -4,10 +4,13 @@
 #include "BoxOperatorPlan.hpp"
 #include "ObjectEqualsFallback.hpp"
 #include "ObjectMethodFallback.hpp"
+#include "NullableSpelling.hpp"
+#include "TypeArgumentInference.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -32,11 +35,69 @@ namespace vm::compiler::types
         }
         const auto* funcMetadata = findCallMetadata(funcCall);
         if (returnsOwnTypeParameter(funcMetadata)) {
-            // `T` returned by `id<Apple>(x)` is an Apple; unknown until the
-            // call is compiled when its type arguments are inferred.
-            return valueTypeOfName(inferFunctionCallClassName(funcCall));
+            // `T` returned by `id<Apple>(x)` is an Apple, by `id(5)` an int.
+            const std::string className = inferFunctionCallClassName(funcCall);
+            return valueTypeOfName(className.empty() ? functionCallResult(funcCall, *funcMetadata) : className);
         }
         return funcMetadata ? valueTypeOfName(funcMetadata->returnType) : value::ValueType::VOID;
+    }
+
+    std::string TypeInferenceEngine::argumentTypeName(ast::ASTNode* argument) const
+    {
+        const value::ValueType type = inferExpressionType(argument);
+        if (type == value::ValueType::VOID) {
+            return "";
+        }
+        if (type != value::ValueType::OBJECT && type != value::ValueType::ARRAY) {
+            return ::types::TypeConversionUtils::getTypeDisplayName(type);
+        }
+        // MYT-282: "int[]" or "Animal[]", not "array": that conflicts with
+        // every type the array could be expected to have.
+        const std::string className = inferExpressionClassName(argument);
+        return className.empty() && type == value::ValueType::ARRAY
+            ? ::types::TypeConversionUtils::getTypeDisplayName(type) : className;
+    }
+
+    // MYT-600: type arguments substitute anywhere in the return type (`Bx<T>`);
+    // a type parameter left unbound makes the type unknown. It is no class name
+    // either: `<A> pick(A a): A` has no class A to offer, also when the program
+    // declares one.
+    std::string TypeInferenceEngine::functionCallResult(
+        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+    {
+        const bool isInferred = !function.genericTypeParameters.empty() && !funcCall->hasGenericTypeArguments();
+        const std::vector<std::string> typeArguments =
+            isInferred ? inferredTypeArguments(funcCall, function) : funcCall->getGenericTypeArguments();
+        return typeSeenByCaller({function.returnType, "", function.genericTypeParameters}, "", typeArguments)
+            .value_or("");
+    }
+
+    std::vector<std::string> TypeInferenceEngine::inferredTypeArguments(
+        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+    {
+        std::vector<std::string> argumentTypes;
+        for (const auto& argument : funcCall->getArguments()) {
+            argumentTypes.push_back(argumentTypeName(argument.get()));
+        }
+        TypeArgumentInference::Bindings bindings;
+        try {
+            bindings = TypeArgumentInference::fromArguments(function, argumentTypes, funcCall->getLocation());
+        } catch (const errors::TypeException&) {
+            return {};  // Reported when the call itself is compiled.
+        }
+        // A primitive is the result of `id(5)`, but no type argument of a class:
+        // what `Box::create(5)` makes depends on what is expected of it.
+        const bool takesPrimitive = returnsOwnTypeParameter(&function) &&
+            !::types::TypeConversionUtils::isNullableType(function.returnType);
+        std::vector<std::string> typeArguments;
+        for (const std::string& typeParameter : function.genericTypeParameters) {
+            const std::string& bound = bindings[typeParameter];
+            if (bound.empty() || (!takesPrimitive && NullableSpelling::isPrimitive(bound))) {
+                return {};
+            }
+            typeArguments.push_back(bound);
+        }
+        return typeArguments;
     }
 
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const

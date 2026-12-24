@@ -4,11 +4,10 @@
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "ConditionalBranches.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
-#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
-#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../errors/AccessViolationException.hpp"
@@ -132,11 +131,6 @@ namespace vm::compiler::visitors
                                                                const std::string& fieldName,
                                                                ast::ASTNode* value) const
     {
-        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value) &&
-            !dynamic_cast<ast::nodes::expressions::LambdaNode*>(value))
-        {
-            return types::ExpectedTypeContext::none();
-        }
         return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
     }
 
@@ -149,29 +143,35 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        auto target = resolveField(receiverType, fieldName);
-        if (!target)
+        if (const auto target = resolveField(receiverType, fieldName))
         {
-            return;
+            ConditionalBranches::forEach(ctx, value, location, [&](ast::ASTNode* stored, const auto& place) {
+                validateValue(*target, stored, place);
+            });
         }
+    }
+
+    void FieldStoreCheck::validateValue(const FieldTarget& target, ast::ASTNode* value,
+                                        const ast::SourceLocation& location) const
+    {
         // MYT-604: before the type-parameter skip, so `Node<T> next = null`
         // is checked too.
-        if (target->type == value::ValueType::OBJECT && ctx.typeInference.isEffectivelyNullLiteral(value))
+        if (target.type == value::ValueType::OBJECT && ctx.typeInference.isEffectivelyNullLiteral(value))
         {
-            ctx.typeValidator.validateAssignment(target->type, target->typeName,
+            ctx.typeValidator.validateAssignment(target.type, target.typeName,
                                                  value::ValueType::NULL_TYPE, "",
                                                  /*isNullValue*/ true, location,
-                                                 /*isNullableTarget*/ acceptsNull(*target));
+                                                 /*isNullableTarget*/ acceptsNull(target));
             return;
         }
-        validateStoredClass(*target, value, location);
+        validateStoredClass(target, value, location);
         // MYT-624: a nullable value into a field declared without `?`. Not
         // subject to the type-parameter skips of the class check (like the
         // literal null above), and after it, so a value of the wrong class
         // is reported as that.
-        if (!acceptsNull(*target))
+        if (!acceptsNull(target))
         {
-            NullableValueCheck::requireNonNull(ctx, value, target->typeName, location);
+            NullableValueCheck::requireNonNull(ctx, value, target.typeName, location);
         }
     }
 

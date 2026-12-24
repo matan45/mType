@@ -186,36 +186,53 @@ namespace optimizer::passes
         return newNode;
     }
 
+    // MYT-744: only two literals of one type, or an int and a float (a float
+    // then): the compiler checks and converts all other branches, also the one
+    // that is never taken.
+    std::unique_ptr<ast::ASTNode> ConstantFoldingPass::CFTransformer::foldedBranch(
+        const Value& chosen, const Value& left, const Value& right, const SourceLocation& loc)
+    {
+        const auto isText = [](const Value& literal) {
+            return value::isString(literal) || value::isInternedString(literal);
+        };
+        const bool sameType = (value::isInt(left) && value::isInt(right)) ||
+            (value::isFloat(left) && value::isFloat(right)) || (value::isBool(left) && value::isBool(right)) ||
+            (isText(left) && isText(right));
+        if (sameType)
+        {
+            return createLiteralNode(chosen, loc);
+        }
+        const bool isNumeric = (value::isInt(left) && value::isFloat(right)) ||
+            (value::isFloat(left) && value::isInt(right));
+        if (!isNumeric)
+        {
+            return nullptr;
+        }
+        return createLiteralNode(
+            value::isInt(chosen) ? Value(static_cast<double>(value::asInt(chosen))) : chosen, loc);
+    }
+
     std::unique_ptr<ast::ASTNode> ConstantFoldingPass::CFTransformer::tryFoldTernary(
         TernaryOpNode* node
     )
     {
         auto condition = transformChild(node->getCondition());
-
-        auto conditionValue = extractLiteralValue(condition.get());
-
-        if (conditionValue && value::isBool(*conditionValue))
-        {
-            bool condBool = value::asBool(*conditionValue);
-
-            if (condBool)
-            {
-                auto trueExpr = transformChild(node->getTrueExpression());
-                foldedExpressionsCount++;
-                modified = true;
-                return trueExpr;
-            }
-            else
-            {
-                auto falseExpr = transformChild(node->getFalseExpression());
-                foldedExpressionsCount++;
-                modified = true;
-                return falseExpr;
-            }
-        }
-
         auto trueExpr = transformChild(node->getTrueExpression());
         auto falseExpr = transformChild(node->getFalseExpression());
+
+        const auto conditionValue = extractLiteralValue(condition.get());
+        const auto trueValue = extractLiteralValue(trueExpr.get());
+        const auto falseValue = extractLiteralValue(falseExpr.get());
+        if (conditionValue && value::isBool(*conditionValue) && trueValue && falseValue)
+        {
+            const Value& chosen = value::asBool(*conditionValue) ? *trueValue : *falseValue;
+            if (auto folded = foldedBranch(chosen, *trueValue, *falseValue, node->getLocation()))
+            {
+                foldedExpressionsCount++;
+                modified = true;
+                return folded;
+            }
+        }
 
         auto newNode = std::make_unique<ast::nodes::expressions::TernaryExpNode>(
             std::move(condition),

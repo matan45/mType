@@ -18,6 +18,7 @@
 #include "ArrayLiteralElementType.hpp"
 #include "GenericScopeHelper.hpp"
 #include "BoxUnboxing.hpp"
+#include "ConditionalBranches.hpp"
 #include "IntOperand.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
@@ -219,10 +220,14 @@ namespace vm::compiler::visitors
         const std::string elementType = indexedElementType(node->getObject());
         VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
 
+        ConditionalBranches::forEach(ctx, node->getValue(), node->getLocation(),
+                                     [&](ast::ASTNode* value, const ast::SourceLocation& location) {
+                                         validateElementStore(elementType, value, location);
+                                     });
+
         // PHASE 4: auto-boxing (primitive value to Box array element)
         if (!tryEmitAutoBoxedElement(node, elementType))
         {
-            validateElementStore(node, elementType);
             {
                 // MYT-606: a literal row takes the row type (`grid[0] = [1, 2]`).
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, node->getValue(), elementType));
@@ -286,7 +291,8 @@ namespace vm::compiler::visitors
         return true;
     }
 
-    void ArrayCompiler::validateElementStore(ast::IndexAssignmentNode* node, const std::string& elementType)
+    void ArrayCompiler::validateElementStore(const std::string& elementType, ast::ASTNode* value,
+                                             const ast::SourceLocation& location)
     {
         // Type validation: ensure value is compatible with array element type.
         // Only object and array elements are validated (not primitives).
@@ -294,7 +300,7 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
+        value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
         bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
                                 elementType == "bool" || elementType == "string");
         if (isPrimitiveArray)
@@ -305,9 +311,9 @@ namespace vm::compiler::visitors
             // compileIndexAssignment, null goes into none of them (MYT-720).
             ctx.typeValidator.validateAssignment(
                 ::types::TypeConversionUtils::stringToValueType(elementType), "",
-                valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),
-                ctx.typeInference.isEffectivelyNullLiteral(node->getValue()), node->getLocation());
-            NullableValueCheck::requireNonNull(ctx, node->getValue(), elementType, node->getLocation());
+                valueType, ctx.typeInference.inferExpressionClassName(value),
+                ctx.typeInference.isEffectivelyNullLiteral(value), location);
+            NullableValueCheck::requireNonNull(ctx, value, elementType, location);
             return;
         }
         // MYT-600: a row of `Num[][]` is an array; rows are
@@ -319,13 +325,13 @@ namespace vm::compiler::visitors
         // any class.
         if (valueType != value::ValueType::VOID)
         {
-            std::string valueClassName = ctx.typeInference.inferExpressionClassName(node->getValue());
-            bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(node->getValue());
+            std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
+            bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
             // Use TypeValidator to check if value type is compatible with element type
             ctx.typeValidator.validateAssignment(
                 elementValueType, elementType,           // Expected: array element type
                 valueType, valueClassName,               // Actual: value being assigned
-                isNullValue, node->getLocation()
+                isNullValue, location
             );
         }
     }

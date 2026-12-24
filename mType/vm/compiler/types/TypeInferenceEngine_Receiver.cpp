@@ -56,7 +56,7 @@ namespace vm::compiler::types
             const bool primitive = name == "int" || name == "float" || name == "bool" || name == "string";
             if (!primitive && !environment->findClass(name) && !environment->findInterface(name) &&
                 !::types::BuiltinPromise::isNamedBy(name, environment.get()) &&
-                !(isTypeParameterInScope && isTypeParameterInScope(name)))
+                !(typeValidator && typeValidator->isTypeParameterInScope(name)))
             {
                 return false;
             }

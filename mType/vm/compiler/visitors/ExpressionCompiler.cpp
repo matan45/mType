@@ -1,4 +1,5 @@
 #include "ExpressionCompiler.hpp"
+#include "BoxUnboxing.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "IncrementCompiler.hpp"
@@ -15,6 +16,7 @@
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -24,6 +26,22 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // The type of a branch, for a message.
+        std::string typeNameOf(const CompilerContext& ctx, ast::ASTNode* branch)
+        {
+            if (dynamic_cast<ast::NullNode*>(branch))
+            {
+                return "null";
+            }
+            const std::string className = ctx.typeInference.inferExpressionClassName(branch);
+            return className.empty()
+                ? ::types::TypeConversionUtils::getTypeDisplayName(ctx.typeInference.inferExpressionType(branch))
+                : className + (ctx.typeInference.inferExpressionNullable(branch) ? "?" : "");
+        }
+    }
+
     ExpressionCompiler::ExpressionCompiler(CompilerContext& context,
                                           LiteralCompiler& literalComp,
                                           ArrayCompiler& arrayComp)
@@ -72,33 +90,56 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileTernaryOp(ast::TernaryOpNode* node)
     {
-        // MYT-609: an int branch facing a float one is widened, so both leave
-        // a float (TypeInferenceEngine::inferTernaryType).
-        const value::ValueType resultType = ctx.typeInference.inferExpressionType(node);
+        ctx.resolvedTypes.erase(node);
+        const types::ConditionalType::Result result = ctx.typeInference.conditionalType(node);
+        if (result.kind == types::ConditionalType::Kind::None)
+        {
+            throw errors::TypeException("The branches of a conditional expression have no common type: " +
+                                            typeNameOf(ctx, node->getTrueExpression()) + " and " +
+                                            typeNameOf(ctx, node->getFalseExpression()),
+                                        node->getLocation());
+        }
 
         // MYT-608: a null check in the condition narrows each branch, as `if` does.
         const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
-
-        node->getCondition()->accept(ctx.visitor);
-
-        size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
         {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenTrueNonNull);
-            node->getTrueExpression()->accept(ctx.visitor);
-            NumericWidening::widenTo(ctx, resultType, node->getTrueExpression());
+            // What the branches are expected to be is not what the condition is.
+            const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
+            node->getCondition()->accept(ctx.visitor);
         }
-        size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
+        const size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+        compileBranch(node->getTrueExpression(), facts.whenTrueNonNull, result.type);
+        const size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
         ctx.emitter.patchJump(falseJump);
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenFalseNonNull);
-            node->getFalseExpression()->accept(ctx.visitor);
-            NumericWidening::widenTo(ctx, resultType, node->getFalseExpression());
-        }
-
+        compileBranch(node->getFalseExpression(), facts.whenFalseNonNull, result.type);
         ctx.emitter.patchJump(endJump);
+        ctx.resolvedTypes[node] = result.type;
         return std::monostate{};
+    }
+
+    // MYT-609, MYT-744: both branches leave a value of the conditional's type:
+    // `c ? 1 : 2.5` a float, `c ? 1 : box` an int, `c ? 1 : null` an Int.
+    void ExpressionCompiler::compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull,
+                                           const std::string& type)
+    {
+        types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, nonNull);
+        branch->accept(ctx.visitor);
+        if (type.empty() || BoxUnboxing::boxTo(ctx, type, branch))
+        {
+            return;
+        }
+        const bool isBox = types::ConditionalType::isPrimitive(type) &&
+            ctx.typeInference.inferExpressionType(branch) == value::ValueType::OBJECT;
+        if (!isBox)
+        {
+            NumericWidening::widenTo(ctx, type, branch);
+            return;
+        }
+        BoxUnboxing::emitGetValue(ctx, branch);
+        if (type == "float" && ctx.typeInference.inferExpressionClassName(branch) == "Int")
+        {
+            NumericWidening::emitIntToFloat(ctx, branch);
+        }
     }
 
     value::Value ExpressionCompiler::compileVariable(ast::VariableNode* node)

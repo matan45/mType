@@ -9,19 +9,13 @@
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
     std::string boxOfPrimitive(value::ValueType type)
     {
-        switch (type)
-        {
-        case value::ValueType::INT: return "Int";
-        case value::ValueType::FLOAT: return "Float";
-        case value::ValueType::BOOL: return "Bool";
-        case value::ValueType::STRING: return "String";
-        default: return "";
-        }
+        return ::types::TypeConversionUtils::boxClassOf(type);
     }
 
     namespace

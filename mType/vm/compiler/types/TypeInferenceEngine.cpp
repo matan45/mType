@@ -323,32 +323,6 @@ namespace vm::compiler::types
         return value::ValueType::VOID;
     }
 
-    value::ValueType TypeInferenceEngine::inferTernaryType(
-        ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        value::ValueType trueType = inferExpressionType(ternary->getTrueExpression());
-        value::ValueType falseType = inferExpressionType(ternary->getFalseExpression());
-
-        if (trueType == falseType) {
-            return trueType;
-        }
-        // MYT-735: `c ? null : new A()` is an `A?`. A primitive has no nullable
-        // form, so `c ? null : 1` stays untyped.
-        if (trueType == value::ValueType::NULL_TYPE || falseType == value::ValueType::NULL_TYPE) {
-            const value::ValueType other = trueType == value::ValueType::NULL_TYPE ? falseType : trueType;
-            const bool isReference = other == value::ValueType::OBJECT || other == value::ValueType::ARRAY;
-            return isReference ? other : value::ValueType::VOID;
-        }
-        // MYT-609: numeric promotion, as in Java and C#: `c ? 1 : 2.5` is a
-        // float, its int branch widened (ExpressionCompiler::compileTernaryOp).
-        if ((trueType == value::ValueType::INT && falseType == value::ValueType::FLOAT) ||
-            (trueType == value::ValueType::FLOAT && falseType == value::ValueType::INT)) {
-            return value::ValueType::FLOAT;
-        }
-
-        return value::ValueType::VOID;
-    }
-
     value::ValueType TypeInferenceEngine::inferExpressionType(ast::ASTNode* node) const
     {
         if (!node) return value::ValueType::VOID;
@@ -423,15 +397,9 @@ namespace vm::compiler::types
         return inferAssignmentType(node);
     }
 
-    void TypeInferenceEngine::setTypeParameterOracle(std::function<bool(const std::string&)> oracle)
+    void TypeInferenceEngine::setResolvedTypes(const std::unordered_map<const ast::ASTNode*, std::string>* types)
     {
-        isTypeParameterInScope = std::move(oracle);
-    }
-
-    void TypeInferenceEngine::setResolvedFunctionCallTypes(
-        const std::unordered_map<const ast::ASTNode*, std::string>* cache)
-    {
-        resolvedFunctionCallTypes = cache;
+        resolvedTypes = types;
     }
 
     void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod,

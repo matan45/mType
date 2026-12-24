@@ -651,6 +651,7 @@ project "mtype-language-server-lib"
       "mType/json/JsonValue.hpp",
       "mType/json/JsonValue.cpp",
 
+      "mType/types/BuiltinPromise.cpp",
       "mType/types/TypeConversionUtils.cpp",
       "mType/types/TypeDescriptors.cpp",
       "mType/types/UnifiedType.cpp",
@@ -666,9 +667,17 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
 
-      -- MYT-744: the choice of an overload, shared the same way.
+      -- MYT-744: the choice of an overload, and the type of a conditional
+      -- expression, shared the same way.
       "mType/vm/compiler/overload/OverloadResolver.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
+      "mType/vm/compiler/types/ConditionalType.cpp",
+      "mType/vm/compiler/types/NullFactKey.cpp",
+      "mType/vm/compiler/types/NullNarrowingTracker.cpp",
+      "mType/vm/compiler/types/NullableSpelling.cpp",
+      "mType/vm/compiler/types/TypeValidator.cpp",
+      "mType/vm/compiler/types/TypeValidator_Generics.cpp",
+      "mType/vm/compiler/types/TypeValidator_Operations.cpp",
 
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",

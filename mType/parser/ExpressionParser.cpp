@@ -198,9 +198,9 @@ namespace parser
         {
             SourceLocation questionLocation = tokenStream.current().location;
             tokenStream.advance();
-            auto trueExpr = parseTernary();
+            auto trueExpr = parseLambda();
             expectToken(TokenType::COLON);
-            auto falseExpr = parseTernary();
+            auto falseExpr = parseLambda();
             context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, questionLocation);
             return std::make_unique<TernaryExpNode>(std::move(expr), std::move(trueExpr), std::move(falseExpr),
                                                     questionLocation);

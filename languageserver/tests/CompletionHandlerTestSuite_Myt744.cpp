@@ -110,6 +110,24 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         requirePear("id<T>(t)");
     });
 
+    harness.addTest("MYT-744 a conditional has the type its branches have in common", []() {
+        const std::string classes =
+            "class Fruit { public function wash(): void {} }\n"
+            "class Apple extends Fruit { public function peel(): void {} }\n"
+            "class Pear extends Fruit { public function core(): void {} }\n"
+            "class Stone { public function throwIt(): void {} }\n"
+            "Apple? found = null;\nbool c = true;\n";
+        const auto has = [&classes](const std::string& receiver, const std::string& member) {
+            return hasItemWithLabel(completeMarked("file:///myt744.mt", classes + receiver + ".|hashCode();\n"), member);
+        };
+        const std::string siblings = "(c ? new Apple() : new Pear())";
+        require(has(siblings, "wash"), "an Apple or a Pear is a Fruit");
+        require(!has(siblings, "peel") && !has(siblings, "core"), "a Fruit is neither of them");
+        require(!has("(c ? new Apple() : new Stone())", "peel"), "an Apple or a Stone is an Object");
+        require(has("(found != null ? found : new Apple())", "peel"), "both branches are Apples");
+        require(has("(c ? new Pear() : null)", "core"), "null beside a Pear");
+    });
+
     harness.addTest("MYT-744 an argument of unknown type leaves the choice to the number of arguments", []() {
         const auto items = completeMarked("file:///myt744.mt", kPicks + "Pick::find(missing).|hashCode();\n");
         require(hasItemWithLabel(items, "peel"), "the first overload with one parameter answers");

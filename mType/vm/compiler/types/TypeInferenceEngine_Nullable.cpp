@@ -301,21 +301,6 @@ namespace vm::compiler::types
                inferExpressionNullable(castExpr->getExpression());
     }
 
-    bool TypeInferenceEngine::inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        const NullConditionFacts facts = analyzeNullCondition(ternary->getCondition());
-        const auto armNullable = [this](ast::ASTNode* arm, const std::vector<std::string>& nonNull) {
-            if (!nullNarrowingTracker)
-            {
-                return inferExpressionNullable(arm);
-            }
-            ScopedNullNarrowing narrowing(*nullNarrowingTracker, nonNull);
-            return inferExpressionNullable(arm);
-        };
-        return armNullable(ternary->getTrueExpression(), facts.whenTrueNonNull) ||
-               armNullable(ternary->getFalseExpression(), facts.whenFalseNonNull);
-    }
-
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const
     {
         if (!node) return false;

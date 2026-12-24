@@ -7,6 +7,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "ConditionalBranches.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include "NumericWidening.hpp"
@@ -156,54 +157,43 @@ namespace vm::compiler::visitors
     {
         // MYT-612: `int x = quiet();` (quiet returns void) has no value.
         VoidValueCheck::requireValue(ctx, value);
-        value::ValueType varType = node->getVariableType();
-        value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        const std::string varClassName = node->getClassName();
-        std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
-
-        bool canAutoBox = autoBoxed;
-        if (!canAutoBox && varType == value::ValueType::OBJECT &&
-            ((varClassName == "Int" && valueType == value::ValueType::INT) ||
-             (varClassName == "Float" && valueType == value::ValueType::FLOAT) ||
-             (varClassName == "Bool" && valueType == value::ValueType::BOOL) ||
-             (varClassName == "String" && valueType == value::ValueType::STRING)))
-        {
-            canAutoBox = true;
-        }
-
-        if (!canAutoBox)
-        {
-            valueClassName = retypeArrayLiteralForTarget(ctx, value, varClassName,
-                                                         valueClassName, node->getLocation());
-
-            // MYT-600: generic arguments are compared here for every value
-            // (validateObjectTypeAssignment), not only for a `new` of the
-            // declared class.
-            ctx.typeValidator.validateAssignment(varType, varClassName, valueType,
-                                                 valueClassName, isNullValue, node->getLocation(),
-                                                 node->isNullableType());
-        }
-
-        // MYT-624: `Int b = a;` with a nullable `a` (only a literal null was
-        // rejected). After the type check, so a value of the wrong class is
-        // reported as that.
-        if (!node->isNullableType())
-        {
-            NullableValueCheck::requireNonNull(
-                ctx, value,
-                varClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(varType) : varClassName,
-                node->getLocation());
-        }
-
-        if (!autoBoxed && varType != value::ValueType::OBJECT)
-        {
-            BoxUnboxing::unboxTo(ctx, varType, value, valueType, valueClassName);
-        }
-        // MYT-606: `float f = 2;` holds a float.
+        const value::ValueType varType = node->getVariableType();
+        validateAssignedValue({varType, node->getClassName(), node->isNullableType()}, value, node->getLocation());
         if (!autoBoxed)
         {
+            BoxUnboxing::unboxTo(ctx, varType, value);
+            // MYT-606: `float f = 2;` holds a float.
             NumericWidening::widenTo(ctx, varType, value);
         }
+    }
+
+    // The value a variable is declared with or assigned, against the
+    // variable's type; every branch of a conditional expression (MYT-744).
+    void StatementCompiler::validateAssignedValue(const AssignedType& target, ast::ASTNode* value,
+                                                  const ast::SourceLocation& location) const
+    {
+        const auto check = [&](ast::ASTNode* assigned, const ast::SourceLocation& place) {
+            const value::ValueType valueType = ctx.typeInference.inferExpressionType(assigned);
+            // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
+            // declaration `Animal[] a = [new Dog()]` (MYT-137).
+            const std::string className = retypeArrayLiteralForTarget(
+                ctx, assigned, target.className, ctx.typeInference.inferExpressionClassName(assigned), place);
+            // MYT-600: generic arguments are compared for every value, not
+            // only for a `new` of the declared class.
+            ctx.typeValidator.validateAssignment(target.type, target.className, valueType, className,
+                                                 ctx.typeInference.isEffectivelyNullLiteral(assigned), place,
+                                                 target.nullable);
+            // MYT-624: `Int b = a;` with a nullable `a`. After the type check,
+            // so a value of the wrong class is reported as that.
+            if (!target.nullable)
+            {
+                NullableValueCheck::requireNonNull(
+                    ctx, assigned,
+                    target.className.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(target.type)
+                                             : target.className,
+                    place);
+            }
+        };
+        ConditionalBranches::forEach(ctx, value, location, check);
     }
 }

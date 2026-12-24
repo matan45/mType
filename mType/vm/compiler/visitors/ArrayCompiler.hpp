@@ -38,6 +38,7 @@ namespace vm::compiler::visitors
         // "Int"), or "" when unknown.
         std::string indexedElementType(ast::ASTNode* arrayNode);
         bool tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType);
-        void validateElementStore(ast::IndexAssignmentNode* node, const std::string& elementType);
+        void validateElementStore(const std::string& elementType, ast::ASTNode* value,
+                                  const ast::SourceLocation& location);
     };
 }

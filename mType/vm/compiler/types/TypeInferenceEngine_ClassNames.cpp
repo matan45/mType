@@ -133,10 +133,10 @@ namespace vm::compiler::types
         // Cache hit: function-call resolution stashes the substituted return
         // type during compilation (while bindings are active) so this lookup
         // works even after bindings are popped.
-        if (resolvedFunctionCallTypes)
+        if (resolvedTypes)
         {
-            auto it = resolvedFunctionCallTypes->find(funcCall);
-            if (it != resolvedFunctionCallTypes->end())
+            auto it = resolvedTypes->find(funcCall);
+            if (it != resolvedTypes->end())
             {
                 return it->second;
             }
@@ -145,13 +145,8 @@ namespace vm::compiler::types
         const auto* funcMetadata = findCallMetadata(funcCall);
 
         if (funcMetadata && !funcMetadata->returnType.empty() && funcMetadata->returnType != "object") {
-            // MYT-600: explicit type arguments substitute anywhere in the
-            // return type (`Bx<T>`); a type parameter left unbound makes the
-            // type unknown. It is no class name either: `<A> pick(A a): A`
-            // has no class A to offer, also when the program declares one.
-            const auto seen = typeSeenByCaller({funcMetadata->returnType, "", funcMetadata->genericTypeParameters}, "",
-                                               funcCall->getGenericTypeArguments());
-            return seen ? classNameUnlessPrimitive(::types::TypeConversionUtils::stripNullable(*seen)) : "";
+            return classNameUnlessPrimitive(
+                ::types::TypeConversionUtils::stripNullable(functionCallResult(funcCall, *funcMetadata)));
         }
 
         const auto funcDef = environment->findFunction(callNameInContext(funcCall));
@@ -362,26 +357,6 @@ namespace vm::compiler::types
             return unwrapPromise(inferFunctionCallClassName(funcCall));
         }
         return unwrapPromise(inferExpressionClassName(innerExpr));
-    }
-
-    std::string TypeInferenceEngine::inferTernaryClassName(
-        ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        std::string trueClassName = inferExpressionClassName(ternary->getTrueExpression());
-        std::string falseClassName = inferExpressionClassName(ternary->getFalseExpression());
-
-        if (trueClassName == falseClassName) {
-            return trueClassName;
-        }
-        // MYT-735: null beside a class or an array.
-        if (dynamic_cast<ast::NullNode*>(ternary->getTrueExpression())) {
-            return falseClassName;
-        }
-        if (dynamic_cast<ast::NullNode*>(ternary->getFalseExpression())) {
-            return trueClassName;
-        }
-
-        return "";
     }
 
     std::string TypeInferenceEngine::inferExpressionClassName(ast::ASTNode* node) const
