@@ -34,17 +34,6 @@ namespace vm::jit
                 return false;
             }
         }
-        // MYT-308: heap helpers over global arrays can crash in emitted
-        // function JIT code on Windows. heapPush has a dead-store sentinel
-        // (`i = 0; i = -1`), while heapPop has the same global-array loop
-        // shape without that sentinel. Keep these function bodies in the
-        // bytecode VM while allowing ordinary local / parameter array loops
-        // to compile and OSR.
-        if (endOffset > meta.startOffset &&
-            (hasArrayDeadStoreSentinelLoopShape(program, meta.startOffset, endOffset - 1) ||
-             hasGlobalArrayLoopShape(program, meta.startOffset, endOffset - 1)))
-            return false;
-
         return true;
     }
 

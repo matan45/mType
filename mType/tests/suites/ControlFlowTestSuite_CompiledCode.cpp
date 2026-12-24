@@ -23,5 +23,9 @@ namespace tests::testSuite
                                   passPath + "jitShapeOrChainInLoop.mt");
         addOutputVerificationTest("MYT-738 Compiled Loop With Several Returns Of Objects",
                                   passPath + "jitEarlyBoxedReturns.mt");
+        addOutputVerificationTest("MYT-738 Compiled Loop After A Dead Store Of An Index",
+                                  passPath + "jitShapeDeadStoreIndex.mt");
+        addOutputVerificationTest("MYT-738 Compiled Loops Over A Global Array",
+                                  passPath + "jitShapeGlobalArrayInLoop.mt");
     }
 }
