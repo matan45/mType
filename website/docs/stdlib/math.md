@@ -36,9 +36,9 @@ Static factories use `::`; instance methods use `.`.
 ```mtype
 import * from "lib/math/Matrix4f.mt";
 
-Matrix4f identity    = Matrix4f::identity();              // static factory
-Matrix4f translation = Matrix4f::translate(1.0, 2.0, 3.0); // static factory
-Matrix4f combined    = identity.multiply(translation);    // instance method
+Matrix4f identity    = Matrix4f::identity();                 // static factory
+Matrix4f translation = Matrix4f::translation(1.0, 2.0, 3.0); // static factory
+Matrix4f combined    = identity.multiply(translation);       // instance method
 ```
 
 ## Quaternion
@@ -55,10 +55,11 @@ Vec3f rotated = q.rotate(new Vec3f(1.0, 0.0, 0.0));
 ```mtype
 import * from "lib/math/Random.mt";
 
-Random r = new Random(12345);  // seed
-print(r.nextInt(100));         // 0..99
-print(r.nextFloat());          // 0.0..1.0
-print(r.nextBool());
+print(Random::nextInt(1, 6));         // from the runtime's generator
+print(Random::nextFloat(0.0, 1.0));
+
+Random r = new Random(12345);         // a seed: the same numbers on every run
+print(r.nextBelow(100));              // 0..99
 ```
 
 ## See Also

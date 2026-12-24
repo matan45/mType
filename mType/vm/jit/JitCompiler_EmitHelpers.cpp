@@ -161,7 +161,6 @@ namespace vm::jit
                 case OpCode::SUPER_INVOKE: case OpCode::SUPER_CONSTRUCTOR:
                 case OpCode::SUPER_GET_FIELD: case OpCode::SUPER_SET_FIELD:
                 case OpCode::GET_SUPER:
-                case OpCode::JUMP_IF_NULL:
                 // MYT-601: mirrors the InlineAnalysis type-parameter deny-list.
                 case OpCode::INSTANCEOF_TYPEPARAM:
                 case OpCode::CAST_TYPEPARAM:
@@ -257,6 +256,8 @@ namespace vm::jit
                 case OpCode::INVOKE_BOOL_EQUALS:
                 case OpCode::INVOKE_STRING_LENGTH: case OpCode::INVOKE_STRING_CONCAT:
                 case OpCode::INVOKE_STRING_EQUALS: case OpCode::INVOKE_STRING_IS_EMPTY:
+                // Its operand is an object or null.
+                case OpCode::JUMP_IF_NULL:
                     return true;
                 default: break;
             }
@@ -292,6 +293,7 @@ namespace vm::jit
             const auto& instr = program.getInstruction(ip);
             if (instr.opcode == OpCode::JUMP || instr.opcode == OpCode::JUMP_IF_FALSE ||
                 instr.opcode == OpCode::JUMP_IF_TRUE ||
+                instr.opcode == OpCode::JUMP_IF_NULL ||
                 instr.opcode == OpCode::JUMP_IF_FALSE_OR_POP ||
                 instr.opcode == OpCode::JUMP_IF_TRUE_OR_POP ||
                 instr.opcode == OpCode::JUMP_BACK)

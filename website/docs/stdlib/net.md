@@ -104,7 +104,7 @@ Non-2xx responses raise `HttpException` carrying the status code.
 
 ```mtype
 JsonApi api = new JsonApi("https://api.example.com");
-User u = await api.<User>getAs("/users/42", "User");
+User u = await api.getAs<User>("/users/42", "User");
 print(u.name);
 ```
 

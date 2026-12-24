@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include "../../../ast/ASTNode.hpp"
+#include "../../../token/TokenType.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -26,6 +27,10 @@ namespace vm::compiler::visitors
         static void requireNonNull(CompilerContext& ctx, ast::ASTNode* value,
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
+
+        // Throws a TypeException when `operand`, a box, may be null and `op`
+        // reads its value (every binary operator but `==` and `!=`).
+        static void requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, token::TokenType op);
 
         // The same for a value known by its type: `valueTypeName` is nullable.
         static void requireNonNullType(CompilerContext& ctx, const std::string& valueTypeName,

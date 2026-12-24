@@ -28,6 +28,7 @@
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BoundAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
+#include "analysis/DuplicateCaseAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
@@ -416,6 +417,12 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
             // MYT-742 — abstract methods left out, hierarchies too deep.
             for (auto& d : InheritanceAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+        }
+
+        if (parseSucceeded) {
+            for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }

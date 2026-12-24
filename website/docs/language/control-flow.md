@@ -107,7 +107,9 @@ print(name(new Int(2)));   // two
 print(name(null));         // nothing
 ```
 
-A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error.
+A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error. So are two literal labels with one value (`case 2:` and `case 2.0:`) and a second `default:`. The value of a variable or a constant used as a label is not looked at: of two labels that are equal at run time, the first one matches.
+
+The cases share one scope: a variable declared in one of them is known in those below it, and not after the `switch`.
 
 ## `try` / `catch` / `finally`
 

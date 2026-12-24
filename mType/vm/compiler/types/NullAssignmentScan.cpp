@@ -2,6 +2,7 @@
 #include <memory>
 #include "NullFactKey.hpp"
 #include "NullNarrowingTracker.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/CaseNode.hpp"
@@ -143,6 +144,11 @@ namespace vm::compiler::types
             {
                 keys.push_back(*key);
             }
+            return;
+        }
+        if (auto* superField = dynamic_cast<ast::SuperMemberAssignmentNode*>(statement))
+        {
+            keys.push_back(NullFactKey::ofSuperField(superField->getMemberName()));
             return;
         }
         if (!collectNested(statement, keys))

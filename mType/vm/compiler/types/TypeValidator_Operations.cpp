@@ -177,36 +177,37 @@ namespace vm::compiler::types
                                   ::types::TypeConversionUtils::getTypeDisplayName(rightType), op, location);
     }
 
+    std::string TypeValidator::binaryOperatorText(token::TokenType op)
+    {
+        switch (op) {
+            case token::TokenType::PLUS: return "+";
+            case token::TokenType::MINUS: return "-";
+            case token::TokenType::MULTIPLY: return "*";
+            case token::TokenType::DIVIDE: return "/";
+            case token::TokenType::MODULO: return "%";
+            case token::TokenType::AND: return "&&";
+            case token::TokenType::OR: return "||";
+            case token::TokenType::BITWISE_AND: return "&";
+            case token::TokenType::BITWISE_OR: return "|";
+            case token::TokenType::BITWISE_XOR: return "^";
+            case token::TokenType::LEFT_SHIFT: return "<<";
+            case token::TokenType::RIGHT_SHIFT: return ">>";
+            // MYT-611: comparisons used to print as 'operator'.
+            case token::TokenType::LESS: return "<";
+            case token::TokenType::GREATER: return ">";
+            case token::TokenType::LESS_EQUALS: return "<=";
+            case token::TokenType::GREATER_EQUALS: return ">=";
+            case token::TokenType::EQUALS: return "==";
+            case token::TokenType::NOT_EQUALS: return "!=";
+            default: return "operator";
+        }
+    }
+
     void TypeValidator::throwBinaryOperationError(const std::string& leftTypeStr, const std::string& rightTypeStr,
                                                   token::TokenType op, const ast::SourceLocation& location) const
     {
-        std::string opStr;
-
-        switch (op) {
-            case token::TokenType::PLUS: opStr = "+"; break;
-            case token::TokenType::MINUS: opStr = "-"; break;
-            case token::TokenType::MULTIPLY: opStr = "*"; break;
-            case token::TokenType::DIVIDE: opStr = "/"; break;
-            case token::TokenType::MODULO: opStr = "%"; break;
-            case token::TokenType::AND: opStr = "&&"; break;
-            case token::TokenType::OR: opStr = "||"; break;
-            case token::TokenType::BITWISE_AND: opStr = "&"; break;
-            case token::TokenType::BITWISE_OR: opStr = "|"; break;
-            case token::TokenType::BITWISE_XOR: opStr = "^"; break;
-            case token::TokenType::LEFT_SHIFT: opStr = "<<"; break;
-            case token::TokenType::RIGHT_SHIFT: opStr = ">>"; break;
-            // MYT-611: comparisons used to print as 'operator'.
-            case token::TokenType::LESS: opStr = "<"; break;
-            case token::TokenType::GREATER: opStr = ">"; break;
-            case token::TokenType::LESS_EQUALS: opStr = "<="; break;
-            case token::TokenType::GREATER_EQUALS: opStr = ">="; break;
-            case token::TokenType::EQUALS: opStr = "=="; break;
-            case token::TokenType::NOT_EQUALS: opStr = "!="; break;
-            default: opStr = "operator"; break;
-        }
-
         throw errors::TypeException(
-            "Invalid operation: cannot apply '" + opStr + "' to " + leftTypeStr + " and " + rightTypeStr,
+            "Invalid operation: cannot apply '" + binaryOperatorText(op) + "' to " + leftTypeStr + " and " + rightTypeStr,
             location
         );
     }

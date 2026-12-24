@@ -111,9 +111,9 @@ int mtype_plugin_register(uint32_t hostAbiVersion,
 Build it as a shared library that exports `mtype_plugin_register`. From `.mt` code:
 
 ```mtype
-__plugin_load("./hello.dll")
-print(__native__hello_greet("world"))   // -> "hello, world"
-__plugin_unload("./hello.dll")
+__plugin_load("./hello.dll");
+print(__native__hello_greet("world"));   // -> "hello, world"
+__plugin_unload("./hello.dll");
 ```
 
 A complete buildable example with a CMake project lives at [`examples/plugin-hello/`](https://github.com/matan45/mType/tree/dev/examples/plugin-hello).
