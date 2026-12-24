@@ -54,8 +54,8 @@ bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val, Operan
         }
         return value::asBool(fieldValue);
     }
-    if (value::isObject(val)) {
-        const auto& obj = value::asObject(val);
+    if (value::isAnyObject(val)) {
+        const auto* obj = value::asObjectInstanceRaw(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null Bool object");
         const value::Value& fieldValue = obj->getFieldByIndex(0);
         if (!value::isBool(fieldValue)) {
@@ -86,8 +86,8 @@ std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& va
         if (value::isAnyString(fieldValue)) return std::string(value::asStringView(fieldValue));
         throw errors::RuntimeException("String value object 'value' field is not a string");
     }
-    if (value::isObject(val)) {
-        const auto& obj = value::asObject(val);
+    if (value::isAnyObject(val)) {
+        const auto* obj = value::asObjectInstanceRaw(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null String object");
         const value::Value& fieldValue = obj->getFieldByIndex(0);
         if (value::isAnyString(fieldValue)) return std::string(value::asStringView(fieldValue));

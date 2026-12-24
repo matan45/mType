@@ -14,7 +14,7 @@ namespace vm::runtime::utils
 
     namespace
     {
-        int64_t intFromObject(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj)
+        int64_t intFromObject(runtimeTypes::klass::ObjectInstance* obj)
         {
             if (!obj) {
                 throw errors::RuntimeException("Cannot unbox null Int object");
@@ -29,7 +29,7 @@ namespace vm::runtime::utils
             return value::asInt(fieldValue);
         }
 
-        double floatFromObject(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj)
+        double floatFromObject(runtimeTypes::klass::ObjectInstance* obj)
         {
             if (!obj) {
                 throw errors::RuntimeException("Cannot unbox null Float object");
@@ -62,8 +62,8 @@ namespace vm::runtime::utils
             }
             return value::asInt(fieldValue);
         }
-        if (value::isObject(val)) {
-            return intFromObject(value::asObject(val));
+        if (value::isAnyObject(val)) {
+            return intFromObject(value::asObjectInstanceRaw(val));
         }
         throw errors::RuntimeException("Cannot unbox Int: unexpected value type");
     }
@@ -91,8 +91,8 @@ namespace vm::runtime::utils
             }
             return value::asFloat(fieldValue);
         }
-        if (value::isObject(val)) {
-            return floatFromObject(value::asObject(val));
+        if (value::isAnyObject(val)) {
+            return floatFromObject(value::asObjectInstanceRaw(val));
         }
         throw errors::RuntimeException("Cannot unbox Float: unexpected value type");
     }

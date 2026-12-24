@@ -817,9 +817,6 @@ namespace vm::runtime
                                  const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
         // Helper methods (will be moved to utility classes)
-        bool isTruthy(const value::Value& val) const;
-        std::string valueToString(const value::Value& val) const;
-        value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
         void checkStackUnderflow(size_t required) const;
         value::ValueType stringToValueType(const std::string& typeName);
 

@@ -23,8 +23,9 @@ namespace vm::runtime::utils
     {
         bool isConcatOperand(const value::Value& v)
         {
-            // MYT-317: isAnyString covers STRING_INLINE alongside heap STRING.
-            return value::isAnyString(v) || value::isObject(v) || value::isValueObject(v) ||
+            // Whatever the storage: a short string, an object that stays in its
+            // function (STACK_OBJECT).
+            return value::isAnyString(v) || value::isAnyObject(v) || value::isValueObject(v) ||
                    value::isNativeArray(v) || value::isFlatMultiArray(v) || value::isSparseMultiArray(v);
         }
 

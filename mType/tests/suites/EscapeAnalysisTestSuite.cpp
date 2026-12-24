@@ -89,6 +89,12 @@ namespace tests::testSuite
                 require(::value::asInt(::value::asObjectInstanceRaw(last)->getFieldValue("n")) == 7, "LAST.n is 7");
             });
 
+        // MYT-738: what `+` or a condition does with an object does not depend on
+        // where the object is allocated.
+        addOutputVerificationTest("MYT-738 A Local Object As An Operand", passPath + "local_in_operators.mt");
+        addMtcRoundTripTest("MYT-738 A Local Object As An Operand (.mtc)", passPath + "local_in_operators.mt");
+        addOutputVerificationTest("MYT-738 A Local Box Of A Plain Class", passPath + "local_box_of_plain_class.mt");
+
         // MYT-208 nested-helper allocation pattern — primary perf target.
         // Both Points bounded by distanceSq's frame; analyzer promotes to
         // NEW_STACK and pool slots recycle on every iteration.

@@ -112,9 +112,9 @@ namespace vm::runtime::utils
                                   const char* side)
     {
         value::PrimitiveTypeTag tag = value::PrimitiveTypeTag::NONE;
-        if (value::isObject(operand))
+        if (value::isAnyObject(operand))
         {
-            auto obj = value::asObject(operand);
+            const auto* obj = value::asObjectInstanceRaw(operand);
             tag = obj->getPrimitiveTag();
             if (tag != value::PrimitiveTypeTag::NONE)
             {

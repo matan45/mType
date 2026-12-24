@@ -249,7 +249,7 @@ namespace vm::jit
         if (!ctx->icTable || !element)
             return nullptr;
         const runtimeTypes::klass::ClassDefinition* shape = nullptr;
-        if (value::isObject(*element))
+        if (value::isAnyObject(*element))
             shape = value::asObjectInstanceRaw(*element)->getClassDefinitionRaw();
         else if (value::isValueObject(*element))
             shape = value::asValueObject(*element)->getClassDefinitionRaw();
@@ -260,8 +260,8 @@ namespace vm::jit
     {
         if (!ctx->icTable || !element || field.slot == SIZE_MAX)
             return;
-        const auto* shape = value::isObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
-                                                      : value::asValueObject(*element)->getClassDefinitionRaw();
+        const auto* shape = value::isAnyObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
+                                                         : value::asValueObject(*element)->getClassDefinitionRaw();
         ctx->icTable->getFieldIC(ctx->program->siteKey(ip)).addEntry(shape, field.slot, field.definition->isFinal());
     }
 

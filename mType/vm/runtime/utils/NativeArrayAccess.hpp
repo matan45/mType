@@ -75,7 +75,7 @@ namespace vm::runtime::utils
                                     const std::string* declaringClass, Check&& check, value::Value& out)
         {
             value::Value element = array.getUnchecked(index);
-            if (value::isObject(element))
+            if (value::isAnyObject(element))
             {
                 auto& instance = *value::asObjectInstanceRaw(element);
                 const auto field = FieldBinding::resolve(instance, fieldName, declaringClass);
@@ -101,7 +101,7 @@ namespace vm::runtime::utils
                                     const std::string* declaringClass, Check&& check, const value::Value& newValue)
         {
             const value::ValueType tag = array.getUnchecked(index).tag();
-            if (tag == value::ValueType::OBJECT)
+            if (tag == value::ValueType::OBJECT || tag == value::ValueType::STACK_OBJECT)
             {
                 // Holds the element: the store may drop the array's last reference.
                 const value::Value element = array.getUnchecked(index);
