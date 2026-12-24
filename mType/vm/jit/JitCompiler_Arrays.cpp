@@ -18,10 +18,7 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t typeIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-        popType(s);
-
-        Gp sizeVal = cc.new_gp64();
-        cc.mov(sizeVal, Mem(s.stackBase, (s.stackDepth - 1) * 8));
+        Gp sizeVal = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
@@ -106,11 +103,8 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+        Gp indexVal = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
         popType(s);
-        popType(s);
-
-        Gp indexVal = cc.new_gp64();
-        cc.mov(indexVal, Mem(s.stackBase, (s.stackDepth - 1) * 8));
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
         Gp dest = cc.new_gp64();
@@ -133,18 +127,6 @@ namespace vm::jit
         inv->set_ret(0, status);
         emitStatusExit(s, status);
 
-        // Mirror the boxed result to stackBase so ADD_INT and other primitive
-        // ops can read it from the unboxed stack.
-        Gp unboxAddr = cc.new_gp64();
-        cc.lea(unboxAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
-        InvokeNode* unbox;
-        cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                  FuncSignature::build<int64_t, const value::Value*>());
-        unbox->set_arg(0, unboxAddr);
-        Gp unboxed = cc.new_gp64();
-        unbox->set_ret(0, unboxed);
-        cc.mov(Mem(s.stackBase, (s.stackDepth - 2) * 8), unboxed);
-
         s.stackDepth--;
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
@@ -155,13 +137,11 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         SlotType valType = popType(s);
-        popType(s);
+        SlotType indexType = popType(s);
         popType(s);
 
         Gp valAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
-
-        Gp indexVal = cc.new_gp64();
-        cc.mov(indexVal, Mem(s.stackBase, (s.stackDepth - 2) * 8));
+        Gp indexVal = emitOperandPayload(s, s.stackDepth - 2, indexType, SlotType::INT);
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 3) * valueSize)));
 

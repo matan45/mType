@@ -1120,6 +1120,26 @@ namespace tests::testSuite
         addOutputVerificationTest("Field Through Every Kind Of Receiver",
                         passPath + "knownFieldReceivers.mt");
 
+        // === MYT-742: parents declared after their children, many fields ===
+        addTestFromFile("MYT-742 Abstract Method Of A Grandparent Declared Later",
+                        errorPath + "abstractFromLaterGrandparent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "abstractFromLaterGrandparent.mt:3:7: Concrete class 'X' must implement all abstract methods: g");
+        addOutputVerificationTest("MYT-742 Override Of A Grandparent Declared Later",
+                        passPath + "overrideOfLaterGrandparent.mt");
+        addTestFromFile("MYT-742 Override Of Nothing With Later Parents",
+                        errorPath + "overrideNothingLaterParents.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' in class 'X' is marked with @Override but does not override");
+        addTestFromFile("MYT-742 Inheritance Too Deep With The Children First",
+                        errorPath + "inheritanceTooDeepChildrenFirst.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Inheritance chain exceeds maximum depth");
+        addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",
+                        passPath + "manyFields.mt");
+        addMtcRoundTripTest("MYT-742 Equality Of Classes With Many Int Fields (.mtc)",
+                        passPath + "manyFields.mt");
+
         // === Which methods override (the warnings: DiagnosticsTestSuite) ===
         addOutputVerificationTest("Missing @Override Is Only A Warning",
                         passPath + "missingOverrideWarnings.mt");

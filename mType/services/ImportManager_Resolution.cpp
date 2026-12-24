@@ -141,7 +141,7 @@ namespace services
         return resolved;
     }
 
-    std::string ImportManager::resolveImport(const ast::ImportNode& import)
+    std::string ImportManager::resolveImportPath(const ast::ImportNode& import)
     {
         try
         {

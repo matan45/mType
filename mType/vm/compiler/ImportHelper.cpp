@@ -2,27 +2,18 @@
 
 namespace vm::compiler
 {
-    void ImportHelper::processNestedImports(ast::ASTNode* node,
-                                           std::function<void(ast::ImportNode*)> visitImportCallback)
+    std::vector<ast::ImportNode*> ImportHelper::programLevelImports(ast::ASTNode* file) const
     {
-        if (!node) return;
-
-        // Handle ProgramNode - traverse all statements
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
+        std::vector<ast::ImportNode*> imports;
+        const auto* program = dynamic_cast<const ast::ProgramNode*>(file);
+        if (!program) return imports;
+        for (const auto& statement : program->getStatements())
         {
-            const auto& statements = programNode->getStatements();
-            for (const auto& stmt : statements)
-            {
-                processNestedImports(stmt.get(), visitImportCallback);
-            }
+            // Library imports are resolved by LibraryLinker at project build time.
+            auto* import = dynamic_cast<ast::ImportNode*>(statement.get());
+            if (import && !import->isLibraryImport()) imports.push_back(import);
         }
-        // Handle ImportNode - process the import recursively
-        else if (auto importNode = dynamic_cast<ast::ImportNode*>(node))
-        {
-            // Call the visitor callback for this import
-            // This will recursively load all nested dependencies
-            visitImportCallback(importNode);
-        }
+        return imports;
     }
 
     void ImportHelper::collectExportedSymbols(ast::ASTNode* ast,

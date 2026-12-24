@@ -4,6 +4,7 @@
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
+#include "IntOperand.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -244,7 +245,7 @@ namespace vm::compiler::visitors
         // what it stored: [array, index] stay for ARRAY_SET.
         element->getCollection()->accept(ctx.visitor);
         emitSlot(OpCode::STORE_LOCAL, arraySlot);
-        element->getIndex()->accept(ctx.visitor);
+        IntOperand::compile(ctx, element->getIndex(), "Array index");
         emitSlot(OpCode::STORE_LOCAL, indexSlot);
         emitSlot(OpCode::LOAD_LOCAL, arraySlot);
         emitSlot(OpCode::LOAD_LOCAL, indexSlot);

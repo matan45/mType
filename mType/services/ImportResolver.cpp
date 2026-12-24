@@ -6,11 +6,27 @@
 #include "../ast/nodes/classes/ClassNode.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/FunctionDefinition.hpp"
-#include "../errors/CircularImportException.hpp"
+#include "../ast/utils/ImportClosure.hpp"
+#include "../errors/FileException.hpp"
 #include <stdexcept>
 
 namespace services
 {
+    namespace
+    {
+        // Only a project build links the libraries that `import lib` names.
+        void rejectLibraryImports(ast::ASTNode* file)
+        {
+            for (const auto* import : ast::utils::importsIn(file))
+            {
+                if (!import->isLibraryImport()) continue;
+                throw errors::FileException("Cannot import library '" + import->getLibraryName() +
+                                                "' here: only a project build links libraries",
+                                            import->getLocation());
+            }
+        }
+    }
+
     ImportResolver::ImportResolver(std::shared_ptr<environment::Environment> env)
         : environment(env)
     {
@@ -20,10 +36,8 @@ namespace services
 
     void ImportResolver::resolveImports(ast::ASTNode* ast)
     {
-        // Recursively resolve all imports in the AST
         // This ensures that all ImportNode objects have their importedAST set
         // before bytecode compilation
-
         if (!ast) return;
 
         auto importManager = environment->getImportManager();
@@ -32,106 +46,11 @@ namespace services
             throw std::runtime_error("ImportManager not available for import resolution");
         }
 
-        // Check if this is an ImportNode
-        if (auto importNode = dynamic_cast<ast::ImportNode*>(ast))
-        {
-            std::string filePath = importNode->getFilePath();
-
-            // A resolved import had the imports of its file resolved with it.
-            if (importNode->isResolved() && importNode->getImportedAST()) return;
-
-            std::string resolvedPath = importManager->resolveImport(*importNode);
-
-            // Check for circular imports
-            if (importManager->isBeingEvaluated(resolvedPath))
-            {
-                throw errors::CircularImportException(filePath, importNode->getLocation());
-            }
-
-            // Another import has resolved this file.
-            if (importManager->isEvaluated(resolvedPath))
-            {
-                importNode->setImportedAST(importManager->parseAndCacheAST(filePath));
-                return;
-            }
-
-            // Mark as being evaluated
-            importManager->markAsBeingEvaluated(resolvedPath);
-
-            // Save the current file path and set it to the file being imported
-            // This ensures that nested imports in the imported file are resolved correctly
-            std::string savedCurrentFile = importManager->getCurrentFilePath();
-
-            try
-            {
-                // Parse and cache the imported AST BEFORE setting current file
-                // This ensures parseAndCacheAST uses the correct context
-                ast::ASTNode* importedAST = importManager->parseAndCacheAST(filePath);
-
-                if (!importedAST)
-                {
-                    throw std::runtime_error("Failed to parse import: " + filePath);
-                }
-
-                // Set current file to the resolved path AFTER parsing
-                // This is critical for nested imports to resolve correctly
-                importManager->setCurrentFilePath(resolvedPath);
-
-                // Set the imported AST on the ImportNode
-                importNode->setImportedAST(importedAST);
-
-                // Recursively resolve imports in the imported file
-                resolveImports(importedAST);
-
-                // Pre-register class definitions from the imported AST
-                // This is needed for bytecode compilation to find classes
-                preRegisterClassDefinitions(importedAST);
-
-                // Restore the previous current file
-                importManager->setCurrentFilePath(savedCurrentFile);
-
-                // Mark as evaluated
-                importManager->markAsEvaluated(resolvedPath);
-            }
-            catch (...)
-            {
-                // Restore the previous current file on error
-                importManager->setCurrentFilePath(savedCurrentFile);
-                // Unmark as being evaluated on error
-                importManager->unmarkAsBeingEvaluated(resolvedPath);
-                throw;
-            }
-
-            // Unmark as being evaluated (successful completion)
-            importManager->unmarkAsBeingEvaluated(resolvedPath);
-            return;
-        }
-
-        // Recursively process child nodes
-        // Check for ProgramNode
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(ast))
-        {
-            const auto& statements = programNode->getStatements();
-            for (const auto& stmt : statements)
-            {
-                resolveImports(stmt.get());
-            }
-            return;
-        }
-
-        // Check for BlockNode
-        if (auto blockNode = dynamic_cast<ast::BlockNode*>(ast))
-        {
-            const auto& statements = blockNode->getStatements();
-            for (const auto& stmt : statements)
-            {
-                resolveImports(stmt.get());
-            }
-            return;
-        }
-
-        // For other node types, we don't need to traverse further
-        // Imports are typically at the top level
+        rejectLibraryImports(ast);
+        importManager->resolveAllImports(ast, [this](ast::ASTNode* file) {
+            rejectLibraryImports(file);
+            preRegisterClassDefinitions(file);
+        });
     }
 
     void ImportResolver::preRegisterClassDefinitions(ast::ASTNode* node)

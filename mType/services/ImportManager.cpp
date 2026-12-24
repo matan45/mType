@@ -2,10 +2,10 @@
 #include "../lexer/Lexer.hpp"
 #include "../parser/Parser.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
-#include "../ast/nodes/statements/ProgramNode.hpp"
-#include "../ast/nodes/statements/BlockNode.hpp"
+#include "../ast/utils/ImportClosure.hpp"
 #include "../errors/CircularImportException.hpp"
 #include <stdexcept>
+#include <utility>
 
 namespace services
 {
@@ -81,61 +81,36 @@ namespace services
         return safeCheckInSet(rawPath, beingEvaluated, true);
     }
 
-    void ImportManager::markAsBeingEvaluated(const std::string& rawPath)
-    {
-        try
-        {
-            std::string resolvedPath = resolvePathConsistently(rawPath);
-            beingEvaluated.insert(resolvedPath);
-        }
-        catch (const std::exception& e)
-        {
-            throw std::runtime_error(
-                "Failed to mark file as being evaluated: " + rawPath +
-                ". Error: " + e.what());
-        }
-    }
-
-    void ImportManager::unmarkAsBeingEvaluated(const std::string& rawPath)
-    {
-        try
-        {
-            std::string resolvedPath = resolvePathConsistently(rawPath);
-            beingEvaluated.erase(resolvedPath);
-        }
-        catch (const std::exception& e)
-        {
-            throw std::runtime_error(
-                "Failed to unmark file as being evaluated: " + rawPath +
-                ". Error: " + e.what());
-        }
-    }
-
     std::vector<std::string> ImportManager::getImportedFiles() const
     {
         return std::vector<std::string>(importedFiles.begin(), importedFiles.end());
     }
 
-    void ImportManager::resolveAllImports(ast::ASTNode* node)
+    void ImportManager::resolveAllImports(ast::ASTNode* root,
+                                          const std::function<void(ast::ASTNode*)>& onFileResolved)
     {
-        if (!node) return;
+        const CurrentFileScope currentFile(*this);
+        beingEvaluated.clear();  // an error may have ended an earlier call
 
-        if (auto importNode = dynamic_cast<ast::ImportNode*>(node))
+        std::vector<OpenFile> open;  // each imported by the one before
+        open.push_back({root, currentFilePath, ast::utils::importsIn(root)});
+        while (!open.empty())
         {
-            // Library imports are resolved by LibraryLinker, not ImportManager.
-            if (importNode->isLibraryImport()) {
-                markLibraryLoaded(importNode->getLibraryName());
-                return;
+            OpenFile& file = open.back();
+            if (file.next < file.imports.size())
+            {
+                currentFilePath = file.path;
+                if (auto imported = resolveImport(*file.imports[file.next++])) open.push_back(std::move(*imported));
+                continue;
             }
-
-            // A resolved import had the imports of its file resolved with it.
-            if (importNode->isResolved() && importNode->getImportedAST()) return;
-
-            handleUnresolvedImport(importNode, importNode->getFilePath());
-            return;
+            if (open.size() > 1)
+            {
+                if (onFileResolved) onFileResolved(file.ast);
+                beingEvaluated.erase(resolvePathConsistently(file.path));
+                markAsEvaluated(file.path);
+            }
+            open.pop_back();
         }
-
-        resolveImportsInChildren(node);
     }
 
     void ImportManager::keepCircularImports()
@@ -143,68 +118,32 @@ namespace services
         circularImportsKept = true;
     }
 
-    void ImportManager::handleUnresolvedImport(ast::ImportNode* importNode, const std::string& filePath)
+    std::optional<ImportManager::OpenFile> ImportManager::resolveImport(ast::ImportNode& import)
     {
-        std::string savedCurrentFile = currentFilePath;
-
-        std::string resolvedPath = resolveImport(*importNode);
-
-        if (isBeingEvaluated(resolvedPath))
+        // Library imports are resolved by LibraryLinker, not ImportManager.
+        if (import.isLibraryImport())
         {
-            if (!circularImportsKept)
-            {
-                throw errors::CircularImportException(filePath, importNode->getLocation());
-            }
-            importNode->setImportedAST(parseAndCacheAST(resolvedPath));
-            return;
+            markLibraryLoaded(import.getLibraryName());
+            return std::nullopt;
         }
 
-        markAsBeingEvaluated(resolvedPath);
+        // A resolved import had the imports of its file resolved with it.
+        if (import.getImportedAST()) return std::nullopt;
 
-        try
+        const std::string resolvedPath = resolveImportPath(import);
+        const bool circular = isBeingEvaluated(resolvedPath);
+        if (circular && !circularImportsKept)
         {
-            // Set current file to the resolved path BEFORE parsing so any
-            // imports inside the imported file resolve relative to its own
-            // directory.
-            currentFilePath = resolvedPath;
-
-            // IMPORTANT: pass resolvedPath, not filePath, to avoid double
-            // resolution inside parseAndCacheAST.
-            ASTNode* importedAST = parseAndCacheAST(resolvedPath);
-            importNode->setImportedAST(importedAST);
-
-            resolveAllImports(importedAST);
-
-            markAsEvaluated(resolvedPath);
-
-            currentFilePath = savedCurrentFile;
-        }
-        catch (...)
-        {
-            currentFilePath = savedCurrentFile;
-            unmarkAsBeingEvaluated(resolvedPath);
-            throw;
+            throw errors::CircularImportException(import.getFilePath(), import.getLocation());
         }
 
-        unmarkAsBeingEvaluated(resolvedPath);
-    }
+        // resolvedPath, not the path as written: resolved once.
+        ASTNode* importedAST = parseAndCacheAST(resolvedPath);
+        import.setImportedAST(importedAST);
+        if (circular || isEvaluated(resolvedPath)) return std::nullopt;
 
-    void ImportManager::resolveImportsInChildren(ast::ASTNode* node)
-    {
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                resolveAllImports(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                resolveAllImports(statement.get());
-            }
-        }
+        beingEvaluated.insert(resolvePathConsistently(resolvedPath));
+        return OpenFile{importedAST, resolvedPath, ast::utils::importsIn(importedAST)};
     }
 
     bool ImportManager::isLibraryLoaded(const std::string& libraryName) const

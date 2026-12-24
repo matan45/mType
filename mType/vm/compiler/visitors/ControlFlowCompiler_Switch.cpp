@@ -4,6 +4,7 @@
 #include <vector>
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -62,7 +63,8 @@ namespace vm::compiler::visitors
         node->getExpression()->accept(ctx.visitor);
 
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
-        if (stringCaseCount > 0)
+        // Two operands a case, after the default target and the count.
+        if (stringCaseCount > 0 && 2 + 2 * stringCaseCount <= constants::security::MAX_OPERANDS_PER_INSTR)
         {
             compileStringSwitch(node, stringCaseCount);
         }

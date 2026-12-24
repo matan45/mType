@@ -20,6 +20,8 @@ namespace vm::jit
         switch (instr.opcode)
         {
             case OpCode::PUSH_STRING:    return emitPushStringOp(s, instr);
+            case OpCode::GET_STATIC:     return emitGetStaticOp(s);
+            case OpCode::SET_STATIC:     return emitSetStaticOp(s);
             case OpCode::GET_FIELD:
             case OpCode::GET_FIELD_CACHED:
                 // CACHED routes through the same emit path as GET_FIELD.
@@ -135,10 +137,12 @@ namespace vm::jit
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:
             {
-                if (!emitCreatePromiseOp(s))
+                // A compiled loop leaves the value to the interpreter, which
+                // resumes at this instruction and makes the promise.
+                if (!s.isOSRCompilation && !emitCreatePromiseOp(s))
                     return false;
                 bytecode::BytecodeProgram::Instruction ret(OpCode::RETURN_VALUE);
-                return emitControlFlowOps(s, ret, nullptr);
+                return emitControlFlowOps(s, ret, s.isOSRCompilation && s.osrExit ? *s.osrExit : ExitHandler{});
             }
             case OpCode::AWAIT:
                 return emitAwaitOp(s);

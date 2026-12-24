@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include "CompilerContext.hpp"
+#include "IntOperand.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -195,7 +196,7 @@ namespace vm::compiler::visitors
         // stack for the read.
         element->getCollection()->accept(ctx.visitor);
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, slot(arraySlot), site);
-        element->getIndex()->accept(ctx.visitor);
+        IntOperand::compile(ctx, element->getIndex(), "Array index");
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, slot(indexSlot), site);
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, site);
         emitChanged();

@@ -37,6 +37,11 @@ namespace tests::testSuite
             compiler.compileToFile(source.string(), source.string() + "c");
         }
 
+        void runScript(const fs::path& script)
+        {
+            services::ScriptInterpreter().runScript(script.string());
+        }
+
         void checkInterfacesListedOnce()
         {
             const fs::path compiled = testFramework::TestTempDir::path() / "importDiamondInterface.mtc";
@@ -139,12 +144,37 @@ namespace tests::testSuite
             {
                 files["main.mt"] = imports;
                 const fs::path main = writeProject("bad", files);
-                for (const std::string& got : {errorOf(main, compile), errorOf(main, [](const fs::path& script) {
-                         services::ScriptInterpreter().runScript(script.string());
-                     })})
+                for (const std::string& got : {errorOf(main, compile), errorOf(main, runScript)})
                 {
                     if (got != expected) throw std::runtime_error("expected \"" + expected + "\", got \"" + got + "\"");
                 }
+            }
+        }
+
+        // A thousand files that each import the next one, `last` being the text
+        // of the last. Files compiled inside one another overflowed the native
+        // stack from about 900 on, and from about 130 when the last had an error.
+        void checkImportChain(const std::string& last, const std::string& expected)
+        {
+            constexpr int LENGTH = 1200;
+            Files files{{"last.mt", last}};
+            for (int i = 0; i < LENGTH; ++i)
+            {
+                const std::string next = i + 1 == LENGTH ? "last" : "f" + std::to_string(i + 1);
+                files["f" + std::to_string(i) + ".mt"] = "import * from \"./" + next + ".mt\";\n"
+                    "class C" + std::to_string(i) + " { public function get(): int { return end(); } }\n";
+            }
+            const std::string chain = "import * from \"./f0.mt\";\n", end = "import * from \"./last.mt\";\n";
+            // The last file is reached by the long way first, or by the short one.
+            for (const std::string& imports : {chain + end, end + chain})
+            {
+                files["main.mt"] = imports + "int sum = end() + new C0().get();\n";
+                const fs::path main = writeProject("chain", files);
+                for (const std::string& got : {errorOf(main, compile), errorOf(main, runScript)})
+                {
+                    if (got != expected) throw std::runtime_error("expected \"" + expected + "\", got \"" + got + "\"");
+                }
+                files = {};
             }
         }
     }
@@ -156,9 +186,7 @@ namespace tests::testSuite
             checkDiamondsCostLikeATree("compiling", compile);
         });
         addCallbackTest("MYT-667 Layers Of Import Diamonds Start In Linear Time", "", [](auto&) {
-            checkDiamondsCostLikeATree("running", [](const fs::path& script) {
-                services::ScriptInterpreter().runScript(script.string());
-            });
+            checkDiamondsCostLikeATree("running", runScript);
         });
         const std::map<std::string, std::pair<std::string, std::string>> errors{
             {"Syntax", {"class X {\n    public function f(): int { return 1 }\n}\n",
@@ -180,5 +208,16 @@ namespace tests::testSuite
             addCallbackTest("MYT-667 Error In A File Two Imports Reach: " + kind, "",
                             [bad = bad, expected = expected](auto&) { checkErrorInFileReachedTwice(bad, expected); });
         }
+
+        addCallbackTest("MYT-742 A Chain Of 1200 Imports", "", [](auto&) {
+            checkImportChain("function end(): int { return 1; }\n", "no error");
+        });
+        addCallbackTest("MYT-742 A Syntax Error 1200 Imports Deep", "", [](auto&) {
+            checkImportChain("function end(): int { return 1 }\n", "expected ';' at end of statement at last.mt:1:32");
+        });
+        addCallbackTest("MYT-742 A Type Error 1200 Imports Deep", "", [](auto&) {
+            checkImportChain("function end(): int { return \"s\"; }\n",
+                             "Return type mismatch: expected int but got string at last.mt:1:23");
+        });
     }
 }

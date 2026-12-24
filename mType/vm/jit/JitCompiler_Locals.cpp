@@ -40,40 +40,10 @@ namespace vm::jit
             s.cc.movdqu(xmmword_ptr(dst, 0), tmp);
         }
 
-        // Loads the boxed local at `src` into the boxed stack slot `dst` and
-        // mirrors its payload into stackBase[stackIdx], when it holds an int
-        // or a bool; jumps to `slow` (the helpers) for anything else. A float
-        // is left to the helpers: their mirror of a float is 0.
-        void emitBoxedLocalLoadFast(JitEmissionState& s, Gp src, Gp dst, int stackIdx, const Label& slow)
-        {
-            auto& cc = s.cc;
-            Gp tag = cc.new_gp32();
-            cc.movzx(tag, byte_ptr(src, 0));
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::BOOL));
-            cc.ja(slow);
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::FLOAT));
-            cc.je(slow);
-            emitRequireOverwritable(s, dst, slow);
-
-            // A bool's payload is one byte; the rest of the union is not its.
-            Gp payload = cc.new_gp64();
-            Label isBool = cc.new_label();
-            Label havePayload = cc.new_label();
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::BOOL));
-            cc.je(isBool);
-            cc.mov(payload, qword_ptr(src, 8));
-            cc.jmp(havePayload);
-            cc.bind(isBool);
-            cc.movzx(payload.r32(), byte_ptr(src, 8));
-            cc.bind(havePayload);
-
-            emitCopyRawValue(s, dst, src);
-            cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
-        }
-
-        // Stores the boxed stack slot at `src` into the boxed local at `dst`
-        // when it holds an int, a float or a bool; jumps to `slow` otherwise.
-        void emitBoxedLocalStoreFast(JitEmissionState& s, Gp src, Gp dst, const Label& slow)
+        // Copies the Value at `src` to `dst` (one is a boxed local, the other
+        // a boxed stack slot) when it holds an int, a float or a bool; jumps
+        // to `slow` otherwise.
+        void emitBoxedLocalCopyFast(JitEmissionState& s, Gp src, Gp dst, const Label& slow)
         {
             auto& cc = s.cc;
             Gp tag = cc.new_gp32();
@@ -114,7 +84,7 @@ namespace vm::jit
             cc.lea(dst, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
             Label slow = cc.new_label();
             Label loaded = cc.new_label();
-            emitBoxedLocalLoadFast(s, src, dst, s.stackDepth, slow);
+            emitBoxedLocalCopyFast(s, src, dst, slow);
             cc.jmp(loaded);
 
             cc.bind(slow);
@@ -123,20 +93,6 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             inv->set_arg(0, dst);
             inv->set_arg(1, src);
-
-            // MYT-292: mirror the primitive payload to stackBase so primitive-
-            // stack consumers (JUMP_IF_FALSE / JUMP_IF_TRUE / arith) see the
-            // right value when the local holds a BOOL/INT stored via the boxed
-            // path. Without this mirror, JUMP_IF_FALSE reads stale stackBase
-            // and `if (helloOpen)` consistently branches false after tier-up.
-            // Symmetric to MYT-154 / MYT-252.
-            InvokeNode* unbox;
-            cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                      FuncSignature::build<int64_t, const value::Value*>());
-            unbox->set_arg(0, dst);
-            Gp unboxed = cc.new_gp64();
-            unbox->set_ret(0, unboxed);
-            cc.mov(Mem(s.stackBase, s.stackDepth * 8), unboxed);
             cc.bind(loaded);
         }
         else if (s.usesBoxedTypes)
@@ -212,7 +168,7 @@ namespace vm::jit
             cc.lea(dst, Mem(s.localsBase, static_cast<int32_t>(physSlot * s.localStride)));
             Label slow = cc.new_label();
             Label stored = cc.new_label();
-            emitBoxedLocalStoreFast(s, src, dst, slow);
+            emitBoxedLocalCopyFast(s, src, dst, slow);
             cc.jmp(stored);
 
             cc.bind(slow);

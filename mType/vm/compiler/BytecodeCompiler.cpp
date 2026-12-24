@@ -134,7 +134,6 @@ namespace vm::compiler
         // The AST compiled before is freed: nothing may still name its nodes.
         typeDeclarations.forgetNodes();
         classRegistrar.beginProgram();
-        interfacesInProgram.clear();
         context.resolvedFunctionCallTypes.clear();
 
         program.setSourceFilePath(root->getLocation().getFilename());
@@ -182,6 +181,9 @@ namespace vm::compiler
         // Sixth, validate @Throw annotations now that all classes are registered
         functionRegistrar.validateThrowAnnotations(root);
         interfaceRegistrar.validateThrowAnnotations(root);  // MYT-651
+
+        const auto files = ast::utils::collectProgramClosure(dynamic_cast<ast::ProgramNode*>(root));
+        declaredFiles = {files.begin(), files.end()};
 
         // Create implicit "main" function frame for global scope so global-scope
         // variables can be tracked and captured by lambdas.
@@ -283,8 +285,7 @@ namespace vm::compiler
     {
         ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
             const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
-            // Its file is reached again when that is compiled.
-            if (interfaceNode && interfacesInProgram.insert(interfaceNode).second)
+            if (interfaceNode)
             {
                 program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
             }

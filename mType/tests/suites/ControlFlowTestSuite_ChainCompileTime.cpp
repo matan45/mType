@@ -8,6 +8,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -25,6 +26,36 @@ namespace tests::testSuite
                 source += "function chain" + std::to_string(c) + "(Int b): Int {\n    return b";
                 for (int t = 1; t < terms; ++t) source += " + b";
                 source += ";\n}\n";
+            }
+            return source;
+        }
+
+        // A function per chain, each a stream pipeline of `calls` map() calls.
+        std::string pipelines(int count, int calls)
+        {
+            const std::string lib = fs::absolute("mType/tests/testFiles/lib").generic_string();
+            std::string source;
+            for (const std::string file : {"primitives/Int", "collections/ArrayList", "stream/Streams"})
+            {
+                source += "import * from \"" + lib + "/" + file + ".mt\";\n";
+            }
+            for (int p = 0; p < count; ++p)
+            {
+                source += "function pipeline" + std::to_string(p) + "(ArrayList<Int> a): int {\n    return a.stream()";
+                for (int c = 0; c < calls; ++c) source += ".map(x -> new Int(x.getValue() + 1))";
+                source += ".count();\n}\n";
+            }
+            return source;
+        }
+
+        // Functions that each call the one before.
+        std::string functions(int count, const std::string& name)
+        {
+            std::string source = "function " + name + "0(int x): int { return x; }\n";
+            for (int f = 1; f < count; ++f)
+            {
+                source += "function " + name + std::to_string(f) + "(int x): int { return " + name +
+                          std::to_string(f - 1) + "(x) + 1; }\n";
             }
             return source;
         }
@@ -48,27 +79,33 @@ namespace tests::testSuite
             return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         }
 
-        // One long chain and the same number of operators in short ones. The
+        // One large program and the same amount of code in small pieces. The
         // best of five alternating runs: load slows both.
-        void checkLongChainCostsLikeShortOnes()
+        void checkCostsLikePieces(const std::string& what, const std::string& large,
+                                  const std::vector<std::string>& pieces, double limit)
         {
             ScratchFolder scratch;
-            const fs::path longChain = scratch.path / "long.mt";
-            const fs::path shortChains = scratch.path / "short.mt";
-            std::ofstream(longChain) << chains(1, 768);
-            std::ofstream(shortChains) << chains(16, 48);
-
-            double longMs = compileMs(longChain);
-            double shortMs = compileMs(shortChains);
-            for (int run = 0; run < 4; ++run)
+            const fs::path file = scratch.path / "source.mt";
+            const auto bestOf = [&file](double best, const std::vector<std::string>& sources) {
+                double ms = 0;
+                for (const std::string& source : sources)
+                {
+                    std::ofstream(file) << source;
+                    ms += compileMs(file);
+                }
+                return std::min(best, ms);
+            };
+            double largeMs = bestOf(1e9, {large});
+            double piecesMs = bestOf(1e9, pieces);
+            for (int run = 0; run < 4 && largeMs > limit * piecesMs; ++run)
             {
-                longMs = std::min(longMs, compileMs(longChain));
-                shortMs = std::min(shortMs, compileMs(shortChains));
+                largeMs = bestOf(largeMs, {large});
+                piecesMs = bestOf(piecesMs, pieces);
             }
-            if (longMs > 4 * shortMs)
+            if (largeMs > limit * piecesMs)
             {
-                throw std::runtime_error("a chain of 768 operands took " + std::to_string(longMs) +
-                                         " ms, 16 chains of 48 took " + std::to_string(shortMs) + " ms");
+                throw std::runtime_error(what + " took " + std::to_string(largeMs) + " ms, in pieces " +
+                                         std::to_string(piecesMs) + " ms");
             }
         }
     }
@@ -78,6 +115,18 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-667 Operand Types Along A Chain", passPath + "chainOperandTypes.mt");
         addMtcRoundTripTest("MYT-667 Operand Types Along A Chain (.mtc)", passPath + "chainOperandTypes.mt");
         addCallbackTest("MYT-667 A Long Chain Compiles In Linear Time", "",
-                        [](auto&) { checkLongChainCostsLikeShortOnes(); });
+                        [](auto&) { checkCostsLikePieces("a chain of 768 operands", chains(1, 768), {chains(16, 48)}, 4); });
+
+        // MYT-742: calls in a chain, and functions in a file.
+        addOutputVerificationTest("MYT-742 Long Chains Of Calls", passPath + "longCallChains.mt");
+        addMtcRoundTripTest("MYT-742 Long Chains Of Calls (.mtc)", passPath + "longCallChains.mt");
+        addOutputVerificationTest("MYT-742 String Switches Of Any Size", passPath + "largeStringSwitch.mt");
+        addMtcRoundTripTest("MYT-742 String Switches Of Any Size (.mtc)", passPath + "largeStringSwitch.mt");
+        addCallbackTest("MYT-742 A Long Stream Pipeline Compiles Like Short Ones", "",
+                        [](auto&) { checkCostsLikePieces("a pipeline of 10 map()", pipelines(1, 10), {pipelines(5, 2)}, 4); });
+        addCallbackTest("MYT-742 A File With Many Functions Compiles In Linear Time", "", [](auto&) {
+            checkCostsLikePieces("a file with 4000 functions", functions(4000, "f"),
+                                 std::vector<std::string>(4, functions(1000, "f")), 2.5);
+        });
     }
 }
