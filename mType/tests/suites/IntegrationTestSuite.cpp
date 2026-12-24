@@ -947,6 +947,13 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-322 JIT direct function dispatch",
                         passPath + "jitDirectFunctionDispatch_pass.mt");
 
+        // Programs that use generics, overloads, lambdas and promises together.
+        for (const std::string program : {"programOrders", "programLoader", "programCacheOverloads"})
+        {
+            addOutputVerificationTest(program, passPath + program + ".mt");
+            addMtcRoundTripTest(program + " (.mtc)", passPath + program + ".mt");
+        }
+
         setupMyt646Tests();
         setupMyt745Tests();
     }
