@@ -317,6 +317,7 @@ namespace runtime
         {
             task->state = TaskState::FAILED;
             task->errorMessage = e.what();
+            task->failure = std::current_exception();
 
             // Reject the promise
             if (task->resultPromise)
