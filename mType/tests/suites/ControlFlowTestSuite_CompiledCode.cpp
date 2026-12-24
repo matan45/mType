@@ -141,5 +141,7 @@ namespace tests::testSuite
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path); });
         }
         addInterpreterCallbackTest("MYT-738 Static Fields Of A Library Class (.mtcLib)", "", checkLibraryStatics);
+        addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
+        addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
     }
 }

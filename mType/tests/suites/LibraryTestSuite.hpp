@@ -30,6 +30,7 @@ namespace tests::testSuite
         void setupWaitTests();            // LibraryTestSuite_Waits.cpp
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
+        void setupStaticFieldTests();  // MYT-738 (LibraryTestSuite_StaticFields.cpp)
         void setupAsyncUnloadTests();  // MYT-719 (LibraryTestSuite_AsyncUnload.cpp)
         void setupLoadInitializerTests();  // LibraryTestSuite_LoadInitializers.cpp
         void setupKindClashTests();  // MYT-718 (LibraryTestSuite_KindClash.cpp)

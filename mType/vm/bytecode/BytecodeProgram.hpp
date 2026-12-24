@@ -24,6 +24,7 @@
 namespace runtimeTypes::klass { class ClassDefinition; }
 namespace runtimeTypes::global { class VariableDefinition; }
 namespace value { enum class PrimitiveTypeTag : uint8_t; }
+namespace vm::runtime::utils { class StaticFieldBindings; }
 
 namespace vm::bytecode
 {
@@ -604,6 +605,10 @@ namespace vm::bytecode
             bool resolved = false;
         };
         mutable std::vector<PrimitiveWrapperResolution> primitiveWrapperCache;
+
+        // MYT-738: what this program's static field names are bound to; null
+        // until the first access (StaticFieldBindings::at).
+        mutable std::shared_ptr<runtime::utils::StaticFieldBindings> staticFieldBindings;
 
         // MYT-TBD (box/unbox perf): per-(className constant index, argCount)
         // cache for JIT NEW_OBJECT allocation sites. A hot generic allocation
