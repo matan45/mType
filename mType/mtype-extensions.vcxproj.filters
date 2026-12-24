@@ -201,6 +201,9 @@
     <ClInclude Include="plugin\PluginNatives.hpp">
       <Filter>plugin</Filter>
     </ClInclude>
+    <ClInclude Include="project\BundleFile.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
     <ClInclude Include="project\DependencyGraph.hpp">
       <Filter>project</Filter>
     </ClInclude>
@@ -214,6 +217,9 @@
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ImportManagerConfig.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\ParsedProject.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ProjectBuilder.hpp">
@@ -405,10 +411,16 @@
     <ClInclude Include="services\ParentRelinker.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\ParsedFiles.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\PendingAnnotationChecks.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ScriptAPI.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ScriptFileKind.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ScriptInterpreter.hpp">
@@ -583,6 +595,9 @@
     </ClCompile>
     <ClCompile Include="plugin\WinPluginLoader.cpp">
       <Filter>plugin</Filter>
+    </ClCompile>
+    <ClCompile Include="project\BundleFile.cpp">
+      <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\DependencyGraph.cpp">
       <Filter>project</Filter>
@@ -842,6 +857,9 @@
     <ClCompile Include="services\ParentRelinker.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\ParsedFiles.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\PendingAnnotationChecks.cpp">
       <Filter>services</Filter>
     </ClCompile>
@@ -849,6 +867,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptAPI_Reflection.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ScriptFileKind.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptInterpreter.cpp">

@@ -75,6 +75,9 @@
     <ClInclude Include="environment\registry\AnnotationRegistry.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\BoundSignature.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\CallTargetCache.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
@@ -102,7 +105,13 @@
     <ClInclude Include="environment\registry\FunctionRegistry.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\FunctionalMethod.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\InheritanceTracker.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
+    <ClInclude Include="environment\registry\InterfaceAncestor.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
     <ClInclude Include="environment\registry\InterfaceDefinition.hpp">
@@ -332,6 +341,9 @@
     <ClCompile Include="environment\manager\VariableManager.cpp">
       <Filter>environment\manager</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\BoundSignature.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\ClassDefinition.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
@@ -371,10 +383,13 @@
     <ClCompile Include="environment\registry\FunctionRegistry.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\FunctionalMethod.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\InheritanceTracker.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
-    <ClCompile Include="environment\registry\InterfaceDefinition.cpp">
+    <ClCompile Include="environment\registry\InterfaceAncestor.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\InterfaceRegistry.cpp">

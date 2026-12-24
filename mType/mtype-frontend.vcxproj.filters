@@ -138,6 +138,9 @@
     <ClInclude Include="optimizer\passes\shared\ClassShapePolicy.hpp">
       <Filter>optimizer\passes\shared</Filter>
     </ClInclude>
+    <ClInclude Include="optimizer\passes\shared\GeneratedCodePlace.hpp">
+      <Filter>optimizer\passes\shared</Filter>
+    </ClInclude>
     <ClInclude Include="optimizer\passes\structural_equality\ObjectEqualityDelegate.hpp">
       <Filter>optimizer\passes\structural_equality</Filter>
     </ClInclude>
@@ -181,6 +184,9 @@
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\StatementParser.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
+    <ClInclude Include="parser\TokenFingerprint.hpp">
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\TokenStream.hpp">
@@ -363,6 +369,9 @@
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\StatementParser.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="parser\TokenFingerprint.cpp">
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\TokenStream.cpp">

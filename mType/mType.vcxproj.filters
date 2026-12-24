@@ -80,6 +80,9 @@
     <ClCompile Include="run\commands\MainCommandsExecute.cpp">
       <Filter>run\commands</Filter>
     </ClCompile>
+    <ClCompile Include="run\commands\MainCommandsJitThresholds.cpp">
+      <Filter>run\commands</Filter>
+    </ClCompile>
     <ClCompile Include="run\commands\MainCommandsProject.cpp">
       <Filter>run\commands</Filter>
     </ClCompile>

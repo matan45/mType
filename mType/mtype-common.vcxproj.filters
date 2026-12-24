@@ -1,9 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="circularDependency">
-      <UniqueIdentifier>{B982208C-A566-E1E1-0EC7-DB34FAC9CB63}</UniqueIdentifier>
-    </Filter>
     <Filter Include="constants">
       <UniqueIdentifier>{6215F996-CE7F-AD0D-17BE-5EB383678B62}</UniqueIdentifier>
     </Filter>
@@ -18,33 +15,6 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="circularDependency\CircularDependencyConfig.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\CircularDependencyDetector.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\CircularDependencyException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyPatternAnalyzer.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyScope.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyType.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyTypeUtils.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DepthLimitException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\TrueCyclicException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
     <ClInclude Include="constants\CallConstants.hpp">
       <Filter>constants</Filter>
     </ClInclude>
@@ -104,15 +74,6 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="circularDependency\CircularDependencyDetector.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
-    <ClCompile Include="circularDependency\DependencyPatternAnalyzer.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
-    <ClCompile Include="circularDependency\DependencyTypeUtils.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
     <ClCompile Include="util\DidYouMean.cpp">
       <Filter>util</Filter>
     </ClCompile>

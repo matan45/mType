@@ -29,7 +29,6 @@
     <ClInclude Include="ast\AccessModifier.hpp" />
     <ClInclude Include="ast\GenericType.hpp" />
     <ClInclude Include="ast\GenericTypeParameter.hpp" />
-    <ClInclude Include="ast\GenericTypeSubstitutionContext.hpp" />
     <ClInclude Include="ast\NodeClassesDeclaration.hpp" />
     <ClInclude Include="ast\VisibilityModifier.hpp" />
     <ClInclude Include="ast\nodes\annotations\AnnotationDeclarationNode.hpp">
@@ -227,7 +226,6 @@
     <ClCompile Include="ast\AccessModifier.cpp" />
     <ClCompile Include="ast\GenericType.cpp" />
     <ClCompile Include="ast\GenericTypeParameter.cpp" />
-    <ClCompile Include="ast\GenericTypeSubstitutionContext.cpp" />
     <ClCompile Include="ast\VisibilityModifier.cpp" />
     <ClCompile Include="ast\nodes\annotations\AnnotationDeclarationNode.cpp">
       <Filter>nodes\annotations</Filter>
