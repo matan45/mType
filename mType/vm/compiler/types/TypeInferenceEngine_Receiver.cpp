@@ -5,6 +5,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 // MYT-603: receiver type arguments in member types. A method returning, or a
@@ -54,6 +55,7 @@ namespace vm::compiler::types
         {
             const bool primitive = name == "int" || name == "float" || name == "bool" || name == "string";
             if (!primitive && !environment->findClass(name) && !environment->findInterface(name) &&
+                !::types::BuiltinPromise::isNamedBy(name, environment.get()) &&
                 !(isTypeParameterInScope && isTypeParameterInScope(name)))
             {
                 return false;

@@ -1600,5 +1600,20 @@ namespace tests::testSuite
                         errorPath + "myt744CallerTInterface.mt",
                         TestType::ERROR_EXPECTED,
                         "myt744CallerTInterface.mt:9:13: Type mismatch: cannot assign T to Int");
+        // MYT-744: a promise in an interface's method is a known type.
+        addOutputVerificationTest("MYT-744 Promises Through An Interface",
+                        passPath + "myt744InterfacePromise.mt");
+        addTestFromFile("MYT-744 Promise Missing In An Argument Of A Collection",
+                        errorPath + "myt744InterfacePromiseArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744InterfacePromiseArgument.mt:6:6: Method 'add' parameter 1 expects Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Promise Missing In An Argument Of An Interface Method",
+                        errorPath + "myt744InterfacePromiseParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744InterfacePromiseParameter.mt:7:8: Method 'put' parameter 1 expects Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Promise Missing In A Result Taken As Its Value",
+                        errorPath + "myt744InterfacePromiseResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744InterfacePromiseResult.mt:6:5: Type mismatch: cannot assign Promise<Int> to Int");
     }
 }
