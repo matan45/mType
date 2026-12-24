@@ -1095,6 +1095,29 @@ namespace tests::testSuite
                 require(lines == "23 24 33 ", "wrong lines warned about: " + lines);
             });
 
+        // An assignment without a type is no declaration: its target is a
+        // static field, or a global of an imported file.
+        for (const char* script : {"class/pass/staticFieldStoreIsNoUnusedVariable.mt", "import/pass/storeToImportedGlobal.mt"})
+        {
+            const std::string path = std::string("mType/tests/testFiles/") + script;
+            addOutputVerificationTest(std::string("no unused variable: ") + script, path);
+            addInterpreterCallbackTest(std::string("no unused variable, warnings: ") + script, "",
+                [path](services::ScriptInterpreter& interp) {
+                    interp.runScript(path);
+                    require(interp.getCompilerWarnings().empty(), "expected no warning");
+                });
+        }
+
+        // The snippet of a file with Windows line ends had one more line end.
+        addCallbackTest("source lines of a CRLF file", "",
+            [](ScriptAPI&) {
+                const std::string path = (testFramework::TestTempDir::path() / "crlf_lines.mt").string();
+                std::ofstream(path, std::ios::binary) << "int a = 1;\r\nint b = 2;\r\n";
+                const lexer::Lexer lexer(path);
+                const auto line = diagnostics::SourceFileCache::instance().getLine(path, 2);
+                require(line.has_value() && *line == "int b = 2;", "the line should end before its line end");
+            });
+
         addCallbackTest("phase5: rendered diagnostic includes help line", "",
             [](ScriptAPI&) {
                 std::vector<std::string> pool = { "calculateSum" };
