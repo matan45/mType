@@ -445,14 +445,13 @@ namespace vm::jit
 
     // MYT-185/186/187: at every inline fast-path RETURN_VALUE, converge the
     // runtime physical state with the slow path's emitReturnValueCopyBoxed
-    // output so the join at endLabel is consistent regardless of which path
-    // executed. Dispatch by the snapshotted return SlotType:
+    // output (a Value in boxedBase) so the join at endLabel is consistent
+    // regardless of which path executed. Dispatch by the snapshotted return
+    // SlotType:
     //   - INT/BOOL/FLOAT: value is in stackBase (LOAD_LOCAL/PUSH_INT/ADD_INT
     //     etc. in boxed-mode emission leave primitives raw in stackBase);
-    //     box into boxedBase so downstream boxed consumers get a valid Value.
-    //   - BOXED family: value is in boxedBase; mirror to stackBase via
-    //     jit_unbox_int (returns 0 for non-numeric variants — harmless, and
-    //     matches what the slow path writes for string/object returns).
+    //     box into boxedBase.
+    //   - BOXED family: value is in boxedBase already.
     void emitInlineReturnMaterialize(JitEmissionState& s, int receiverStackIdx,
                                      SlotType returnSlotType);
 
