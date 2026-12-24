@@ -11,5 +11,7 @@ namespace tests::testSuite
     {
         addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
                                   passPath + "jitFloatBoxComparisons.mt");
+        addOutputVerificationTest("MYT-738 Compiled For-Each Over A Subclass Of ArrayList",
+                                  passPath + "jitForEachSubclassOfArrayList.mt");
     }
 }
