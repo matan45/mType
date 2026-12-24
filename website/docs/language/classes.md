@@ -78,6 +78,7 @@ class Derived extends Base {
 ```
 
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
+- A class declares a field name once: a second field `x`, also a static or `final` one beside an instance field, is a compile error.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
 - A field that the receiver's static type does not have is a compile error, like an unknown method: `base.extra` with `extra` declared in a subclass, any field through an interface, `Object` or an unbounded type parameter, `text.length` on a `string`. Cast to the class that has it. Only `.length` may be read from an `Object` or a type parameter, which can hold an array.
 

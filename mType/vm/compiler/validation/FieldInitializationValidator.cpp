@@ -1,5 +1,7 @@
 #include "FieldInitializationValidator.hpp"
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -33,38 +35,28 @@ namespace vm::compiler::validation
             analyzeClassFields(classNode);
         }
 
-        // Check for cycles in static field dependencies
-        for (const auto& [className, _] : staticFieldDependencies)
-        {
-            std::vector<std::string> cycle;
-            if (hasCycle(staticFieldDependencies, className, cycle))
-            {
-                std::ostringstream oss;
-                oss << "Circular static field initialization detected: ";
-                for (size_t i = 0; i < cycle.size(); ++i)
-                {
-                    if (i > 0) oss << " -> ";
-                    oss << cycle[i];
-                }
-                throw errors::TypeException(oss.str(), errors::SourceLocation());
-            }
-        }
+        requireNoCycle(staticFieldDependencies, "static");
+        requireNoCycle(instanceFieldDependencies, "instance");
+    }
 
-        // Check for cycles in instance field dependencies
-        for (const auto& [className, _] : instanceFieldDependencies)
+    void FieldInitializationValidator::requireNoCycle(const Graph& graph, const std::string& kind)
+    {
+        for (const auto& [className, _] : graph)
         {
             std::vector<std::string> cycle;
-            if (hasCycle(instanceFieldDependencies, className, cycle))
+            if (!hasCycle(graph, className, cycle)) continue;
+
+            std::ostringstream oss;
+            oss << "Circular " << kind << " field initialization detected: ";
+            for (size_t i = 0; i < cycle.size(); ++i)
             {
-                std::ostringstream oss;
-                oss << "Circular instance field initialization detected: ";
-                for (size_t i = 0; i < cycle.size(); ++i)
-                {
-                    if (i > 0) oss << " -> ";
-                    oss << cycle[i];
-                }
-                throw errors::TypeException(oss.str(), errors::SourceLocation());
+                if (i > 0) oss << " -> ";
+                oss << cycle[i];
             }
+            // The path may lead to the cycle first: it starts where its last
+            // class is met before.
+            const auto start = std::find(cycle.begin(), cycle.end(), cycle.back());
+            throw errors::TypeException(oss.str(), graph.at(*start).at(*std::next(start)));
         }
     }
 
@@ -78,7 +70,7 @@ namespace vm::compiler::validation
             {
                 if (fieldNode->hasInitialValue())
                 {
-                    std::unordered_set<std::string> dependencies;
+                    Dependencies dependencies;
                     extractDependencies(fieldNode->getInitialValue(), dependencies);
 
                     if (fieldNode->getIsStatic())
@@ -99,14 +91,14 @@ namespace vm::compiler::validation
 
     void FieldInitializationValidator::extractDependencies(
         ast::ASTNode* expr,
-        std::unordered_set<std::string>& dependencies)
+        Dependencies& dependencies)
     {
         if (!expr) return;
 
         // Check if this is a NewNode (new ClassName())
         if (auto* newObj = dynamic_cast<ast::nodes::classes::NewNode*>(expr))
         {
-            dependencies.insert(newObj->getClassName());
+            dependencies.emplace(newObj->getClassName(), newObj->getLocation());
             return;  // Found a dependency, no need to recurse into arguments
         }
 
@@ -134,7 +126,7 @@ namespace vm::compiler::validation
     }
 
     bool FieldInitializationValidator::hasCycle(
-        const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
+        const Graph& graph,
         const std::string& startClass,
         std::vector<std::string>& cycle)
     {
@@ -151,7 +143,7 @@ namespace vm::compiler::validation
     }
 
     bool FieldInitializationValidator::hasCycleDFS(
-        const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
+        const Graph& graph,
         const std::string& currentClass,
         std::unordered_set<std::string>& visited,
         std::unordered_set<std::string>& recursionStack,
@@ -180,7 +172,7 @@ namespace vm::compiler::validation
         auto it = graph.find(currentClass);
         if (it != graph.end())
         {
-            for (const std::string& dependency : it->second)
+            for (const auto& [dependency, _] : it->second)
             {
                 if (hasCycleDFS(graph, dependency, visited, recursionStack, path))
                 {

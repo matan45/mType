@@ -1,0 +1,66 @@
+plain
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:13:45)
+  at plain (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:38:37)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+plain int
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:14:54)
+  at plain/int (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:39:38)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+generic
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:15:63)
+  at generic/T,int (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:40:52)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+constructor
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:19:56)
+  at Kind::<init> (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:41:40)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+constructor int
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:22:46)
+  at Kind::<init>/int (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:33:27)
+  at Derived::<init> (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:42:43)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+method
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:24:55)
+  at Kind::one (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:43:42)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+static
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:25:63)
+  at Kind::none$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:44:42)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+lambda
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:27:35)
+  at __lambda_0 (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:28:18)
+  at Kind::lambda$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:45:44)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+generic method
+  at mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:10:29
+  at boom/string (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:30:72)
+  at Kind::typed/U (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:46:42)
+  at Calls::run/int$static (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt:53:22)
+  at __script_main__ (mType/tests/testFiles/error/pass/myt743StackTraceCalls_pass.mt)
+
+done

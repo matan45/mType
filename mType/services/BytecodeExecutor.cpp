@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../vm/runtime/VirtualMachine.hpp"
 #include "../runtime/EventLoop.hpp"
+#include <exception>
 #include <stdexcept>
 #include "../value/PromiseValue.hpp"
 #include <iostream>
@@ -44,6 +45,9 @@ namespace services
             // Check if main task failed and re-throw error
             if (mainTask && mainTask->state == ::runtime::TaskState::FAILED)
             {
+                // As without an event loop (MYT-743): the text alone lost the
+                // error's code, place and trace.
+                if (mainTask->failure) std::rethrow_exception(mainTask->failure);
                 throw std::runtime_error(mainTask->errorMessage);
             }
 

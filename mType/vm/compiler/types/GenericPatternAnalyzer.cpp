@@ -171,7 +171,8 @@ namespace vm::compiler::types
     void GenericPatternAnalyzer::mergeBindings(
         std::unordered_map<std::string, std::string>& existingBindings,
         const std::vector<TypeBinding>& newBindings,
-        const std::string& contextInfo
+        const std::string& contextInfo,
+        const errors::SourceLocation& location
     ) const
     {
         for (const auto& binding : newBindings)
@@ -189,7 +190,8 @@ namespace vm::compiler::types
                 throw errors::TypeException(
                     "Type inference conflict for parameter '" + binding.parameterName + "': " +
                     "previously inferred as '" + it->second + "', " +
-                    "but " + contextInfo + " suggests '" + binding.concreteType + "'"
+                    "but " + contextInfo + " suggests '" + binding.concreteType + "'",
+                    location
                 );
             }
             // else: same binding, no conflict
@@ -199,7 +201,8 @@ namespace vm::compiler::types
     std::unordered_map<std::string, std::string> GenericPatternAnalyzer::inferTypeBindings(
         const std::vector<std::string>& parameterPatterns,
         const std::vector<std::string>& argumentTypes,
-        const std::unordered_set<std::string>& declaredTypeParams
+        const std::unordered_set<std::string>& declaredTypeParams,
+        const errors::SourceLocation& location
     ) const
     {
         std::unordered_map<std::string, std::string> bindings;
@@ -218,7 +221,7 @@ namespace vm::compiler::types
             // Merge bindings, checking for conflicts
             std::string contextInfo = "argument " + std::to_string(i + 1) +
                                      " (pattern: " + pattern + ", actual: " + concrete + ")";
-            mergeBindings(bindings, paramBindings, contextInfo);
+            mergeBindings(bindings, paramBindings, contextInfo, location);
         }
 
         return bindings;

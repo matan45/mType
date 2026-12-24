@@ -196,10 +196,6 @@ namespace tests::testFramework
                 // Restore stdout
                 std::cout.rdbuf(oldCout);
                 output = outputBuffer.str();
-                if (type == TestType::MTC_ROUNDTRIP)
-                {
-                    output = stripMtcLoaderBanner(output);
-                }
 
                 // Determine test result based on type
                 if (type == TestType::ERROR_EXPECTED)

@@ -14,6 +14,8 @@
  *   [ 4-byte magic: "MTEX" ]
  */
 
+#include "../diagnostics/DiagnosticRenderer.hpp"
+#include "../diagnostics/ExceptionConverter.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include <cstddef>
 #include "../vm/bytecode/BytecodeProgram.hpp"
@@ -227,7 +229,9 @@ int main(int argc, char* argv[])
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Error: " << e.what() << std::endl;
+        // As `mType script.mt` reports it.
+        diagnostics::DiagnosticRenderer(diagnostics::DiagnosticRenderer::defaultOptions())
+            .render(diagnostics::fromException(e));
         return 1;
     }
 

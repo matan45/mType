@@ -167,6 +167,32 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(sawWarning, "expected at least one warning-severity diagnostic");
     });
 
+    harness.addTest("a store to a static field is no unused variable", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "class A {\n"
+            "    public static bool on = false;\n"
+            "}\n"
+            "if (1 < 2) {\n"
+            "    A::on = true;\n"
+            "}\n");
+        const auto* doc = docMgr->getDocument("file:///test.mt");
+        require(doc != nullptr && doc->diagnostics.empty(), "expected no diagnostics");
+    });
+
+    harness.addTest("two fields of one name are reported at the second", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "class A {\n"
+            "    public static int x = 0;\n"
+            "    private int x;\n"
+            "}\n");
+        DiagnosticsHandler handler(docMgr.get());
+        std::vector<Diagnostic> published;
+        handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& diags) { published = diags; });
+        handler.publishDiagnostics("file:///test.mt");
+        require(published.size() == 1 && published[0].range.start.line == 2 && published[0].range.start.character == 16,
+            "expected one error, at the second x");
+    });
+
     // === MALFORMED-CODE RECOVERY ===
 
     harness.addTest("missing closing brace produces diagnostics without crashing", []() {

@@ -1,0 +1,15 @@
+f().v += g(): get value -> 4
+f().v, every operator: get get get get -> 3
+f().name +=: get get value -> n!5
+f().f += int: get -> 2.5
+f().p.x +=, a value object: get -> 6 2
+f().line.end.y +=: get -> 2 9
+f().cells[g()] += h(): get index value -> 10
+pick(all, f()).v +=: index pick -> 3 41
+((Node) f()).v +=: get -> 4
+Node::total +=: value -> 2
+f().v++: get get -> 4 6
+f().p.y--: get -> 1
+inside: me me me value value -> 129 6 17 12 11 22 i=2
+super.stock++: -> 17 17 16
+the left side is read first: -> 6 106

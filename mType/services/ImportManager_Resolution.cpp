@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <map>
 #include <filesystem>
+#include "../ast/nodes/statements/ImportNode.hpp"
 #include "../errors/FileException.hpp"
+#include "ScriptFileKind.hpp"
 
 namespace services
 {
@@ -139,6 +141,21 @@ namespace services
         return resolved;
     }
 
+    std::string ImportManager::resolveImportPath(const ast::ImportNode& import)
+    {
+        try
+        {
+            const std::string resolved = resolvePath(import.getFilePath());
+            requireSourceFile(resolved);
+            return resolved;
+        }
+        catch (errors::ScriptException& e)
+        {
+            e.setLocation(import.getLocation());
+            throw;
+        }
+    }
+
     std::string ImportManager::resolvePathUncached(const std::string& path)
     {
         std::string resolvedPath = path;
@@ -175,8 +192,11 @@ namespace services
         // rejected by enforceWithinProjectRoot.
         if (!filePath.is_relative())
         {
-            filePath = normalizeFilePath(filePath, false);
+            // Refused before it is looked for: what exists outside the root
+            // is nobody's business.
+            filePath = normalizeFilePath(filePath, true);
             enforceWithinProjectRoot(filePath, path);
+            if (!fs::exists(filePath)) throw errors::FileException("File does not exist: " + path);
             return filePath.string();
         }
 
@@ -238,20 +258,7 @@ namespace services
             }
         }
 
-        // Fall back to original resolution (may throw if file doesn't exist).
-        if (!currentFilePath.empty())
-        {
-            fs::path currentFileDir = fs::path(currentFilePath).parent_path();
-            filePath = currentFileDir / filePath;
-        }
-        else
-        {
-            filePath = fs::path(baseDirectory) / filePath;
-        }
-
-        filePath = normalizeFilePath(filePath, false);
-        enforceWithinProjectRoot(filePath, path);
-        return filePath.string();
+        throw errors::FileException("File does not exist: " + path);
     }
 
     void ImportManager::enforceWithinProjectRoot(const fs::path& resolved,

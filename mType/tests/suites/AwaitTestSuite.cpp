@@ -384,6 +384,8 @@ namespace tests::testSuite
                         passPath + "reflectiveWaitsNested.mt");
         addOutputVerificationTest("Wait Keeps Top Level Objects",
                         passPath + "waitKeepsTopLevelObjects.mt");
+        addOutputVerificationTest("Compound Assignment Across An Await",
+                        passPath + "compoundTargetAcrossAwait.mt");
         addTestFromFile("Wait That Would Never End",
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,
@@ -426,5 +428,11 @@ namespace tests::testSuite
                         errorPath + "asyncVoidReturnsValue.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot return a value from a function with return type 'Promise<void>'");
+
+        // === MYT-743: an error of the run time in an async body ===
+        addTestFromFile("MYT-743 Error In An Async Body Keeps Its Place",
+                        errorPath + "myt743AsyncErrorPlace.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743AsyncErrorPlace.mt:6:23: Runtime error: GE requires numeric operands");
     }
 }

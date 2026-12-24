@@ -383,6 +383,15 @@ namespace tests::testSuite
         addMtcRoundTripTest("Own Functions Named Like Natives (.mtc)",
                         "mType/tests/testFiles/import/pass/ownFunctionNamedLikeNative.mt");
 
+        // MYT-743: the place is the import that names the file.
+        for (const char* script : {"myt743MissingImport", "myt743MissingImportNested"})
+        {
+            addTestFromFile(std::string("MYT-743 Missing File Is Reported At Its Import: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "myt743MissingImport.mt:3:1: File does not exist: ./no/such/shape.mt");
+        }
+
         addDiamondTests();
     }
 }

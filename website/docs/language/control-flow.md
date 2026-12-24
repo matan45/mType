@@ -89,6 +89,26 @@ switch (x) {
 
 `break` is required to prevent fall-through. For typed dispatch, use [Pattern Matching](pattern-matching.md).
 
+The value is evaluated once and compared with the labels in order, as `==` does it: a box matches the primitive that it holds, an `int` matches the same `float`. A value that is `null` matches only `case null`, else `default`.
+
+```mtype
+import { Int } from "lib/primitives/Int.mt";
+
+function name(Int? n): string {
+    switch (n) {
+        case 1: return "one";
+        case 2: return "two";
+        case null: return "nothing";
+        default: return "many";
+    }
+}
+
+print(name(new Int(2)));   // two
+print(name(null));         // nothing
+```
+
+A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error.
+
 ## `try` / `catch` / `finally`
 
 ```mtype

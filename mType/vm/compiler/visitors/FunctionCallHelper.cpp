@@ -121,7 +121,7 @@ namespace vm::compiler::visitors
 
             if (!funcMetadata->parameterTypes.empty() && !arguments.empty())
             {
-                inferFromArguments(funcMetadata, arguments, typeBindings);
+                inferFromArguments(funcMetadata, arguments, typeBindings, node->getLocation());
             }
 
             inferFromReturnType(funcMetadata, typeBindings, node->getLocation());

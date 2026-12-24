@@ -21,12 +21,17 @@ namespace runtimeTypes::klass
      * `shape` is the declaration's vm::bytecode::DeclarationShape (MYT-718),
      * by which TypeDeclarationClash knows a second declaration of the name; 0
      * for a type no bytecode declares (Object, a host's).
+     *
+     * `code` is the fingerprint of a class's source (MYT-737), by which
+     * TypeDeclarationClash knows another version of a class with the same
+     * declaration; 0 when unknown (an interface, a generated class).
      */
     struct DefinitionOrigin
     {
         std::string library;
         std::string sourceFile;
         uint64_t shape = 0;
+        uint64_t code = 0;
 
         /// A recorded file name as a source file: '\\' to '/', the parser's
         /// "<unknown>" placeholder to empty.

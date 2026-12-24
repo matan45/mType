@@ -70,6 +70,24 @@ Declare what a method throws using `@Throw`:
 public function validate(string input): bool { ... }
 ```
 
+## Uncaught Exceptions
+
+An exception nothing catches ends the program. The error names its class, its message, the place of the `throw` and the calls that led there, the last one first; each line has the place its function was called from:
+
+```text
+error[MT-E5003]: uncaught exception of type 'RuntimeException': count is negative: -1
+  --> orders.mt:6:13
+   |
+ 6 |             throw new RuntimeException("count is negative: " + count);
+   |             ^ thrown here
+   = stack trace:
+         at Orders::price/int$static (orders.mt:13:56)
+         at total/int,int (orders.mt:16:19)
+         at __script_main__ (orders.mt)
+```
+
+A run-time error of the VM (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
+
 ## Network Exceptions
 
 `lib/net/exceptions/` provides network-specific subclasses:

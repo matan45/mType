@@ -10,7 +10,7 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../reflection/core/FieldAccessor.hpp"
 #include "utils/FinalFieldStore.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/FrameTrace.hpp"
 
 namespace vm::runtime
 {
@@ -42,7 +42,7 @@ namespace vm::runtime
             // MYT-46: attribute the failure to the innermost script call
             // frame, if any. Pure-C++ callers (empty stack) get header-only
             // diagnostics, which is correct.
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -79,7 +79,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -104,7 +104,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -139,7 +139,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }

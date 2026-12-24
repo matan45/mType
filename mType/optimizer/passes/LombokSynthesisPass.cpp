@@ -64,6 +64,7 @@ namespace optimizer::passes
     void LombokSynthesisPass::processClass(
         ClassNode* classNode,
         const ClassRegistry& registry,
+        const shared::GeneratedCodePlace& place,
         std::vector<std::unique_ptr<ASTNode>>& newClasses,
         std::unordered_set<std::string>& queuedBuilders)
     {
@@ -113,7 +114,7 @@ namespace optimizer::passes
                     continue;
                 if (LombokPolicy::hasMethod(classNode, lombok::detail::getterName(f->getName()), 0))
                     continue;
-                classNode->addMethod(LombokCodegen::buildGetter(f));
+                classNode->addMethod(LombokCodegen::buildGetter(f, place.of(*f, *classNode, {"Getter", "Data"})));
                 ++methodsSynthesized;
             }
         }
@@ -128,7 +129,7 @@ namespace optimizer::passes
                 if (f->getIsFinal()) continue;
                 if (LombokPolicy::hasMethod(classNode, lombok::detail::setterName(f->getName()), 1))
                     continue;
-                classNode->addMethod(LombokCodegen::buildSetter(f));
+                classNode->addMethod(LombokCodegen::buildSetter(f, place.of(*f, *classNode, {"Setter", "Data"})));
                 ++methodsSynthesized;
             }
         }
@@ -148,7 +149,8 @@ namespace optimizer::passes
             for (const auto* f : own)
                 toStringFields.push_back(f);
 
-            classNode->addMethod(LombokCodegen::buildToString(classNode, toStringFields));
+            classNode->addMethod(LombokCodegen::buildToString(
+                classNode, toStringFields, place.of(*classNode, {"ToString", "Data"})));
             ++methodsSynthesized;
         }
 
@@ -165,7 +167,8 @@ namespace optimizer::passes
                 auto ptypes = LombokPolicy::toParameterTypes(required);
                 if (!LombokPolicy::hasConstructorWithSignature(classNode, ptypes))
                 {
-                    classNode->addConstructor(LombokCodegen::buildArgsConstructor(required));
+                    classNode->addConstructor(LombokCodegen::buildArgsConstructor(
+                        required, place.of(*classNode, {"Data"})));
                     ++constructorsSynthesized;
                 }
             }
@@ -174,8 +177,8 @@ namespace optimizer::passes
         // --- @NoArgsConstructor ---
         if (wantNoArgs && !LombokPolicy::hasNoArgConstructor(classNode))
         {
-            classNode->addConstructor(
-                LombokCodegen::buildNoArgsConstructor(classNode->hasParentClass()));
+            classNode->addConstructor(LombokCodegen::buildNoArgsConstructor(
+                classNode->hasParentClass(), place.of(*classNode, {"NoArgsConstructor"})));
             ++constructorsSynthesized;
         }
 
@@ -185,8 +188,8 @@ namespace optimizer::passes
             auto ptypes = LombokPolicy::toParameterTypes(allFields);
             if (!LombokPolicy::hasConstructorWithSignature(classNode, ptypes))
             {
-                classNode->addConstructor(
-                    LombokCodegen::buildAllArgsConstructor(inherited, own));
+                classNode->addConstructor(LombokCodegen::buildAllArgsConstructor(
+                    inherited, own, place.of(*classNode, {"AllArgsConstructor"})));
                 ++constructorsSynthesized;
             }
         }
@@ -194,18 +197,19 @@ namespace optimizer::passes
         // --- @Builder ---
         if (wantBuilder)
         {
+            const auto at = place.of(*classNode, {"Builder"});
             // build() calls the all-args constructor; ensure it exists.
             auto ptypes = LombokPolicy::toParameterTypes(allFields);
             if (!LombokPolicy::hasConstructorWithSignature(classNode, ptypes))
             {
                 classNode->addConstructor(
-                    LombokCodegen::buildAllArgsConstructor(inherited, own));
+                    LombokCodegen::buildAllArgsConstructor(inherited, own, at));
                 ++constructorsSynthesized;
             }
 
             if (!LombokPolicy::hasMethod(classNode, "builder", 0))
             {
-                classNode->addMethod(LombokBuilderCodegen::buildBuilderFactory(classNode));
+                classNode->addMethod(LombokBuilderCodegen::buildBuilderFactory(classNode, at));
                 ++methodsSynthesized;
             }
 
@@ -216,7 +220,7 @@ namespace optimizer::passes
             if (!exists)
             {
                 newClasses.push_back(
-                    LombokBuilderCodegen::buildBuilderClass(classNode, allFields));
+                    LombokBuilderCodegen::buildBuilderClass(classNode, allFields, at));
                 queuedBuilders.insert(builderName);
                 ++builderClassesSynthesized;
             }
@@ -246,6 +250,7 @@ namespace optimizer::passes
         const auto programs = ast::utils::collectProgramClosure(program);
         ClassRegistry registry = buildClassRegistry(programs);
         std::unordered_set<std::string> queuedBuilders;
+        const shared::GeneratedCodePlace place(context.getConfig().isGeneratedCodePositioned());
 
         for (auto* module : programs)
         {
@@ -254,7 +259,7 @@ namespace optimizer::passes
             {
                 auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
                 if (!classNode) continue;
-                processClass(classNode, registry, newClasses, queuedBuilders);
+                processClass(classNode, registry, place, newClasses, queuedBuilders);
             }
 
             // Append companion builder classes after the walk (iterator

@@ -191,10 +191,6 @@ namespace analysis
                 if (scopes_.empty()) return;
                 auto& frame = scopes_.back();
 
-                // Heuristic for "is this a declaration": parser sets
-                // variableType for declarations, leaves it VOID for plain
-                // reassignments. As a safety net we also treat the first
-                // assignment to a name in this scope as a declaration.
                 const std::string& name = node->getVariableName();
                 if (name.empty()) return;
 
@@ -225,6 +221,12 @@ namespace analysis
                         }
                     }
                 }
+
+                // An assignment without a type declares nothing here: the name
+                // is an imported global or a static field (`A::on = true`),
+                // whose readers this walk does not see. (Only a function body,
+                // which it does not enter, infers a local from one.)
+                if (node->getVariableType() == value::ValueType::VOID && node->getClassName().empty()) return;
 
                 // Static and final modifier check — these are commonly
                 // top-level globals or class fields. Don't track them as
@@ -285,7 +287,7 @@ namespace analysis
             {
                 diagnostics::Suggestion rename;
                 rename.label = "rename to '_" + decl.name + "'";
-                rename.renderedHint = "help: prefix with '_' to mark intentionally unused";
+                rename.renderedHint = "prefix with '_' to mark intentionally unused";
                 rename.edits.push_back(diagnostics::TextEdit{
                     decl.nameLoc, decl.nameLoc, "_"
                 });

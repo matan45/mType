@@ -69,6 +69,7 @@ namespace vm::compiler::visitors
         void emitVariableDeclaration(ast::AssignmentNode* node);
         void emitVariableReassignment(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitStaticFieldStore(ast::AssignmentNode* node);
+        void emitSetStatic(const std::string& qualifiedName, ast::AssignmentNode* node);
         void emitLocalStore(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitFieldStore(ast::AssignmentNode* node);
         // A new local of the current frame, initialized from the value on the

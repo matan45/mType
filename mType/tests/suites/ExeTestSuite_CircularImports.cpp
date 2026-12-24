@@ -1,12 +1,7 @@
 #include "ExeTestSuite.hpp"
 
-#include "../testFramework/LibraryConsumerExe.hpp"
-#include "../testFramework/TestTempDir.hpp"
-#include "../../util/ExecutablePath.hpp"
+#include "../testFramework/CommandLineProject.hpp"
 
-#include <filesystem>
-#include <fstream>
-#include <map>
 #include <stdexcept>
 #include <string>
 
@@ -19,8 +14,8 @@ namespace tests::testSuite
 {
     namespace
     {
-        namespace fs = std::filesystem;
-        using Files = std::map<std::string, std::string>;
+        using testFramework::requireText;
+        using Files = testFramework::CommandLineProject::Files;
 
         std::string classIn(const std::string& name)
         {
@@ -30,44 +25,16 @@ namespace tests::testSuite
         const std::string kPrintA = "print(new A().n());\n";
 
         // A project in a folder of its own, with main.mt as its script.
-        class TempProject
+        class TempProject : public testFramework::CommandLineProject
         {
         public:
-            TempProject(const std::string& name, const Files& files)
-                : folder(testFramework::TestTempDir::path() / ("cycle_" + name))
+            TempProject(const std::string& name, const Files& files) : CommandLineProject("cycle_" + name, files)
             {
-                fs::remove_all(folder);
                 add("app.mtproj", "<Project Name=\"app\" Version=\"1.0.0\">\n"
                                   "<Source><Include>*.mt</Include></Source>\n<Output Directory=\"out\" />\n"
                                   "<Imports><SearchPath>library</SearchPath></Imports>\n</Project>\n");
-                for (const auto& [file, text] : files) add(file, text);
             }
-
-            std::string mType(const std::string& options, const std::string& file) const
-            {
-                const auto self = util::executablePath();
-                if (!self) throw std::runtime_error("SKIP: the path of mType is not known");
-                return testFramework::captureOutput("\"" + self->string() + "\" " + options + " \"" +
-                                                    (folder / file).string() + "\"");
-            }
-
-            bool has(const std::string& file) const { return fs::exists(folder / file); }
-
-        private:
-            void add(const std::string& name, const std::string& text) const
-            {
-                fs::create_directories((folder / name).parent_path());
-                std::ofstream(folder / name, std::ios::binary) << text;
-            }
-
-            fs::path folder;
         };
-
-        void requireText(const std::string& output, const std::string& expected, const std::string& command)
-        {
-            if (output.find(expected) != std::string::npos) return;
-            throw std::runtime_error("expected \"" + expected + "\" from " + command + ", got: " + output);
-        }
 
         // `at` is the place of the import that closes the circle.
         void requireCircular(const std::string& name, const Files& files, const std::string& import,

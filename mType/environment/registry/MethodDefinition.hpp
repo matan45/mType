@@ -73,6 +73,7 @@ namespace runtimeTypes::klass
         bool abstractMethod;  // NEW: Flag to indicate abstract method
         bool finalMethod;  // NEW: Flag to indicate final method (cannot be overridden)
         bool synthetic = false;  // MYT-274: compiler-synthesized method (e.g. auto hashCode/equals)
+        bool generated = false;  // MYT-743: written by an annotation (@Getter ...)
 
         // NEW: Annotations for this method
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
@@ -315,6 +316,10 @@ namespace runtimeTypes::klass
         // MYT-274: synthetic flag for compiler-generated methods
         bool isSynthetic() const { return synthetic; }
         void setSynthetic(bool s) { synthetic = s; }
+
+        // MYT-743: known while compiling only, for the source checks.
+        bool isGenerated() const { return generated; }
+        void setGenerated(bool g) { generated = g; }
 
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const { return annotations; }

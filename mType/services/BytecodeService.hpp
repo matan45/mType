@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 #include <unordered_map>
+#include "../diagnostics/Diagnostic.hpp"
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 #include "PendingAnnotationChecks.hpp"
@@ -89,12 +90,10 @@ namespace services
                        ScriptAPI* api = nullptr);
         ~BytecodeService();
 
-        // Compile source file to bytecode file
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-
-        // Compile source file with custom import configuration
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                          const ImportConfig& importConfig);
+        // Compile a source file to a bytecode file; returns the compiler's
+        // warnings, as a run of the source gives them.
+        std::vector<diagnostics::Diagnostic> compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                                           const ImportConfig& importConfig);
 
         // Load and execute a bytecode file. The caller keeps the returned program
         // alive: the VM and the ScriptAPI call into it after the run.

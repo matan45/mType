@@ -2,7 +2,6 @@
 #include "ScriptException.hpp"
 #include "../value/ValueType.hpp"
 #include <memory>
-#include <vector>
 #include <string>
 #include <variant>
 
@@ -24,17 +23,7 @@ namespace errors
     private:
         value::Value exceptionValue;  // The actual exception object/value thrown
         std::string exceptionTypeName; // Type name of the exception
-        std::vector<std::string> stackTrace; // Call stack at throw point
-
-    public:
-        explicit UserException(const value::Value& excValue,
-                              const std::string& typeName,
-                              const SourceLocation& loc = SourceLocation())
-            : ScriptException(describe(excValue, typeName), loc),
-              exceptionValue(excValue),
-              exceptionTypeName(typeName)
-        {
-        }
+        std::string detail; // messageOf(exceptionValue) when it was thrown
 
         /**
          * MYT-608: "User exception thrown: <Type>: <message>". The message is
@@ -42,14 +31,27 @@ namespace errors
          * uncaught exception says why it was thrown and error fixtures can pin
          * the reason, not just the type.
          */
-        static std::string describe(const value::Value& excValue, const std::string& typeName);
+        static std::string describe(const std::string& typeName, const std::string& message);
+
+        UserException(const value::Value& excValue, const std::string& typeName, const SourceLocation& loc,
+                      std::string message);
+
+    public:
+        explicit UserException(const value::Value& excValue,
+                              const std::string& typeName,
+                              const SourceLocation& loc = SourceLocation());
 
         /** The thrown value's message: its `message` field, a string payload, or "". */
         static std::string messageOf(const value::Value& excValue);
 
-        std::string getDetail() const
+        /**
+         * MYT-743: kept from the throw. Read from the object later it was ""
+         * for a subclass: an uncaught exception is reported when the classes
+         * are gone, and with them the parent's field.
+         */
+        const std::string& getDetail() const
         {
-            return messageOf(exceptionValue);
+            return detail;
         }
 
         const value::Value& getExceptionValue() const
@@ -60,21 +62,6 @@ namespace errors
         const std::string& getExceptionTypeName() const
         {
             return exceptionTypeName;
-        }
-
-        void setStackTrace(const std::vector<std::string>& trace)
-        {
-            stackTrace = trace;
-        }
-
-        const std::vector<std::string>& getStackTrace() const
-        {
-            return stackTrace;
-        }
-
-        void addStackFrame(const std::string& frame)
-        {
-            stackTrace.push_back(frame);
         }
 
         /**

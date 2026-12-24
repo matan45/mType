@@ -89,6 +89,11 @@ namespace vm::compiler::types
             const ast::SourceLocation& location
         ) const;
 
+        // Whether `left == right` compiles for operands of these types (a type
+        // that is not known, and null, compare with anything).
+        bool isEqualityComparable(value::ValueType leftType, const std::string& leftClassName,
+                                  value::ValueType rightType, const std::string& rightClassName) const;
+
         // Iterator type validation
         std::string validateAndExtractIterableElementType(
             const std::string& className,

@@ -1,8 +1,10 @@
 #include "ScriptInterpreter.hpp"
+#include "ScriptFileKind.hpp"
 #include <cstddef>
 #include <iostream>
 #include <filesystem>
 #include <memory>
+#include "../errors/FileException.hpp"
 #include "../errors/ParseException.hpp"
 
 #include "ImportManager.hpp"
@@ -109,6 +111,9 @@ namespace services
 
     bool ScriptInterpreter::tryLoadAmbientProject(const std::string& scriptPath)
     {
+        // The imports of a compiled program are resolved.
+        if (scriptFileKindOf(scriptPath) != ScriptFileKind::Source) return false;
+
         try
         {
             std::filesystem::path path(scriptPath);
@@ -139,6 +144,18 @@ namespace services
 
     void ScriptInterpreter::runScript(const std::string& filename)
     {
+        const ScriptFileKind kind = scriptFileKindOf(filename);
+        if (kind == ScriptFileKind::Bytecode)
+        {
+            runCompiledBytecode(filename);
+            return;
+        }
+        if (kind == ScriptFileKind::Library)
+        {
+            throw errors::FileException("'" + filename + "' is a library, not a program: add it to a project with " +
+                                        "<Package>, or load it with Library::load");
+        }
+
         try
         {
             auto [ast, importManager] = parseScriptFile(filename);
@@ -312,9 +329,7 @@ namespace services
         {
             // Pre-compiled bytecode and .mtcLib containers go through the
             // loader path; everything else is parsed from source.
-            const bool isMtc = filename.length() >= 4 && filename.substr(filename.length() - 4) == ".mtc";
-            const bool isMtcLib = filename.length() >= 7 && filename.substr(filename.length() - 7) == ".mtcLib";
-            if (isMtc || isMtcLib)
+            if (scriptFileKindOf(filename) != ScriptFileKind::Source)
             {
                 loadCompiledBytecode(filename);
                 return;

@@ -113,6 +113,8 @@ namespace tests::testSuite
         // === MYT-552: not wrapped ===
         addOutputVerificationTest("MYT-552 Reflection Errors Not Wrapped", passPath + "reflectionErrorsNotWrapped.mt");
         addOutputVerificationTest("MYT-552 Async Rejection Unwrapped", passPath + "invokeAsyncRejectionUnwrapped.mt");
+        addOutputVerificationTest("MYT-743 Async Target Fails With An Error Of The Run Time",
+                                  passPath + "myt743InvokeAsyncError_pass.mt");
         // "Without lib/reflect the original propagates" is host-driven since
         // MYT-555 (setupMyt555Tests).
 
