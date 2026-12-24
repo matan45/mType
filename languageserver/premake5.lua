@@ -180,7 +180,6 @@ project "mtype-language-server-lib"
         "../mType/ast/AccessModifier.cpp",
         "../mType/ast/GenericType.cpp",
         "../mType/ast/GenericTypeParameter.cpp",
-        "../mType/ast/GenericTypeSubstitutionContext.cpp",
         "../mType/ast/nodes/**/*.cpp",
         "../mType/ast/utils/GenericTypeConversionUtils.cpp",
         "../mType/ast/utils/InterfaceShape.cpp",
@@ -230,11 +229,6 @@ project "mtype-language-server-lib"
         -- mtclib path resolution (filesystem only — TransitiveDependencyLoader
         -- itself is stubbed in src/stubs/MtclibStub.cpp because it pulls in VM)
         "../mType/project/mtclib/MtcPathResolver.cpp",
-
-        -- Circular dependency detection
-        "../mType/circularDependency/CircularDependencyDetector.cpp",
-        "../mType/circularDependency/DependencyPatternAnalyzer.cpp",
-        "../mType/circularDependency/DependencyTypeUtils.cpp",
 
         -- Value system (minimal - only what's needed for parsing)
         "../mType/value/StringPool.cpp",

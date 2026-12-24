@@ -2,8 +2,6 @@
 
 #include "../value/ValueType.hpp"
 #include <cstddef>
-#include "../circularDependency/CircularDependencyDetector.hpp"
-#include "GenericTypeSubstitutionContext.hpp"
 #include <string>
 #include <vector>
 #include <variant>
@@ -213,29 +211,5 @@ namespace ast
         {
             return !equals(other);
         }
-
-        /**
-         * Creates a copy of this GenericType with type parameter substitutions
-         * @param substitutions Map from type parameter names to concrete types
-         * @return New GenericType with substitutions applied
-         */
-        std::shared_ptr<GenericType> substitute(
-            const std::unordered_map<std::string, std::shared_ptr<GenericType>>& substitutions) const;
-
-    private:
-        /**
-         * @brief Enhanced context for tracking substitution chains with robust circular dependency detection
-         */
-        using SubstitutionContext = GenericTypeSubstitutionContext;
-
-        /**
-         * Internal substitute method with comprehensive cycle detection
-         * @param substitutions Map from type parameter names to concrete types
-         * @param context Substitution context with chain tracking
-         * @return New GenericType with substitutions applied
-         */
-        std::shared_ptr<GenericType> substituteInternal(
-            const std::unordered_map<std::string, std::shared_ptr<GenericType>>& substitutions,
-            SubstitutionContext& context) const;
     };
 }
