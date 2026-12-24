@@ -71,6 +71,13 @@ namespace vm::optimization
         virtual int getPriority() const { return 0; }
 
         /**
+         * Whether a pass also applies this pattern from the last instruction to
+         * the first before its forward scan. For a pattern whose rewrite at one
+         * offset is cheaper once the later offsets are rewritten.
+         */
+        virtual bool isAppliedBackwardsFirst() const { return false; }
+
+        /**
          * Get a description of this optimization pattern
          */
         virtual std::string getDescription() const { return getName(); }
