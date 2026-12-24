@@ -120,6 +120,8 @@ namespace tests::testSuite
         // MYT-742: calls in a chain, and functions in a file.
         addOutputVerificationTest("MYT-742 Long Chains Of Calls", passPath + "longCallChains.mt");
         addMtcRoundTripTest("MYT-742 Long Chains Of Calls (.mtc)", passPath + "longCallChains.mt");
+        addOutputVerificationTest("MYT-742 String Switches Of Any Size", passPath + "largeStringSwitch.mt");
+        addMtcRoundTripTest("MYT-742 String Switches Of Any Size (.mtc)", passPath + "largeStringSwitch.mt");
         addCallbackTest("MYT-742 A Long Stream Pipeline Compiles Like Short Ones", "",
                         [](auto&) { checkCostsLikePieces("a pipeline of 10 map()", pipelines(1, 10), {pipelines(5, 2)}, 4); });
         addCallbackTest("MYT-742 A File With Many Functions Compiles In Linear Time", "", [](auto&) {

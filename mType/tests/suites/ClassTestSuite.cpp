@@ -1,4 +1,4 @@
-#include "ClassTestSuite.hpp"
+﻿#include "ClassTestSuite.hpp"
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -1106,7 +1106,7 @@ namespace tests::testSuite
         addOutputVerificationTest("Field Through Every Kind Of Receiver",
                         passPath + "knownFieldReceivers.mt");
 
-        // === MYT-742: parents declared after their children ===
+        // === MYT-742: parents declared after their children, many fields ===
         addTestFromFile("MYT-742 Abstract Method Of A Grandparent Declared Later",
                         errorPath + "abstractFromLaterGrandparent.mt",
                         TestType::ERROR_EXPECTED,
@@ -1121,6 +1121,10 @@ namespace tests::testSuite
                         errorPath + "inheritanceTooDeepChildrenFirst.mt",
                         TestType::ERROR_EXPECTED,
                         "Inheritance chain exceeds maximum depth");
+        addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",
+                        passPath + "manyFields.mt");
+        addMtcRoundTripTest("MYT-742 Equality Of Classes With Many Int Fields (.mtc)",
+                        passPath + "manyFields.mt");
 
         // === Which methods override (the warnings: DiagnosticsTestSuite) ===
         addOutputVerificationTest("Missing @Override Is Only A Warning",
