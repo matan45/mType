@@ -1199,5 +1199,12 @@ namespace tests::testSuite
             addTestFromFile("Super Field: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        // === A call without a receiver is checked against the method as it is declared ===
+        for (const std::string fixture : {"abstractMethodUnqualifiedCall", "abstractMethodSignatureOfParent"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
     }
 }

@@ -75,7 +75,7 @@ namespace vm::compiler::types
         {
             if (!isStatic)
             {
-                auto lookup = receiver->findInstanceMethodForCallNameCached(name, argCount);
+                auto lookup = receiver->findDeclaredMethodForCallName(name, argCount);
                 if (lookup.method && !lookup.method->isStatic())
                 {
                     return {lookup.method, lookup.definingClassName};
