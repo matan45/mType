@@ -1,6 +1,7 @@
 #include "ExpressionParser.hpp"
 #include <cstddef>
 #include <exception>
+#include <string_view>
 #include "LambdaParser.hpp"
 #include "TypeParser.hpp"
 #include "utilities/ParserUtils.hpp"
@@ -1138,53 +1139,33 @@ namespace parser
         }
     }
 
+    // `$"{a} {b}"` is parsed as `"" + a + " " + b`: the string in front makes
+    // each `+` a join, whatever the parts are (two numbers, a null box).
     std::unique_ptr<ASTNode> ExpressionParser::parseInterpolatedStringExpression()
     {
-        SourceLocation location = tokenStream.current().location;
-        bool hasConcatenation = false;
-
-        auto makePlus = [&](std::unique_ptr<ASTNode> left, std::unique_ptr<ASTNode> right)
+        const SourceLocation location = tokenStream.current().location;
+        const auto text = [&](std::string_view value)
         {
-            hasConcatenation = true;
+            return std::make_unique<StringNode>(std::string(value), location);
+        };
+        std::unique_ptr<ASTNode> result = text(tokenStream.current().stringValue);
+        const auto join = [&](std::unique_ptr<ASTNode> part)
+        {
             context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, tokenStream.current().location);
-            return std::make_unique<BinaryExpNode>(
-                std::move(left), TokenType::PLUS, std::move(right), location);
+            result = std::make_unique<BinaryExpNode>(std::move(result), TokenType::PLUS, std::move(part), location);
         };
 
-        std::string beginText = std::string(tokenStream.current().stringValue);
         tokenStream.advance();
-
-        std::unique_ptr<ASTNode> result;
-
-        if (!beginText.empty())
-        {
-            result = std::make_unique<StringNode>(beginText, location);
-        }
-
-        auto expr = context.parseExpression();
-
-        if (result)
-        {
-            result = makePlus(std::move(result), std::move(expr));
-        }
-        else
-        {
-            result = std::move(expr);
-        }
+        join(context.parseExpression());
 
         while (tokenStream.check(TokenType::INTERP_STRING_MIDDLE))
         {
-            std::string middleText = std::string(tokenStream.current().stringValue);
-            tokenStream.advance();
-
-            if (!middleText.empty())
+            if (!tokenStream.current().stringValue.empty())
             {
-                result = makePlus(std::move(result),
-                                  std::make_unique<StringNode>(middleText, location));
+                join(text(tokenStream.current().stringValue));
             }
-
-            expr = context.parseExpression();
-            result = makePlus(std::move(result), std::move(expr));
+            tokenStream.advance();
+            join(context.parseExpression());
         }
 
         if (!tokenStream.check(TokenType::INTERP_STRING_END))
@@ -1192,21 +1173,11 @@ namespace parser
             throw ParseException("Expected end of interpolated string",
                                  tokenStream.current().location);
         }
-
-        std::string endText = std::string(tokenStream.current().stringValue);
+        if (!tokenStream.current().stringValue.empty())
+        {
+            join(text(tokenStream.current().stringValue));
+        }
         tokenStream.advance();
-
-        if (!endText.empty())
-        {
-            result = makePlus(std::move(result),
-                              std::make_unique<StringNode>(endText, location));
-        }
-
-        if (!hasConcatenation)
-        {
-            result = makePlus(std::make_unique<StringNode>("", location), std::move(result));
-        }
-
         return result;
     }
 

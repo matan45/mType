@@ -35,6 +35,12 @@ namespace vm::compiler::visitors
                                   NumericWidening::isMixedIntFloat(left, right));
             return isFloat ? emission::ArithmeticSpecialization::FLOAT : emission::ArithmeticSpecialization::NONE;
         }
+
+        bool isEmptyText(ast::ASTNode* node)
+        {
+            const auto* text = dynamic_cast<ast::StringNode*>(node);
+            return text && text->getValue().empty();
+        }
     }
 
     void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
@@ -286,6 +292,15 @@ namespace vm::compiler::visitors
         {
             return false;
         }
+        // It only makes the chain a text. An interpolated string that starts
+        // with a hole has one (`$"{a}{b}"`).
+        if (isEmptyText(segments.front()))
+        {
+            segments.erase(segments.begin());
+        }
+        const bool isOneAdd = segments.size() == 2 &&
+            (ctx.typeInference.inferExpressionType(segments[0]) == value::ValueType::STRING ||
+             ctx.typeInference.inferExpressionType(segments[1]) == value::ValueType::STRING);
 
         // Compile each segment and push onto stack. None is an operation the
         // kept inferences are for, so they end here.
@@ -293,6 +308,11 @@ namespace vm::compiler::visitors
         for (auto* seg : segments)
         {
             seg->accept(ctx.visitor);
+        }
+        if (isOneAdd)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ADD, node);
+            return true;
         }
 
         // Emit STRING_BUILD with segment count
