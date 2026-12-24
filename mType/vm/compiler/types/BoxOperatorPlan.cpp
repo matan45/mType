@@ -2,6 +2,7 @@
 #include "TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
@@ -50,6 +51,7 @@ namespace vm::compiler::types
             {
                 return dynamic_cast<ast::VariableNode*>(right) || dynamic_cast<ast::NewNode*>(right) ||
                        dynamic_cast<ast::MemberAccessNode*>(right) ||
+                       dynamic_cast<ast::SuperMemberAccessNode*>(right) ||
                        dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(right) ||
                        dynamic_cast<ast::BinaryOpNode*>(right);
             }

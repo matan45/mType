@@ -23,6 +23,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
@@ -242,14 +243,8 @@ namespace vm::compiler::types
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
             // (`b.value` on a Bx<Num[]> is an array; it was unknown).
-            value::ValueType fieldType = value::ValueType::VOID;
-            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), &fieldType)) {
-                if (fieldType == value::ValueType::ARRAY ||
-                    ::types::TypeConversionUtils::hasArraySuffix(*fieldTypeName) ||
-                    fieldTypeName->find("Array<") == 0) {
-                    return value::ValueType::ARRAY;
-                }
-                return fieldType;
+            if (auto fieldType = receiverFieldType(className, memberAccess->getMemberName())) {
+                return *fieldType;
             }
             auto classDef = environment->findClass(className);
             if (classDef) {
@@ -385,6 +380,10 @@ namespace vm::compiler::types
 
         if (auto* memberAccess = dynamic_cast<ast::MemberAccessNode*>(node)) {
             return inferMemberAccessType(memberAccess);
+        }
+
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node)) {
+            return inferSuperFieldType(superField->getMemberName());
         }
 
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {

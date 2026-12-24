@@ -170,7 +170,8 @@ namespace vm::compiler::types
 
         // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
         // rooted at a bare field name of the current class (`f`, `f.g`) is
-        // spelled from `this`, so a check on `f` and a read of `this.f` meet.
+        // spelled from `this`, so a check on `f` and a read of `this.f` meet. So
+        // is `super.f`, unless the class declares a field `f` of its own.
         std::string canonicalNullKey(const std::string& key) const;
 
         // Returns true if the expression is the null literal, possibly wrapped in
@@ -205,6 +206,18 @@ namespace vm::compiler::types
                                                          value::ValueType* fieldType) const;
 
     private:
+        // The same as a value type, and as a class or array name ("" for a primitive).
+        std::optional<value::ValueType> receiverFieldType(const std::string& receiverType,
+                                                          const std::string& memberName) const;
+        std::string receiverFieldClassName(const std::string& receiverType, const std::string& memberName) const;
+
+        // `super.f` (TypeInferenceEngine_Super.cpp): the field as the `extends`
+        // clause sees it.
+        value::ValueType inferSuperFieldType(const std::string& fieldName) const;
+        std::string inferSuperFieldClassName(const std::string& fieldName) const;
+        bool inferSuperFieldNullable(ast::SuperMemberAccessNode* access) const;
+        std::string canonicalSuperKey(const std::string& key) const;
+
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
         const variables::VariableTracker& variableTracker;
@@ -477,8 +490,8 @@ namespace vm::compiler::types
                                   const std::string& receiverType, const std::string& ownerClass) const;
         bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                            const std::string& receiverType, const std::string& fieldName) const;
-        // `super.f` and `super.m(...)`, seen through the `extends` clause.
-        bool superMemberNullable(const ast::ASTNode* node) const;
+        // `super.m(...)`, seen through the `extends` clause.
+        bool superCallNullable(const ast::nodes::classes::SuperMethodCallNode& call) const;
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
         const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(

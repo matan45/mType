@@ -1,5 +1,4 @@
 #include "TypeInferenceEngine.hpp"
-#include "DeclaredParent.hpp"
 #include "NullConditionFacts.hpp"
 #include "NullFactKey.hpp"
 #include "NullableSpelling.hpp"
@@ -161,43 +160,6 @@ namespace vm::compiler::types
                memberTypeNullable(field->getUnifiedType()->toString(), receiverType, owner->getName());
     }
 
-    bool TypeInferenceEngine::superMemberNullable(const ast::ASTNode* node) const
-    {
-        auto parent = currentClassNode && environment ? declaredParentClass(*environment, *currentClassNode) : nullptr;
-        if (!parent)
-        {
-            return false;
-        }
-        const std::string self = currentClassNode->getClassName();
-        if (const auto* access = dynamic_cast<const ast::SuperMemberAccessNode*>(node))
-        {
-            return fieldNullable(parent, self, access->getMemberName());
-        }
-        const auto* call = dynamic_cast<const ast::nodes::classes::SuperMethodCallNode*>(node);
-        for (auto cls = parent; call && cls; cls = cls->getParentClass())
-        {
-            // The overload is not resolved here, so all of the arity must agree.
-            bool found = false;
-            for (const auto& method : cls->getAllInstanceMethodOverloads(call->getMethodName()))
-            {
-                if (method->getParameters().size() != call->getArgumentCount() + 1)
-                {
-                    continue;
-                }
-                if (!methodResultNullable(*method, self, cls->getName()))
-                {
-                    return false;
-                }
-                found = true;
-            }
-            if (found)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
     bool TypeInferenceEngine::awaitedValueNullable(ast::ASTNode* promise) const
     {
         if (inferExpressionNullable(promise))
@@ -302,6 +264,10 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::canonicalNullKey(const std::string& key) const
     {
         const std::string root = key.substr(0, key.find('.'));
+        if (root == "super")
+        {
+            return canonicalSuperKey(key);
+        }
         if (root == "this" || variableTracker.existsInFunction(root) || !currentClassFieldNullable(root))
         {
             return key;
@@ -378,10 +344,14 @@ namespace vm::compiler::types
             return false;
         }
 
-        if (dynamic_cast<ast::SuperMemberAccessNode*>(node) ||
-            dynamic_cast<ast::nodes::classes::SuperMethodCallNode*>(node))
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
         {
-            return superMemberNullable(node);
+            return inferSuperFieldNullable(superField);
+        }
+
+        if (auto* superCall = dynamic_cast<ast::nodes::classes::SuperMethodCallNode*>(node))
+        {
+            return superCallNullable(*superCall);
         }
 
         if (dynamic_cast<ast::BinaryOpNode*>(node) ||

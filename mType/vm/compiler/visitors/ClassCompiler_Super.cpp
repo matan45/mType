@@ -5,6 +5,7 @@
 #include "../overload/ConstructorSelector.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "../types/DeclaredParent.hpp"
+#include "../types/NullFactKey.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include <cstddef>
@@ -189,6 +190,7 @@ namespace vm::compiler::visitors
         {
             FieldStoreCheck(ctx).checkStore(parentType, memberName, node->getValue(), node->getLocation());
         }
+        ctx.nullNarrowing.invalidate(types::NullFactKey::ofSuperField(memberName));
         if (ctx.currentStatement != node)
         {
             // SUPER_SET_FIELD consumes the value; something reads it here.
