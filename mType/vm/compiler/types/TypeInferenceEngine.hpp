@@ -9,6 +9,7 @@
 #include "../variables/VariableTracker.hpp"
 #include "../variables/GlobalVariableRegistry.hpp"
 #include "../../../token/TokenType.hpp"
+#include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
 #include <string>
 #include <memory>
@@ -135,6 +136,12 @@ namespace vm::compiler::types
         // untyped.
         const bytecode::BytecodeProgram::FunctionMetadata* classMethodSignature(
             const std::string& resolvedName, size_t argCount) const;
+
+        // The function or static method a resolved call name ("f/int",
+        // "Cls::m/int$static") stands for: the program's, a native, or the
+        // signature of a linked library's. nullptr when it is unknown.
+        const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(const std::string& resolvedName,
+                                                                          size_t argCount) const;
 
         // MYT-597: the names of the method-level type parameters (`R` of
         // `function <R> drainTo(...)`) that same interface method declares,
@@ -518,6 +525,8 @@ namespace vm::compiler::types
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        mutable LibraryFunctionSignatures librarySignatures;
+
         void forgetInferences() const
         {
             typeMemo.clear();

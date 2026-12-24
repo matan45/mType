@@ -112,6 +112,19 @@ namespace vm::compiler::types
         return chosen->isFromLibrary() || program.getFunction(mangled) ? mangled : name;
     }
 
+    const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::calledFunction(
+        const std::string& resolvedName, size_t argCount) const
+    {
+        if (const auto* own = program.getFunction(resolvedName)) {
+            return own;
+        }
+        if (resolvedName.find("::") != std::string::npos) {
+            return classMethodSignature(resolvedName, argCount);
+        }
+        const auto functions = environment ? environment->getFunctionRegistry() : nullptr;
+        return functions ? librarySignatures.find(*functions, resolvedName) : nullptr;
+    }
+
     const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::findCallMetadata(
         ast::FunctionCallNode* funcCall) const
     {
@@ -120,7 +133,8 @@ namespace vm::compiler::types
         const auto& arguments = funcCall->getArguments();
         const size_t scope = callName.rfind("::");
         if (scope == std::string::npos || !environment) {
-            return findOverloadMetadata(callName, argCount, arguments);
+            const auto* own = findOverloadMetadata(callName, argCount, arguments);
+            return own ? own : calledFunction(callName, argCount);
         }
         const std::string methodName = callName.substr(scope + 2);
         auto classDef = environment->findClass(

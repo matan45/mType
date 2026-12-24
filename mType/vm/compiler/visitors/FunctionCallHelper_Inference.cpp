@@ -250,7 +250,7 @@ namespace vm::compiler::visitors
             return;
         }
 
-        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
+        const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
         if (!funcMetadata)
         {
             return;

@@ -47,3 +47,8 @@ class LibShop {
     public function async fetch(int n): Promise<Apple> { return new Apple(); }
     public function order(LibLoader<Apple> loader): Promise<Apple> { return loader.load(2); }
 }
+interface LibGrower { function grow(int n): Apple; }
+function libGrams(Apple a): int { return a.grams; }
+function libGrow(LibGrower grower): int { return grower.grow(3).grams; }
+function <T> libSame(T value): T { return value; }
+function <T> libPut(LibHolder<T> holder, T value): void { holder.set(value); }

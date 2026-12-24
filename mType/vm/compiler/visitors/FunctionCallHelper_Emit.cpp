@@ -137,7 +137,7 @@ namespace vm::compiler::visitors
             ctx.compileTimeValidator->validateFunctionExists(plainFunctionName, node->getLocation(), currentClassName);
         }
 
-        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
+        const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
 
         for (size_t i = 0; i < arguments.size(); ++i)
         {
