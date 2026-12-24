@@ -8,6 +8,12 @@
 
 namespace vm::jit
 {
+    namespace ic
+    {
+        struct FieldInlineCache;
+        struct MethodInlineCache;
+    }
+
     // GC safepoint polling counter. JIT-emitted code (JUMP_BACK back-edge,
     // self-recursive tail call) inlines the inc + threshold check and only
     // invokes jit_gc_safepoint() once per gc::config::GC_CHECK_INTERVAL
@@ -255,7 +261,12 @@ namespace vm::jit
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
-                             size_t argCount);
+                             size_t argCount,
+                             ic::MethodInlineCache* siteCache);
+
+    // The name a frame of `funcMetadata` shows, interned in the program that
+    // owns it.
+    uint32_t jitFrameNameId(const bytecode::BytecodeProgram& program, const void* funcMetadata);
 
     // MYT-315: direct JIT-to-JIT method dispatch. Called from the JIT emitter
     // after an inline shape guard has matched and the IC entry holds a non-null
@@ -270,7 +281,8 @@ namespace vm::jit
     // including the receiver (i.e. argCount + 1).
     // `calleeProgram` and `funcMetadata` must describe the program/function
     // that owns `cachedJit`; library callees must not run against the caller's
-    // constant pool.
+    // constant pool. `frameNameId` is the callee's name interned in that
+    // program (jitFrameNameId), so the call does not hash the name.
     //
     // Stores any thrown exception on ctx->pendingException (the same channel
     // jit_call_method_ic uses); the JIT caller's emit pattern is unchanged
@@ -279,7 +291,8 @@ namespace vm::jit
                                  const void* cachedJit,
                                  const bytecode::BytecodeProgram* calleeProgram,
                                  const void* funcMetadata,
-                                 size_t argCountPlusReceiver);
+                                 size_t argCountPlusReceiver,
+                                 uint32_t frameNameId);
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
@@ -379,11 +392,11 @@ namespace vm::jit
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
                      uint64_t ip);
     // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
-    // (TypeExecutor::castValueAt) with the error location at `ip`; a failed
+    // (TypeExecutor::castToBoundType) with the error location at `ip`; a failed
     // cast is stashed on ctx->pendingException.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex,
+                             uint32_t typeIndex,
                              uint64_t ip);
     // MYT-228: BIND_TYPE_ARGS JIT helper. Mirrors
     // TypeExecutor::handleBindTypeArgs — reads the operand vector inline
@@ -449,14 +462,16 @@ namespace vm::jit
     // and an access violation are the interpreter's exceptions, stored on
     // ctx->pendingException (they used to be thrown through JIT frames, or
     // the receiver was dereferenced unchecked).
+    // `cache` is the site's cache, or null when the code was compiled without
+    // feedback.
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

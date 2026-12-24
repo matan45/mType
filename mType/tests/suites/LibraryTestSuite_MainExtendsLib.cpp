@@ -41,6 +41,7 @@ namespace tests::testSuite
             {"lambdas", "lambdas: 20 6\n"},
             {"annotations", "annotations: 16 failed default failing\n"},
             {"libraryOnLibrary", "libraryOnLibrary: C5B6A1 132\n"},
+            {"openCasts", "openCasts: true false\n"},
             {"hotLoop", "hotLoop: 20000 20000 100 260000\n"},
         };
 

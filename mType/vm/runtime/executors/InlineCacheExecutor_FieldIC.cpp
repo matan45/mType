@@ -65,13 +65,7 @@ namespace vm::runtime
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
 
         const auto field = objectExecutor->bindField(instr, *instance, fieldName);
-        if (field.definition->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            auto accessContext = objectExecutor->createAccessContext(field.owner->getName(), false);
-            validation::AccessValidator::validateFieldAccess(
-                fieldName, field.definition->getAccessModifier(), accessContext);
-        }
-
+        objectExecutor->requireFieldAccess(field, fieldName);
         context.stackManager->push(field.read(*instance));
 
         // Populate IC for non-static fields (access was validated above).
@@ -150,13 +144,7 @@ namespace vm::runtime
             return;
         }
 
-        if (field.definition->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            auto accessContext = objectExecutor->createAccessContext(field.owner->getName(), true);
-            validation::AccessValidator::validateFieldAccess(
-                fieldName, field.definition->getAccessModifier(), accessContext);
-        }
-
+        objectExecutor->requireFieldAccess(field, fieldName);
         field.write(*instance, newValue);
         context.stackManager->push(newValue);
 

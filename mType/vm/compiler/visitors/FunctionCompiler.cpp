@@ -134,13 +134,17 @@ namespace vm::compiler::visitors
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
 
+        const bool isAsyncVoidFunction = node->getIsAsync() && returnTypeStr == "Promise<void>";
         auto* body = node->getBodyPtr();
         if (body)
         {
             // Without a return at its end the call ran on into the code
             // behind the function.
-            validation::ReturnPathValidator::validateMethodReturns(
-                body, node->getReturnType(), returnTypeStr, node->getName(), node->getLocation(), "Function");
+            if (!isAsyncVoidFunction)
+            {
+                validation::ReturnPathValidator::validateMethodReturns(
+                    body, node->getReturnType(), returnTypeStr, node->getName(), node->getLocation(), "Function");
+            }
 
             // MYT-608: no null fact from outside holds in the body.
             types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
@@ -156,7 +160,6 @@ namespace vm::compiler::visitors
 
         // Implicit return for void / Promise<void> functions.
         bool isVoidFunction = (node->getReturnType() == value::ValueType::VOID);
-        bool isAsyncVoidFunction = (node->getIsAsync() && returnTypeStr == "Promise<void>");
 
         if (isVoidFunction || isAsyncVoidFunction)
         {

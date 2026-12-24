@@ -15,8 +15,8 @@ std::vector<diagnostics::Diagnostic> BoundAnalyzer::analyze(const Document& doc)
         std::vector<diagnostics::Diagnostic> out;
         vm::compiler::validation::TypeUseBoundsPass pass(
             *doc.environment,
-            [&out](const vm::compiler::types::BoundViolation& violation, const ast::SourceLocation& location) {
-                out.push_back(diagnostics::fromException(errors::TypeException(violation.message(), location)));
+            [&out](const vm::compiler::types::TypeArgumentViolation& violation, const ast::SourceLocation& location) {
+                out.push_back(diagnostics::fromException(errors::TypeException(violation.message, location)));
             });
         for (const auto& node : doc.ast) pass.run(node.get());
         return out;

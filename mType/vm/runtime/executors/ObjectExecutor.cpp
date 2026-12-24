@@ -158,6 +158,14 @@ namespace vm::runtime
         return "";
     }
 
+    bool ObjectExecutor::runsInClass(const std::string& className) {
+        // Compared where it is: a field access asks this.
+        if (!context.callStack.empty() && !context.callStack.back().definingClassName.empty()) {
+            return context.callStack.back().definingClassName == className;
+        }
+        return getCurrentClassName() == className;
+    }
+
     bool ObjectExecutor::isSubclass(const std::string& derivedClass, const std::string& baseClass) {
         if (derivedClass.empty()) return false;
         auto currentClass = environment->getClassRegistry()->findClass(derivedClass);
@@ -189,6 +197,8 @@ namespace vm::runtime
     }
 
     void ObjectExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) {
+        // A class may use its own fields: nearly every access needs no context.
+        if (field.isPublic() || runsInClass(field.owner->getName())) return;
         validation::AccessValidator::validateFieldAccess(
             fieldName, field.definition->getAccessModifier(), createAccessContext(field.owner->getName(), false));
     }

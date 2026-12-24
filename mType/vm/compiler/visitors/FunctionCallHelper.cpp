@@ -73,7 +73,7 @@ namespace vm::compiler::visitors
 
     bool FunctionCallHelper::setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName)
     {
-        const auto* funcMetadata = ctx.program.getFunction(functionName);
+        const auto* funcMetadata = ctx.typeInference.calledFunction(functionName, node->getArgumentCount());
         // `functionName` can be a resolved overload ("f/Bx<Num>",
         // "Cls::m/T$static"); messages name the function as written.
         const std::string& displayName = node->getFunctionName();
@@ -205,10 +205,8 @@ namespace vm::compiler::visitors
         else
         {
             // MYT-721: inside a class too (the last registered overload ran there).
-            bool hasGenericTypeArgs = node->hasGenericTypeArguments();
-            std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
             resolvedFunctionName = overloadResolver->resolveFunctionOverload(
-                functionName, arguments, node->getLocation(), hasGenericTypeArgs, genericTypeArgs);
+                functionName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
         bool hasGenericBindings = setupGenericTypeBindings(node, resolvedFunctionName);
@@ -216,7 +214,7 @@ namespace vm::compiler::visitors
         // PHASE 3: cache resolved return type for generic functions while bindings are active.
         if (hasGenericBindings)
         {
-            const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
+            const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
             if (funcMetadata && !funcMetadata->genericTypeParameters.empty())
             {
                 std::string returnType = funcMetadata->returnType;

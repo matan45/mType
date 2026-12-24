@@ -171,6 +171,8 @@ namespace vm::runtime
         releaseRetiredState();
     }
 
+    // Compiled code and the inline caches go together: the code holds the
+    // address of its caches, so neither may be retired without the other.
     void VirtualMachine::dropCompiledState()
     {
         if (jitCodeCache) jitCodeCache->retireAll();

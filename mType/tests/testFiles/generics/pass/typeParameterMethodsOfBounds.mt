@@ -47,7 +47,7 @@ function <Key extends Comparable<Key>> larger(Key a, Key b): Key {
 
 function <Num extends Int> plusOne(Num n): int { return n.getValue() + 1; }
 
-print(new Both<Item, Item>(new Item()).show());
+print(new Both<Item>(new Item()).show());
 print(new Chain<Item, Item>(new Item()).show());
 print(new Any<Item>(new Item()).show());
 print(new Any<Int>(new Int(5)).show());

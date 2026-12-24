@@ -78,6 +78,8 @@ namespace vm::jit
                       "Fix B raw-memcpy assumes sizeof(Value) is 8-byte aligned");
         constexpr size_t numQWords = valueSize / 8;
 
+        s.frameExtent.useLocals(localsBaseSlot + std::max(callee.localCount, callee.parameterCount));
+
         const size_t total = callee.parameterCount;  // includes implicit `this`
         for (size_t i = 0; i < total; ++i)
         {

@@ -167,7 +167,8 @@ namespace vm::jit
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
-                             size_t argCount)
+                             size_t argCount,
+                             ic::MethodInlineCache* siteCache)
     {
         if (ctx->pendingException)
             return;
@@ -241,7 +242,8 @@ namespace vm::jit
                 return;
             }
 
-            ic::MethodInlineCache& cache = ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
+            ic::MethodInlineCache& cache = siteCache
+                ? *siteCache : ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
 
             // Fast path: monomorphic / polymorphic / wide-tier shape match.
             // MEGAMORPHIC also consults the cache; lookup() walks the wide tier
@@ -315,10 +317,13 @@ namespace vm::jit
                         // callArgs[0] is already the receiver and [1..argCount]
                         // are the args — same layout jit_call_method_direct
                         // expects (argCount+1 params).
+                        if (entry->frameNameId == UINT32_MAX)
+                            entry->frameNameId = jitFrameNameId(*entry->program, entry->funcMetadata);
                         jit_call_method_direct(ctx, directTarget,
                                                 entry->program,
                                                 entry->funcMetadata,
-                                                argCount + 1);
+                                                argCount + 1,
+                                                entry->frameNameId);
                         return;
                     }
 
@@ -399,10 +404,9 @@ namespace vm::jit
                                     codeCache->lookup(entry.program->id(), entry.qualifiedName));
                             }
                         }
-                        // Re-fetch the cache reference immediately before the
-                        // write. Nested CALL_METHODs in jit_call_method above
-                        // may have inserted new entries and rehashed methodCaches;
-                        // the captured reference is not pointer-stable across that.
+                        // Looked up again: the call above may have retired the
+                        // table `cache` is in, and the entry belongs to the
+                        // table of the programs loaded now.
                         ic::MethodInlineCache& freshCache =
                             ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
                         freshCache.addEntry(entry);

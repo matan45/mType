@@ -11,6 +11,8 @@
 
 namespace vm::compiler::visitors
 {
+    class LambdaTarget;
+
     /**
      * Compiles function-related nodes to bytecode
      * Handles: functions, function calls, returns, native functions, lambdas
@@ -37,6 +39,12 @@ namespace vm::compiler::visitors
         void validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue);
         // The value of a `return;`: every call leaves one on the stack.
         void emitBareReturnValue(ast::ReturnNode* node);
+        // Throws where `return <value>;` has nothing to return to: `resultType`
+        // is void, or the frame is a constructor's.
+        void requireReturnsValue(ast::ASTNode* node, const std::string& resultType) const;
+        // Throws when `returnValue` is known not to be a Promise, where the
+        // frame has to return one and is not async.
+        void requirePromise(ast::ASTNode* node, ast::ASTNode* returnValue, const std::string& returnType) const;
 
         // Phase 4: Auto-boxing helper for return statements
         bool tryEmitReturnAutoBoxing(ast::ASTNode* returnValue);
@@ -62,7 +70,8 @@ namespace vm::compiler::visitors
         std::vector<variables::VariableTracker::LocalVariable> visibleScopeVariables() const;
         std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables(
             ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& visibleVars);
-        std::vector<std::string> setupLambdaFrame(ast::LambdaNode* node,
+        // `target` is the method the lambda implements, null where that is not known.
+        std::vector<std::string> setupLambdaFrame(ast::LambdaNode* node, const LambdaTarget* target,
                              const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                              const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                              const std::string& lambdaFuncName);
@@ -82,8 +91,9 @@ namespace vm::compiler::visitors
         void preRegisterLambda(ast::LambdaNode* node, const std::string& lambdaFuncName, size_t lambdaStart);
         // The result of a lambda, checked and converted like any return value.
         void compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result);
-        void requireLambdaResult(const ast::LambdaNode* node) const;
-        void compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability);
+        void requireLambdaResult(const ast::LambdaNode* node, const LambdaTarget& target) const;
+        void compileLambdaBody(ast::LambdaNode* node, const LambdaTarget* target,
+                               analysis::CaptureStability stability);
         std::vector<std::string> lambdaLocalNames(size_t& localCount) const;
         void registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,
                                     size_t lambdaStart, size_t lambdaEnd, std::vector<std::string> parameterTypes,

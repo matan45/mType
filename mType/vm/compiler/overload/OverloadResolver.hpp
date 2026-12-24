@@ -4,6 +4,7 @@
 #include <string>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include "../../../value/ParameterType.hpp"
 #include "../../../value/ValueType.hpp"
@@ -100,6 +101,7 @@ namespace vm::compiler::overload
         // candidate or this scope declares it (never by its spelling: a
         // two-letter class like `Bx` is a class).
         using TypeParameterNames = std::unordered_set<std::string>;
+        using TypeBindings = std::unordered_map<std::string, std::string>;
 
         // The type parameters of `classDef` and its ancestors (the scope of
         // its methods' parameter types).
@@ -107,49 +109,55 @@ namespace vm::compiler::overload
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef);
 
         /**
-         * Resolve method overload from candidates
+         * The overload a call runs (MYT-744: one rule for the call and for the
+         * inference of its type).
+         * - Without explicit type arguments: the best of the overloads that
+         *   name no type parameter; when none of these takes the arguments,
+         *   the best of the generic ones.
+         * - With type arguments: the best of the overloads with as many type
+         *   parameters, whose parameter types are read with the arguments
+         *   (`Fn<T>` is `Fn<Int>` in `go<Int>(...)`).
          *
-         * @param candidates Vector of method candidates with same name
+         * @param candidates The overloads
          * @param argumentTypes Actual argument types at call site
-         * @param sourceLocation Source location for error reporting
+         * @param typeArguments Explicit type arguments, empty when there are none
          * @return Resolution result with selected overload or ambiguity information
          */
         static OverloadResolutionResult<runtimeTypes::klass::MethodDefinition> resolveMethodOverload(
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const ast::SourceLocation& sourceLocation,
+            const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
-        /**
-         * Resolve method overload using argument type names
-         */
-        static OverloadResolutionResult<runtimeTypes::klass::MethodDefinition> resolveMethodOverload(
-            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
-            const std::vector<std::string>& argumentTypeNames,
-            const ast::SourceLocation& sourceLocation,
-            const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
-
-        /**
-         * Resolve function overload from candidates
-         */
         static OverloadResolutionResult<runtimeTypes::global::FunctionDefinition> resolveFunctionOverload(
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const ast::SourceLocation& sourceLocation,
+            const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
+        // The overloads with `count` type parameters. When there is none, all of
+        // them: the check of the call's type arguments then names the mistake.
+        template<typename T>
+        static std::vector<std::shared_ptr<T>> withTypeParameterCount(
+            const std::vector<std::shared_ptr<T>>& overloads, size_t count)
+        {
+            std::vector<std::shared_ptr<T>> matching;
+            for (const auto& overload : overloads) {
+                if (overload->getGenericTypeParameters().size() == count) {
+                    matching.push_back(overload);
+                }
+            }
+            return matching.empty() ? overloads : matching;
+        }
+
         /**
-         * Resolve function overload using argument type names
+         * A declared parameter type as the ranking compares it: with `bindings`
+         * ({T: Int}) put in, and an array named as one (a free function's
+         * `Apple[]` is recorded as a class of that name).
          */
-        static OverloadResolutionResult<runtimeTypes::global::FunctionDefinition> resolveFunctionOverload(
-            const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
-            const std::vector<std::string>& argumentTypeNames,
-            const ast::SourceLocation& sourceLocation,
-            const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
+        static value::ParameterType boundParameter(value::ParameterType parameter, const TypeBindings& bindings);
 
         /**
          * Analyze conversion required for a single parameter
@@ -191,6 +199,33 @@ namespace vm::compiler::overload
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters);
 
+        // The `Apple[]` of an `Apple[][]`.
+        static value::ParameterType elementType(const value::ParameterType& array);
+
+        // MYT-744: a lambda fits an interface with one method that takes as
+        // many parameters; a type parameter and Object take any, and rank behind.
+        static ParameterConversion lambdaConversion(
+            size_t parameterCount,
+            const value::ParameterType& parameterType,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
+        template<typename T>
+        static OverloadResolutionResult<T> resolveCall(
+            const std::vector<std::shared_ptr<T>>& candidates,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const std::vector<std::string>& typeArguments,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
+        static bool isTypeParameter(const std::string& typeName, const environment::Environment& environment,
+                                    const TypeParameterNames* typeParameters);
+
+        // Whether the overload has type parameters, or names one of its class.
+        template<typename T>
+        static bool isGeneric(const std::shared_ptr<T>& candidate, const environment::Environment& environment,
+                              const TypeParameterNames* typeParameters);
+
         /**
          * Match a candidate definition against argument types
          */
@@ -198,6 +233,7 @@ namespace vm::compiler::overload
         static CandidateMatch matchCandidate(
             const std::shared_ptr<T>& candidate,
             const std::vector<value::ParameterType>& argumentTypes,
+            const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
@@ -208,6 +244,7 @@ namespace vm::compiler::overload
         static std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> filterViableCandidates(
             const std::vector<std::shared_ptr<T>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
+            const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 

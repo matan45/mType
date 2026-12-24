@@ -7,6 +7,7 @@
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
 #include "../runtime/utils/ClasslessObjectMethods.hpp"
+#include "../runtime/utils/LambdaObjectMethods.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -56,15 +57,14 @@ namespace vm::jit
         const value::Value& receiver = ctx->callArgs[0];
         if (!value::isLambda(receiver) || !ctx->vm) return false;
 
-        value::Value result;
-        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
+        const bool answered = vm::runtime::utils::LambdaObjectMethods::isObjectCall(rawMethodName) &&
+            vm::runtime::utils::LambdaObjectMethods::tryInvoke(
                 receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
-                ctx->vm->getEnvironment(), result))
+                ctx->vm->getEnvironment(), ctx->returnValue);
+        if (!answered)
         {
-            auto lambda = value::asLambda(receiver);
-            result = ctx->vm->invokeLambda(lambda, &ctx->callArgs[1], argCount);
+            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver), &ctx->callArgs[1], argCount);
         }
-        ctx->returnValue = std::move(result);
         ctx->hasReturnValue = true;
         return true;
     }

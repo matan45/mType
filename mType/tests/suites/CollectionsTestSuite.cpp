@@ -1157,6 +1157,9 @@ namespace tests::testSuite
             addOutputVerificationTest(std::string("Native Store ") + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(std::string("Native Store ") + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
+        // MYT-745: every kind of key, with removal, growth and iteration order.
+        addOutputVerificationTest("MYT-745 Native Store Key Kinds", passPath + "myt745NativeStoreKeys.mt");
+        addMtcRoundTripTest("MYT-745 Native Store Key Kinds (.mtc)", passPath + "myt745NativeStoreKeys.mt");
         addCallbackTest("Native Store Released For A Key It Cannot Hold",
                         passPath + "nativeStoreBootstrap.mt",
                         [](services::ScriptAPI& api) { checkForeignKeyReleasesStore(api); });
@@ -1257,6 +1260,8 @@ namespace tests::testSuite
                                   passPath + "mapToString.mt");
         addOutputVerificationTest("MYT-573 List equals Across Implementations",
                                   passPath + "listEqualsAcrossImplementations.mt");
+        addOutputVerificationTest("MYT-741 equals Across Type Arguments",
+                                  passPath + "equalsAcrossTypeArguments.mt");
         addOutputVerificationTest("MYT-573 Set equals Is Unordered",
                                   passPath + "setEqualsUnordered.mt");
         addOutputVerificationTest("MYT-573 Map equals With Native And User Keys",

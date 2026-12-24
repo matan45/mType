@@ -82,7 +82,8 @@ private:
     std::vector<SignatureInfo> functionSignatures(const Resolution& at, const analysis::CallSite& site) const;
     std::vector<SignatureInfo> methodSignatures(const Resolution& at, const analysis::CallSite& site) const;
     std::vector<SignatureInfo> constructorSignatures(const Resolution& at, const analysis::CallSite& site) const;
-    std::string receiverType(const Resolution& at, const std::string& receiverText) const;
+    static std::string enclosingType(const Resolution& at, const std::string& thisOrSuper);
+    static std::vector<std::string> receiverTypes(const Resolution& at, const std::string& receiverText);
 
     DocumentManager* documentManager_;
     std::unique_ptr<CompletionScopeProvider> scopes_;

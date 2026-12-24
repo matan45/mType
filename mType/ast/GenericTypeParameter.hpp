@@ -13,7 +13,7 @@ namespace ast
     struct GenericTypeParameter
     {
         std::string name;                    // e.g., "T", "E", "K", "V"
-        std::vector<std::string> constraints; // Future: for bounded generics like "T extends SomeClass"
+        std::vector<std::string> constraints; // bounds: {"A", "B"} for "T extends A, T extends B"
         errors::SourceLocation location;    // Source location for error reporting
 
         /**
@@ -44,7 +44,7 @@ namespace ast
 
         /**
          * Gets a string representation of this type parameter.
-         * @return String like "T" or "T extends Comparable"
+         * @return String like "T", "T extends A" or "T extends A, T extends B"
          */
         std::string toString() const;
 

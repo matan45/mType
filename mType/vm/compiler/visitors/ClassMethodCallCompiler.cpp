@@ -112,8 +112,7 @@ namespace vm::compiler::visitors
             return types::ObjectMethodFallback::callNameOnTypeParameter(*ctx.env, receiverTypes, methodName, argCount);
         }
         return overloadResolver->resolveInstanceMethodOverload(
-            receiverType, methodName, node->getArguments(), node->getLocation(),
-            node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+            receiverType, methodName, node->getArguments(), node->getLocation(), node->getGenericTypeArguments());
     }
 
     void ClassCompiler::validateTypeParameterMethod(const std::string& typeParameter,
@@ -162,8 +161,7 @@ namespace vm::compiler::visitors
             return;  // Object's equals, which takes any object
         }
         const std::string resolved = overloadResolver->resolveInstanceMethodOverload(
-            boxClass, methodName, arguments, node->getLocation(),
-            node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+            boxClass, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
         if (resolved.find("::") != std::string::npos)
         {
             paramValidator->validateMethodParameters(methodName, resolved, arguments, node->getLocation());
@@ -195,9 +193,7 @@ namespace vm::compiler::visitors
             // type arguments (MYT-224) so the resolver can substitute them into
             // declared parameter types before the unification check.
             std::string resolvedMethodName = overloadResolver->resolveStaticMethodOverload(
-                className, methodName, arguments, node->getLocation(),
-                node->hasGenericTypeArguments(),
-                node->getGenericTypeArguments());
+                className, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
 
             // PHASE 4: Validate generic type arguments
             if (node->hasGenericTypeArguments())

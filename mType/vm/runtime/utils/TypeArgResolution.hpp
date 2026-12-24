@@ -1,14 +1,13 @@
 #pragma once
 // MYT-228: shared runtime helper for resolving a type-parameter name
 // against a single CallFrame. Used by:
-//   - TypeExecutor::resolveTypeParameter — full call-stack walk; checks
-//     each frame in turn via this helper.
+//   - TypeExecutor::boundTypeName — the type a cast or `isClassOf` in the
+//     running frame names, for the interpreter and the JIT's helpers.
 //   - TypeExecutor::handleBindTypeArgs — forward-from-caller resolution
 //     for valueKind=ForwardFromCaller; consults the caller frame only
 //     (callStack.back() before pushCallFrame).
-//   - JIT helpers in vm/jit/JitHelpers_Objects.cpp (jit_cast_typeparam,
-//     jit_instanceof_typeparam, jit_bind_type_args) — same logic, called
-//     from the JIT-emitted helper sites.
+//   - jit_bind_type_args in vm/jit/ — same logic, called from the
+//     JIT-emitted helper site.
 //
 // The previous implementation duplicated this two-source walk in five
 // places. Centralising it here keeps the precedence rule consistent

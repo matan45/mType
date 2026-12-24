@@ -1,0 +1,17 @@
+function yes no no no
+subclass yes no
+alone yes no
+nested yes no no
+interface yes no
+row yes2 no yes3 no
+grid yes2 no no
+boxes yes4 no
+method yes no
+static yes no
+class yes yes no yes no
+class yes yes no yes no
+class yes yes no yes no
+constructor no no
+inferred empty
+Cannot cast Box<Apple> to Box<Pear>: incompatible types in inheritance hierarchy
+cannot cast Apple[] to Pear[]

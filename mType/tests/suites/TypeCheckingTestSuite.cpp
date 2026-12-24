@@ -278,7 +278,8 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Type Bounds Multiple Violation Error",
                         errorPath + "typeBoundsMultipleViolation_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "does not satisfy 'T extends Cloneable'");
         addTestFromFile("Type Bounds Upper Violation Error",
                         errorPath + "typeBoundsUpperViolation_error.mt",
                         TestType::ERROR_EXPECTED,

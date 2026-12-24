@@ -71,8 +71,7 @@ namespace vm::runtime
         // Static binding: a Parent-typed receiver sees Parent's slot, even when
         // the runtime instance is a Child that shadows the field.
         const auto field = bindField(instr, *instance, fieldName);
-        auto accessContext = createAccessContext(field.owner->getName(), false);
-        validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
+        requireFieldAccess(field, fieldName);
         context.stackManager->push(field.read(*instance));
     }
 
@@ -132,8 +131,7 @@ namespace vm::runtime
         if (field.storeWouldReassign(*instance)) {
             utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
         }
-        auto accessContext = createAccessContext(field.owner->getName(), true);
-        validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
+        requireFieldAccess(field, fieldName);
         field.write(*instance, newValue);
         context.stackManager->push(newValue);
     }

@@ -84,10 +84,24 @@ function <T extends Animal> talk(T one): string {
 }
 ```
 
+Several bounds are written by repeating the type parameter, one bound after the other. It stays one type parameter, so a use takes one type argument, which must satisfy every bound:
+
+```mtype
+class Label<T extends Named, T extends Sized> {
+    private T one;
+    public constructor(T one) { this.one = one; }
+    public function text(): string { return this.one.name() + this.one.size(); }
+}
+
+Label<Box> label = new Label<Box>(box); // Box implements Named, Sized
+```
+
+A repeated name without a further bound (`<T, T>`), or one that does not directly follow (`<T extends Named, U, T extends Sized>`), is a compile error.
+
 To call a method that only some type arguments have, test and cast first:
 `if (one isClassOf Animal) { Animal a = (Animal) one; ... }`.
 
-Every type written in a program is checked against the bounds of the class or interface it instantiates: `extends` and `implements` clauses, `new`, casts, and member, parameter, return and variable types.
+Every type written in a program is checked against the number and the bounds of the type parameters of the class or interface it instantiates: `extends` and `implements` clauses, `new`, casts, and member, parameter, return and variable types.
 
 ```mtype
 class Pear { }

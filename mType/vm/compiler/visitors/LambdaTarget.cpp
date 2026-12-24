@@ -6,12 +6,19 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
     using ::types::TypeConversionUtils;
+
+    namespace
+    {
+        const std::string UNCHECKED = "auto";
+    }
 
     std::optional<LambdaTarget> LambdaTarget::of(const CompilerContext& ctx, const ast::LambdaNode& lambda)
     {
@@ -29,6 +36,7 @@ namespace vm::compiler::visitors
         {
             return std::nullopt;
         }
+        target.interfaceName = expected.getBaseClassName();
         if (expected.hasGenericArguments())
         {
             const auto arguments = expected.extractGenericArguments();
@@ -48,22 +56,45 @@ namespace vm::compiler::visitors
 
     std::string LambdaTarget::returnType(const CompilerContext& ctx, const ast::LambdaNode& lambda) const
     {
-        static const std::string unknown = "auto";
         if (!signature->returnType)
         {
-            return unknown;
+            return UNCHECKED;
         }
         std::string type = resolve(signature->returnType);
-        const bool isPromise = type.rfind("Promise<", 0) == 0;
-        if (type == "void" || isPromise != lambda.getIsAsync() || !isKnownType(ctx, type))
+        const bool isPromise = ::types::BuiltinPromise::isNamedBy(type, ctx.env.get());
+        const bool isAsync = lambda.getIsAsync();
+        if (isAsync && !(isPromise && type.find('<') != std::string::npos))
         {
-            return unknown;
+            return asyncReturnType(ctx, type, lambda);
+        }
+        if (!isKnownType(ctx, type))
+        {
+            // Of a Promise<T> with T not known here, that it is a Promise is.
+            return isPromise && !isAsync ? "Promise" : UNCHECKED;
         }
         if (signature->returnNullable && !TypeConversionUtils::isNullableType(type))
         {
             type += "?";
         }
         return type;
+    }
+
+    std::string LambdaTarget::asyncReturnType(const CompilerContext& ctx, const std::string& type,
+                                              const ast::LambdaNode& lambda) const
+    {
+        if (type == "void")
+        {
+            return type;  // nobody waits for it
+        }
+        const std::string plainType = TypeConversionUtils::stripNullable(type);
+        if (plainType != "Object" && isKnownType(ctx, plainType) &&
+            !::types::BuiltinPromise::isNamedBy(plainType, ctx.env.get()))
+        {
+            throw errors::TypeException("An async lambda returns a Promise, but '" + signature->name + "' of '" +
+                                            interfaceName + "' returns " + type,
+                                        lambda.getLocation());
+        }
+        return UNCHECKED;
     }
 
     types::ExpectedTypeContext LambdaTarget::resultContext(const std::string& returnType, const ast::ASTNode* result)

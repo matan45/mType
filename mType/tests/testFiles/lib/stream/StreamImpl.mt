@@ -1046,7 +1046,8 @@ class NaturalOrderComparator<T> implements Comparator<T> {
         if (!(b isClassOf Comparable)) {
             throw new ClassCastException("Stream.sorted: element " + b.toString() + " does not implement Comparable");
         }
-        Comparable<T> left = (Comparable<T>) a;
+        // Raw: a Dog of a Stream<Dog> may be a Comparable<Animal>.
+        Comparable<T> left = (Comparable) a;
         return left.compareTo(b);
     }
 }

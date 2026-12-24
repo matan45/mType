@@ -32,5 +32,7 @@ void registerMyt556CompletionTests(LspTestHarness& harness);
 void registerMyt718CompletionTests(LspTestHarness& harness);
 // MYT-724 — completion on a Promise<T> (CompletionHandlerTestSuite_Myt724.cpp).
 void registerMyt724CompletionTests(LspTestHarness& harness);
+// MYT-744 — the result of an overloaded call (CompletionHandlerTestSuite_Myt744.cpp).
+void registerMyt744CompletionTests(LspTestHarness& harness);
 
 } // namespace mtype::lsp::test

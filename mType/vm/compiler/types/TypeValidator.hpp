@@ -163,7 +163,6 @@ namespace vm::compiler::types
 
         // Helper methods for validateAssignment
         std::string normalizeArrayType(const std::string& type) const;
-        bool validatePromiseTypeAssignment(const std::string& varClassName, const std::string& valueClassName) const;
         void validateObjectTypeAssignment(const std::string& varClassName, const std::string& valueClassName,
                                           const ast::SourceLocation& location) const;
         void validatePrimitiveToObjectAssignment(value::ValueType varType, const std::string& varClassName,

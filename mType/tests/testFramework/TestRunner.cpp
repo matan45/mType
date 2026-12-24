@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include "../../vm/jit/JitFrameExtent.hpp"
 #include "../../vm/jit/JitJoinState.hpp"
 
 namespace tests::testFramework
@@ -38,11 +39,17 @@ namespace tests::testFramework
         std::cout.flush();
         
         const uint64_t inconsistentJoins = vm::jit::inconsistentJoinCount();
+        const uint64_t frameEscapes = vm::jit::frameEscapeCount();
         testCase.execute();
         if (vm::jit::inconsistentJoinCount() != inconsistentJoins)
         {
             testCase.failPassed("The JIT found paths that reach one instruction with different operand stacks "
                                 "(JitCompiler_Joins.cpp, refuseInconsistentJoin).");
+        }
+        if (vm::jit::frameEscapeCount() != frameEscapes)
+        {
+            testCase.failPassed("The JIT emitted code that reaches outside its frame "
+                                "(JitFrameExtent.cpp, closeFrame).");
         }
         executedTests.push_back(&testCase);
         
