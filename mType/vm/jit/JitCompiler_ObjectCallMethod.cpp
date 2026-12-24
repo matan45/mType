@@ -91,13 +91,19 @@ namespace vm::jit
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
+        auto* siteCache = s.typeFeedback
+            ? &s.typeFeedback->getICTable().getMethodIC(s.program.siteKey(s.currentIP)) : nullptr;
+        Gp cacheReg = cc.new_gp64();
+        cc.mov(cacheReg, reinterpret_cast<uint64_t>(siteCache));
+
         InvokeNode* callInv;
         cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_method_ic),
-                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t>());
+                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t, void*>());
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, ipReg);
         callInv->set_arg(2, miReg);
         callInv->set_arg(3, acReg);
+        callInv->set_arg(4, cacheReg);
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
@@ -168,17 +174,20 @@ namespace vm::jit
         cc.mov(metaReg, reinterpret_cast<uint64_t>(funcMetadata));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCountPlusReceiver));
+        Gp nameReg = cc.new_gp64();
+        cc.mov(nameReg, static_cast<int64_t>(jitFrameNameId(*calleeProgram, funcMetadata)));
         InvokeNode* dcInv;
         cc.invoke(Out(dcInv),
                   reinterpret_cast<uint64_t>(jit_call_method_direct),
                   FuncSignature::build<void, JitContext*, const void*,
                                        const bytecode::BytecodeProgram*,
-                                       const void*, size_t>());
+                                       const void*, size_t, uint32_t>());
         dcInv->set_arg(0, s.ctxPtr);
         dcInv->set_arg(1, cjReg);
         dcInv->set_arg(2, progReg);
         dcInv->set_arg(3, metaReg);
         dcInv->set_arg(4, acReg);
+        dcInv->set_arg(5, nameReg);
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
     }

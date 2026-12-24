@@ -305,18 +305,14 @@ namespace value
 
         bool isHeapTag() const noexcept
         {
-            switch (tag_)
-            {
-            case ValueType::STRING:
-            case ValueType::OBJECT:
-            case ValueType::VALUE_OBJECT:
-            case ValueType::ARRAY:
-            case ValueType::LAMBDA:
-            case ValueType::PROMISE:
-                return true;
-            default:
-                return false;
-            }
+            // One bit per tag: a switch here compiles to an indirect jump, in
+            // every copy and destruction of a Value.
+            static_assert(static_cast<uint32_t>(ValueType::STRING_INLINE) < 32, "every tag needs a bit in the mask");
+            constexpr auto bit = [](ValueType tag) { return 1u << static_cast<uint32_t>(tag); };
+            constexpr uint32_t heapTags = bit(ValueType::STRING) | bit(ValueType::OBJECT) |
+                bit(ValueType::VALUE_OBJECT) | bit(ValueType::ARRAY) |
+                bit(ValueType::LAMBDA) | bit(ValueType::PROMISE);
+            return (heapTags >> static_cast<uint32_t>(tag_)) & 1u;
         }
 
         // The reference this Value owns, or nullptr.

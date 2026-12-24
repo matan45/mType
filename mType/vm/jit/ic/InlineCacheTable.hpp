@@ -8,6 +8,11 @@
 namespace vm::jit::ic
 {
     // Keyed by site (MYT-719): the programs of a VM share one table.
+    //
+    // Compiled code holds the address of its sites' caches (MYT-745). A cache
+    // keeps its address while the table grows, and it must live as long as the
+    // code: caches and compiled code are retired and released together, by
+    // VirtualMachine::dropCompiledState and releaseRetiredState.
     class InlineCacheTable
     {
     public:
@@ -25,7 +30,7 @@ namespace vm::jit::ic
         TypeFeedback& getTypeFeedback(bytecode::SiteKey site);
         bool hasTypeFeedback(bytecode::SiteKey site) const;
 
-        // Invalidate all caches (e.g., on class redefinition)
+        // Resets all caches where they are (e.g., on class redefinition)
         void invalidateAll();
 
         // MYT-315: zero every MethodICEntry.cachedJit that points to `evictedJit`.
@@ -34,15 +39,12 @@ namespace vm::jit::ic
         // holding dangling function pointers that the JIT direct-call emitter
         // would call into. The argument is `const void*` because MethodICEntry
         // stores the pointer opaquely; the caller passes the raw JitFunction
-        // value reinterpret-cast to `const void*`.
+        // value reinterpret-cast to `const void*`. Retired caches count too:
+        // retired code that still runs may have looked the function up since.
         void clearCachedJitForFunction(const void* evictedJit);
 
-        // Clear everything
-        void clear();
-
-        // MYT-719: empties the table like clear(), but keeps the entries alive
-        // until releaseRetired(): a compiled caller up the native stack can
-        // hold a reference into one.
+        // MYT-719: empties the table, but keeps the caches alive until
+        // releaseRetired(): compiled code up the native stack uses them.
         void retireAll();
         void releaseRetired() { retired.clear(); }
 
@@ -55,6 +57,8 @@ namespace vm::jit::ic
             SiteMap<MethodInlineCache> methodCaches;
             SiteMap<TypeFeedback> typeFeedbackMap;
         };
+
+        static void clearCachedJit(Tables& tables, const void* evictedJit);
 
         Tables tables;
         std::vector<std::unique_ptr<Tables>> retired;
