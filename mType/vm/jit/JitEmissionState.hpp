@@ -107,11 +107,9 @@ namespace vm::jit
         std::unordered_map<size_t, asmjit::x86::Vec> invariantFloatLocals;
         std::unordered_map<size_t, SlotType> localTypes;
         bool compileFailed = false;
-        // MYT-148: when compileFailed is set during OSR emission, record which
-        // gate tripped so compileLoopOSR can mark the loop profile with a
-        // diagnosable reason. Ignored by function-level compilation.
-        OSRBailoutReason osrBailoutReason = OSRBailoutReason::NONE;
-        uint8_t osrBailoutOpcode = 0;
+        // The opcode being emitted: when compileFailed is set, the one that
+        // failed, for --jit-stats (MYT-148, MYT-738).
+        uint8_t emittedOpcode = 0;
         size_t currentIP = 0;
         std::unordered_map<size_t, asmjit::Label> labels;
 

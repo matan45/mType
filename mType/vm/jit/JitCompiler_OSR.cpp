@@ -165,12 +165,7 @@ namespace vm::jit
     {
         for (size_t ip = loopStartOffset; ip <= loopEndOffset && !s.compileFailed; ++ip)
         {
-            if (!checkOpStackFloor(s))  // MYT-646
-            {
-                if (s.osrBailoutReason == OSRBailoutReason::NONE)
-                    s.osrBailoutReason = OSRBailoutReason::CODEGEN_FAILURE;
-                break;
-            }
+            if (!checkOpStackFloor(s)) break;  // MYT-646
             auto labelIt = s.labels.find(ip);
             if (labelIt != s.labels.end())
             {
@@ -202,22 +197,11 @@ namespace vm::jit
             dropDeadHints(s);
             const auto& instr = program.getInstruction(ip);
             s.currentIP = ip;
+            s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
 
-            uint8_t opByte = static_cast<uint8_t>(instr.opcode);
-
-            if (emitCoreOps(s, instr)) continue;
-            if (emitArithmeticOps(s, instr)) continue;
-            if (emitControlFlowOps(s, instr, osrExit)) continue;
-            if (!emitObjectOps(s, instr)) s.compileFailed = true;
-
-            // If any of the emitters set compileFailed without attaching a
-            // specific reason, record a generic CODEGEN_FAILURE so the
-            // profile still gets a non-NONE reason.
-            if (s.compileFailed && s.osrBailoutReason == OSRBailoutReason::NONE)
-            {
-                s.osrBailoutReason = OSRBailoutReason::CODEGEN_FAILURE;
-                s.osrBailoutOpcode = opByte;
-            }
+            const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
+                                 emitControlFlowOps(s, instr, osrExit) || emitObjectOps(s, instr);
+            if (!handled) s.compileFailed = true;
         }
     }
 
@@ -257,8 +241,7 @@ namespace vm::jit
                            frame.usesBoxedTypes, localCount, frame.localStride,
                            0, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
                            /*invariantFloatLocals=*/{}, localTypes, false,
-                           OSRBailoutReason::NONE, 0,
-                           0, labels, program,
+                           /*emittedOpcode=*/0, 0, labels, program,
                            typeFeedback, {}, backEdges};
         s.inlineFieldICHits = inlineFieldICHits;
         s.inlineFieldICMisses = inlineFieldICMisses;
@@ -330,10 +313,8 @@ namespace vm::jit
         if (joinFacts.changed) return false;
         if (s.compileFailed)
         {
-            outReason = (s.osrBailoutReason == OSRBailoutReason::NONE)
-                         ? OSRBailoutReason::CODEGEN_FAILURE
-                         : s.osrBailoutReason;
-            outOffendingOpcode = s.osrBailoutOpcode;
+            outReason = OSRBailoutReason::CODEGEN_FAILURE;
+            outOffendingOpcode = s.emittedOpcode;
             return false;
         }
 
