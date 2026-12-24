@@ -73,15 +73,6 @@ namespace vm::jit
                 return false;
             }
         }
-        // MYT-302/MYT-324: OSR's linear stack/boxed-slot model is unsafe
-        // for a bool condition whose forward branch contains a helper call.
-        // Emitting the skipped helper region can corrupt OSR state on
-        // Windows and exit silently. Keep this forward conditional/helper-
-        // call shape in the VM until OSR grows label-local stack-state
-        // merge support.
-        if (hasForwardConditionalCallRegion(program, loopStartOffset, loopEndOffset,
-                                            outOpcode))
-            return false;
         if (hasArrayDeadStoreSentinelLoopShape(program, loopStartOffset, loopEndOffset) ||
             hasGlobalArrayLoopShape(program, loopStartOffset, loopEndOffset))
         {

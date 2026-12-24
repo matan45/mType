@@ -27,5 +27,7 @@ namespace tests::testSuite
                                   passPath + "jitShapeDeadStoreIndex.mt");
         addOutputVerificationTest("MYT-738 Compiled Loops Over A Global Array",
                                   passPath + "jitShapeGlobalArrayInLoop.mt");
+        addOutputVerificationTest("MYT-738 Compiled Loop With Calls In A Branch",
+                                  passPath + "jitShapeCallsInBranch.mt");
     }
 }
