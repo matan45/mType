@@ -2,6 +2,334 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — what to do when upgrading (MYT-737 to MYT-745)
+
+The sections below, up to "null does not reach a non-null class type", belong together. Before using this version:
+
+* **Recompile** `.mtc` and `.mtcLib` files and rebuild exes: the bytecode format is 22. Files of format 21 and older are refused. Compile files made with an earlier build of this version again, too.
+* **Expect new compile errors** where the program failed at run time, or gave a wrong result, before. The most frequent ones:
+  * a condition that is no `bool` or `Bool`: `if (object)`, `if (isReady())` without `await`
+  * a constructor without `: super(...)` when the parent has only constructors with parameters
+  * an operator on a value that may be `null`; `==` and `!=` need no check
+  * a `? :` whose branches have no common type, or of which one does not fit
+  * a plain value where a `Promise` is asked for, and a lambda whose result does not fit its interface
+  * two functions with the same name and parameter types, two fields of one name, two equal `case` labels
+  * a wrong number of type arguments; `<T extends A, T extends B>` takes one
+  * a variable that is read after its block or `switch`, and an `import` inside a function or a block
+* **Behaviour that changed without an error:**
+  * the target of `a[i++] += x` is evaluated once
+  * a `switch` on an `Int` takes the case with its value
+  * `(String) o` and `(string) o` of another object throw a `ClassCastException`
+  * `$"{a}{b}"` joins two numbers as text
+  * an object of an unloaded library throws an `IllegalStateException` when it is called
+* **Windows:** the Release programs have a native stack of 8 MB, as on Linux and macOS, the Debug ones of 16 MB. Generate the project files again (premake).
+
+## Unreleased — programs and libraries with different classes, compiled files (MYT-737, MYT-739)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A class that a program and a `.mtcLib` both have, with the same declaration but another method body or initial value | Accepted without a word. Each side runs its own version of the methods, and a static field starts with the library's value | The build still accepts it and prints warning MT-W2003. It names the library, the classes and the source file to build both with. Two libraries that differ from each other are reported too. White space, comments and line endings do not count, and an unchanged standard library gives no warning | MYT-737 |
+| Warnings in `--compile` and `--build` | MT-W2001 (unused variable) and MT-W2002 (missing `@Override`) were printed by a run only | Printed by every build, each one once, also when several files import the same file. A warning does not fail the build | MYT-737 |
+| `--build --lib` when nothing seemed to change | A library was left as it was ("Compiled: 0 files") when only a file outside the project had changed, such as one from a search path | Built again when any imported file, the project's name or version, a linked package or the version of mType has changed | MYT-737 |
+| Help line of a warning | `= help: help: add '@Override' ...` | `= help: add '@Override' ...` | MYT-737 |
+| `mType script.mtc` | The bytecode was read as a script: "Unexpected character" | Runs the compiled script and prints what its source prints. `--run-cached` may be left out, and every option works with a `.mtc` file: `--debug`, `--profile`, `--gc-stats`, `--jit-stats`, `--benchmark`, before or after the file name | MYT-739 |
+| `--run-cached` | Printed "Loading cached bytecode...", the number of instructions and classes, and "Executing bytecode..." | Prints only what the program prints. **Behaviour change** for tools that read those lines | MYT-739 |
+| A compiled file in the wrong place | Running a `.mtcLib`, compiling a `.mtc` or importing one gave "Unexpected character" | The error says what the file is, and for an import where it is imported | MYT-739 |
+| Damaged compiled files | A `.mtc`, a `.mtcLib` or a built program that was cut off or had a changed byte could crash mType, run for minutes, end with "bad allocation" or run wrong code. | Loading stops with one error: "Could not load app.mtc: The compiled file is damaged or incomplete: ... Compile it again." The file carries a checksum, and what the program uses as an index is checked once when it is loaded. | MYT-739 |
+| Loading compiled files |  | A large `.mtc` loads about a quarter faster (20 MB: 336 instead of 467 ms), with the checks above. | MYT-739 |
+| Warning MT-W2003 (other code in a library) | Reported for a class with the same code when a member had the name of an import alias, or when one of the files wrote out a default modifier (`private int x;` for `int x;`). | Neither counts as other code. | MYT-737 |
+
+What to do when upgrading: a new MT-W2003 means that a library and the program hold different versions of a file; build both with the same one. Tools that compare the output of `--run-cached` need new expected texts.
+
+## Unreleased — errors say where they happened (MYT-743)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Run-time errors | Many had no place and no calls: errors of operators and native functions, exceptions the run time raises (null pointer, cast, index) | All have the place, the source line and the calls that led there. The command line prints the calls | MYT-743 |
+| Stack traces of compiled (hot) code | The calls inside of it were missing: those that the JIT built into their caller, those a function made of itself, and the ones after them had the place of another line | The same lines and places as with `--no-jit`, at no cost while nothing is thrown. Two differences remain (docs/limitations.md): a function whose `return` calls itself with `int`, `float` or `bool` values runs as a loop and has one line, and a runaway recursion ends at another depth | MYT-743 |
+| An exception that `await` passes on | Reported at the `await` | Reported where it was thrown. The last line of the trace, "awaited at", has the place of the `await` | MYT-743 |
+| Uncaught exceptions | An exception of a class of your own lost its message: only the type was printed | Type, message, place of the `throw` and the calls | MYT-743 |
+| Lines of a stack trace | Calls without arguments, constructors, lambdas and calls into a library had no place or one in another file; overloaded functions in a `.mtc` had no parameter types; the last line said `1:1` of the first import | Every line names the function and the place it was called from, in the right file. The last line names the script. **Behaviour change** for code that reads the text of `getStackTrace()` | MYT-743 |
+| Errors in `async` functions | A run-time error kept its text only: no code, place or calls | All three are kept. Behind `Method.invoke` it is a `RuntimeException` with the plain message | MYT-743 |
+| Programs of `--build --exe` | An uncaught error had a form of its own and named a temporary file | The same report as from source, with the names of the source files. Where the source is not there, the report leaves the source line out | MYT-743 |
+| Generated code (Lombok annotations, `@Proxyable`) | A compile or run-time error in it had no place | It has the place of the annotation, or of the field or class it stands on. Generated methods get no MT-W2002 | MYT-743 |
+| Compile errors without a place | `break` and `continue` outside a loop, a `case` of another type, circular field initialization, arguments that disagree about a type parameter | The place is given. A missing import is `MT-E6002: File does not exist` at the `import` | MYT-743 |
+| Two fields of one name in a class (breaking) | The second replaced the first, without an error | Compile error at the second one, also for a static or `final` field beside an instance field. The editor reports it too. A field of the parent class may be declared again, as before | MYT-743 |
+| Unused variables (MT-W2001) | A store to a static field (`A::on = true`) or to an imported global counted as an unused variable | No warning | MYT-743 |
+| Error text of files with Windows line endings | An empty line after the source line | Gone | MYT-743 |
+| Projects with a scoped name | `<Project Name="@scope/lib">` could not be built with `--lib` or `--exe`: "File does not exist: ..._mtype_bundle_@scope/lib_123.mt". | It builds; the file is `@scope/lib.mtcLib` in the output folder. | MYT-743 |
+| Import of a folder | `import * from "./modules";` was reported without a place. | At the import, like a missing file. | MYT-743 |
+| Errors in generated accessors | An error in a getter, setter or builder made by an annotation of the class (`@Data`, `@Getter`, `@Setter`, `@Builder`) was shown at the annotation, whichever field it was about. | At the field. An annotation on the field itself is still the place. | MYT-743 |
+
+What to do when upgrading:
+
+* Rename or remove the second of two fields with one name. The second one was in effect until now.
+* Tools that compare the text of a stack trace need new expected texts.
+
+Tests: fixtures for each row (names with myt743 or duplicateField), command line tests for `.mtc` files, built programs, builds and rebuilt libraries, the class fingerprint (line endings, comments, aliases, optimizer, library against program), and a language server test for duplicate fields.
+
+## Unreleased — compiled code gives the interpreter's results, and compiles more (MYT-738)
+
+The JIT refused to compile loops and functions of certain shapes, because programs with them went wrong. The causes are found and fixed, so the refusals are gone. Those bugs gave wrong results or crashes in other programs too, at the default settings; `--no-jit` was right.
+
+The second part concerns both `--no-jit` and compiled code: what `finally`, `break`, `continue` and `return` do together, and values that statements left behind in memory. Its fixes are in the bytecode, so `.mtc` and `.mtcLib` files have to be built again.
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Calls of small functions from hot code | A small function that reads or writes a static field, or creates a lambda, was built into the calling loop without those parts: wrong numbers, "Instance method not found" (for example `Streams::fromIterable(xs).filter(...)` in a hot loop), or a crash | Right. Static fields are compiled now; a function with a lambda is called instead of built in | MYT-738 |
+| Values from a global, a field, an iterator or a call | In compiled code, such a value used directly as an array index, as an array size or as a condition could be read from the wrong place: wrong elements, "Array index out of bounds", the wrong branch | Read right everywhere | MYT-738 |
+| Array length | `while (...) { ... a.length ...; a = b; }` kept using the length of the first array | The length of the array that `a` holds | MYT-738 |
+| `Float` objects | In compiled code `equals`, `lessThan` and `greaterThan` were always false, `lessThanOrEqual` and `greaterThanOrEqual` always true | Right | MYT-738 |
+| For-each over a subclass of `ArrayList` | "Cannot access private field 'data' of class 'ArrayList'" once the function with the loop was compiled for an `ArrayList` | Works | MYT-738 |
+| Loops that always end early | A loop inside another loop whose body always ends in a `return` or a `break` (`for (...) { for (...) { return a; } }`) could end the process with an access violation once it was compiled, in a function, at the top level or in a small function called from a loop. A text variable after the loops was enough | Right | MYT-738 |
+| What is compiled | Never compiled: conditions with three or more `\|\|` or `&&` in a loop, several returns of objects from a loop, loops over global arrays, calls inside an `if` of a loop, loops with a `throw`, loops of an async function with a `return`, and code that uses `Class::field` | Compiled | MYT-738 |
+| Array index and size (breaking) | `a["1"]`, `a[1.5]`, `a[true]`, `a[null]` and `new int["3"]` compiled and used the bits of the value: a random element, "bad allocation". `a[boxed]` with an `Int` did the same | An `Int` is unboxed. Any other type, and an `Int?` that is not checked for `null`, is a compile error (MT-E2007) | MYT-738 |
+| Strings | A function or loop with a `+` chain of three or more parts and a string in it (`"x=" + x + ";"`) always ran interpreted | Compiled, also when it is built into its caller. A chain of more than 256 parts still runs interpreted | MYT-738 |
+| Static fields | Every read and write looked the class and the field up by name | The name is looked up once, in both tiers; loading, unloading or replacing a class starts anew. A loop over static fields runs about 1.5 times as fast interpreted, and, being compiled now, about 9 times as fast as before | MYT-738 |
+| `break`, `continue` and `return` around `finally` | A `break` of a loop or a `switch` inside a `try` with `finally` left the whole `try`, not only the loop. Through two nested `try` statements the outer `finally` was skipped, or the program stopped with "Local variable slot out of bounds" | `finally` runs exactly once on every way out, the innermost first | MYT-738 |
+| Exceptions around `finally` | While an exception was on its way, a `try` inside the `finally` cut the `finally` short, or the exception was lost. One that a `break` or `continue` in the `finally` had dropped came back at the next `try` | The `finally` runs to its end, then the exception goes on. An exception, `return`, `break` or `continue` that leaves the `finally` itself replaces it | MYT-738 |
+| Lambdas and `await` inside a `try` | The `return` of a lambda ran the `finally` around the lambda, and the program could stop with "slot index … exceeds per-frame limit". An `await` in the `try` or `catch` could leave out the `finally` | Right | MYT-738 |
+| Memory after exceptions | Every exception that was caught in a function or script that went on running kept about 1.4 KB until that function returned: 2 GB after 1.5 million of them | Nothing is kept: 9 MB | MYT-738 |
+| Loops after a caught exception, a for-each or a `super(...)` | Such a statement could leave a value behind, and then no later loop of the same function was compiled | Compiled | MYT-738 |
+| `close()` of an iterator | A `return` out of a for-each did not close the iterator. A for-each in compiled code lost an exception that `close()` threw. A `close()` that uses `this` and has no variables of its own failed with "Local variable slot out of bounds: 0" | A `return` closes it, like the end of the loop and `break`: the value of the `return` is computed first, a `finally` in the loop runs before `close()`, one around the loop after it. An exception of `close()` reaches the script, as with `--no-jit`; `close()` runs like any method | MYT-738 |
+| `+` with objects | `new String("s") + 1.5` and `point + 1.5` were typed float ("cannot assign float to string"), and with an `int` or an object on the other side they had no type at all, so `int n = point + 1;` compiled and put a text into `n`. A lambda + a number failed at run time | A `string` for every object that is no number (a `String`, a `Bool`, an object of your own class, a lambda), whatever the other side is, also with `+=` | MYT-738 |
+| Operators of `Bool` and `String` objects (breaking) | `Bool + Bool`, `String - String`, `Bool * 2` compiled and failed when the line ran ("Instance method not found: add"); `true + new Bool(false)` gave the text "truefalse" | The compile error of `true + true` and `"a" - "b"` | MYT-738 |
+| `+` with a value that may be `null` (breaking) | `n + 1` and `n += 1` with a `String?` or an object of a nullable type compiled and failed with "Invalid binary operation" when `n` was `null` | A compile error: check for `null` first. Beside a `string`, `null` is still a text (`"n = " + n`) | MYT-738 |
+| Objects that are used in one function only | `string s = o + 1;` or `$"{o}{o}"` failed with "Invalid binary operation" when `o` was created in the same function and never left it. A class of your own named `Bool` counted as true there even when it held false. A `toString()` that stores its object in a field crashed the program later | Where an object is created makes no difference | MYT-738 |
+| `--jit-stats` | A function that failed while it was compiled had no reason | Every failure names the instruction | MYT-738 |
+| JIT debugging |  | `--jit-threshold=N` and `--osr-threshold=N` set after how many calls or iterations code is compiled; with 2 and 3 nearly all of a program runs compiled (website, Architecture / JIT) | MYT-738 |
+| `mType --help` | `--jit-threshold=N` and `--osr-threshold=N` were missing. | Listed, also in the CLI reference. | MYT-738 |
+
+What to do when upgrading:
+
+* **Expect a new compile error** where the text of an object `+` something goes to a variable, parameter or result of another type, `Object` included. Declare it `string`.
+* **Expect a new compile error** where a side of `+` may be `null` and the other is no `string`. Check it for `null`, or start with a string: `"" + n + 1`.
+* An iterator with a `close()` now gets that call also when a `return` leaves the loop.
+* **Expect a new compile error** where an array index or size is not an `int` or `Int`. Convert it (`a[(int) f]`), or check the `Int?` for `null` first.
+* A hot loop that calls a small function with static fields can still be slower than before: it was fast because it skipped them.
+
+The note in docs/limitations.md that some stream pipelines can hang in compiled code (MYT-254) is removed: pipelines of 1 to 64 elements were run with their loops compiled, and none hangs.
+
+Tests: 113 new ones in both tiers (names start with "MYT-738"), among them the code editor that was written in mType, run without a window; the whole test suite with `--jit-threshold=2 --osr-threshold=3`.
+
+## Unreleased — assignments, switch and match, operators on boxes, interpolated strings (follow-ups of MYT-738)
+
+| Area | Before | Now |
+|---|---|---|
+| Compound assignment | `target op= value` evaluated its target twice, once to read and once to store: `a[i++] += 7` left `i` at 2 and changed another element, `next().total += 1` called `next` twice. | The target is evaluated once, before the value, as in Java and C#: `+=`, `-=`, `*=`, `/=` and `%=` on fields, array elements of any shape and fields of elements, in functions, lambdas and async code. An `Int` as the index is unboxed once (`a[next()] += 1`). Plain targets (`x`, `this.x`, `a[i]`, `m[i][j + 1]`) compile to the same instructions as before. **Behaviour change** for code that relied on the second evaluation |
+| Assignment as a value | `y = (row[i()].v = f())` called `f` before `i`, while the same assignment as a statement called `i` first | The target is evaluated before the value in both |
+| Assignment as a value | `int y = (a[i] = 5)`, `a = b[0] = c[0] = 9`, `print(Counter::n = 3)` and `print(super.v = 4)` gave `null` or a wrong value: the store left nothing to read | The value of an assignment is the value that was stored, whatever the target |
+| Assignment as a value | An assignment had no type: `string s = (count = 5);` compiled and put an `int` into a `string` | It has the type of its target, so this is a compile error. An assignment of a value that may be null counts as nullable. (breaking) |
+| `for` | An assignment to an array element or a static field as the update (`for (...; a[0] += 1)`) broke the loop at run time ("Local variable slot out of bounds") | Works |
+| `++` and `--` | `points[i].x++` on an array of value objects and `super.count++` were compile errors, although `points[i].x += 1` and `super.count += 1` worked | Both work, prefix and postfix |
+| `switch`, `match` | A box never matched a primitive label: `switch (new Int(2)) { case 2: }` ran `default`. The same for `Bool` and `Float`, for a box as the label, and for a `float` with an `int` label | A label matches when `value == label` is true: a box matches the primitive it holds, an `int` the same `float`. **Behaviour change**: such a `switch` now takes the case it names |
+| `switch`, `match` | - | A value that is null matches `case null` and nothing else, so without that label `default` runs. There is no exception |
+| `switch`, `match` | A label that can never match was refused only between two primitives, and never in a `match`: `switch (new Int(2)) { case "two": }` compiled | The rule of `==` for every label: a string on an `Int`, a number or a string on an `Object` or a `T`, a class on an unrelated class are compile errors, located at the label. (breaking) |
+| `match` | `case limit -> { ... }` with a variable as the pattern was read as a lambda and did not parse | A variable, or any expression without an assignment, is a value pattern |
+| Language server | The call hierarchy listed the calls in the target of a compound assignment twice | Once |
+| `switch` | A variable declared in a `switch` with string labels stayed declared after it: a second `int n` in the same function was "already defined", and at the top level the code after the `switch` could read it | The body of every `switch` is a scope of its own. Code that read such a variable after the `switch` no longer compiles. (breaking) |
+| `switch`, `match` | Two equal labels compiled and the second one was dead code; of two `default` a `switch` ran the last and a `match` the first | Compile errors at the second one, which say where the first is: "Duplicate case label: the case on line 4, column 18 has the same value", "Duplicate 'default': the first one is on line 8, column 13". Labels are compared as the `switch` compares them, so `1` and `1.0` are equal. Only literals and `null` are compared, not variables and constants, whose value the compiler does not know. (breaking) |
+| `super.field` | It had no type: `bool b = super.v;` compiled and put an `int` into a `bool`, and an assignment to it was not checked | It has the type, class and nullability its field is declared with, for reading, assigning, compound assignment and as a value, with the null checks of `this.field`. (breaking) |
+| `==`, `!=` | A null `Int?` compared with a primitive failed at run time: "Cannot call method 'equals' on null object" | A comparison never fails: null equals only null, for `Int`, `Float`, `Bool` and `String`, on both sides. `n == 2` is false and `n != 2` is true for a null `n`. **Behaviour change** for code that caught the exception |
+| Operators | `n + 1`, `n < 2`, `n += 1` with an `Int?` and `s + "x"` with a `String?` compiled and failed at run time with the name of a method nobody called | A compile error as for a method call on it: "Cannot apply '<' to a nullable operand. Add a null check (if (x != null) { ... }) or change the operand's declared type to non-nullable." (breaking) |
+| Lambda | `by -> x += by` and `v -> total = v` were "Invalid assignment target"; only a block could assign | An assignment or a compound assignment can be the body: the value for an interface that returns one, a statement for a `void` one |
+| JIT | A function or a loop with `?.` was never compiled to machine code | It is. The same holds for a `switch` on a box and for `==` between a box and a primitive; without the JIT a comparison of two boxes takes less than half the time |
+| Language server | - | Reports equal literal labels and a second `default`, in the words of the compiler |
+| Documentation | Examples that did not compile, such as `Box<string>` | Corrected in the pages on primitives, classes, native interop, math, JSON, net and mtest |
+| Interpolated strings | `$"{a}{b}"` added its parts when no text stood between them: `$"{1}{2}"` was `3`, two `Int` objects were added, two `bool` or two arrays were a compile error. A nullable first part (`$"{user.title} {user.age}"`) failed when it was null | The parts are always joined as text, in any place and of any type, and null reads `null`: `$"{1}{2}"` is `12`. A `+` that is written inside a hole keeps its rules. **Behaviour change** for strings that relied on the addition |
+| Interpolated strings | An interpolated string inside a hole of another one (`$"{ok ? $"{n} items" : "none"}"`) did not parse | Works, to any depth |
+| `super.method()` | The call had no type: `bool b = super.count();` compiled and put an `int` into a `bool` | It has the type of the parent's method that is called, with overloads, generic parents and `?`, and the checks of `this.method()`. The result of a `void` method is no value. (breaking) |
+| Value objects | `v.x = (v.y = 3)` lost the change of `y`: the object was read before the value and stored back after it. The same for `v.x += (v.y = 3)`, for fields of fields, and for a function call in the value that changes the same object | The value is evaluated first, then the object changes, so both changes stay. **Behaviour change** |
+| Constructors, `super.method()` | A local that is first assigned inside an expression, and `this.row[i++] += 4`, gave wrong results or "Invalid array type" in a constructor and in a method called through `super` | Works as in every other method |
+| `final` | A lambda could assign a `final` local variable of the function around it, and changed only its own copy. A `final` variable of the top level was refused only when the assignment ran | Compile errors, for `=`, `+=`, `++`, the fields of a value object and methods that change it: "Cannot reassign final local variable 'x'", "Cannot assign to final variable 'x'". (breaking) |
+| `switch` | A variable declared in one case could be read in another one that had not assigned it, and was `null` or held an old value, also as an `int` | A compile error at the read: "Variable 'n' of type 'int' is read before it is assigned: another case of the switch declares it." Assigning it first is allowed, as in Java. A local that is declared by its first assignment without a type (`n = 2;`) is known in its own case only, so each case may give the name another type. (breaking) |
+| Blocks | A variable declared in a `{ ... }` block or an arm of a `match` inside a function stayed declared after it; at the top level it did not. Two cases in braces could not both declare `int n` | A block and an arm are scopes of their own everywhere. Code that read such a variable after the block no longer compiles. (breaking) |
+| Language server | - | Reports the variable of another case in the words of the compiler, and no error for nested interpolated strings and lambdas as branches |
+
+What to do when upgrading:
+
+* Look for compound assignments whose target has a side effect (`a[i++] += x`, `next().v += x`). The side effect now happens once. Code that corrected for the second one must drop the correction.
+* A `switch` or `match` on an `Int`, `Float` or `Bool` object that always ran `default` now runs the case with that value.
+* "Switch case value of type string cannot match a switch on Object" (or on `T`): the label never matched. Cast the value first (`switch ((String) value)`) or use a type pattern (`case String s ->`).
+* "Type mismatch: cannot assign int to string" at `string s = (count = 5);`: the variable got the `int`. Convert the value.
+* "Variable 'n' is not defined" after a `switch` on a string: declare the variable before the `switch`.
+* "Duplicate case label" and "Duplicate 'default'": remove the label that never ran. Of two `default` in a `switch` that was the first one, in a `match` the second one.
+* A type error at `super.field`: the value never had the declared type. Convert it, or check it for null as for `this.field`.
+* "Cannot apply '+' to a nullable operand": check the operand first (`if (n != null) { ... }`), or declare it without `?` when it is never null. `==` and `!=` need no check.
+* A `catch` around a comparison with a null box no longer runs; test for null instead.
+* An interpolated string that added two numbers (`$"{a}{b}"`): write the sum in one hole, `$"{a + b}"`.
+* A type error at `super.method()`: the value never had the declared type. Convert it, or check it for null as for `this.method()`.
+* "Cannot reassign final local variable" and "Cannot assign to final variable": remove `final`, or give the lambda or function a variable of its own.
+* "another case of the switch declares it": assign the variable in this case first, or declare it before the `switch`.
+* "Variable 'n' is not defined" after a block: declare the variable before the block.
+
+Tests: 112 new engine tests, 17 of them also from a `.mtc` file, and 7 language server tests.
+
+## Unreleased — type parameters, casts, lambdas, overloads, conditions (MYT-740, MYT-741, MYT-744)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Several bounds of a type parameter | `class Label<T extends Named, T extends Sized>` counted as two type parameters: it was used as `Label<Box, Box>`, and `Label<Box>` was refused. | One type parameter with both bounds: `Label<Box>`. Reflection lists one type parameter whose `getBounds()` has both. **Behaviour change (breaking)**: write the type argument once. | MYT-740 |
+| Type parameter declared twice | `<T, T>`, `<T extends A, T>`, `<T extends A, U, T extends B>` and the same bound twice compiled. | Compile error at the second name; it shows how several bounds are written. | MYT-740 |
+| Type parameter of an interface method | `interface Shape<T> { function <T> map(T x): T; }` compiled, although a class may not do that. | Compile error, as in a class. | MYT-740 |
+| Number of type arguments | Checked in `new` and `implements` only: `Box<Int, Int>? b = null;`, `Map<Int>` as a parameter, `extends Box<Int, Int>` and `Apple<Int>` for a class without type parameters compiled. | Checked wherever a type is written. **Behaviour change**. | MYT-740 |
+| Editor | A wrong number of type arguments was not reported. On a value of `T extends A, T extends B` only the members of A were offered. | Both work as in the compiler: completion, hover, go to definition, signature help and unknown-field errors look at every bound. | MYT-740 |
+| Casts in generic code | `(Pair<Num, T>) o` compared only the class, so a `Pair<Tag, T>` passed; `(T[]) o` always failed; `(Box<T>) o` took `T` for a class when a class had that name. | Type parameters stand for their type arguments, as in `isClassOf`: a wrong object throws `ClassCastException`. A raw cast (`(Pair) o`) compares only the class. **Behaviour change** | MYT-741 |
+| Casts with `Promise` or an unknown type argument | One type argument that was not known at run time, and any `Promise<...>`, switched the comparison of all of them off. | `Promise` is known. Only the unknown argument is passed over. **Behaviour change** | MYT-741 |
+| Casts to `T` where `T` is not known | In a generic method called on an interface without type arguments, `(T) o` could be compared with the `T` of another function that was still running. | Only the running function's own `T` counts; if it is not known, the value is left as it is. | MYT-741 |
+| Returning a cast to an array | `return (Apple[]) o;` was refused: "expected Apple[] but got object". | It compiles. | MYT-741 |
+| Speed |  | Casts to generic types take about half the time or less. | MYT-741 |
+| `x isClassOf Dog ? a : b` | Did not compile: the `?` was read as part of the type (`Dog?`). It needed parentheses | A conditional expression. A `?` that no operand follows still belongs to the type | MYT-741 |
+| `(String) o` and `(string) o` for an object that is no `String` (**Behaviour change**) | Gave a text: `(String) o` made a new `String` of an `Int`, and `(string) o` called `toString()` or gave `<object>` | `ClassCastException`, as for every other class and as documented | MYT-741 |
+| `(Int) o`, `(Float) o` and `(Bool) o` for an object of another class | Failed with a message of their own ("Cannot cast value object to float") | The same message as for every other class: "Cannot cast Int to Float: ..." | MYT-741 |
+| Lambdas for a method that returns a `Promise` | The result was not checked: `Step s = n -> new Int(n);` compiled for `run(int n): Promise<Int>`, and `await` failed later. A correct lambda was refused for `Promise<ArrayList<Int>>`, `Promise<Int[]>` and `Promise<void>`. | Checked like the return value of a method: return a promise, or make the lambda `async`. **Behaviour change (breaking)** | MYT-744 |
+| Values for a `Promise` | `Promise<Int> p = new Int(5);` compiled, as did a function without `async` that returned the value, an argument, a field and an array element. | Compile error: only an `async` body makes a promise of its value. **Behaviour change (breaking)** | MYT-744 |
+| `async` lambda for a method without a promise | `Num n = async x -> x;` compiled for `run(int x): Int`; the caller got a promise. | Compile error, except for a `void` method and one that returns `Object`. **Behaviour change** | MYT-744 |
+| `return 5;` where nothing is returned | Compiled in an `async` function with `Promise<void>` and in the block of a lambda for a `void` method; the value was lost. | Compile error, as in a `void` function. **Behaviour change** | MYT-744 |
+| Function that returns `Promise<void>` without `async` and without a `return` | Compiled; the call ran on into the code behind the function. | Compile error. | MYT-744 |
+| `async` lambda for `Promise<void>` | `async n -> print(n)` was refused. | It compiles, as for a `void` method. | MYT-744 |
+| Lambda where no lambda fits | Only a declaration checked the target: `use(() -> 5)` for a method with one parameter, an assignment, a field, an array element and a `return` compiled and failed at the call; `Zed zed = n -> 5;` compiled for a class, as did an array, a `Promise` and a type parameter. | Compile error at the lambda in every place. `Object` still takes any lambda. **Behaviour change** | MYT-744 |
+| Parameters of a lambda in generic code | `return v -> v.nope();` as an `Fn<T>`, and the same in a field, compiled: the parameters had no type. | They have the types of the interface method, as in a declaration. **Behaviour change** | MYT-744 |
+| Overloads and lambdas | A lambda argument had no type: `go(x -> x + 1)` with `go(Num f)` and `go(Zero f)` had "no matching overload", also with explicit type arguments. | The number of the lambda's parameters chooses. When two interfaces fit, the call is ambiguous. | MYT-744 |
+| Constructors and lambdas | `new Runner(x -> x)` ran the first constructor when several could take a lambda, also one whose interface has another number of parameters. | Chosen like an overload: a constructor the lambda does not fit is passed over; two that fit are an error. **Behaviour change** | MYT-744 |
+| Overloaded generic functions | With several overloads that all have type parameters, the one declared last ran, whatever the arguments were. `either(5)` with `either(Box<Int> b)` and `<T> either(T v)` had no matching overload. An `Apple[]` went to an overload for `Object` or was refused. | The arguments choose, in functions, methods, static methods and constructors. Overloads with type parameters are looked at when none of the others fits; an array fits an array parameter of its own type or of a type parameter; a literal fits every array type that takes its elements. **Behaviour change** | MYT-744 |
+| Explicit type arguments of an overloaded function | `process<Box<Bool>>(boxOfBool)` for `<T> process(Box<T> b)` compiled when `process` was overloaded. | Checked as for a single function: write `process<Bool>(boxOfBool)`. **Behaviour change** | MYT-744 |
+| Cast of a lambda | `(Num) (x -> x)` failed when it ran: "Cannot cast primitive type to Num". | It names the interface the lambda is for, and chooses between overloads. A cast of a `Num` to `Num`, to an interface it extends or to `Object` works for a lambda too. | MYT-744 |
+| Result of an overloaded method | A call had the result type of the overload declared last: `int i = Pick::f(1);` was refused ("cannot assign string to int") when `f(string): string` came after `f(int): int`, and `Apple a = Pick::find(1);` compiled although that overload returns `Apple?`. | The type of the overload that runs. **Behaviour change** for results that can be null. | MYT-744 |
+| Result of a generic function | `Pear p = same<Apple>(new Apple());` compiled for `<T> same(T value): T`, as did a `return` or an array element: the result had no type. Passed on to an overloaded function it had "no matching overload". | The result has the type its type argument gives. **Behaviour change** | MYT-744 |
+| Calls of library functions | A call of a function, or of a generic static method, from a `.mtcLib` was not checked: a wrong argument, a wrong number of them, null for a non-null parameter or a lambda with a wrong result compiled. `half(3)` for a `float` parameter failed when it ran, and `<T>` was not known inside the function: `o isClassOf Box<T>` was false. | Checked, converted and bound like a call of the program's own function. **Behaviour change** | MYT-744 |
+| Editor: overloaded calls | Completion after `Pick::find("x").` offered the members of the first overload with one parameter. | The arguments choose the overload, as in the compiler. | MYT-744 |
+| Type parameters with the same name | In `class Use<T>`, with a `Box<Int> box`: `Int x = box.with<T>(t).item;` compiled, although the value is a `T`, and the right `T x = ...` was refused. An argument or a field value of type `T` was not checked: `box.set(t)` compiled. | The `T` written in a call is the caller's. Results, fields of results, arguments and values stored are checked with it, also through inherited methods and interfaces. **Behaviour change** | MYT-744 |
+| `Promise` in the methods of an interface | `List<Promise<Int>> l; l.add(new Int(1));` and `Int i = l.get(0);` compiled. | Checked as for a class. **Behaviour change** | MYT-744 |
+| Conditional expression: what each branch may be | The type of the first branch counted: `Cat c = b ? new Cat() : new Dog();` compiled, as did a wrong return value, argument, field, array element or lambda result. | Each branch is checked, and an error is reported at that branch. **Behaviour change** | MYT-744 |
+| Conditional expression: its type | `b ? 1 : box` with an `Int box` was not unboxed: `a[b ? 1 : box]` read a wrong index, `q++` on such a variable failed. `(b ? new Dog() : new Cat())` had the type of the first branch. | A primitive and its wrapper give the primitive, two kinds of numbers a `float`, `null` and a primitive the wrapper, two classes their common superclass or interface. | MYT-744 |
+| Conditional expression without a common type | `print(b ? 1 : "a")` compiled. | Compile error: a primitive has no type in common with another primitive (numbers aside) or with a class. **Behaviour change** | MYT-744 |
+| Conditional expression with a constant condition | Only the branch taken was looked at: `true ? 1 : 2.5` was an `int`. | Both branches count: it is a `float`. | MYT-744 |
+| Lambdas in a conditional expression | A lambda needed parentheses there and was not checked against the interface. | `Op op = b ? x -> x + 1 : x -> x * 2;` compiles and is checked. | MYT-744 |
+| Result of a generic function whose type arguments are inferred | Not known before the call was compiled: `a[same(box)]` with an `Int box` read a wrong index, `return same(new Dog());` compiled in a function that returns `string`, and `cats[0] = same(new Dog())` stored a `Dog`. | Known, checked and unboxed as with explicit type arguments. **Behaviour change** | MYT-744 |
+| Editor: `(b ? x : y).` | Completion offered the members of the first branch. | The members of the type that both have in common, as in the compiler. | MYT-744 |
+| Interface that inherits its method | `interface Child extends Num { }` took no lambda: "has 0 methods". | An interface with one method, own and inherited ones together, takes a lambda. A method that is declared again, or inherited twice with the same types, counts once. With an own and an inherited method it has two, which the message says. | MYT-744 |
+| Editor: hints in a lambda for such an interface | None. | The types of the inherited method, with the type arguments of the `extends` clauses. | MYT-744 |
+| Generic parent without type arguments | `class IntBox extends Box { }` and `interface Same extends Pair { }` compiled; inherited members had the type `T` that nothing binds. | Compile error, as for `implements`. **Behaviour change** | MYT-744 |
+| Type parameter of a class in its static members | `static T? last` and `static function make(): Box<T>` compiled, although no object binds `T` there. | Compile error in the signature and the body. A static method declares its own type parameter. **Behaviour change** | MYT-744 |
+| A lambda in an `Object` | `(Num) object` failed for every lambda ("Cannot cast primitive type to Num") and `object isClassOf Num` was false. | A lambda keeps the interface it was made for, with its type arguments: the cast, `isClassOf` and `Class.isInstance` answer for it as for an object. A lambda made where only an `Object` is asked for has none. `getClass()` still gives the one `lambda` class. | MYT-744 |
+| Reflection: a lambda as an argument or field value | Any lambda was taken for any functional interface, and failed or gave a wrong result when it was called. | It has to be one for that interface, or one made for none; else an `IllegalArgumentException`. **Behaviour change** | MYT-744 |
+| Lambda returned by a lambda in generic code | `return n -> (x -> x.nope());` as an `Fn<Int, Fn<T, T>>` compiled: `x` had no type. | `x` is a `T`, as in a lambda the method itself returns. **Behaviour change** | MYT-744 |
+| Array literals and overloads | `canvas.draw([new Circle(), new Square()])` and `canvas.draw([])` had "no matching overload" when `draw` is overloaded: only a literal whose elements have one class was given a type. | The elements choose: every element must fit the element type of the parameter, and the most specific such overload runs. `[]` fits every array parameter, so it is ambiguous between two; assign it to a typed variable first. `null` may stand anywhere in a literal of objects (`[null, new Circle()]` was refused), and in one for an `Int[]` parameter. **Behaviour change**: a literal that fits `Object[]` and a nearer type now runs the nearer one. | MYT-744 |
+| Array variables and overloads | A `Dog[]` chose an overload with a `Pet[]` or `Object[]` parameter, and the check of the argument then refused the call. | It chooses only an overload with `Dog[]`, `T[]` or `Object`; arrays are invariant. | MYT-744 |
+| Arrays of generic types and overloads | A `List<Int>[]` argument fitted no overloaded method: the parameter was taken for an interface named `List<Int>[]`. | It works, in methods as in functions. | MYT-744 |
+| Calls of an abstract method without `this.` | `area("x")` for `abstract function area(int n)` compiled inside the class; `put(3)` for a `float` or an `Int` parameter passed the int. | Checked and converted like `this.area(...)`, also for a method that an ancestor declares. **Behaviour change** | MYT-744 |
+| Overloaded methods of a library class | Calls were checked against the overload declared first: a correct call was refused, or its arguments were converted for the wrong overload. | Checked against the overload that was chosen, for instance, static and `super` calls, also in a built program. | MYT-744 |
+| Overrides in generic classes | `put(V)` of `Mid<V> extends Bag<V>` did not run for a call through a `Bag<Apple>` when the object's class was below `Mid` and declared another `put` with one parameter: `Bag`'s own method ran, or, where that is abstract, the program ran again from its start. | The override runs. | MYT-732 |
+| Overloads with a `U?` parameter | `add(U? x)` of a generic class took no object when `add` was overloaded. | It takes what `add(U x)` takes, and `null`. | MYT-744 |
+| Match patterns with type arguments | `case Box<Int> b ->` was read as two comparisons and reported as "cannot match bool". | The error says that a type pattern takes no type arguments. | MYT-744 |
+| Lambda errors | The message named the interface without its type arguments. | It names `Fn<Int>`. | MYT-744 |
+| `switch` whose paths all return | Refused with "must return a value on all code paths" when a `case` shares the body of the next one or runs into it. | Accepted. A `switch` that a `break` leaves before the `return` compiled, and ran on into the code behind the function; that is a compile error now. **Behaviour change** | MYT-744 |
+| Classes and interfaces with a name of one letter | A result, a parameter or a variable of such a type counted as a type parameter: `p.me("a").f + 3` failed when it ran, and a `B` was accepted for an `A`. | They are types like any other. **Behaviour change** where the types differ. | MYT-608 |
+| Values of a type parameter | `this.take(x)` with a `T x` compiled for a parameter of any class, such as `String`. | A `T` is an `Object`, or what its bound says. **Behaviour change** | MYT-744 |
+| Conditions | An object, a promise, a string, a number and a `T` compiled as the condition of `if`, `while`, `do`, `for` and `?:` and as an operand of `!`, `&&` and `\|\|`, and most of them were always true: `if (isReady())` without `await` always ran. A `Bool?` failed when it was null. | A condition is a `bool` or a `Bool`; anything else, and a `Bool?` that is not checked for null, is a compile error that says what to write. **Behaviour change (breaking)** | MYT-744 |
+| Primitives in `Int`, `Float`, `Bool` and `String` slots | A field with an initial value, a stored constructor parameter, `return this.count;`, the result of a lambda and the elements of a literal kept the plain number: `score.points isClassOf Comparable` was false. | They hold the object, as a variable does. | MYT-649 |
+| `print` of a null `Int?`, `Float?` or `Bool?` | `print(map.get("none"))` failed with "Cannot call method 'getValue' on null object". | It prints `null`. | MYT-649 |
+| `++`, `--` and `-` | On an `Int` or a `Float` they compiled and failed when they ran; `int c = a--;` was refused. On a string or an object they failed when they ran. | They work on an `Int` and a `Float`; on anything else, and on an `Int?` that is not checked for null, they are a compile error. | MYT-632 |
+| The parent's constructor | A constructor without `: super(...)`, and a class that declares none, compiled when the parent has only constructors with parameters. The parent's constructor did not run: its fields kept `null`, also those of a type without `?`. | That is a compile error at the constructor or the class, for parents from a library, generic parents and exceptions too, and in the editor. `@Data` leaves its constructor out in such a class when there is another one. **Behaviour change (breaking)** | MYT-744 |
+| `this(...)` | A constructor that starts with it ran the parent's constructor and the initial values of the fields twice; with a `final` field that has an initial value it failed. | They run once, in the constructor that `this(...)` calls. `: super(...)` beside it is a compile error. **Behaviour change** | MYT-744 |
+| Editor: overloaded calls | An argument with an operator or `?:` (`pick(1 + 2)`, `pick(ok ? "a" : "b")`) had no type, so completion offered the members of the first overload. | The argument's type chooses, as in the compiler. | MYT-744 |
+
+What to do when upgrading:
+
+* MYT-744: where a value is given for a promise, add `async` to the function or lambda, or call an `async` function that returns it.
+* MYT-741: a cast in generic code that passed with an object of other type arguments now throws. Where any type argument is meant, cast to the raw class: `List<T> that = (List) other;`. The collections' `equals` and `Stream.sorted()` do so. Recompile `.mtc` files to get the new checks.
+* MYT-744: a conditional expression whose branches have no common type does not compile. Give both the same type, for example `b ? "1" : "a"`, or use `if`. In generic code, a value of type `T` needs a cast where another type is asked for: `(Int) value`.
+* MYT-744: `extends Box` for a generic `Box` needs its type arguments: `extends Box<Int>`, or `extends Box<Object>` where any value is meant. A static method that names the type parameter of its class needs its own: `static function <V> of(V value): Box<V>`.
+* MYT-740: a class, interface or function with `<T extends A, T extends B>` takes one type argument. Recompile `.mtc` and `.mtcLib` files that declare one: files made before still say two.
+* MYT-744: calls of library functions and the results of generic and overloaded functions are now checked. Where such a call stops compiling, the value had another type than the one it was used as; the message names both. In `process<Box<Bool>>(boxOfBool)` for `<T> process(Box<T> b)` the type argument is `Bool`.
+* "needs ': super(...)'": write `constructor(int size) : super(size) { ... }`, or give the parent a constructor without parameters.
+* The arguments of `this(...)` are evaluated before the fields have their initial values, as those of `super(...)` are: write a literal or a static field there, not a field of the object.
+* Conditions: write `x != null`, `n != 0`, `s != ""` or `await f()`. For a `Bool? b` write `b == true`, or check it for `null` first.
+* A `T` passed to a parameter of a class: declare the bound (`T extends Item`) or cast.
+* `[]` passed to a method with several array overloads: `Shape[] none = []; canvas.draw(none);`.
+* Where a cast was used to make text of any object, write `o.toString()` or `$"{o}"`. `(string) 5` and the other casts from primitives are unchanged.
+
+Tests: new fixtures in the suites generics, cast, lambda, await, overloading, class, library and null safety, in both tiers and, where bytecode is involved, through `.mtc`, `.mtcLib` and exe; language server tests for type argument counts, several bounds, overloaded calls, array literals and missing `super(...)`.
+
+## Unreleased — very large source (MYT-742)
+
+Large programs and long chains of calls compile in the time their size suggests, and what killed the compiler at some size works.
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Large programs | compile time grew with the cube of the number of functions and methods: 800 files of classes and functions took 13 to 25 seconds, 4000 small classes in one file 5 minutes | it grows with their number: 0.5 seconds and 1.6 seconds | MYT-742 |
+| Chains of calls | each `.map(...)` of a stream pipeline doubled the compile time or more: 10 took 7 seconds, 12 over a minute. The same for calls on an interface, on `this`, and for nested calls of overloaded methods | 100 take 0.2 seconds, and the longest chain the compiler accepts (390 calls) less than a second | MYT-742 |
+| Chains of imports | about 900 files that each import the next one ended the compiler with a native stack overflow; 100 to 150 were enough when one of them had an error. The language server ended at 8000 | any number, and the error is reported at its place | MYT-742 |
+| Large `switch` over strings | 127 or more cases: `error[MT-E9000]: instruction has 256 operands; at most 255 are supported` | any number of cases | MYT-742 |
+| Classes with many `int` fields | the same error from 254 fields on, for a class with only `int` fields | any number | MYT-742 |
+| `@Data` and `@ToString` on classes with many fields | about 900 fields ended the compiler with a native stack overflow | any number | MYT-742 |
+| Fields without an initializer | an `int`, `float`, `bool` or `string` field held null when compiled code (JIT), a plugin or the host created the object: `row.n == 0` was false, and `sum + row.n` failed with "Invalid binary operation" after some hundred rounds of a loop | 0, 0.0, false or "", as in the interpreter | MYT-742 |
+| Deep inheritance (**behaviour change**) | a class lost the fields and methods of its 21st ancestor, and chains of 30 classes or 20 interfaces were "circular" | classes and interfaces can have 100 levels above them; more is one compile error, "Inheritance chain exceeds maximum depth of 100 levels", in whatever order they are declared | MYT-742 |
+| "Circular inheritance" without a circle | reported for names that grow from parent to child (`Shape`, `ShapeBox`, ...), an interface with many parents, and interfaces that meet again further up | only a real circle is reported | MYT-742 |
+| Programs with 8000 interfaces | the first ones were forgotten | any number | MYT-742 |
+| Unimplemented abstract methods (**behaviour change**) | a class declared before its parents could miss an abstract method of its grandparent: `class X extends M { } abstract class M extends T { } abstract class T { public abstract function g(): void; }` compiled, and `new X().g()` did nothing | compile error "Concrete class 'X' must implement all abstract methods: g", in whatever order the classes are declared | MYT-742 |
+| Abstract overloads (**behaviour change**) | a class that implemented `scale(int)` could leave out `scale(int, int)`, and calling it ran the program again from its start; one that implemented `put(int)` could leave out `put(string)`, and `put("a")` ran `put(int)` with the string | the same compile error, which names the overload: "Concrete class 'Dot' must implement all abstract methods: put(string)" | MYT-742 |
+| Language server: abstract methods | did not report abstract methods that a class leaves out | the compiler's error, in the editor | MYT-742 |
+| Language server: interfaces | "must implement interface method" on valid classes whose method differs from the interface only in `?` (`take(Apple? x)` for `take(Apple x)`, `last(): Apple` for `last(): Apple?`), and the quick fix offered a second method that does not compile | accepted, as by the compiler; a method that is too narrow is still reported | MYT-742 |
+| Language server: imports in comments | `// ... import * from "x.mt"` was "cannot find module 'x.mt'" | ignored | MYT-742 |
+| `@Override` through interfaces | refused ("does not override any method") when the method comes from an interface that the implemented one extends: `interface Texts extends Source<String> { }`, `class Words implements Texts { @Override public function next(String last): String ... }` | accepted, however far up the interface is | MYT-742 |
+| Objects that keep themselves | a local object whose constructor stores `this` (in a static field, an array, another object, a lambda), or whose `toString()` does so when `"" + p` or `$"{p}"` calls it, could end the program with an access violation, with and without the JIT | works: only objects whose constructor just copies its parameters to fields live on the stack | MYT-742 |
+| `super` far up | `super.field` failed with more than 20 ancestors ("not found in parent class chain") and `super.method()` with more than 64, both at run time | both reach every ancestor | MYT-742 |
+| Interfaces far up | a method asked for by an interface more than 20 levels up could be left out, and the call failed at run time; a generic interface more than 32 levels up was no supertype | both work for the 100 levels a type may have | MYT-742 |
+| Interfaces that meet again at every level | each level doubled the time to compile an overloaded call: 8 seconds for 20 levels | no measurable time | MYT-742 |
+| `@Override` of a grandparent's method | refused ("does not override any method") when the class was declared before its parents | accepted | MYT-742 |
+| Imports inside a function, a branch or a block (**behaviour change**) | accepted, and imported before the program ran whatever the branch | compile error "import is only allowed at the top level of a file" | MYT-742 |
+| `import lib` in a script run without a project | `error[MT-E9000]: canonical: The system cannot find the file specified` | "Cannot import library 'x' here: only a project build links libraries", at the import | MYT-742 |
+| `--build` with an unknown option (**behaviour change**) | ignored: `--build --mtcLib` built plain `.mtc` files | "Error: --build has no option '--mtcLib'; it takes --lib, --exe and --gui.", exit code 1 | MYT-742 |
+| `--build` of many files | parsed an imported file again for each file that reaches it | parses it once: 12 to 15 percent faster | MYT-742 |
+| "Code is chained or nested too deeply" (MT-E0005) | advised local variables | also advises a `switch` instead of a long `else if` chain (about 260 are accepted) | MYT-742 |
+| Functions declared twice | Two functions with one name and the same parameter types, in one file or in two imported files, compiled: every call ran the one compiled last. So did `<A> f(A a)` beside `<A, B> f(A a)`. | Compile error MT-E0004 at the second one, naming the first, as for classes and methods. Private functions count too. **Behaviour change (breaking)** | MYT-742 |
+| Editor: functions declared twice |  | Reported at the declaration, or at the import that brings the second one. | MYT-742 |
+| Editor: large files | While a file of several MB was read for the workspace index, a request that needs the index waited, and every request behind it: 100 seconds for one of 5.8 MB. Opening it took more than two minutes. | Requests are answered meanwhile. The time no longer grows with the square of the size: that file is indexed in about 2 seconds and opens in 12. | MYT-742 |
+
+What to do when upgrading: a concrete class that now fails with "must implement all abstract methods" never had that method; implement it, or make the class abstract. Move an import out of a function or a block to the top of its file: it was never conditional. A script that calls `mType --build` with an option it does not have now fails; remove the option. Rename one of two functions that have the same name and parameter types, or delete the copy: the error names both places, and the one that ran before is the one compiled last.
+
+Tests: chains of 1200 imports (also with a syntax error and a type error in the last file) and of 1500 in the language server, pipelines and files with 4000 functions compiled in time that grows with their size, string switches of 126 to 300 cases, classes of 253 to 900 fields, both also in a library that another program uses, parents declared after their children, classes, generic classes and interfaces with 100 levels above them, objects with default fields created in compiled loops; all with and without the JIT, and from `.mtc` where bytecode is involved.
+
+## Unreleased — compiled calls, collections and reflection are faster (MYT-745)
+
+The correctness fixes of MYT-661 to MYT-732 had made nine benchmarks 3 to 9 % slower with the JIT. This takes the cost back without giving up a check; no program gives another result. The numbers are in docs/bench-baseline.md.
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Calls of compiled functions and methods | A call of a function that handles objects or strings prepared and cleaned at least 352 value slots, whatever the function used | Only the slots the function uses. Small functions that are called often gain most | MYT-745 |
+| Fields and methods on several classes | Compiled code looked the cache of the call or field up in a table on every use | The code has the cache's address | MYT-745 |
+| `HashMap`, `LinkedHashMap`, `HashSet` | Each entry had room for every kind of key at once (number, text, fields of a value class) and for the key object | An entry holds its key and nothing else | MYT-745 |
+| `Field.set` | Built the text of its error message on every call | Only when it refuses the value | MYT-745 |
+| Calls of lambdas | Every call went through the handling of `toString`, `equals`, `hashCode` and `getClass` first | Only a call that names one of them does | MYT-745 |
+| Field reads and writes in interpreted code | A class that used its own private or protected field went through the full access check each time | Answered by one comparison. What is refused, and the message, are the same | MYT-745 |
+| `--jit-stats` |  | Shows "Frame escapes" if the JIT refused code that would reach outside its frame. It should never appear; please report it if it does | MYT-745 |
+| Functions with several hundred local variables, or with an expression of several hundred values | Once compiled, a deep recursion of such a function could end the process without a message: one call used more than a page of the native stack, and Windows lets the stack grow by one page at a time | The pages of a large frame are touched in order. The recursion runs, and continues in the interpreter before the native stack ends. Calls of ordinary functions cost the same as before | MYT-745 |
+| Functions and loops of more than 10,000 instructions (about 200 `if` statements on objects, or 600 on numbers) | The JIT compiled them. Time and memory grew with the square of the size: 1,400 `if` statements took 2.1 GB | They run in the interpreter. A loop of its own in such a function is still compiled | MYT-745 |
+| Functions that would need more than 32 KB of native stack for one call | Compiled | They run in the interpreter | MYT-745 |
+| Objects that compiled code no longer uses | An object given to a call, or returned by one, could stay in memory until a later call of the same compiled code or its end; the local variables of a compiled loop stayed until the next compiled loop ended | They are released when the call returns and when the loop ends, as in the interpreter | MYT-745 |
+| `--jit-stats` | A refused function was counted without a reason, and a loop refused for its frame showed the reason of another kind | "Function bailout reasons" lists them; new are `TOO_MANY_INSTRUCTIONS`, `FRAME_TOO_LARGE` and `FRAME_ESCAPE` | MYT-745 |
+
+Nothing to do when upgrading.
+
+Tests: frames of every size and the check that code stays in its frame, a library that is replaced while compiled code uses it, fields that a newer library hides, hash map keys of every kind, refused `Field.set` calls and lambda calls in hot loops, functions and loops too long to compile, objects released after a call (names start with "MYT-745"). The test runner fails a test in which compiled code would have left its frame.
+
+## Unreleased — an object of an unloaded library no longer runs the code of the next version (MYT-745)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A method call on an object whose library was unloaded (behaviour change) | After another version of the library was loaded, the object ran the methods of that version, on fields it did not have been made for. Without one, the program ended with "has no bytecode", which no `catch` sees; the object's own `toString`, `equals` and `hashCode` were silently replaced by those of `Object` | `IllegalStateException`: "Cannot call Cell::tag: library 'CellLib', which declared class 'Cell', is no longer loaded". The same when the runtime makes the call (text, `HashMap`, `for`-each, `Method.invoke`) and when C++ code does | MYT-745 |
+| `getClass()` on such an object (behaviour change) | A `Class` that was not the one `Class.forName` gives, and whose methods ran the new version's code | `IllegalStateException` | MYT-745 |
+| A lambda an unloaded library made | An error the script could not catch | `IllegalStateException` with the same text | MYT-745 |
+| Fields and types of such an object | A field of a superclass was not found, and the object was no longer of the interfaces of its class | Fields can be read and written, `isClassOf`, casts and `catch` go by the names of the types | MYT-745 |
+| `Method.invoke`, `Field.get` with an object of the old version | "Receiver of type Cell is not an instance of Cell" | The message adds why | MYT-745 |
+| Objects C++ code keeps across `resetForRebuild` (behaviour change) | Ran the new program's methods | `IllegalStateException`: "... the program that declared class 'Cell' was replaced" | MYT-745 |
+
+Upgrading: a program that reloads a library and goes on using objects made before has to make new ones. Read the fields of the old object and pass them to the new version's constructor. `Int`, `Float`, `Bool` and `String` objects need nothing, nor do collections that the program imports itself.
+
+Tests: 7 new ones in both tiers (LibraryTestSuite_OldObjects.cpp): 28 uses of old objects, each once, often enough to be compiled and in a loop that runs while the library is replaced; reflection, collections and boxes, calls from C++, a rebuild.
+
 ## Unreleased — null does not reach a non-null class type (MYT-735)
 
 `null` was refused for `Apple a = null;` but still got in by seven ways. Each is a compile error (MT-E2007) now, in a direct run and with `--compile`. The bytecode format is unchanged.
