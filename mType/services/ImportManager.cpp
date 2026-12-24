@@ -147,7 +147,7 @@ namespace services
     {
         std::string savedCurrentFile = currentFilePath;
 
-        std::string resolvedPath = resolvePath(filePath);
+        std::string resolvedPath = resolveImport(*importNode);
 
         if (isBeingEvaluated(resolvedPath))
         {

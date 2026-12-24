@@ -658,10 +658,14 @@ namespace tests::testSuite
         // === FIELD MANAGEMENT ERROR TESTS ===
         addTestFromFile("Field Circular Dependency (Static)",
                         errorPath + "fieldCircularDependency.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "fieldCircularDependency.mt:5:48: Circular static field initialization detected: "
+                        "CircularA -> CircularB -> CircularA");
         addTestFromFile("Field Circular Dependency (Instance)",
                         errorPath + "fieldCircularDependencyInstance.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "fieldCircularDependencyInstance.mt:5:41: Circular instance field initialization detected: "
+                        "CircularA -> CircularB -> CircularA");
 
         // === TYPE OPERATIONS ERROR TESTS ===
         addTestFromFile("Type Invalid Cast",
@@ -921,7 +925,7 @@ namespace tests::testSuite
         addTestFromFile("Instance Field Of Its Own Class Is Still Circular",
                         errorPath + "staticSingletonInstanceCycle.mt",
                         TestType::ERROR_EXPECTED,
-                        "Circular instance field initialization detected: Endless -> Endless");
+                        "staticSingletonInstanceCycle.mt:5:40: Circular instance field initialization detected: Endless -> Endless");
 
         // === A one-letter class name is a class, not a type parameter ===
         addOutputVerificationTest("One-Letter Class Names",

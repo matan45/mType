@@ -103,6 +103,9 @@ namespace services
         // Resolve relative and absolute paths
         std::string resolvePath(const std::string& path);
 
+        // resolvePath of an import's file; an error names the import's place.
+        std::string resolveImport(const ast::ImportNode& import);
+
         // Resolve path consistently relative to base directory (for evaluation tracking)
         std::string resolvePathConsistently(const std::string& path);
 

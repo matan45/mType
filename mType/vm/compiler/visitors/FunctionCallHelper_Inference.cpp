@@ -17,7 +17,8 @@ namespace vm::compiler::visitors
     void FunctionCallHelper::inferFromArguments(
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-        std::unordered_map<std::string, std::string>& typeBindings
+        std::unordered_map<std::string, std::string>& typeBindings,
+        const ast::SourceLocation& location
     )
     {
         if (!funcMetadata || funcMetadata->genericTypeParameters.empty())
@@ -47,7 +48,8 @@ namespace vm::compiler::visitors
                 analyzer.inferTypeBindings(
                     funcMetadata->parameterTypes,
                     argumentTypes,
-                    declaredTypeParams
+                    declaredTypeParams,
+                    location
                 );
 
             for (const auto& [param, type] : patternBindings)
@@ -61,7 +63,8 @@ namespace vm::compiler::visitors
                 {
                     throw errors::TypeException(
                         "Type parameter '" + param + "' inferred as both '" +
-                        it->second + "' and '" + type + "'"
+                        it->second + "' and '" + type + "'",
+                        location
                     );
                 }
             }
@@ -91,7 +94,8 @@ namespace vm::compiler::visitors
                             {
                                 throw errors::TypeException(
                                     "Type parameter '" + typeParam + "' cannot be both '" +
-                                    unifiedType.value() + "' and '" + argType + "'"
+                                    unifiedType.value() + "' and '" + argType + "'",
+                                    location
                                 );
                             }
                         }
@@ -109,7 +113,8 @@ namespace vm::compiler::visitors
                     {
                         throw errors::TypeException(
                             "Type parameter '" + typeParam + "' inferred as both '" +
-                            it->second + "' and '" + unifiedType.value() + "'"
+                            it->second + "' and '" + unifiedType.value() + "'",
+                            location
                         );
                     }
                 }

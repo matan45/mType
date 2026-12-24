@@ -40,7 +40,7 @@ namespace services
             // A resolved import had the imports of its file resolved with it.
             if (importNode->isResolved() && importNode->getImportedAST()) return;
 
-            std::string resolvedPath = importManager->resolvePath(filePath);
+            std::string resolvedPath = importManager->resolveImport(*importNode);
 
             // Check for circular imports
             if (importManager->isBeingEvaluated(resolvedPath))

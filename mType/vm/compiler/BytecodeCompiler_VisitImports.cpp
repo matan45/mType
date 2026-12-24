@@ -70,7 +70,7 @@ namespace vm::compiler
         std::string savedCurrentFile = importManager->getCurrentFilePath();
 
         // Resolve the import path (relative to current file)
-        std::string resolvedPath = importManager->resolvePath(filePath);
+        std::string resolvedPath = importManager->resolveImport(*node);
 
         // Skip re-compilation if already compiled. Its symbol list is checked
         // all the same: `import { Nope }` used to pass when another import had
