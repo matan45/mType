@@ -56,7 +56,8 @@ namespace tests::testSuite
         void checkTakesEveryOption()
         {
             const CommandLineProject project = compiledProject("mtc_options");
-            for (const std::string options : {"--gc-stats", "--jit-stats", "--no-color", "--profile"})
+            for (const std::string options : {"--gc-stats", "--jit-stats", "--no-color", "--profile",
+                                              "--jit-threshold=2 --osr-threshold=3"})
             {
                 for (const std::string flag : {"", "--run-cached "})
                 {
