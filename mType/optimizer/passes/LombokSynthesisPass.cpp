@@ -114,7 +114,7 @@ namespace optimizer::passes
                     continue;
                 if (LombokPolicy::hasMethod(classNode, lombok::detail::getterName(f->getName()), 0))
                     continue;
-                classNode->addMethod(LombokCodegen::buildGetter(f, place.of(*f, *classNode, {"Getter", "Data"})));
+                classNode->addMethod(LombokCodegen::buildGetter(f, place.of(*f, "Getter")));
                 ++methodsSynthesized;
             }
         }
@@ -129,7 +129,7 @@ namespace optimizer::passes
                 if (f->getIsFinal()) continue;
                 if (LombokPolicy::hasMethod(classNode, lombok::detail::setterName(f->getName()), 1))
                     continue;
-                classNode->addMethod(LombokCodegen::buildSetter(f, place.of(*f, *classNode, {"Setter", "Data"})));
+                classNode->addMethod(LombokCodegen::buildSetter(f, place.of(*f, "Setter")));
                 ++methodsSynthesized;
             }
         }
@@ -220,7 +220,7 @@ namespace optimizer::passes
             if (!exists)
             {
                 newClasses.push_back(
-                    LombokBuilderCodegen::buildBuilderClass(classNode, allFields, at));
+                    LombokBuilderCodegen::buildBuilderClass(classNode, allFields, place, at));
                 queuedBuilders.insert(builderName);
                 ++builderClassesSynthesized;
             }

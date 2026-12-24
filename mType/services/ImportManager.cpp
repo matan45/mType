@@ -3,6 +3,7 @@
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/utils/ImportClosure.hpp"
 #include "../errors/CircularImportException.hpp"
+#include "../errors/FileException.hpp"
 #include <stdexcept>
 #include <utility>
 
@@ -135,8 +136,18 @@ namespace services
             throw errors::CircularImportException(import.getFilePath(), import.getLocation());
         }
 
-        // resolvedPath, not the path as written: resolved once.
-        ASTNode* importedAST = parseAndCacheAST(resolvedPath);
+        ASTNode* importedAST = nullptr;
+        try
+        {
+            // resolvedPath, not the path as written: resolved once.
+            importedAST = parseAndCacheAST(resolvedPath);
+        }
+        catch (errors::FileException& e)
+        {
+            // A folder, or a file that cannot be read.
+            e.setLocation(import.getLocation());
+            throw;
+        }
         import.setImportedAST(importedAST);
         if (circular || isEvaluated(resolvedPath)) return std::nullopt;
 

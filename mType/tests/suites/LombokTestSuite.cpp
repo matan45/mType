@@ -253,7 +253,8 @@ namespace tests::testSuite
         addPlaceTests();
     }
 
-    // MYT-743: generated code is where its annotation is.
+    // MYT-743: generated code is where its annotation is, a member for one field
+    // where that field is.
     void LombokTestSuite::addPlaceTests()
     {
         const auto refused = [this](const std::string& name, const std::string& place, const std::string& message) {
@@ -263,12 +264,12 @@ namespace tests::testSuite
         };
         refused("no_args", "no_args_place_error.mt:7:2", "no matching overload for call to constructor of class 'Base'");
         refused("all_args", "all_args_place_error.mt:7:2", "no matching overload for call to constructor of class 'Base'");
-        refused("getter_class", "getter_class_place_error.mt:7:2", "Cannot override final method 'getZ'");
+        refused("getter_class", "getter_class_place_error.mt:9:16", "Cannot override final method 'getZ'");
         refused("getter_field", "getter_field_place_error.mt:10:6", "Method override return type mismatch in class 'Child'");
         refused("to_string", "to_string_place_error.mt:7:2", "Cannot override final method 'toString'");
         refused("builder", "builder_place_error.mt:2:2", "Cannot access private constructor");
-        refused("data_type", "data_type_place_error.mt:2:2", "Undefined type 'Missing' in return type");
-        refused("imported", "imported_place.mt:7:2", "Method override return type mismatch in class 'ImportedChild'");
+        refused("data_type", "data_type_place_error.mt:4:20", "Undefined type 'Missing' in return type");
+        refused("imported", "imported_place.mt:9:16", "Method override return type mismatch in class 'ImportedChild'");
 
         addOutputVerificationTest("MYT-743 Stack Trace Of Generated Members", passPath + "myt743_generated_trace_pass.mt");
         addMtcRoundTripTest("MYT-743 Stack Trace Of Generated Members (.mtc)", passPath + "myt743_generated_trace_pass.mt");

@@ -398,6 +398,10 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED,
                             "myt743MissingImport.mt:3:1: File does not exist: ./no/such/shape.mt");
         }
+        addTestFromFile("MYT-743 A Folder Is Reported At Its Import",
+                        "mType/tests/testFiles/import/error/myt743ImportFolder.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743ImportFolder.mt:3:1: Path is not a regular file: ");
 
         addDiamondTests();
     }
