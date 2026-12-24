@@ -26,29 +26,10 @@ namespace vm::bytecode
                     {first, second, Kind::NUMBER}};
         }
 
-        constexpr OpCodeOperands ofCallsAndObjects(OpCode opcode) noexcept
+        constexpr OpCodeOperands ofFieldsAndTypes(OpCode opcode) noexcept
         {
             switch (opcode)
             {
-            case OpCode::CALL:
-            case OpCode::TAIL_CALL:
-            case OpCode::CALL_STATIC:
-            case OpCode::CALL_METHOD:
-            case OpCode::INVOKE:
-                return exactly(2, Kind::STRING_CONSTANT, Kind::STACK_VALUES);
-            case OpCode::CALL_FAST:
-                return exactly(2, Kind::FUNCTION, Kind::STACK_VALUES);
-            case OpCode::SUPER_INVOKE:
-                return exactly(3, Kind::STRING_CONSTANT, Kind::STRING_CONSTANT, Kind::STACK_VALUES);
-
-            // MYT-721: the third names the constructor, where there are several.
-            case OpCode::NEW_OBJECT:
-            case OpCode::NEW_STACK:
-            case OpCode::NEW_VALUE_OBJECT:
-            case OpCode::SUPER_CONSTRUCTOR:
-            case OpCode::THIS_CONSTRUCTOR:
-                return lastOptional(3, Kind::STRING_CONSTANT, Kind::STACK_VALUES, Kind::STRING_CONSTANT);
-
             // The field, and the class that declares it where that is known.
             case OpCode::GET_FIELD:
             case OpCode::SET_FIELD:
@@ -80,16 +61,74 @@ namespace vm::bytecode
             case OpCode::NEW_ARRAY_MULTI:
                 return exactly(3, Kind::STRING_CONSTANT, Kind::NUMBER, Kind::STACK_VALUES);
 
-            case OpCode::LAMBDA:
-                return list(5, Kind::NUMBER);
-            case OpCode::BIND_TYPE_ARGS:
-                return list(1, Kind::NUMBER);
             case OpCode::STRUCT_HASH_INT:
                 return list(1, Kind::NUMBER);
             case OpCode::STRUCT_EQ_INT:
                 return list(2, Kind::STRING_CONSTANT);
             default:
                 return {};
+            }
+        }
+
+        constexpr OpCodeOperands ofCalls(OpCode opcode) noexcept
+        {
+            switch (opcode)
+            {
+            case OpCode::CALL:
+            case OpCode::TAIL_CALL:
+            case OpCode::CALL_STATIC:
+            case OpCode::CALL_METHOD:
+            case OpCode::INVOKE:
+                return exactly(2, Kind::STRING_CONSTANT, Kind::STACK_VALUES);
+            case OpCode::CALL_FAST:
+                return exactly(2, Kind::FUNCTION, Kind::STACK_VALUES);
+            case OpCode::SUPER_INVOKE:
+                return exactly(3, Kind::STRING_CONSTANT, Kind::STRING_CONSTANT, Kind::STACK_VALUES);
+
+            // MYT-721: the third names the constructor, where there are several.
+            case OpCode::NEW_OBJECT:
+            case OpCode::NEW_STACK:
+            case OpCode::NEW_VALUE_OBJECT:
+            case OpCode::SUPER_CONSTRUCTOR:
+            case OpCode::THIS_CONSTRUCTOR:
+                return lastOptional(3, Kind::STRING_CONSTANT, Kind::STACK_VALUES, Kind::STRING_CONSTANT);
+
+            case OpCode::LAMBDA:
+                return list(5, Kind::NUMBER);
+            case OpCode::BIND_TYPE_ARGS:
+                return list(1, Kind::NUMBER);
+            default:
+                return ofFieldsAndTypes(opcode);
+            }
+        }
+
+        constexpr OpCodeOperands ofJumpsAndPlaces(OpCode opcode) noexcept
+        {
+            switch (opcode)
+            {
+            case OpCode::JUMP:
+            case OpCode::JUMP_IF_FALSE:
+            case OpCode::JUMP_IF_TRUE:
+            case OpCode::JUMP_IF_NULL:
+            case OpCode::JUMP_BACK:
+            case OpCode::JUMP_IF_FALSE_OR_POP:
+            case OpCode::JUMP_IF_TRUE_OR_POP:
+                return exactly(1, Kind::TARGET);
+            case OpCode::SWITCH_STRING:
+                return list(2, Kind::TARGET);
+
+            case OpCode::GET_ITERATOR:
+            case OpCode::LINE:
+                return lastOptional(1, Kind::NUMBER);
+            case OpCode::SOURCE_FILE:
+                return lastOptional(1, Kind::STRING_CONSTANT);
+            case OpCode::CATCH:  // with the open scopes of stack objects, as FINALLY
+                return exactly(2, Kind::STRING_CONSTANT, Kind::NUMBER);
+            case OpCode::FINALLY:
+                return exactly(1, Kind::NUMBER);
+
+            default:
+                return ofCalls(opcode);
             }
         }
     }
@@ -127,29 +166,8 @@ namespace vm::bytecode
         case OpCode::LOAD_LOAD_MUL_INT:
             return exactly(2, Kind::LOCAL, Kind::LOCAL);
 
-        case OpCode::JUMP:
-        case OpCode::JUMP_IF_FALSE:
-        case OpCode::JUMP_IF_TRUE:
-        case OpCode::JUMP_IF_NULL:
-        case OpCode::JUMP_BACK:
-        case OpCode::JUMP_IF_FALSE_OR_POP:
-        case OpCode::JUMP_IF_TRUE_OR_POP:
-            return exactly(1, Kind::TARGET);
-        case OpCode::SWITCH_STRING:
-            return list(2, Kind::TARGET);
-
-        case OpCode::GET_ITERATOR:
-        case OpCode::LINE:
-            return lastOptional(1, Kind::NUMBER);
-        case OpCode::SOURCE_FILE:
-            return lastOptional(1, Kind::STRING_CONSTANT);
-        case OpCode::CATCH:  // with the open scopes of stack objects, as FINALLY
-            return exactly(2, Kind::STRING_CONSTANT, Kind::NUMBER);
-        case OpCode::FINALLY:
-            return exactly(1, Kind::NUMBER);
-
         default:
-            return ofCallsAndObjects(opcode);
+            return ofJumpsAndPlaces(opcode);
         }
     }
 
