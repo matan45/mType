@@ -714,7 +714,7 @@ A failed reflective operation throws a typed exception from `lib/exceptions/` th
 | a bad argument: an ambiguous lookup by parameter count, an annotation key that is missing or of another type, a receiver, argument or field value that does not fit, `null` where it is not allowed, a reflection object not created by reflection | `IllegalArgumentException` |
 | `Field.set` on a field of a value-class instance; `Array::newInstance` of an array component | `UnsupportedOperationException` |
 | `Array::get` / `Array::set` with an index out of range | `IndexOutOfBoundsException` |
-| a `Library` whose library was unloaded since | `IllegalStateException` |
+| a `Library` whose library was unloaded since; `getClass()` on an object of an unloaded library | `IllegalStateException` |
 
 All but `IllegalArgumentException`, `UnsupportedOperationException`, `IndexOutOfBoundsException` and `IllegalStateException` extend `ReflectiveOperationException`, which extends `RuntimeException` (as those four do).
 
@@ -771,6 +771,21 @@ print(helper.getSourceFile().endsWith("discovery.mt"));  // true: where it is de
 ```
 
 `Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program or another loaded library has too, such as a copy of `Class` the library bundles, stays), and a `Library` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
+
+An object can outlive the library that declared its class. Its methods cannot: they have no code any more, also when another version of the library was loaded since, whose methods belong to another class of the same name.
+
+| On an object of an unloaded library | Result |
+|---|---|
+| a method its library declares, also when the runtime calls it (`toString`, `equals` and `hashCode` in a string, a `HashMap` or a `for`-each) | `IllegalStateException`: "Cannot call Cell::tag: library 'CellLib', which declared class 'Cell', is no longer loaded" |
+| a lambda the library made | `IllegalStateException` |
+| `getClass()` | `IllegalStateException` |
+| `Method.invoke` and `Field.get` / `Field.set` of the class loaded now | `IllegalArgumentException`: the object is not an instance of it |
+| reading and writing fields | works |
+| methods inherited from a class that is still loaded, such as `getMessage()` of an exception, and those of `Object` | work |
+| `==`, `isClassOf`, casts, `catch` | work, by the names of the types, as for any object |
+| `Int`, `Float`, `Bool` and `String` | go on with the class loaded now |
+
+To take state over to a new version, read the fields of the old object and make a new one. A `HashMap` whose own class came with the unloaded library is such an object too; collections the program imports itself stay usable.
 
 ## Interface proxies (experimental)
 

@@ -118,6 +118,9 @@ namespace vm::jit
                 return it->second.shape == IteratorShape::UNKNOWN
                     ? nullptr : &it->second;
             }
+            // MYT-745: its next() has no code any more; the generic call says
+            // so. (The cache is dropped when a library is unloaded.)
+            if (classDef->isUnloaded()) return nullptr;
 
             IteratorFastSlots slots;
             const std::string& name = classDef->getName();

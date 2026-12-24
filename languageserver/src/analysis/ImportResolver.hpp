@@ -5,6 +5,7 @@
 #include <vector>
 #include <unordered_set>
 #include <unordered_map>
+#include <utility>
 #include <memory>
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/errors/SourceLocation.hpp"
@@ -140,8 +141,25 @@ private:
         std::vector<util::DeclaredType> types;
     };
 
-    bool collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
-                             std::unordered_set<std::string>& visited);
+    // Goes from the file `start` along the imports, depth first, each file once:
+    // `visit` gets its path and entry (null when it can't be read) and answers
+    // whether to go on. A loop: a recursion would take native stack for each
+    // file of an import chain.
+    template <typename Visit>
+    void forEachImportedFile(const std::string& start, std::unordered_set<std::string>& visited, Visit visit) {
+        std::vector<std::string> ahead{start};
+        while (!ahead.empty()) {
+            const std::string path = std::move(ahead.back());
+            ahead.pop_back();
+            if (!visited.insert(path).second) continue;
+            const FileEntry* entry = loadEntry(path);
+            if (!visit(path, entry)) return;
+            if (!entry) continue;
+            for (auto nested = entry->nestedImports.rbegin(); nested != entry->nestedImports.rend(); ++nested) {
+                ahead.push_back(nested->path);
+            }
+        }
+    }
 
     /** Where merged symbols go: the importing document's state. */
     struct MergeTarget {
@@ -174,6 +192,7 @@ private:
     struct ImportWalk;
     void reportCircularImport(const Document& doc, const std::string& docPath, ImportSummary& summary);
     std::optional<NestedImport> circularImportBelow(const NestedImport& import, ImportWalk& walk);
+    const std::vector<NestedImport>* importsOf(const std::string& path, const ImportWalk& walk);
 
     void reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
                                    const std::unordered_set<std::string>& visited, ImportSummary& summary) const;
@@ -181,7 +200,6 @@ private:
     std::string importedReflectionLibrary(const std::unordered_set<std::string>& visited) const;
     std::optional<util::LibraryNameClash> reflectionClash(const Document& doc, const std::string& classFile,
                                                           const std::unordered_set<std::string>& visited);
-    void collectClosure(const std::string& path, std::unordered_set<std::string>& closure);
     util::StandardLibrarySearch librarySearch(const std::string& docPath,
                                               const std::unordered_set<std::string>& visited) const;
     std::optional<FileEntry> parseEntry(const std::string& path) const;

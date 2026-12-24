@@ -171,6 +171,15 @@ namespace runtimeTypes::klass
         }
     }
 
+    void ObjectInstance::initializeFields()
+    {
+        if (!classDefinition) return;
+        for (const auto& [slot, field] : classDefinition->getFieldsToInitialize())
+        {
+            setFieldByIndex(slot, field->getInitialValue());
+        }
+    }
+
     const Value& ObjectInstance::getFieldByIndex(size_t index) const
     {
         static const Value nullValue = std::monostate{};

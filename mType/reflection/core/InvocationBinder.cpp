@@ -19,6 +19,7 @@
 #include "../../vm/runtime/utils/BoxingUtils.hpp"
 #include "../../vm/runtime/utils/ClasslessObjectMethods.hpp"
 #include "../../vm/runtime/utils/RuntimeSubtypeChecker.hpp"
+#include "../../vm/runtime/utils/UnloadedClass.hpp"
 
 namespace reflection
 {
@@ -209,7 +210,8 @@ namespace reflection
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
                                     "Receiver of type " + ReflectedValues::typeNameOf(self) + " is not an instance of " +
-                                    plan.declaringName + " (" + plan.displayName + ")");
+                                    plan.declaringName + " (" + plan.displayName + ")" +
+                                    vm::runtime::utils::UnloadedClass::because(receiverClass));
         }
         return self;
     }

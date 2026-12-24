@@ -109,8 +109,6 @@ namespace environment::registry
         size_t cleanupOrphanedRegistrations();
 
     private:
-        static constexpr int MAX_INHERITANCE_DEPTH = 20;
-
         // Type-system data (absorbed from former types::TypeRegistry)
         std::unordered_map<std::string, types::ExtendedTypeInfo> typeMap;
         std::unordered_map<std::string, value::ValueType> primitiveTypes;

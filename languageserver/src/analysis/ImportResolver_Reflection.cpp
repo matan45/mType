@@ -173,12 +173,11 @@ std::string ImportResolver::importedReflectionLibrary(const std::unordered_set<s
 std::optional<util::LibraryNameClash> ImportResolver::reflectionClash(
     const Document& doc, const std::string& classFile, const std::unordered_set<std::string>& visited) {
     std::unordered_set<std::string> closure;
-    collectClosure(classFile, closure);
     std::vector<util::DeclaredType> library;
-    for (const auto& path : closure) {
-        const auto& types = cache_.at(path).types;
-        library.insert(library.end(), types.begin(), types.end());
-    }
+    forEachImportedFile(classFile, closure, [&library](const std::string&, const FileEntry* entry) {
+        if (entry) library.insert(library.end(), entry->types.begin(), entry->types.end());
+        return true;
+    });
 
     std::vector<util::DeclaredType> own;
     if (const auto* program = programOf(doc)) own = ast::utils::declaredTypes(*program);
@@ -190,14 +189,6 @@ std::optional<util::LibraryNameClash> ImportResolver::reflectionClash(
         own.insert(own.end(), it->second.types.begin(), it->second.types.end());
     }
     return util::findLibraryClash(own, library);
-}
-
-void ImportResolver::collectClosure(const std::string& path, std::unordered_set<std::string>& closure) {
-    if (closure.count(path) > 0) return;
-    const FileEntry* entry = loadEntry(path);
-    if (!entry) return;
-    closure.insert(path);
-    for (const auto& nested : entry->nestedImports) collectClosure(nested.path, closure);
 }
 
 util::StandardLibrarySearch ImportResolver::librarySearch(const std::string& docPath,

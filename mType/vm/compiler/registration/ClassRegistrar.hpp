@@ -10,7 +10,6 @@
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../value/ParameterType.hpp"
 #include "InterfaceRegistrar.hpp"
-#include "ClassInheritanceValidator.hpp"
 #include "TypeDeclarations.hpp"
 #include <memory>
 #include <unordered_map>
@@ -92,7 +91,6 @@ namespace vm::compiler::registration
         ::analysis::LibraryCodeDifferences libraryCodeDifferences;
         bytecode::BytecodeProgram& program;
         InterfaceRegistrar* interfaceRegistrar;
-        std::unique_ptr<ClassInheritanceValidator> inheritanceValidator;
         validation::CompileTimeValidator* compileTimeValidator = nullptr;
         BytecodeCompiler* compiler_ = nullptr;  // optional warning sink (MYT-35 follow-up)
 
@@ -140,10 +138,6 @@ namespace vm::compiler::registration
         // Validation methods
         void validateParentClassExists(
             const std::string& parentClassName,
-            const ast::SourceLocation& location
-        ) const;
-        void validateInheritanceDepth(
-            const std::string& className,
             const ast::SourceLocation& location
         ) const;
         // Each method against the inherited method it overrides. Needs every

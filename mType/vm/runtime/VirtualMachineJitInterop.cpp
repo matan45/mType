@@ -9,6 +9,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "utils/EqualsOverload.hpp"
 #include "utils/NativeObjectMethods.hpp"
+#include "utils/UnloadedClass.hpp"
 
 namespace vm::runtime
 {
@@ -133,6 +134,7 @@ namespace vm::runtime
         size_t argCount = args.size();
 
         auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+        if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
         const bool runs = lookupResult.method &&
             !utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
         const auto owner = runs ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};
@@ -175,6 +177,7 @@ namespace vm::runtime
             size_t argCount = args.size();
 
             auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+            if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             const bool runs = lookupResult.method &&
                 !utils::EqualsOverload::rejects(methodName, lookupResult, *raw, args, environment);
             const auto owner = runs ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};

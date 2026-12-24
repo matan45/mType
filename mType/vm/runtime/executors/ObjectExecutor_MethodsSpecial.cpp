@@ -37,7 +37,7 @@ namespace vm::runtime
         static const std::vector<const bytecode::BytecodeProgram*> noLoadedPrograms;
         const auto target = utils::resolveLambdaProgram(
             *lambda, vm ? vm->getLoadedPrograms() : noLoadedPrograms, callerProgram,
-            context.callStack.empty() ? 0 : context.callStack.back().programIndex);
+            context.callStack.empty() ? 0 : context.callStack.back().programIndex, environment);
 
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;
@@ -244,8 +244,7 @@ namespace vm::runtime
         auto* instance = value::asObjectInstanceRaw(objectValue);
         if (!instance) return false;
 
-        auto* storage = instance->getSpecializedCollection();
-        if (!storage || !storage->isSpecializedMethod(methodName, argCount)) return false;
+        if (!value::NativeStoreCall::accepts(*instance, methodName, argCount)) return false;
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)
@@ -254,8 +253,8 @@ namespace vm::runtime
         }
         context.stackManager->pop();
 
-        // MYT-570: one dispatch for every path; isSpecializedMethod above
-        // already checked the intercept list.
+        // MYT-570: one dispatch for every path; accepts() above already
+        // checked the intercept list.
         value::Value result;
         if (!value::NativeStoreCall::tryInvokeIntercepted(*instance, methodName, args.span(), environment.get(),
                                                           result))

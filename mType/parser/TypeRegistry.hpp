@@ -3,8 +3,6 @@
 #include <vector>
 #include <unordered_set>
 #include <unordered_map>
-#include <memory>
-#include "../circularDependency/CircularDependencyDetector.hpp"
 #include "../errors/SourceLocation.hpp"
 
 namespace parser
@@ -37,11 +35,8 @@ namespace parser
         std::unordered_map<std::string, errors::SourceLocation> typeDeclarationLocations;
         std::unordered_map<std::string, errors::SourceLocation> functionDeclarationLocations;
 
-        // Circular dependency detection for inheritance validation
-        std::unique_ptr<circularDependency::CircularDependencyDetector> dependencyDetector;
-
     public:
-        TypeRegistry();
+        TypeRegistry() = default;
         ~TypeRegistry() = default;
 
         // Type name tracking for duplicate detection
@@ -61,7 +56,10 @@ namespace parser
         [[nodiscard]] bool isClassFinal(const std::string& className) const noexcept;
         [[nodiscard]] bool isInterfaceFinal(const std::string& interfaceName) const noexcept;
 
-        // Circular inheritance detection
+        // Circular inheritance detection: false, and nothing registered, when
+        // the child is one of its own ancestors. How many ancestors a type may
+        // have is the compiler's check: it also knows those declared later or
+        // in other files.
         [[nodiscard]] bool registerClassInheritance(const std::string& childClass,
                                                     const std::string& parentClass) noexcept;
         [[nodiscard]] bool registerInterfaceInheritance(const std::string& childInterface,
@@ -81,11 +79,8 @@ namespace parser
     private:
         // Helper methods for inheritance validation
         [[nodiscard]] std::string extractBaseName(const std::string& typeName) const noexcept;
-        [[nodiscard]] std::vector<std::string> buildClassInheritanceChain(
-            const std::string& childClass,
-            const std::string& parentClass) const;
-        [[nodiscard]] std::vector<std::string> buildInterfaceInheritanceChain(
-            const std::string& childInterface,
-            const std::vector<std::string>& parentInterfaces) const;
+        [[nodiscard]] bool isClassAmongAncestors(const std::string& className, const std::string& firstAncestor) const;
+        [[nodiscard]] bool isInterfaceAmongAncestors(const std::string& interfaceName,
+                                                     const std::vector<std::string>& firstAncestors) const;
     };
 }

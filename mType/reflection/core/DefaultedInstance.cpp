@@ -1,6 +1,5 @@
 #include "DefaultedInstance.hpp"
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <vector>
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -10,28 +9,11 @@
 
 namespace reflection
 {
-    // Matches ObjectInstanceHelper::initializeObjectFields: the declared
-    // initial value, else the type's default.
-    value::Value DefaultedInstance::initialValueOf(const runtimeTypes::klass::FieldDefinition& field)
-    {
-        const value::Value& declared = field.getValue();
-        if (!value::isVoid(declared)) return declared;
-        switch (field.getType())
-        {
-            case value::ValueType::INT: return static_cast<int64_t>(0);
-            case value::ValueType::FLOAT: return 0.0;
-            case value::ValueType::BOOL: return false;
-            case value::ValueType::STRING: return std::string();
-            default: return nullptr;
-        }
-    }
-
     std::shared_ptr<runtimeTypes::klass::ObjectInstance> DefaultedInstance::create(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
-        constexpr int MAX_DEPTH = 100;
         std::vector<std::shared_ptr<runtimeTypes::klass::ClassDefinition>> hierarchy;
-        for (auto level = classDef; level && hierarchy.size() < MAX_DEPTH; level = level->getParentClass())
+        for (auto level = classDef; level && hierarchy.size() <= constants::security::MAX_INHERITANCE_DEPTH; level = level->getParentClass())
         {
             hierarchy.push_back(level);
         }
@@ -43,7 +25,7 @@ namespace reflection
             const auto& level = *it;
             for (const auto& [name, field] : level->getInstanceFields())
             {
-                value::Value initial = initialValueOf(*field);
+                const value::Value initial = field->getInitialValue();
                 // MYT-212: the declaring class's own slot, so a shadowing
                 // child field is not overwritten.
                 size_t slot = level->getOwnFieldIndex(name);

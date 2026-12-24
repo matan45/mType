@@ -66,11 +66,6 @@ namespace environment::registry
         }
     }
 
-    bool ClassRegistry::wouldCreateCycle(const std::string& childName, const std::string& parentName) const
-    {
-        return inheritanceTracker->wouldCreateCycle(childName, parentName);
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> ClassRegistry::getInheritanceChain(const std::string& className) const
     {
         return inheritanceTracker->getInheritanceChain(className);
@@ -96,6 +91,11 @@ namespace environment::registry
             auto it = items.find(name);
             if (it != items.end())
                 preserved.insert(*it);
+        }
+        // MYT-745: the host may still hold objects of the others.
+        for (const auto& [name, classDefinition] : items)
+        {
+            if (classDefinition && !preserved.contains(name)) classDefinition->markUnloaded();
         }
         items.clear();
         items.insert(preserved.begin(), preserved.end());

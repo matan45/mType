@@ -47,6 +47,10 @@ namespace parser
         // Recursion depth tracking
         [[nodiscard]] size_t getRecursionDepth() const noexcept { return recursionDepth; }
 
+        // Whether the statement being parsed is the file's own, not a part of
+        // another one.
+        [[nodiscard]] bool isTopLevelStatement() const noexcept { return recursionDepth <= STATEMENT_WEIGHT; }
+
         /// @brief Call after creating a node above the trees parsed inside the
         /// current RecursionDepthGuard, at every step of a chain or nesting
         /// that the input can repeat. Throws ParseException if the tree gets

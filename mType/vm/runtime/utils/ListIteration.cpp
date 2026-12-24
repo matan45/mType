@@ -12,7 +12,9 @@ namespace vm::runtime::utils
         if (!value::isAnyObject(list)) return false;
         const auto* instance = value::asObjectInstanceRaw(list);
         const auto* listClass = instance ? instance->getClassDefinitionRaw() : nullptr;
-        if (!listClass || listClass->getName() == stdlib::arrayList::NAME) return false;
+        if (!listClass) return false;
+        if (listClass->isUnloaded()) return true;
+        if (listClass->getName() == stdlib::arrayList::NAME) return false;
         const auto& found = listClass->findInstanceMethodCachedEntry(stdlib::iterable::ITERATOR, 0);
         return found.method && found.definingClassName != stdlib::arrayList::NAME;
     }

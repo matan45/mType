@@ -72,10 +72,6 @@ namespace circularDependency
        
         void setConfig(const CircularDependencyConfig& config);
 
-       
-        bool validateChain(DependencyType type, const std::vector<std::string>& chain,
-                           const std::string& location = "");
-        
         std::string createCacheKey(DependencyType type, const std::vector<std::string>& chain) const;
         
         void clearCache() const;

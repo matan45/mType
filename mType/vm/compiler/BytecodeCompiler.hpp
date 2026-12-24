@@ -201,10 +201,6 @@ namespace vm::compiler
         // Import tracking (to avoid recompiling the same file)
         std::unordered_set<std::string> compiledImports;
 
-        // The files whose classes and interfaces are registered, linked and
-        // checked: each one once.
-        std::unordered_set<const ast::ASTNode*> declaredFiles;
-
         // Validation control
         bool skipStrictValidation;
 

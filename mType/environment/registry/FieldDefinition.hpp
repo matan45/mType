@@ -85,6 +85,10 @@ namespace runtimeTypes::klass
             }
         }
 
+        // What a new object holds in this field: the declared value, else the
+        // default of the type (0, 0.0, false, "", null).
+        Value getInitialValue() const;
+
         FieldNullability getDeclaredNullability() const { return declaredNullability; }
         void setDeclaredNullability(FieldNullability nullability) { declaredNullability = nullability; }
 

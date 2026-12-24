@@ -44,7 +44,8 @@ namespace vm::jit::ic
         void clearCachedJitForFunction(const void* evictedJit);
 
         // MYT-719: empties the table, but keeps the caches alive until
-        // releaseRetired(): compiled code up the native stack uses them.
+        // releaseRetired(): compiled code up the native stack uses them. They
+        // forget the methods of classes that were unloaded (MYT-745).
         void retireAll();
         void releaseRetired() { retired.clear(); }
 

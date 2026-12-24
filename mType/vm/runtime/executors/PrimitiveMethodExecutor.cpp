@@ -137,7 +137,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
 }
 
 std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::getIntClass() {
-    if (!cachedIntClass_) {
+    if (!cachedIntClass_ || cachedIntClass_->isUnloaded()) {
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw errors::RuntimeException("Class registry not available for Int boxing");
@@ -151,7 +151,7 @@ std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::g
 }
 
 std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::getFloatClass() {
-    if (!cachedFloatClass_) {
+    if (!cachedFloatClass_ || cachedFloatClass_->isUnloaded()) {
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw errors::RuntimeException("Class registry not available for Float boxing");

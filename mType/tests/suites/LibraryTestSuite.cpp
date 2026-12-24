@@ -170,6 +170,7 @@ namespace tests::testSuite
         setupSharedProgramTests();
         setupCachedSiteTests();
         setupFieldAccessTests();
+        setupOldObjectTests();
         setupStaticFieldTests();
         setupAsyncUnloadTests();
         setupLoadInitializerTests();
@@ -180,6 +181,8 @@ namespace tests::testSuite
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
+        setupLargeDeclarationTests();
+        setupBuildParsingTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

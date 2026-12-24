@@ -6,6 +6,7 @@
 #include <string>
 #include "utils/CallTargetResolver.hpp"
 #include "utils/NativeObjectMethods.hpp"
+#include "utils/UnloadedClass.hpp"
 #include "../MethodSignature.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/CallTargetCache.hpp"
@@ -151,6 +152,7 @@ namespace vm::runtime
             // MYT-46: typed, so the converter reports MT-E1007.
             throw errors::MethodNotFoundException(methodName, receiverClass.getName());
         }
+        utils::UnloadedClass::requireCallable(receiverClass, lookup, environment);
         const std::string noPrefix;
         return bodyOf(*this, *lookup.method,
                       BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
@@ -200,6 +202,7 @@ namespace vm::runtime
         const auto lookup = receiverClass.findOverrideOf(declared);
         if (lookup.method)
         {
+            utils::UnloadedClass::requireCallable(receiverClass, lookup, environment);
             return bodyOf(*this, *lookup.method,
                           BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
         }
@@ -212,6 +215,7 @@ namespace vm::runtime
         const auto& byArity = receiverClass.findInstanceMethodCachedEntry(declared.getName(), userArity(declared));
         if (byArity.method && !byArity.method->isAbstract())
         {
+            utils::UnloadedClass::requireCallable(receiverClass, byArity, environment);
             return bodyOf(*this, *byArity.method,
                           BodyQuery{byArity.definingClassName, byArity.qualifiedName, noPrefix, false});
         }

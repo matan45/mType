@@ -224,7 +224,7 @@ namespace vm::jit
             if (entry.trivialConstructorFastPath)
             {
                 auto instance = acquire();
-                instance->ensureFieldVector();
+                instance->initializeFields();
                 for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
                 {
                     if (paramIdx < argCount)
@@ -239,6 +239,7 @@ namespace vm::jit
             if (entry.defaultNoCtorFastPath)
             {
                 auto instance = acquire();
+                instance->initializeFields();
                 *dest = value::Value(instance);
                 return true;
             }

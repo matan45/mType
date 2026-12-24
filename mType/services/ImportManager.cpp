@@ -1,6 +1,5 @@
 #include "ImportManager.hpp"
-#include "../lexer/Lexer.hpp"
-#include "../parser/Parser.hpp"
+#include "ParsedFiles.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/utils/ImportClosure.hpp"
 #include "../errors/CircularImportException.hpp"
@@ -10,8 +9,6 @@
 namespace services
 {
     using namespace ast;
-    using namespace lexer;
-    using namespace parser;
 
     ImportManager::ImportManager() : baseDirectory(".")
     {
@@ -32,17 +29,18 @@ namespace services
             return it->second.get();
         }
 
-        Lexer lexer(resolvedPath);
-        // Pass nullptr for ImportManager since we don't handle nested imports
-        // during parsing — they're handled during the evaluation phase below.
-        Parser parser(lexer, nullptr);
-        std::unique_ptr<ASTNode> ast = parser.parseProgram();
+        std::unique_ptr<ASTNode> ast = parsedFiles ? parsedFiles->copyOf(resolvedPath) : ParsedFiles::parse(resolvedPath);
 
         ASTNode* astPtr = ast.get();
         astCache[resolvedPath] = std::move(ast);
         importedFiles.insert(resolvedPath);
 
         return astPtr;
+    }
+
+    void ImportManager::shareParsedFiles(std::shared_ptr<ParsedFiles> shared)
+    {
+        parsedFiles = std::move(shared);
     }
 
     void ImportManager::clearCache()

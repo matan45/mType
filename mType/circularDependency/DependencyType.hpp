@@ -6,8 +6,6 @@ namespace circularDependency
     {
         GENERIC_SUBSTITUTION,
         IMPORT_CHAIN,
-        INTERFACE_INHERITANCE,
-        CLASS_INHERITANCE,
         METHOD_OVERLOAD,
         STATIC_FIELD_INITIALIZATION,
         LIBRARY_DEPENDENCY
