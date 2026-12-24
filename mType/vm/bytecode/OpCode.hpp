@@ -203,7 +203,7 @@ namespace vm::bytecode
         INSTANCEOF,         // Check if object is instance of class (operand: type name string index)
         INSTANCEOF_TYPEPARAM, // Check instance-of against a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
         CAST,               // Cast object to type
-        CAST_TYPEPARAM,     // Cast object to a type parameter (operand: parameter name string index)
+        CAST_TYPEPARAM,     // Cast to a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
         CHECK_TYPE,         // Runtime type check
         INT_TO_FLOAT,       // MYT-606: widen an INT top-of-stack to FLOAT; any other
                             // value is left unchanged (was the unused TYPE_CONVERT slot)

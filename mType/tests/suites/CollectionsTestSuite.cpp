@@ -1260,6 +1260,8 @@ namespace tests::testSuite
                                   passPath + "mapToString.mt");
         addOutputVerificationTest("MYT-573 List equals Across Implementations",
                                   passPath + "listEqualsAcrossImplementations.mt");
+        addOutputVerificationTest("MYT-741 equals Across Type Arguments",
+                                  passPath + "equalsAcrossTypeArguments.mt");
         addOutputVerificationTest("MYT-573 Set equals Is Unordered",
                                   passPath + "setEqualsUnordered.mt");
         addOutputVerificationTest("MYT-573 Map equals With Native And User Keys",

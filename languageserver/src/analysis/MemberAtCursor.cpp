@@ -197,17 +197,17 @@ namespace mtype::lsp::analysis
         const ReceiverTypeResolver resolver(environment, &roots, line, col);
 
         if (const auto* call = findMethodCallAt(roots, line, col, word)) {
-            std::string type = resolver.resolveTypeName(call->getObject());
+            std::string type = resolver.resolveTypeName(call->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, call->getIsStaticCall(), false, false};
         }
         if (const auto* access = findMemberAccessAt(roots, line, col, word)) {
-            std::string type = resolver.resolveTypeName(access->getObject());
+            std::string type = resolver.resolveTypeName(access->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, access->getIsStaticAccess(), true, false};
         }
         if (const auto* write = findMemberAssignmentAt(roots, tokens, line, col, word)) {
-            std::string type = resolver.resolveTypeName(write->getObject());
+            std::string type = resolver.resolveTypeName(write->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, false, true, false};
         }

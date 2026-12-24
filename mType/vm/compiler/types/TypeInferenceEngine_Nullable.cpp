@@ -82,7 +82,7 @@ namespace vm::compiler::types
         {
             return false;
         }
-        const auto* funcMeta = nullableOverloadMetadata(className + "::" + methodCall->getMethodName());
+        const auto* funcMeta = findInstanceMethodMetadata(className, methodCall);
         if (funcMeta && !funcMeta->returnType.empty())
         {
             return memberTypeNullable(
@@ -96,27 +96,6 @@ namespace vm::compiler::types
                    memberTypeNullable(getMethodDefinitionReturnTypeName(methodDef, methodCall), className, ownerClass);
         }
         return interfaceMethodReturnNullable(className, methodCall).value_or(false);
-    }
-
-    const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::nullableOverloadMetadata(
-        const std::string& qualifiedName) const
-    {
-        if (const auto* exact = program.getFunction(qualifiedName))
-        {
-            return exact;
-        }
-        // Overload prefix-match: conservative — if any overload returns
-        // nullable, treat the whole call as potentially-nullable.
-        const bytecode::BytecodeProgram::FunctionMetadata* found = nullptr;
-        for (const auto* metadata : program.findFunctionsCalled(qualifiedName))
-        {
-            if (!found || (!::types::TypeConversionUtils::isNullableType(found->returnType) &&
-                           ::types::TypeConversionUtils::isNullableType(metadata->returnType)))
-            {
-                found = metadata;
-            }
-        }
-        return found;
     }
 
     bool TypeInferenceEngine::memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
@@ -281,7 +260,7 @@ namespace vm::compiler::types
         {
             return inferMethodCallNullable(onThis);
         }
-        const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
+        const auto* funcMeta = findCallMetadata(funcCall);
         if (!funcMeta || funcMeta->returnType.empty())
         {
             return false;

@@ -117,7 +117,8 @@ abstract class AbstractList<T> extends AbstractCollection<T> implements List<T> 
         if (other == null || !(other isClassOf List)) {
             return false;
         }
-        List<T> that = (List<T>) other;
+        // Raw: a list of another type argument can be equal too.
+        List<T> that = (List) other;
         if (that.size() != this.size()) {
             return false;
         }

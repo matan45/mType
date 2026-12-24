@@ -227,7 +227,7 @@ namespace vm::compiler::visitors
         }
 
         return overloadResolver->resolveStaticMethodOverload(
-            className, methodName, node->getArguments(), node->getLocation());
+            className, methodName, node->getArguments(), node->getLocation(), node->getGenericTypeArguments());
     }
 
     void FunctionCallHelper::validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
@@ -255,7 +255,7 @@ namespace vm::compiler::visitors
             return;
         }
 
-        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
+        const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
         if (!funcMetadata)
         {
             return;

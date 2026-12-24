@@ -28,3 +28,27 @@ class LibCrate<T> { private T item; private Apple? note; }
 // MYT-731
 interface LibNamed { function name(): string; }
 class LibBounded<T extends LibNamed> { public T? item; public constructor() { } }
+
+// MYT-740
+interface LibSized { function size(): int; }
+class LibBoth<T extends LibNamed, T extends LibSized> {
+    public T item;
+    public constructor(T item) { this.item = item; }
+    public function <U extends LibNamed, U extends LibSized> join(U other): string {
+        return this.item.name() + other.size();
+    }
+}
+function <T extends LibNamed, T extends LibSized> libDescribe(T one): string { return one.name() + one.size(); }
+
+// MYT-744
+interface LibLoader<T> { function load(int n): Promise<T>; }
+class LibShop {
+    public constructor() { }
+    public function async fetch(int n): Promise<Apple> { return new Apple(); }
+    public function order(LibLoader<Apple> loader): Promise<Apple> { return loader.load(2); }
+}
+interface LibGrower { function grow(int n): Apple; }
+function libGrams(Apple a): int { return a.grams; }
+function libGrow(LibGrower grower): int { return grower.grow(3).grams; }
+function <T> libSame(T value): T { return value; }
+function <T> libPut(LibHolder<T> holder, T value): void { holder.set(value); }

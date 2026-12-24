@@ -225,12 +225,12 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver
 
 // MYT-533 — both are member-lookup spellings, so a `T` receiver erases to its
 // bound (ReceiverTypeResolver_TypeParams.cpp).
-std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver) const {
-    return baseName(eraseTypeParameter(resolve(receiver)));
+std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver, const std::string& member) const {
+    return baseName(eraseTypeParameter(resolve(receiver), member));
 }
 
-std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver) const {
-    return analysis::typeNameOf(eraseTypeParameter(resolve(receiver)));
+std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver, const std::string& member) const {
+    return analysis::typeNameOf(eraseTypeParameter(resolve(receiver), member));
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveVariable(
@@ -247,7 +247,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     // shortcut, so the same code path serves both static and instance.
     // MYT-496 — the full type ("Box<Int>", "Foo[]") so the receiver's own
     // generic arguments bind and arrays reach their `length`.
-    const std::string ownerType = resolveTypeName(node.getObject());
+    const std::string ownerType = resolveTypeName(node.getObject(), node.getMemberName());
     if (ownerType.empty()) return nullptr;
 
     return memberFieldType(*env_, ownerType, node.getMemberName(), node.getIsStaticAccess());

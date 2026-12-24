@@ -1,6 +1,7 @@
 #include "TypeExecutor.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "../utils/CastCompatibility.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/TypeArgResolution.hpp"
@@ -24,25 +25,19 @@ namespace vm::runtime
         return checkInstanceofObject(val, targetTypeName, env.get());
     }
 
-    const std::string& TypeExecutor::resolveTypeParameter(const std::string& paramName, std::string& storage) {
+    const std::string* TypeExecutor::boundTypeName(const std::string& typeText, std::string& storage) const {
+        const bool bare = utils::isBareTypeName(typeText);
+        if (context.callStack.empty()) {
+            return bare ? nullptr : &typeText;
+        }
         // Per-frame precedence (typeArgBindings, then receiver class-level
-        // bindings) lives in utils::resolveTypeParamInFrame so the JIT helpers
-        // can share it. Walk innermost frame outward.
-        auto& callStack = context.callStack;
-        if (callStack.empty()) {
-            throw errors::RuntimeException(
-                "Type parameter '" + paramName +
-                "' cannot be resolved outside of a function call");
+        // bindings) lives in utils::resolveTypeParamInFrame.
+        const auto& frame = context.callStack.back();
+        if (bare) {
+            return utils::resolveTypeParamInFrame(frame, typeText, storage);
         }
-
-        for (auto it = callStack.rbegin(); it != callStack.rend(); ++it) {
-            if (const auto* resolved = utils::resolveTypeParamInFrame(*it, paramName, storage)) {
-                return *resolved;
-            }
-        }
-
-        throw errors::RuntimeException(
-            "Type parameter '" + paramName + "' is not bound in this context");
+        storage = utils::resolveForwardedTypeArg(frame, typeText).value_or(typeText);
+        return &storage;
     }
 
     void TypeExecutor::handleBindTypeArgs(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -127,25 +122,19 @@ namespace vm::runtime
     }
 
     void TypeExecutor::handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
-        const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& typeText = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const value::Value val = context.stackManager->pop();
+        context.stackManager->push(castToBoundType(val, typeText, context.program, context.instructionPointer));
+    }
 
+    value::Value TypeExecutor::castToBoundType(const value::Value& val, const std::string& typeText,
+                                               const bytecode::BytecodeProgram* program,
+                                               size_t instructionPointer) {
         std::string storage;
-        const std::string* resolved = nullptr;
-        try {
-            resolved = &resolveTypeParameter(paramName, storage);
-        } catch (const errors::RuntimeException&) {
-            // Phase 1 generics: free generic functions don't have reified
-            // type parameters at runtime — cast to an erased type parameter
-            // is a no-op. Value is already on top of the stack.
-            return;
-        }
-
-        // MYT-600: only an unresolvable T is a no-op. A failed cast used to be
-        // swallowed by the catch above AFTER the pop (a ClassCastException
-        // degrades to RuntimeException when lib/exceptions is not loaded),
-        // which dropped the value from the stack and hid the error.
-        value::Value val = context.stackManager->pop();
-        context.stackManager->push(castValueToTypeName(val, *resolved));
+        const auto* bound = boundTypeName(typeText, storage);
+        // Phase 1 generics: a generic method called without type arguments has
+        // no reified T, and a cast to it is a no-op.
+        return bound ? castValueAt(val, *bound, program, instructionPointer) : val;
     }
 
     // MYT-601: one cast routine for CAST, CAST_TYPEPARAM and the JIT's
@@ -218,7 +207,7 @@ namespace vm::runtime
             if (value::isNativeArray(val)) {
                 auto arr = value::asNativeArray(val);
                 std::string fullName = arr->getElementTypeName() + "[]";
-                if (isSameArrayType(fullName, targetTypeName)) {
+                if (utils::CastCompatibility::mayBeSameType(fullName, targetTypeName, environment.get())) {
                     return val;
                 }
                 utils::ErrorLocationHelper::throwUserException(context, environment,

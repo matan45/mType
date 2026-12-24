@@ -9,8 +9,9 @@ namespace mtype::lsp {
 struct Document;
 
 /**
- * MYT-731 — a type argument that does not satisfy its bound, reported with
- * the compiler's own pass (TypeUseBoundsPass), text and code (MT-E2007).
+ * MYT-731 — a type argument that does not satisfy its bound, or a wrong number
+ * of type arguments (MYT-740), reported with the compiler's own pass
+ * (TypeUseBoundsPass), text and code (MT-E2007).
  * Unlike the compiler it lists every violation in the document, and none in
  * the files it imports.
  *

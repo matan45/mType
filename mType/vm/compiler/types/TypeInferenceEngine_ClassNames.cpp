@@ -144,11 +144,7 @@ namespace vm::compiler::types
             }
         }
 
-        std::string functionName = callNameInContext(funcCall);
-        const auto* funcMetadata = findCallMetadata(
-            functionName,
-            funcCall->getArgumentCount(),
-            funcCall->getArguments());
+        const auto* funcMetadata = findCallMetadata(funcCall);
 
         if (funcMetadata && !funcMetadata->returnType.empty()) {
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
@@ -172,14 +168,8 @@ namespace vm::compiler::types
             }
         }
 
-        auto funcDef = environment->findFunction(functionName);
-        const size_t signatureStart = functionName.find('/');
-        if (!funcDef && signatureStart != std::string::npos) {
-            // MYT-718: an overload of a linked library's function.
-            funcDef = environment->getFunctionRegistry()->findFunctionByTypeSignature(
-                functionName.substr(0, signatureStart), functionName.substr(signatureStart + 1));
-        }
-        if (funcDef) {
+        const auto funcDef = environment->findFunction(callNameInContext(funcCall));
+        if (funcDef && !funcDef->isFromLibrary()) {
             std::string returnClassName = funcDef->getReturnClassName();
             if (!returnClassName.empty()) {
                 return ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnClassName));

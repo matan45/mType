@@ -18,11 +18,11 @@ namespace vm::compiler::validation
 {
     /**
      * MYT-731: checks the type arguments of every type a file writes against
-     * the bounds of the type they are given to: extends and implements
-     * clauses, bounds, member, parameter, return and local types, `new`,
-     * casts, `isClassOf`, catch, for-each, lambda parameters and the type
-     * arguments of calls (their own arguments; whether `f<Pear>` fits the
-     * bound of f is MYT-43).
+     * the number and the bounds of the type parameters they are given to:
+     * extends and implements clauses, bounds, member, parameter, return and
+     * local types, `new`, casts, `isClassOf`, catch, for-each, lambda
+     * parameters and the type arguments of calls (their own arguments; whether
+     * `f<Pear>` fits the bound of f is MYT-43).
      *
      * A bound itself must name known types: a misspelled one was satisfied by
      * every type argument.
@@ -32,7 +32,7 @@ namespace vm::compiler::validation
     class TypeUseBoundsPass
     {
     public:
-        using Report = std::function<void(const types::BoundViolation&, const ast::SourceLocation&)>;
+        using Report = std::function<void(const types::TypeArgumentViolation&, const ast::SourceLocation&)>;
 
         using ReportUnknown = std::function<void(const std::string& name, const ast::SourceLocation&)>;
 

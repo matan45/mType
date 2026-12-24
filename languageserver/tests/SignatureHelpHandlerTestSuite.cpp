@@ -288,6 +288,18 @@ void registerMethodTests(LspTestHarness& harness) {
         require(help->signatures[0].name == "crunch", "got " + labels(*help));
     });
 
+    harness.addTest("MYT-740 signature help on a method of the second bound", []() {
+        const std::string src =
+            "interface Named { function name(): string; }\n"      // 0
+            "interface Sized { function fit(int width): int; }\n" // 1
+            "function <T extends Named, T extends Sized> f(T item): void {\n" // 2
+            "    item.fit(2);\n"                                  // 3
+            "}\n";                                                // 4
+        auto help = helpAt(src, 3, 13);
+        require(help.has_value() && !help->signatures.empty(), "expected fit's signature on a T receiver");
+        require(help->signatures[0].name == "fit", "got " + labels(*help));
+    });
+
     harness.addTest("MYT-374 method through a safe-navigation call", []() {
         const std::string src =
             "class Point {\n"

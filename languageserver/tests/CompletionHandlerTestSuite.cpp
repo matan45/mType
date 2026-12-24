@@ -1957,6 +1957,7 @@ function topLevelFn(): void {}
     registerMyt556CompletionTests(harness);
     registerMyt718CompletionTests(harness);
     registerMyt724CompletionTests(harness);
+    registerMyt744CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

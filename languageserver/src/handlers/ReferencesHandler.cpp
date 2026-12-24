@@ -198,7 +198,7 @@ std::vector<TargetSymbol> buildTargetSet(const std::string& uri,
                     auto mcPos = toLspPosition(mc->getLocation());
                     ReceiverTypeResolver resolver(doc->environment, &doc->ast,
                                                   mcPos.line, mcPos.character);
-                    std::string typed = resolver.resolveName(recv);
+                    std::string typed = resolver.resolveName(recv, mc->getMethodName());
                     if (!typed.empty()) {
                         targets.push_back({"method-instance", typed, mc->getMethodName()});
                         addOverridesForInstanceMethod(mgr, typed, mc->getMethodName(), targets);
@@ -256,14 +256,14 @@ std::string pinnedInstanceOwner(nc::MethodCallNode* mc, DocumentManager* mgr,
             return declaringOwnerOf(mgr, docUri, encClass, method);
         }
         const int line = toLspPosition(mc->getLocation()).line;
-        const std::string inferred = mgr ? mgr->getVariableType(docUri, vn->getName(), line) : "";
+        const std::string inferred = mgr ? mgr->getVariableType(docUri, vn->getName(), line, method) : "";
         return inferred.empty() ? "" : declaringOwnerOf(mgr, docUri, inferred, method);
     }
     auto* doc = mgr ? mgr->getDocument(docUri) : nullptr;
     if (!doc || !doc->isParsed || !doc->environment) return {};
     const auto pos = toLspPosition(mc->getLocation());
     const ReceiverTypeResolver resolver(doc->environment, &doc->ast, pos.line, pos.character);
-    const std::string inferred = resolver.resolveName(mc->getObject());
+    const std::string inferred = resolver.resolveName(mc->getObject(), method);
     return inferred.empty() ? "" : declaringOwnerOf(mgr, docUri, inferred, method);
 }
 

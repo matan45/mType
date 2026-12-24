@@ -20,6 +20,16 @@ function async getMessage(): Promise<Message> {
 
 The return type is wrapped: from inside the function you `return` a `Message`; callers receive a `Promise<Message>`.
 
+Only `async` wraps. A function without it returns the promise itself, and a value is never turned into a promise by an assignment, an argument or a field:
+
+```mtype
+function first(): Promise<Message> { return getMessage(); }              // the promise of another function
+function second(): Promise<Message> { return new Message("Hello"); }     // compile error: make the function async
+Promise<Message> p = new Message("Hello");                               // compile error
+```
+
+An `async` function that returns `Promise<void>` ends at its last line or with a bare `return;`. [Lambdas](lambdas.md#results) follow the same rules.
+
 ## `await`
 
 Inside another `async` function, use `await` to suspend until a promise resolves:

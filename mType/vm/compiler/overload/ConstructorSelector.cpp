@@ -5,7 +5,6 @@
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../errors/AmbiguousCallException.hpp"
 #include "../../../errors/NoMatchingOverloadException.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::overload
 {
@@ -34,22 +33,14 @@ namespace vm::compiler::overload
             return usable.empty() ? nullptr : usable.front();
         }
 
-        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        std::vector<Ranked> best;
-        for (const auto* constructor : usable)
+        const auto best = bestOf(usable, arguments, bindings, typeParameters);
+        if (best.empty())
         {
-            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
-            if (best.empty() || ranked.match.isBetterThan(best.front().match))
-            {
-                best.assign(1, std::move(ranked));
-            }
-            else if (!best.front().match.isBetterThan(ranked.match))
-            {
-                best.push_back(std::move(ranked));
-            }
+            throw errors::NoMatchingOverloadException(classDef.getName(), signatures(usable), argumentNames(arguments),
+                                                      location);
         }
-        // A tie over an argument of unknown type (an untyped lambda) is not an
-        // ambiguity the caller could resolve: the first declared runs, as before.
+        // A tie over an argument of unknown type is not an ambiguity the
+        // caller could resolve: the first declared runs, as before.
         if (best.size() < 2 || !best.front().complete)
         {
             return best.front().constructor;
@@ -93,27 +84,50 @@ namespace vm::compiler::overload
         return usable;
     }
 
+    std::vector<ConstructorSelector::Ranked> ConstructorSelector::bestOf(
+        const std::vector<const Constructor*>& usable, const Arguments& arguments, const Bindings& bindings,
+        const TypeParameterNames& typeParameters) const
+    {
+        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
+        std::vector<Ranked> best;
+        for (const auto* constructor : usable)
+        {
+            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
+            if (!ranked.takesLambdas)
+            {
+                continue;
+            }
+            if (best.empty() || ranked.match.isBetterThan(best.front().match))
+            {
+                best.assign(1, std::move(ranked));
+            }
+            else if (!best.front().match.isBetterThan(ranked.match))
+            {
+                best.push_back(std::move(ranked));
+            }
+        }
+        return best;
+    }
+
     ConstructorSelector::Ranked ConstructorSelector::rank(const Constructor& constructor,
                                                           const std::vector<value::ParameterType>& argumentTypes,
                                                           const Bindings& bindings,
                                                           const TypeParameterNames& typeParameters) const
     {
-        Ranked ranked{&constructor, {}, true};
-        const ::types::TypeSubstitutionService substitution;
+        Ranked ranked{&constructor, {}, true, true};
         for (size_t i = 0; i < argumentTypes.size(); ++i)
         {
-            value::ParameterType parameter = constructor.getParametersWithTypes()[i].second;
-            if (!bindings.empty() && parameter.className.has_value())
-            {
-                parameter.className = substitution.resolveGenericType(*parameter.className, bindings);
-            }
+            const auto parameter =
+                OverloadResolver::boundParameter(constructor.getParametersWithTypes()[i].second, bindings);
             auto conversion = OverloadResolver::analyzeParameterConversion(
                 argumentTypes[i], parameter, *ctx.env, &typeParameters);
             if (!conversion.isValid())
             {
-                // The checks above accepted it, so it only ranks last.
+                // The checks above accepted it, so it only ranks last; but
+                // they accept a lambda for any type (MYT-744).
                 conversion = ParameterConversion(ConversionType::GENERIC_PARAMETER, 0);
                 ranked.complete = false;
+                ranked.takesLambdas = ranked.takesLambdas && !argumentTypes[i].lambdaParameterCount;
             }
             ranked.match.conversions.push_back(conversion);
         }

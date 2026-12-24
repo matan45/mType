@@ -27,7 +27,6 @@ namespace vm::compiler::overload
         // The overloads a call chooses from. `argumentTypes` is only asked
         // when `overloads` has both the program's and a library's.
         static Overloads forCall(const Overloads& overloads, const ArgumentTypes& argumentTypes,
-                                 const ast::SourceLocation& location,
                                  const environment::Environment& environment);
     };
 }

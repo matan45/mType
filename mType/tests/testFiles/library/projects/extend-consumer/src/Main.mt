@@ -124,7 +124,13 @@ class App {
         App::lambdas();
         App::annotations();
         App::libraryOnLibrary();
+        App::openCasts();
         App::hotLoop();
+    }
+
+    public static function openCasts(): void {
+        LibHolder<Apple> holder = new LibHolder<Apple>(new Apple(1));
+        print("openCasts: " + LibCasts::isHolderOf<Apple>(holder) + " " + LibCasts::isHolderOf<Square>(holder));
     }
 
     public static function fields(): void {

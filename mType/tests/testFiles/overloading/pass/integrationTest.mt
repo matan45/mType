@@ -71,7 +71,7 @@ function main(): void {
     // Function overloading with generic type arguments
     processBox(box1);   // Should call processBox(Box<Int>)
     processBox(box2);   // Should call processBox(Box<String>)
-    processBox<Box<Bool>>(box3);   // Should call processBox<T>(Box<T>)
+    processBox<Bool>(box3);   // Should call processBox<T>(Box<T>)
 
     print("All overload tests passed!");
 }

@@ -154,39 +154,6 @@ namespace vm::compiler::types
         return normalized;
     }
 
-    bool TypeValidator::validatePromiseTypeAssignment(const std::string& varClassName, const std::string& valueClassName) const
-    {
-        // Promise<T> accepts T (async functions auto-wrap).
-        if (varClassName.find("Promise<") != 0) {
-            return false;
-        }
-
-        size_t start = varClassName.find('<') + 1;
-        size_t end = varClassName.rfind('>');
-        if (start == std::string::npos || end == std::string::npos || end <= start) {
-            return false;
-        }
-
-        std::string innerType = varClassName.substr(start, end - start);
-        innerType.erase(0, innerType.find_first_not_of(" \t"));
-        innerType.erase(innerType.find_last_not_of(" \t") + 1);
-
-        if (valueClassName == innerType) {
-            return true;
-        }
-
-        // MYT-600: the same class with other type arguments is not the inner type.
-        if (stripGenericParameters(valueClassName) == stripGenericParameters(innerType)) {
-            return !typeArgumentsConflict(innerType, valueClassName, nullptr);
-        }
-
-        std::string normalizedInnerType = normalizeArrayType(innerType);
-        std::string normalizedValueClass = normalizeArrayType(valueClassName);
-
-        return (normalizedValueClass == normalizedInnerType ||
-                stripGenericParameters(normalizedValueClass) == stripGenericParameters(normalizedInnerType));
-    }
-
     void TypeValidator::validateObjectTypeAssignment(const std::string& varClassName, const std::string& valueClassName,
                                                      const ast::SourceLocation& location) const
     {
