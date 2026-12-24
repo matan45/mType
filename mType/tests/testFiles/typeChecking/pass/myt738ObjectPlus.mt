@@ -95,6 +95,7 @@ for (int round = 1; round < 4; round++) {
     print(withObjects(p, new Cell(round), new Square(), p));
     print(bounded<Point>(p, 0.5) + " " + shape<Square>(round, new Square()) + " " + p.plus());
     print(contexts(p, round));
-    print(source(() -> round));
+    int value = round;
+    print(source(() -> value));
     print(sum(new Int(round), 2) + " " + total<Int>(new Int(round), new Int(3)));
 }

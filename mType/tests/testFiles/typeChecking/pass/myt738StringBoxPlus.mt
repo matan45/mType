@@ -61,7 +61,8 @@ function kind(string x): string { return "string " + x; }
 
 function contexts(String s, Int i): string {
     string[] all = [s + 1, 2.5 + s, s + i];
-    String? none = new String("some");
+    String? maybe = new String("some");
+    string some = maybe == null ? "none" : maybe + 0.5;
     string chosen = i > 0 ? s + 1.5 : "none";
     string picked = "";
     switch (s + i) {
@@ -71,7 +72,7 @@ function contexts(String s, Int i): string {
     }
     string chain = s + 1 + 2.5 + i;
     string sums = 1 + 2 + s + 3;
-    return all[0] + all[1] + all[2] + " " + (none + 0.5) + " " + chosen + " " + picked + " " + chain + " " + sums +
+    return all[0] + all[1] + all[2] + " " + some + " " + chosen + " " + picked + " " + chain + " " + sums +
            " " + (s + 1.5 == "s1.5") + " " + (s + 1).length() + " " + kind(s + 1.5);
 }
 

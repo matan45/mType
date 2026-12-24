@@ -45,14 +45,13 @@ function beside(int n): string {
     Point p = new Point(n);
     string whole = p + 1;
     string left = 1 + p;
-    string fraction = "" + (p + 1.5);
+    string fraction = p + 1.5;
     string flag = true + p;
     string two = p + p;
-    string none = p + null;
     p.x = n + 1;
     Point same = p;
     string later = same + n;
-    return whole + " " + left + " " + fraction + " " + flag + " " + two + " " + none + " " + later;
+    return whole + " " + left + " " + fraction + " " + flag + " " + two + " " + later;
 }
 
 function plain(): string {
@@ -91,7 +90,7 @@ int sum = 0;
 int kept = 0;
 int labels = 0;
 for (int i = 0; i < 1200; i++) {
-    if (beside(i % 10) == $"P{i % 10}1 1P{i % 10} P{i % 10}1.5 trueP{i % 10} P{i % 10}P{i % 10} P{i % 10}null P{i % 10 + 1}{i % 10}") { sum++; }
+    if (beside(i % 10) == $"P{i % 10}1 1P{i % 10} P{i % 10}1.5 trueP{i % 10} P{i % 10}P{i % 10} P{i % 10 + 1}{i % 10}") { sum++; }
     int x = remember(i);
     Remembered? last = Remembered::last;
     if (last != null && last.x == i && x == i) { kept++; }

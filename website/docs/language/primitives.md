@@ -98,7 +98,7 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
 | `int` → `Int` | `new Int(n)`. |
 | `Int` → `int` | `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or an object that is no number (a `String`, a `Bool`, an object of your own class), whatever the other side is. `bool + bool` is a compile error, also with `Bool` objects. |
+| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or an object that is no number (a `String`, a `Bool`, an object of your own class), whatever the other side is. `bool + bool` is a compile error, also with `Bool` objects. A value that may be `null` needs a null check first, except beside a `string` (`"n = " + n`). |
 
 A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.
 

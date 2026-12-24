@@ -6,12 +6,12 @@ class Point {
     public constructor(int a, int b) { this.px = a; this.py = b; }
 }
 
-function both(Point p, Point q): Object {
+function both(Point p, Point q): string {
     return p + q;
 }
 
 Point pt = new Point(1, 2);
-Object r = pt;
+string r = "";
 for (int i = 0; i < 300; i = i + 1) {
     r = both(pt, pt);
 }
