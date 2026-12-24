@@ -67,6 +67,11 @@ namespace runtimeTypes::klass
         return fieldIndexToName.size();
     }
 
+    bool ClassDefinition::hasFieldsOf(const ClassDefinition& other) const
+    {
+        return this == &other || getFieldIndexToName() == other.getFieldIndexToName();
+    }
+
     const std::unordered_map<std::string, size_t>& ClassDefinition::getFieldIndexMap() const
     {
         buildFieldIndexMap();

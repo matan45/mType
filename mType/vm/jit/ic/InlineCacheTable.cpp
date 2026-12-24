@@ -85,6 +85,7 @@ namespace vm::jit::ic
 
     void InlineCacheTable::retireAll()
     {
+        for (auto& [site, cache] : tables.methodCaches) cache.forgetUnloaded();
         retired.push_back(std::make_unique<Tables>(std::exchange(tables, Tables{})));
     }
 }

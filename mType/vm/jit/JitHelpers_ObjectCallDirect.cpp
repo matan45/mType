@@ -1,10 +1,13 @@
 #include "JitHelpers.hpp"
 #include "JitCallerClass.hpp"
+#include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/UnloadedClass.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -51,6 +54,21 @@ namespace vm::jit
                     frame.thisInstanceRaw = value::asObjectInstanceRaw(receiver);
             }
             return frame;
+        }
+
+        // MYT-745: a compiled loop that goes on after a library was unloaded
+        // still names the library's functions.
+        void requireLoadedCallee(const JitContext* ctx, const std::string& definingClassName,
+                                 const std::string& frameName)
+        {
+            const value::Value& receiver = ctx->callArgs[0];
+            const auto* object = value::isAnyObject(receiver) ? value::asObjectInstanceRaw(receiver) : nullptr;
+            if (object && object->getClassDefinitionRaw()->isUnloaded())
+            {
+                vm::runtime::utils::UnloadedClass::requireLoadedOwner(
+                    *object->getClassDefinitionRaw(), definingClassName,
+                    runtimeTypes::klass::SignatureUtils::extractSimpleName(frameName), ctx->vm->getEnvironment());
+            }
         }
 
         void initNestedContext(JitContext& nestedCtx, JitContext* ctx,
@@ -116,6 +134,9 @@ namespace vm::jit
         bool framePushed = false;
         ctx->vm->incrementJitNativeDepth();
         try {
+            // The running program is loaded, and so are its own functions.
+            if (calleeProgram != ctx->program)
+                requireLoadedCallee(ctx, definingClassName, frameNameOf(*funcMeta));
             ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, frameName, std::move(definingClassName),
                                                argCountPlusReceiver));
             framePushed = true;
