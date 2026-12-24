@@ -111,7 +111,7 @@ namespace vm::compiler::visitors
         return capturedVars;
     }
 
-    std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node,
+    std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node, const LambdaTarget* target,
                                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                                             const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                                             const std::string& lambdaFuncName)
@@ -135,7 +135,6 @@ namespace vm::compiler::visitors
             }
         }
 
-        const auto target = LambdaTarget::of(ctx, *node);
         ctx.functionFrameManager.enterFunctionFrame(lambdaFuncName,
                                                     target ? target->returnType(ctx, *node) : "auto",
                                                     0,
@@ -297,13 +296,16 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.resetLocalSlot();
         preRegisterLambda(node, lambdaFuncName, lambdaStart);
-        std::vector<std::string> parameterTypes = setupLambdaFrame(node, visibleVars, capturedVars, lambdaFuncName);
+        const auto known = LambdaTarget::of(ctx, *node);
+        const LambdaTarget* target = known ? &*known : nullptr;
+        std::vector<std::string> parameterTypes = setupLambdaFrame(node, target, visibleVars, capturedVars,
+                                                                   lambdaFuncName);
 
         size_t localCount = 0;
         std::vector<std::string> localVarNames;
         {
             BreakTargetIsolation isolation(ctx);
-            compileLambdaBody(node, std::move(stability));
+            compileLambdaBody(node, target, std::move(stability));
             localVarNames = lambdaLocalNames(localCount);
         }
         ctx.variableTracker.endScope();
@@ -339,7 +341,8 @@ namespace vm::compiler::visitors
 
     // Lambda body compiles in the enclosing class context — ctx.currentClassNode
     // is already set from the enclosing class/method compilation.
-    void FunctionCompiler::compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability)
+    void FunctionCompiler::compileLambdaBody(ast::LambdaNode* node, const LambdaTarget* target,
+                                             analysis::CaptureStability stability)
     {
         auto* body = node->getBody();
         // MYT-608: a lambda may run after a field changed, so only variable
@@ -350,13 +353,22 @@ namespace vm::compiler::visitors
         // b = null;` used to compile and fail at run time).
         ctx.nullNarrowing.hideOuterFacts(std::move(stability.unstableNames), stability.allUnstable);
 
-        if (node->isExpressionLambda())
+        if (node->isExpressionLambda() && effectiveReturnType() == "void")
+        {
+            // The value of the expression, if it has one, is dropped.
+            const ExpectedTypeScope scope(ctx, LambdaTarget::resultContext("void", body));
+            body->accept(ctx.visitor);
+        }
+        else if (node->isExpressionLambda())
         {
             compileLambdaResult(body, body);
         }
         else
         {
-            requireLambdaResult(node);
+            if (target)
+            {
+                requireLambdaResult(node, *target);
+            }
             // New scope for the body so it can shadow captured variables.
             ctx.variableTracker.beginScope();
             body->accept(ctx.visitor);
@@ -372,7 +384,7 @@ namespace vm::compiler::visitors
     }
 
     // MYT-735: a block that can end without a `return` gives null.
-    void FunctionCompiler::requireLambdaResult(const ast::LambdaNode* node) const
+    void FunctionCompiler::requireLambdaResult(const ast::LambdaNode* node, const LambdaTarget& target) const
     {
         const std::string returnType = effectiveReturnType();
         if (!returnType.empty() && returnType != "void" &&
@@ -380,8 +392,8 @@ namespace vm::compiler::visitors
             !::types::TypeConversionUtils::isNullableType(returnType))
         {
             validation::ReturnPathValidator::validateMethodReturns(
-                node->getBody(), value::ValueType::OBJECT, returnType, returnType, node->getLocation(),
-                "Lambda returning");
+                node->getBody(), value::ValueType::OBJECT, returnType, target.method().name, node->getLocation(),
+                "Lambda for");
         }
     }
 

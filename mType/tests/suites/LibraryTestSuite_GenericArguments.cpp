@@ -66,5 +66,9 @@ namespace tests::testSuite
             "Type argument 'Label' of 'LibBoth<Label>' does not satisfy 'T extends LibSized'");
         add("MYT-740 Wrong number of type arguments for a library class", "typeArgumentCount.mt",
             "Class 'LibBounded' expects 1 type argument(s) but 2 provided");
+
+        add("MYT-744 Lambdas for a library interface that returns a Promise", "promiseLambda.mt", "");
+        add("MYT-744 Lambda without a Promise for a library interface", "promiseLambdaMismatch.mt",
+            "expected Promise<Apple> but got Apple");
     }
 }

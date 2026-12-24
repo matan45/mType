@@ -36,12 +36,6 @@ namespace vm::compiler::validation
             return;
         }
 
-        // Async void methods (Promise<void>) also don't need validation
-        if (returnTypeStr == "Promise<void>")
-        {
-            return;
-        }
-
         // Check if the method body always returns
         if (!pathAlwaysReturns(body))
         {

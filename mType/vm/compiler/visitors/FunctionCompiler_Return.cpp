@@ -9,6 +9,7 @@
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "ArrayLiteralRetype.hpp"
@@ -90,20 +91,7 @@ namespace vm::compiler::visitors
 
         if (returnValue)
         {
-            // MYT-613: `return <value>;` where there is nothing to return to.
-            // It compiled; only using such a call's value was an error
-            // (MYT-612). The top-level script frame (no name) is left alone.
-            if (ctx.functionFrameManager.currentFrame().isConstructor)
-            {
-                throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
-            }
-            if (expectedReturnType == "void" && !ctx.functionFrameManager.getCurrentFunctionName().empty())
-            {
-                throw errors::TypeException(
-                    "Cannot return a value from a function with return type 'void'. "
-                    "Declare the return type, or use a bare 'return;'.",
-                    node->getLocation());
-            }
+            requireReturnsValue(node, validationReturnType);
 
             // MYT-280: only skip the null-safety check when the return type is a
             // generic parameter that COULD be instantiated nullable (unbound, or
@@ -125,6 +113,7 @@ namespace vm::compiler::visitors
                 );
             }
 
+            requirePromise(node, returnValue, expectedReturnType);
             value::ValueType actualType = ctx.typeInference.inferExpressionType(returnValue);
 
             value::ValueType expectedType = declaredTypeToValueType(validationReturnType);
@@ -211,11 +200,11 @@ namespace vm::compiler::visitors
                         // function is checked like the declaration
                         // `Animal[] a = [new Dog()]` (MYT-137).
                         actualClassName = retypeArrayLiteralForTarget(ctx, returnValue,
-                                                                      expectedReturnType, actualClassName,
+                                                                      validationReturnType, actualClassName,
                                                                       node->getLocation());
                         bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);
                         ctx.typeValidator.validateAssignment(
-                            expectedType, expectedReturnType,
+                            expectedType, validationReturnType,
                             actualType, actualClassName,
                             isNullValue, node->getLocation()
                         );
@@ -237,6 +226,56 @@ namespace vm::compiler::visitors
                     node->getLocation()
                 );
             }
+        }
+    }
+
+    // MYT-613: `return <value>;` where there is nothing to return to. It
+    // compiled; only using such a call's value was an error (MYT-612). MYT-744:
+    // also in an async function with Promise<void> and in a lambda's block. The
+    // top-level script frame (no name) is left alone.
+    void FunctionCompiler::requireReturnsValue(ast::ASTNode* node, const std::string& resultType) const
+    {
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        if (frame.isConstructor)
+        {
+            throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
+        }
+        if (resultType != "void" || ctx.functionFrameManager.getCurrentFunctionName().empty())
+        {
+            return;
+        }
+        const bool isLambda = ctx.functionFrameManager.isInLambda();
+        throw errors::TypeException(
+            std::string("Cannot return a value from a ") + (isLambda ? "lambda for a method" : "function") +
+                " with return type '" + frame.returnType + "'. " +
+                (isLambda ? "Use" : "Declare the return type, or use") + " a bare 'return;'.",
+            node->getLocation());
+    }
+
+    // MYT-744: only an async body makes a Promise of its value. A plain one
+    // that returned the value itself compiled, and `await` failed.
+    void FunctionCompiler::requirePromise(ast::ASTNode* node, ast::ASTNode* returnValue,
+                                          const std::string& returnType) const
+    {
+        if (ctx.functionFrameManager.currentFrame().isAsync ||
+            !::types::BuiltinPromise::isNamedBy(returnType, ctx.env.get()))
+        {
+            return;
+        }
+        const value::ValueType actualType = ctx.typeInference.inferExpressionType(returnValue);
+        std::string actualName = ctx.typeInference.inferExpressionClassName(returnValue);
+        if (actualName.empty())
+        {
+            actualName = ::types::TypeConversionUtils::getTypeDisplayName(actualType);
+        }
+        const bool isUnknown = actualType == value::ValueType::VOID || actualType == value::ValueType::NULL_TYPE ||
+            actualName == "object";
+        if (!isUnknown && !::types::BuiltinPromise::isNamedBy(actualName, ctx.env.get()))
+        {
+            throw errors::TypeException(
+                "Return type mismatch: expected " + returnType + " but got " + actualName + ". Return a " + returnType +
+                    ", or make the " + (ctx.functionFrameManager.isInLambda() ? "lambda" : "function") + " async.",
+                node->getLocation());
         }
     }
 

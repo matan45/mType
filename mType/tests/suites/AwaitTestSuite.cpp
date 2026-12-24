@@ -388,5 +388,43 @@ namespace tests::testSuite
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,
                         "await would never end: nothing is left to run that could settle the promise");
+
+        // === MYT-744: only an async body makes a Promise of its value ===
+        addTestFromFile("MYT-744 Promise Variable From A Value",
+                        errorPath + "promiseVariableFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Return From A Value",
+                        errorPath + "promiseReturnFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int. Return a Promise<Int>, or make the function async.");
+        addTestFromFile("MYT-744 Promise Method Return From A Value",
+                        errorPath + "promiseMethodReturnFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int. Return a Promise<Int>, or make the function async.");
+        addTestFromFile("MYT-744 Promise Argument From A Value",
+                        errorPath + "promiseArgumentFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expects Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Promise Field From A Value",
+                        errorPath + "promiseFieldFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Array Element From A Value",
+                        errorPath + "promiseElementFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Of A Promise From A Promise",
+                        errorPath + "promiseOfPromiseFromPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Int> to Promise<Promise<Int>>");
+        addTestFromFile("MYT-744 Plain Function That Returns No Promise",
+                        errorPath + "plainFunctionWithoutPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "must return a value of type 'Promise<void>'");
+        addTestFromFile("MYT-744 Async Void Function Returns A Value",
+                        errorPath + "asyncVoidReturnsValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'Promise<void>'");
     }
 }

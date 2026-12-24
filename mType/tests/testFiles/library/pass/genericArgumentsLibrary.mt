@@ -39,3 +39,11 @@ class LibBoth<T extends LibNamed, T extends LibSized> {
     }
 }
 function <T extends LibNamed, T extends LibSized> libDescribe(T one): string { return one.name() + one.size(); }
+
+// MYT-744
+interface LibLoader<T> { function load(int n): Promise<T>; }
+class LibShop {
+    public constructor() { }
+    public function async fetch(int n): Promise<Apple> { return new Apple(); }
+    public function order(LibLoader<Apple> loader): Promise<Apple> { return loader.load(2); }
+}

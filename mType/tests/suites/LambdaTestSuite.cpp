@@ -386,5 +386,73 @@ namespace tests::testSuite
         addTestFromFile("Async Lambda Result Of Another Type",
                         errorPath + "lambdaResultAsync.mt",
                         TestType::ERROR_EXPECTED, "expected Promise<Int> but got string");
+
+        // === MYT-744: a lambda for a method that returns a Promise ===
+        addOutputVerificationTest("MYT-744 Lambda Returns A Promise",
+                        passPath + "lambdaReturnsPromise.mt");
+        addMtcRoundTripTest("MYT-744 Lambda Returns A Promise (.mtc)",
+                        passPath + "lambdaReturnsPromise.mt");
+        addOutputVerificationTest("MYT-744 Methods An Async Lambda Fits",
+                        passPath + "asyncLambdaTargets.mt");
+        addTestFromFile("MYT-744 Value For A Promise",
+                        errorPath + "lambdaPromiseValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int. Return a Promise<Int>, or make the lambda async.");
+        addTestFromFile("MYT-744 Primitive For A Promise",
+                        errorPath + "lambdaPromisePrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got int. Return a Promise<Int>, or make the lambda async.");
+        addTestFromFile("MYT-744 Promise Of Another Type",
+                        errorPath + "lambdaPromiseWrongInner.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<String> to Promise<Int>");
+        addTestFromFile("MYT-744 Null For A Promise",
+                        errorPath + "lambdaPromiseNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "non-nullable return type 'Promise<Int>'");
+        addTestFromFile("MYT-744 Bare Return For A Promise",
+                        errorPath + "lambdaPromiseBareReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got void");
+        addTestFromFile("MYT-744 Block Without A Return For A Promise",
+                        errorPath + "lambdaPromiseMissingReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "must return a value of type 'Promise<void>'");
+        addTestFromFile("MYT-744 Value For A Promise In An Argument",
+                        errorPath + "lambdaPromiseInArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Value For A Promise In A Field",
+                        errorPath + "lambdaPromiseInField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Second Return For A Promise",
+                        errorPath + "lambdaPromiseSecondReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Type Parameter Bound To A Promise",
+                        errorPath + "lambdaPromiseTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Promise Of A Type Parameter",
+                        errorPath + "lambdaPromiseInGenericCode.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise but got V");
+        addTestFromFile("MYT-744 Async Lambda For A Method Without Promise",
+                        errorPath + "asyncLambdaForPlainMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "An async lambda returns a Promise, but 'run' of 'Num' returns Int");
+        addTestFromFile("MYT-744 Async Lambda For A Bound Type Parameter",
+                        errorPath + "asyncLambdaForBoundParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "An async lambda returns a Promise, but 'get' of 'Source' returns String");
+        addTestFromFile("MYT-744 Async Block For Promise<void> Returns A Value",
+                        errorPath + "asyncLambdaVoidReturnsValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a lambda for a method with return type 'Promise<void>'");
+        addTestFromFile("MYT-744 Block For A Void Method Returns A Value",
+                        errorPath + "voidLambdaReturnsValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a lambda for a method with return type 'void'");
     }
 }
