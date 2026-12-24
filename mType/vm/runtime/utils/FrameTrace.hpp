@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "RunningCalls.hpp"
 #include "../../../errors/SourceLocation.hpp"
 
 namespace errors
@@ -11,8 +12,6 @@ namespace errors
     class ScriptException;
     class UserException;
 }
-namespace vm::bytecode { class BytecodeProgram; }
-namespace vm::runtime { class VirtualMachine; }
 
 namespace vm::runtime::utils
 {
@@ -26,10 +25,7 @@ namespace vm::runtime::utils
     class FrameTrace
     {
     public:
-        // At the instruction the VM runs.
         explicit FrameTrace(const VirtualMachine& vm);
-        // At another one: compiled code does not move the VM's.
-        FrameTrace(const VirtualMachine& vm, const bytecode::BytecodeProgram* program, std::size_t instruction);
 
         std::optional<errors::SourceLocation> place() const;
         std::vector<std::string> calls() const;
@@ -51,10 +47,13 @@ namespace vm::runtime::utils
         std::string text(const errors::SourceLocation& at) const;
 
     private:
-        std::string call(std::size_t frame) const;
+        // Read at the first use: an error that has its place and its calls
+        // needs none, and may pass many native calls.
+        const std::vector<RunningCall>& running() const;
+        std::string line(std::size_t call) const;
+        void locate(errors::ScriptException& error) const;
 
         const VirtualMachine& vm;
-        const bytecode::BytecodeProgram* program;
-        std::size_t instruction;
+        mutable std::optional<std::vector<RunningCall>> calling;
     };
 }

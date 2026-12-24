@@ -62,7 +62,7 @@ namespace vm::jit
             {
                 if (!ctx->pendingException)
                 {
-                    ctx->pendingException = std::current_exception();
+                    keepPendingException(ctx);
                 }
                 return kJitFault;
             }

@@ -13,6 +13,6 @@ namespace vm::runtime
         (void)instr;
         value::Value exceptionValue = context.stackManager->pop();
         // MYT-625: one implementation, shared with the JIT's jit_throw_value.
-        utils::throwUserValue(*vm, context.program, context.instructionPointer, exceptionValue);
+        utils::throwUserValue(*vm, exceptionValue);
     }
 }

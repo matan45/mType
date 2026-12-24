@@ -16,6 +16,7 @@
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/utils/AsyncRejection.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/FrameTrace.hpp"
 #include "../runtime/utils/NullAccessMessages.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/UserThrow.hpp"
@@ -53,7 +54,7 @@ namespace vm::jit
                 }
                 catch (...)
                 {
-                    ctx->pendingException = std::current_exception();
+                    keepPendingException(ctx);
                 }
             }
             return kJitFault;
@@ -154,6 +155,31 @@ namespace vm::jit
         }
     }
 
+    void keepPendingException(JitContext* ctx)
+    {
+        try
+        {
+            throw;
+        }
+        catch (errors::UserException& e)
+        {
+            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(e);
+        }
+        catch (errors::ScriptException& e)
+        {
+            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(e);
+        }
+        catch (...)
+        {
+        }
+        ctx->pendingException = std::current_exception();
+    }
+
+    void raisePendingException(JitContext* ctx, const std::string& message)
+    {
+        storePending(ctx, [&] { throw errors::RuntimeException(message); });
+    }
+
     int64_t jit_raise_array_error(JitContext* ctx, const value::Value* array,
                                   int64_t index, uint64_t ip)
     {
@@ -187,12 +213,9 @@ namespace vm::jit
     // MYT-625: THROW in compiled code. Same validation, stackTrace and
     // UserException as the interpreter (utils::throwUserValue), stored on
     // ctx->pendingException; the caller jumps to the pending-exception exit.
-    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip)
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception)
     {
-        return storePending(ctx, [&] {
-            vm::runtime::utils::throwUserValue(*ctx->vm, ctx->program,
-                                               static_cast<std::size_t>(ip), *exception);
-        });
+        return storePending(ctx, [&] { vm::runtime::utils::throwUserValue(*ctx->vm, *exception); });
     }
 
     void jit_reject_async(JitContext* ctx)

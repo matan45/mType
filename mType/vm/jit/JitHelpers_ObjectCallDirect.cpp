@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitActivation.hpp"
 #include "JitCallerClass.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -96,8 +97,7 @@ namespace vm::jit
         // Mirror tryJitDispatchResolved's native-recursion guard.
         if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
         {
-            ctx->pendingException = std::make_exception_ptr(errors::RuntimeException(
-                "JIT: native recursion depth exceeded in direct dispatch"));
+            raisePendingException(ctx, "JIT: native recursion depth exceeded in direct dispatch");
             return;
         }
 
@@ -119,9 +119,9 @@ namespace vm::jit
             ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, frameName, std::move(definingClassName),
                                                argCountPlusReceiver));
             framePushed = true;
-            fn(&nestedCtx);
+            runCompiled(fn, nestedCtx);
         } catch (...) {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
         ctx->vm->decrementJitNativeDepth();
         if (framePushed)

@@ -264,14 +264,11 @@ namespace vm::jit
         Gp addr = cc.new_gp64();
         cc.lea(addr, Mem(s.boxedBase,
                          static_cast<int32_t>((s.stackDepth - 1) * JitEmissionState::VALUE_SIZE)));
-        Gp ip = cc.new_gp64();
-        cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv = nullptr;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_throw_value),
-                  FuncSignature::build<int64_t, JitContext*, const value::Value*, uint64_t>());
+                  FuncSignature::build<int64_t, JitContext*, const value::Value*>());
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, addr);
-        inv->set_arg(2, ip);
         cc.jmp(pendingExceptionExitLabel(s));
         // The interpreter pops the exception; keep the emitter's model in step
         // for the (unreachable from here) code that follows.

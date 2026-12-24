@@ -1,6 +1,7 @@
 #include "JitCodeCache.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace vm::jit
 {
@@ -19,9 +20,24 @@ namespace vm::jit
         return it != cache.end() ? it->second : nullptr;
     }
 
-    void JitCodeCache::store(uint32_t programId, const std::string& functionName, JitFunction code)
+    void JitCodeCache::store(uint32_t programId, const std::string& functionName, JitFunction code,
+                             JitCallSites sites)
     {
+        if (!entry) entry = makeJitEntry(runtime);
         cache[ProgramFunctionKey{programId, functionName}] = code;
+        callSites[reinterpret_cast<const void*>(code)] = std::move(sites);
+    }
+
+    const JitCallSites* JitCodeCache::callSitesOf(JitFunction code) const
+    {
+        const auto it = callSites.find(reinterpret_cast<const void*>(code));
+        return it != callSites.end() ? &it->second : nullptr;
+    }
+
+    void JitCodeCache::release(JitFunction code)
+    {
+        runtime.release(reinterpret_cast<void*>(code));
+        callSites.erase(reinterpret_cast<const void*>(code));
     }
 
     void JitCodeCache::storeByIndex(uint32_t programId, size_t funcIndex, JitFunction code,
@@ -39,8 +55,7 @@ namespace vm::jit
         if (it == cache.end()) return nullptr;
 
         JitFunction removed = it->second;
-        // Release the native code memory
-        runtime.release(reinterpret_cast<void*>(removed));
+        release(removed);
         cache.erase(it);
 
         // Phase 2: also clear any matching index slot so stale pointers
@@ -114,7 +129,7 @@ namespace vm::jit
     {
         for (const JitFunction code : retired)
         {
-            runtime.release(reinterpret_cast<void*>(code));
+            release(code);
         }
         retired.clear();
     }

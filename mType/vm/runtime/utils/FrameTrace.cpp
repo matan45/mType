@@ -20,9 +20,10 @@ namespace vm::runtime::utils
 
         constexpr const char* TRACE_FIELD = "stackTrace";
 
-        std::optional<errors::SourceLocation> placeOf(const bytecode::BytecodeProgram* program, std::size_t instruction)
+        // Where `call` is.
+        std::optional<errors::SourceLocation> placeOf(const RunningCall& call)
         {
-            const auto* location = program ? program->getSourceLocation(instruction) : nullptr;
+            const auto* location = call.program ? call.program->getSourceLocation(call.instruction) : nullptr;
             if (!location) return std::nullopt;
             return errors::SourceLocation(location->filename, location->line, location->column);
         }
@@ -45,52 +46,46 @@ namespace vm::runtime::utils
     }
 
     FrameTrace::FrameTrace(const VirtualMachine& vm)
-        : vm(vm), program(nullptr), instruction(0)
+        : vm(vm)
     {
-        const auto now = vm.captureNestedEntry();
-        program = now.executionProgram;
-        instruction = now.ip;
     }
 
-    FrameTrace::FrameTrace(const VirtualMachine& vm, const bytecode::BytecodeProgram* program, std::size_t instruction)
-        : vm(vm), program(program), instruction(instruction)
+    const std::vector<RunningCall>& FrameTrace::running() const
     {
+        if (!calling) calling = runningCalls(vm);
+        return *calling;
     }
 
     std::optional<errors::SourceLocation> FrameTrace::place() const
     {
-        return placeOf(program, instruction);
+        return running().empty() ? std::nullopt : placeOf(running().back());
     }
 
-    std::string FrameTrace::call(std::size_t frame) const
+    std::string FrameTrace::line(std::size_t call) const
     {
-        const auto& stack = vm.getCallStack();
-        const std::string line = "  at " + vm.frameName(stack[frame]) + " (";
-        if (frame == 0)
+        const RunningCall& callee = running()[call];
+        const std::string start = "  at " + *callee.function + " (";
+        if (call == 0)
         {
             // Nothing in the script called it: the script itself, or a
             // function the host started.
-            const std::string& file = vm.programForFrame(stack[frame])->getSourceFilePath();
-            const bool isScript = vm.frameName(stack[frame]) == "__script_main__" && !file.empty();
-            return line + (isScript ? file : "native code") + ")";
+            const std::string& file = callee.program->getSourceFilePath();
+            const bool isScript = *callee.function == "__script_main__" && !file.empty();
+            return start + (isScript ? file : "native code") + ")";
         }
-        // A frame's returnAddress is the call instruction itself.
-        const auto* caller = vm.programForFrame(stack[frame - 1]);
-        const std::size_t callSite = stack[frame].returnAddress;
-        if (const auto from = placeOf(caller, callSite)) return line + from->toString() + ")";
-        // Past the end of the program: the event loop resumes the body.
-        if (callSite >= caller->getInstructionCount()) return line + "native code)";
-        return line + "bytecode offset " + std::to_string(callSite) + ")";
+        if (callee.startedNatively) return start + "native code)";
+        const RunningCall& caller = running()[call - 1];
+        if (const auto from = placeOf(caller)) return start + from->toString() + ")";
+        return start + "bytecode offset " + std::to_string(caller.instruction) + ")";
     }
 
     std::vector<std::string> FrameTrace::calls() const
     {
         std::vector<std::string> lines;
-        const std::size_t count = vm.getCallStack().size();
-        lines.reserve(count);
-        for (std::size_t frame = count; frame > 0; --frame)
+        lines.reserve(running().size());
+        for (std::size_t call = running().size(); call > 0; --call)
         {
-            lines.push_back(call(frame - 1));
+            lines.push_back(line(call - 1));
         }
         return lines;
     }
@@ -105,10 +100,16 @@ namespace vm::runtime::utils
         return trace;
     }
 
+    void FrameTrace::locate(errors::ScriptException& error) const
+    {
+        if (error.getLocation().isKnown()) return;
+        if (const auto at = place()) error.setLocation(*at);
+    }
+
     void FrameTrace::describe(errors::ScriptException& error) const
     {
         if (vm.getCallStack().empty()) return;
-        if (const auto at = place()) error.setLocation(*at);  // only when it has none
+        locate(error);
         if (!error.getStackTrace().empty()) return;
 
         auto lines = calls();
@@ -118,7 +119,7 @@ namespace vm::runtime::utils
 
     void FrameTrace::describe(errors::UserException& thrown) const
     {
-        if (const auto at = place()) thrown.setLocation(*at);  // only when it has none
+        locate(thrown);
         auto* object = thrownObject(thrown);
         if (!object) return;
         const auto trace = object->getFieldValue(TRACE_FIELD);

@@ -7,6 +7,7 @@
 #include <string>
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../optimization/InlineAnalysis.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -23,9 +24,12 @@ namespace vm::jit
                          const ExitHandler& onExit)
     {
         s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
+        const BaseNode* before = s.cc.cursor();
+        const size_t instruction = s.currentIP;
         const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
                              emitControlFlowOps(s, instr, onExit) || emitObjectOps(s, instr);
         if (!handled) s.compileFailed = true;
+        notePlaceOfCalls(s, before, instruction);
     }
 
     void emitValueDestroy(JitEmissionState& s, int slotOffset)

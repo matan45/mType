@@ -28,6 +28,7 @@ namespace vm::jit {
     class JitCodeCache;
     class JitCompiler;
     class OSRManager;
+    struct JitActivation;
 }
 
 // Forward declarations for inline caching
@@ -262,6 +263,7 @@ namespace vm::runtime
         std::unique_ptr<vm::jit::OSRManager> osrManager;
         bool jitEnabled;
         size_t jitNativeDepth = 0;  // Tracks JIT native recursion depth to prevent C++ stack overflow
+        const vm::jit::JitActivation* activation = nullptr;  // see getActivation
 
         // Cycle-prevention flag: set while runJitMiniInterpret is draining a
         // frame on behalf of a JIT-helper fallback (callFunctionFromJit /
@@ -885,6 +887,11 @@ namespace vm::runtime
         }
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
+
+        // MYT-743: the compiled code entered last that still runs; null when
+        // none does. Set by jit::runCompiled only.
+        const vm::jit::JitActivation* getActivation() const { return activation; }
+        void setActivation(const vm::jit::JitActivation* entered) { activation = entered; }
 
         // MYT-207: byte offset of jitNativeDepth so JIT-emitted code can
         // inline the depth-guard cmp + inc/dec without paying a cc.invoke

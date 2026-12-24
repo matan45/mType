@@ -40,12 +40,14 @@ namespace vm::runtime
               finallyOffset(owner.currentFinallyOffset), pendingException(std::move(owner.pendingException)),
               pendingFinallyOffset(owner.pendingFinallyOffset), pendingFinallyDepth(owner.pendingFinallyDepth),
               program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
+              activation(owner.activation),
               mode(owner.awaitMode, AwaitMode::SuspendTask)
         {
             stack.swap(vm.stackManager->getStack());
             callStack.swap(vm.callStack);
             vm.clearPendingException();
             vm.currentFinallyOffset = SIZE_MAX;
+            vm.activation = nullptr;
             vm.parkedStacks.push_back({&stack, &callStack});
         }
         ParkedExecution(const ParkedExecution&) = delete;
@@ -63,6 +65,7 @@ namespace vm::runtime
             vm.pendingFinallyDepth = pendingFinallyDepth;
             vm.program = program;
             if (vm.executionCtx) vm.executionCtx->program = executing;
+            vm.activation = activation;
         }
 
     private:
@@ -77,6 +80,7 @@ namespace vm::runtime
         size_t pendingFinallyDepth;
         const bytecode::BytecodeProgram* program;
         const bytecode::BytecodeProgram* executing;
+        const jit::JitActivation* activation;
         AwaitModeScope mode;
     };
 
