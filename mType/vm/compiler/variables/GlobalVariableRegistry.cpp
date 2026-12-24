@@ -4,13 +4,18 @@ namespace vm::compiler::variables
 {
     void GlobalVariableRegistry::registerGlobal(const std::string& name, value::ValueType type,
                                                const std::string& className, int scopeDepth,
-                                               bool isNullable)
+                                               bool isNullable, bool isFinal)
     {
         globalVariables.insert(name);
         globalVariableTypes[name] = type;
         globalVariableClassNames[name] = className;
         globalVariableScopes[name] = scopeDepth;
         globalVariableNullable[name] = isNullable;
+        if (isFinal) {
+            finalGlobals.insert(name);
+        } else {
+            finalGlobals.erase(name);
+        }
     }
 
     bool GlobalVariableRegistry::exists(const std::string& name) const
@@ -72,6 +77,11 @@ namespace vm::compiler::variables
         return false;
     }
 
+    bool GlobalVariableRegistry::isFinal(const std::string& name) const
+    {
+        return finalGlobals.count(name) > 0;
+    }
+
     void GlobalVariableRegistry::removeVariablesOutOfScope(int currentScopeDepth)
     {
         std::vector<std::string> toRemove;
@@ -89,6 +99,7 @@ namespace vm::compiler::variables
             globalVariableClassNames.erase(name);
             globalVariableScopes.erase(name);
             globalVariableNullable.erase(name);
+            finalGlobals.erase(name);
         }
     }
 
@@ -99,5 +110,6 @@ namespace vm::compiler::variables
         globalVariableClassNames.clear();
         globalVariableScopes.clear();
         globalVariableNullable.clear();
+        finalGlobals.clear();
     }
 }

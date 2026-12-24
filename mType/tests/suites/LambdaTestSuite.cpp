@@ -1,4 +1,7 @@
 ﻿#include "LambdaTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -405,6 +408,18 @@ namespace tests::testSuite
         addTestFromFile("Lambda Assignment Body: A Variable Of A Loop Around It",
                         errorPath + "lambdaAssignmentCaptured.mt",
                         TestType::ERROR_EXPECTED, "assigned after the lambda captures it");
+
+        // === A final variable stays final in a lambda ===
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"lambdaAssignsFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaCompoundFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaIncrementsFinalLocal", "Cannot increment/decrement final local variable 'x'"},
+                 {"nestedLambdaAssignsFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaAssignsFinalField", "Cannot modify a field of final variable 'p'"}})
+        {
+            addTestFromFile("Final Variable In A Lambda: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
 
         // === MYT-744: a lambda for a method that returns a Promise ===
         addOutputVerificationTest("MYT-744 Lambda Returns A Promise",

@@ -102,6 +102,10 @@ namespace vm::compiler::visitors
             {
                 return;
             }
+            if (ctx.globalRegistry.isFinal(name))
+            {
+                throw errors::TypeException("Cannot assign to final variable '" + name + "'", node->getLocation());
+            }
             // A global, or a field where `this` is not in reach: MYT-632, a
             // final field follows the rule of `this.n++` (no field: no check).
             if (ctx.currentClassNode)

@@ -81,7 +81,12 @@ namespace vm::compiler::visitors
         {
             return ctx.variableTracker.isLocalFinal(name, frameStart()) ? "final variable '" + name + "'" : "";
         }
-        return isFinalField(nullptr, name) ? "final field '" + name + "'" : "";
+        if (isFinalField(nullptr, name))
+        {
+            return "final field '" + name + "'";
+        }
+        const bool isField = isInstanceFieldOfCurrentClass(name) || staticFieldNodeOfCurrentClass(name);
+        return !isField && ctx.globalRegistry.isFinal(name) ? "final variable '" + name + "'" : "";
     }
 
     bool ValueFieldWriteBack::isFinalField(ast::ASTNode* owner, const std::string& field) const

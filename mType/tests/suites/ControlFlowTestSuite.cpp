@@ -1,4 +1,7 @@
 #include "ControlFlowTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -636,6 +639,21 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
         addDuplicateCaseTests();
+        addFinalGlobalTests();
+    }
+
+    // Refused when it is compiled: none of the functions is called.
+    void ControlFlowTestSuite::addFinalGlobalTests()
+    {
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"finalGlobalReassignedUnreached", "Cannot assign to final variable 'limit'"},
+                 {"finalGlobalIncrementUnreached", "Cannot assign to final variable 'limit'"},
+                 {"finalGlobalValueField", "Cannot modify a field of final variable 'p'"},
+                 {"finalGlobalValueCall", "Cannot call 'bump' on final variable 'p'"}})
+        {
+            addTestFromFile("Final Global: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 
     void ControlFlowTestSuite::addDuplicateCaseTests()

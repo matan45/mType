@@ -211,7 +211,8 @@ namespace vm::compiler::visitors
         // Captured variables occupy slots after parameters.
         for (const auto& capture : capturedVars)
         {
-            ctx.variableTracker.declareLocal(capture.name, capture.type, capture.className, capture.isNullable);
+            ctx.variableTracker.declareLocal(capture.name, capture.type, capture.className, capture.isNullable,
+                                             capture.isFinal);
         }
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());

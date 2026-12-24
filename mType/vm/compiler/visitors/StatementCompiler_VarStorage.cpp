@@ -150,7 +150,8 @@ namespace vm::compiler::visitors
         }
 
         int scopeDepth = ctx.variableTracker.getCurrentScopeDepth();
-        ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType());
+        ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType(),
+                                          node->getIsFinal());
 
         std::string typeName = node->getClassName().empty() ? "auto" : node->getClassName();
         vm::bytecode::BytecodeProgram::GlobalVariableMetadata globalMeta;
@@ -231,6 +232,11 @@ namespace vm::compiler::visitors
             return;
         case AssignmentTarget::Kind::Global:
         {
+            if (ctx.globalRegistry.isFinal(node->getVariableName()))
+            {
+                throw errors::TypeException("Cannot assign to final variable '" + node->getVariableName() + "'",
+                                            node->getLocation());
+            }
             // MYT-606: `f = 2` on a float global stores a float.
             NumericWidening::widenTo(ctx, target.type, node->getValue());
             size_t nameIndex = ctx.program.getConstantPool().addString(node->getVariableName());

@@ -291,6 +291,10 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), site);
             return;
         }
+        if (ctx.globalRegistry.isFinal(name))
+        {
+            throw finalVariableError(name, site);
+        }
         const size_t nameIndex = ctx.program.getConstantPool().addString(name);
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), site);
     }
