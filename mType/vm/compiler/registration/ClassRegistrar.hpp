@@ -165,10 +165,5 @@ namespace vm::compiler::registration
         // Shared with InterfaceRegistrar. Built-in and library classes have
         // no entry: registerSingleClass skips those that are registered.
         TypeDeclarations& typeDeclarations;
-
-        // Classes and interfaces whose inherited methods were already checked. Imported files
-        // are linked a second time when their ImportNode is visited, so the
-        // post-link check must not run twice for the same declaration.
-        std::unordered_set<const ast::ASTNode*> inheritanceValidated;
     };
 }

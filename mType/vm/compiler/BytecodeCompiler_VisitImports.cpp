@@ -103,13 +103,15 @@ namespace vm::compiler
 
             requireExportedSymbols(*node, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
 
-            // IMPORTANT: Register classes and interfaces AFTER nested imports
-            // so parent classes from nested imports are available.
-            registerClassesForBytecode(importedAST);
-            linkParentClasses(importedAST);
-
-            // Validate @Throw annotations now that all classes are registered
-            functionRegistrar.validateThrowAnnotations(importedAST);
+            // compile() has declared every file it reaches through imports at
+            // program level or in blocks, all but those imported from inside a
+            // function or a branch. After the nested imports, so parent classes
+            // from them are available.
+            if (declaredFiles.insert(importedAST).second) {
+                registerClassesForBytecode(importedAST);
+                linkParentClasses(importedAST);
+                functionRegistrar.validateThrowAnnotations(importedAST);
+            }
 
             // Compile the imported file to generate bytecode for functions and methods.
             // While compiling, top-level decls must stay globals (other modules may import

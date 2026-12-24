@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "../../ast/ASTVisitor.hpp"
 #include "../../ast/NodeClassesDeclaration.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -201,8 +201,9 @@ namespace vm::compiler
         // Import tracking (to avoid recompiling the same file)
         std::unordered_set<std::string> compiledImports;
 
-        // The interface declarations whose metadata the program already has
-        std::unordered_set<const ast::ASTNode*> interfacesInProgram;
+        // The files whose classes and interfaces are registered, linked and
+        // checked: each one once.
+        std::unordered_set<const ast::ASTNode*> declaredFiles;
 
         // Validation control
         bool skipStrictValidation;

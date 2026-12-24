@@ -26,7 +26,6 @@ namespace vm::compiler::registration
     void ClassRegistrar::beginProgram()
     {
         methodsChangingThis.clear();
-        inheritanceValidated.clear();
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
@@ -56,9 +55,7 @@ namespace vm::compiler::registration
             {
                 validateSingleClassInheritance(classNode);
             }
-            // Imported files are linked (and so reach here) a second time.
-            else if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement);
-                     interfaceNode && inheritanceValidated.insert(interfaceNode).second)
+            else if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement))
             {
                 InterfaceRedeclarationValidator(environment).validate(*interfaceNode);
             }
@@ -71,9 +68,6 @@ namespace vm::compiler::registration
         // classes that registerSingleClass skipped have no entry.
         const auto* first = typeDeclarations.find(classNode->getClassName());
         if (!first || first->node != classNode) return;
-
-        // Imported files are linked (and so reach here) a second time.
-        if (!inheritanceValidated.insert(classNode).second) return;
 
         auto classDef = environment->findClass(classNode->getClassName());
         if (!classDef) return;
