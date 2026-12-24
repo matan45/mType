@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include "JitCallerClass.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/SignatureUtils.hpp"
@@ -107,6 +108,7 @@ namespace vm::jit
                                  uint32_t frameNameId)
     {
         if (ctx->pendingException) return;
+        const JitCallArguments released(ctx, argCountPlusReceiver);
         if (!cachedJit || !ctx->vm) return;
         const auto* funcMeta = static_cast<const FunctionMetadata*>(funcMetadata);
         if (!calleeProgram || !funcMeta) return;
