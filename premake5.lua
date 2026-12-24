@@ -383,7 +383,9 @@ project "mType"
    -- case at the link step.
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      linkoptions { "/ignore:4006" }
+      -- 8 MB as on Linux and macOS; the default of 1 MB ends a recursion through
+      -- native code (toString() in a concatenation, reflection) at about 150 levels.
+      linkoptions { "/ignore:4006", "/STACK:8388608" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
@@ -434,7 +436,7 @@ project "mtype-launcher"
    -- See comment on mType project above.
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      linkoptions { "/ignore:4006" }
+      linkoptions { "/ignore:4006", "/STACK:8388608" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
@@ -481,7 +483,7 @@ project "mtype-launcher-gui"
 
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      linkoptions { "/ignore:4006", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup" }
+      linkoptions { "/ignore:4006", "/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
