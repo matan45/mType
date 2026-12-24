@@ -93,6 +93,8 @@ namespace project
         ParsedProject parse(const ProjectConfig& config, std::shared_ptr<environment::Environment> environment);
         static vm::bytecode::BytecodeProgram compile(ParsedProject& parsed);
 
+        // One source file of build(): compiles it and counts it in `result`.
+        void buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result);
         bool compileFile(const std::string& sourcePath,
                          const std::string& outputPath,
                          const ProjectConfig& config,
