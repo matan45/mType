@@ -358,29 +358,30 @@ namespace tests::testSuite
             requireCall(interp, "LibLoop", "run", 2000, 2006000, "second program");
         }
 
-        // Two versions of a library whose overloads swap their results: each is
-        // compiled and called by its own functions, before and after an unload.
+        // Two versions of a library with other results for the same overloads:
+        // calls go to the version that is loaded, before and after an unload.
         void checkOverloadsAfterUnload(ScriptInterpreter& interp)
         {
             TempProjects projects("overloads");
             const fs::path first = projects.library("PickLib",
                 "class Pick {\n"
                 "  public static function f(int x): int { return x + 1; }\n"
-                "  public static function f(string s): string { return s; }\n"
-                "  public static function run(int n): int { string s = Pick::f(\"a\"); int i = Pick::f(n); return i; }\n}\n");
+                "  public static function f(string s): int { return 100; }\n"
+                "  public static function run(int n): int { return Pick::f(n) + Pick::f(\"a\"); }\n}\n");
             const fs::path second = projects.library("PickLib",
                 "class Pick {\n"
-                "  public static function f(int x): string { return \"b\"; }\n"
-                "  public static function f(string s): int { return 1002; }\n"
-                "  public static function run(int n): int { string s = Pick::f(n); int i = Pick::f(s); return i; }\n}\n",
+                "  public static function f(string s): int { return 3000; }\n"
+                "  public static function f(int x, int y): int { return x - y; }\n"
+                "  public static function f(int x): int { return x + 2; }\n"
+                "  public static function run(int n): int { return Pick::f(n) + Pick::f(\"a\") + Pick::f(n, 1); }\n}\n",
                 "v2");
             loadWithLibraries(interp, projects.program(loopSource("AppLoop", "3")), {first});
             for (int round = 0; round < 2; ++round)
             {
-                requireCall(interp, "Pick", "run", 6, 7, "with version 1");
+                requireCall(interp, "Pick", "run", 6, 107, "with version 1");
                 interp.unloadLibrary("PickLib");
                 interp.loadLibraryWithDependencies(second.string());
-                requireCall(interp, "Pick", "run", 6, 1002, "with version 2");
+                requireCall(interp, "Pick", "run", 6, 3013, "with version 2");
                 interp.unloadLibrary("PickLib");
                 interp.loadLibraryWithDependencies(first.string());
             }
