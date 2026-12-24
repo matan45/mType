@@ -1,7 +1,6 @@
 // MYT-308 follow-up: the original ticket repro
-// (myt308JitHeapDeadStoreSentinel.mt) only exercises the function-level JIT
-// gate, because the dead-store `i = 0; i = -1` pattern is recognized at both
-// the function and OSR gates. A real-world demo (rts_step13.mt) uses the
+// (myt308JitHeapDeadStoreSentinel.mt) has a dead-store `i = 0; i = -1`
+// pattern in its loops. A real-world demo (rts_step13.mt) uses the
 // *same* heap-over-global-arrays shape *without* the sentinel:
 //
 //     while (i > 0) {                       // heapPush
@@ -14,11 +13,10 @@
 //         if (best != i) { ...; i = best; } else { break; }
 //     }
 //
-// shouldCompileFunction() rejects these via hasGlobalArrayLoopShape(), but
-// shouldCompileLoopForOSR() did not — so after ~500 back-edges OSR would
-// tier-up the inner while into native code and crash. This test runs enough
-// rounds to clear the OSR threshold many times over and pins the no-sentinel
-// global-array heap shape so the OSR gate cannot silently regress.
+// After ~500 back-edges OSR compiled the inner while, and the program crashed:
+// compiled code read a global's raw stack slot as an array index (MYT-738; the
+// JIT refused these loops until then). This test runs enough rounds to clear
+// the OSR threshold many times over with the no-sentinel global-array heap.
 
 int N = 512;
 int[] aFScore = new int[N];

@@ -106,7 +106,6 @@ namespace vm::jit
             Gp status = cc.new_gp64();
             inv->set_ret(0, status);
             emitStatusExit(s, status);
-            emitMirrorBoxedPayload(s, s.stackDepth - 1);
             s.slotTypes.push_back(SlotType::BOXED);
         }
     }

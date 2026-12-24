@@ -6,7 +6,7 @@
 // stream_pipeline_hot.mt is distinct() itself.
 //
 // Inner sequence: M = 8 elements (D = 4 distinct values, each stored twice).
-// Why 8 (MYT-254): docs/limitations.md records a depth-2 OSR inlining hang
+// Why 8 (MYT-254): docs/limitations.md recorded a depth-2 OSR inlining hang
 // when a count()-style terminal loop and an inner iterator's advance() loop
 // are both OSR-compiled (reported at ~6 or more elements).
 // DistinctIterator.advance() has the same hasNextElement shape as
