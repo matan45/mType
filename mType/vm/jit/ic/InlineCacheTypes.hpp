@@ -141,6 +141,8 @@ namespace vm::jit::ic
         // JIT code MUST zero this slot (see BytecodeProgram::clearMethodICCachedJit
         // and InlineCacheExecutor::deoptAndReprocess / deoptPolyAndReprocess).
         const void* cachedJit = nullptr;
+        // jitFrameNameId of funcMetadata, filled in with the first direct call.
+        mutable uint32_t frameNameId = UINT32_MAX;
         // The target is an `equals(Point other)` chosen for a call through
         // Object or a type parameter (utils::EqualsOverload): only an argument
         // of exactly `argumentClass` may take a fast path. Null sends every

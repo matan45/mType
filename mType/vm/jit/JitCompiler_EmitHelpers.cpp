@@ -324,14 +324,12 @@ namespace vm::jit
         return targets;
     }
 
-    void emitMemoryInit(Compiler& cc,
-                        Gp localsBase, size_t localCount,
-                        Gp boxedBase, size_t boxedCount)
+    void emitMemoryInit(Compiler& cc, JitFrameExtent& extent, Gp localsBase, Gp boxedBase)
     {
         Gp initBase = cc.new_gp64();
         cc.mov(initBase, localsBase);
         Gp initCount = cc.new_gp64();
-        cc.mov(initCount, static_cast<int64_t>(localCount));
+        extent.loadLocalCount(cc, initCount);
         InvokeNode* initLocals;
         cc.invoke(Out(initLocals), reinterpret_cast<uint64_t>(jit_locals_init),
                   FuncSignature::build<void, value::Value*, size_t>());
@@ -341,7 +339,7 @@ namespace vm::jit
         Gp bsBase = cc.new_gp64();
         cc.mov(bsBase, boxedBase);
         Gp bsCount = cc.new_gp64();
-        cc.mov(bsCount, static_cast<int64_t>(boxedCount));
+        extent.loadOperandCount(cc, bsCount);
         InvokeNode* initBoxed;
         cc.invoke(Out(initBoxed), reinterpret_cast<uint64_t>(jit_locals_init),
                   FuncSignature::build<void, value::Value*, size_t>());

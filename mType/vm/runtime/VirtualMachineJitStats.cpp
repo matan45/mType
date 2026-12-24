@@ -4,6 +4,7 @@
 #include <iostream>
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitCompiler.hpp"
+#include "../jit/JitFrameExtent.hpp"
 #include "../jit/JitJoinState.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/LoopProfiler.hpp"
@@ -61,6 +62,9 @@ namespace vm::runtime
             // instruction with different operand stacks.
             if (const uint64_t joins = jit::inconsistentJoinCount(); joins != 0)
                 std::cout << "  Inconsistent joins:     " << joins << "\n";
+            // Likewise: emitted code reached outside its frame.
+            if (const uint64_t escapes = jit::frameEscapeCount(); escapes != 0)
+                std::cout << "  Frame escapes:          " << escapes << "\n";
             auto printOpcodeBailouts = [](const char* label,
                                           const std::array<uint64_t, 256>& counts)
             {

@@ -57,13 +57,10 @@ namespace value
             SHAPE
         };
 
+        // A key a call passes, read once.
         struct Key
         {
-            PrimitiveTypeTag tag = PrimitiveTypeTag::NONE;
-            int64_t intValue = 0;
-            double floatValue = 0.0;
-            bool boolValue = false;
-            std::string stringValue;
+            Value primitive;  // PRIMITIVE: the int, float, bool or string
             std::array<int64_t, kMaxShapeFields> shapeInts{};
             uint8_t shapeFieldCount = 0;
         };
@@ -127,13 +124,14 @@ namespace value
     private:
         struct Entry
         {
-            bool occupied = false;
-            Key key;
-            // The key object itself (SHAPE): what the collection hands out
-            // again. A copy would lose the object's identity and later writes.
-            Value original;
+            // PRIMITIVE: the int, float, bool or string. SHAPE: the key object
+            // itself, which the collection hands out again: a copy would lose
+            // the object's identity and later writes. Void in a free slot.
+            Value key;
             int64_t hash = 0;  // key.hashCode() when it was inserted
             Value value;
+
+            bool occupied() const noexcept { return key.tag() != ValueType::VOID; }
         };
 
         Kind kind_;
@@ -147,15 +145,15 @@ namespace value
         bool extractPrimitiveKey(const Value& value, Key& out) const;
         bool extractShapeKey(const Value& value, Key& out) const;
         // The first argument of every intercepted method is the key.
-        Value put(Key key, const Value& keyValue, const Value& value);
+        Value put(const Key& key, const Value& keyValue, const Value& value);
         Value get(const Key& key) const;
         bool contains(const Key& key) const;
-        bool add(Key key, const Value& item);
+        bool add(const Key& key, const Value& item);
         bool remove(const Key& key);
 
         // The key's slot, or the free slot a new entry for it goes to.
         size_t findSlot(const Key& key, int64_t hash, bool& found) const;
-        void occupy(size_t slot, Key key, int64_t hash, const Value& keyValue);
+        void occupy(size_t slot, const Key& key, int64_t hash, const Value& keyValue);
         void growAfterInsert();
         void reinsert(Entry entry);
         void resize(size_t newCapacity);
@@ -163,7 +161,7 @@ namespace value
         int64_t rawHash(const Key& key) const;
         bool holdsKey(const Entry& entry, const Key& key) const;
         Value keyOf(const Entry& entry, environment::Environment* env) const;
-        Value boxPrimitiveKey(const Key& key, environment::Environment* env) const;
+        Value boxPrimitiveKey(const Value& key, environment::Environment* env) const;
         Value boxShapeKey(const Key& key) const;
 
         bool invokeShared(std::string_view methodName, Value& out);

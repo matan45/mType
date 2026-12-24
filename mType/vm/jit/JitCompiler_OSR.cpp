@@ -26,6 +26,7 @@ namespace vm::jit
         size_t localStride;
         std::unordered_map<size_t, SlotType> localTypes;
         bool returnsVoid;
+        JitFrameExtent extent;
     };
 
     // The function whose bytecode holds `offset`; null for a script-scope loop.
@@ -110,12 +111,16 @@ namespace vm::jit
         Mem stackArea = cc.new_stack(MAX_OP_STACK * 8, 8);
         Gp stackBase = cc.new_gp64("stackBase");
         cc.lea(stackBase, stackArea);
+        JitFrameExtent extent(localCount, localStride);
+        extent.setLocals(localsArea, localsBase);
+        extent.setOperands(stackArea, stackBase);
 
         Gp boxedBase = cc.new_gp64("boxedBase");
         if (usesBoxedTypes)
         {
             Mem boxedArea = cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8);
             cc.lea(boxedBase, boxedArea);
+            extent.setBoxed(boxedArea, boxedBase);
         }
 
         Gp progPtr = cc.new_gp64("progPtr");
@@ -123,10 +128,10 @@ namespace vm::jit
             cc.mov(progPtr, reinterpret_cast<uint64_t>(&program));
 
         if (usesBoxedTypes)
-            emitMemoryInit(cc, localsBase, reservedLocals, boxedBase, MAX_OP_STACK);
+            emitMemoryInit(cc, extent, localsBase, boxedBase);
 
         return {localsBase, stackBase, boxedBase, progPtr,
-                usesBoxedTypes, localStride, {}, enclosing && enclosing->returnType == "void"};
+                usesBoxedTypes, localStride, {}, enclosing && enclosing->returnType == "void", std::move(extent)};
     }
 
     static void emitOSRPrologue(Compiler& cc, const OSRFrame& frame, Gp ctxPtr,
@@ -235,7 +240,7 @@ namespace vm::jit
         JitEmissionState s{cc, ctxPtr, frame.localsBase, frame.stackBase,
                            frame.boxedBase, frame.progPtr,
                            frame.usesBoxedTypes, localCount, frame.localStride,
-                           0, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
+                           /*stackDepth=*/{}, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
                            /*invariantFloatLocals=*/{}, localTypes, false,
                            /*emittedOpcode=*/0, 0, labels, program,
                            typeFeedback, {}, backEdges};
@@ -253,6 +258,7 @@ namespace vm::jit
         // OSR from the empty string.
         s.isOSRCompilation = true;
         s.joinFacts = &joinFacts;
+        s.frameExtent = frame.extent;
         s.backwardTargets = collectBackwardTargets(program, loopStartOffset, loopEndOffset + 1);
         s.returnsVoid = frame.returnsVoid;
         // Phase 1 (self-recursive TCO): OSR frames don't bind
@@ -335,7 +341,7 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             cc.ret();
         }
-        return true;
+        return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()));
     }
 
     bool JitCompiler::compileLoopOnce(const std::string& osrKey, const LoopRange& loop,
