@@ -111,6 +111,29 @@ void registerMyt594CodeActionTests(LspTestHarness& harness) {
         implementEdits(actions, offered);
         require(!offered, "toString() is inherited from Object; nothing to implement");
     });
+
+    harness.addTest("MYT-742 implement interface: nullability and renamed type parameters", []() {
+        const std::string sink =
+            "class Apple {}\n"                                      // 0
+            "interface Sink<T> {\n"                                 // 1
+            "    function take(T x): T?;\n"                         // 2
+            "    function <A> same(A a): A;\n"                      // 3
+            "}\n";                                                  // 4
+        bool offered = false;
+        implementEdits(actionsAt("file:///myt742_qf_wide.mt", sink +
+            "class Wide implements Sink<Apple> {\n"                 // 5
+            "    public function take(Apple? x): Apple { return new Apple(); }\n"
+            "    public function <B> same(B b): B { return b; }\n"
+            "}\n", 5), offered);
+        require(!offered, "both methods are there; a second take(Apple) could not stand beside take(Apple?)");
+
+        const std::string edits = implementEdits(actionsAt("file:///myt742_qf_null.mt", sink +
+            "class Empty implements Sink<Apple> {\n"                // 5
+            "    public function <B> same(B b): B { return b; }\n"
+            "}\n", 5), offered);
+        require(offered && edits.find("take(Apple x): Apple?") != std::string::npos,
+            "the stub keeps the `?` of the interface, got: " + edits);
+    });
 }
 
 } // namespace mtype::lsp::test
