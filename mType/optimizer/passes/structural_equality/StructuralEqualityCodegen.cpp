@@ -420,14 +420,13 @@ namespace optimizer::passes::structural_equality
 
         stmts.push_back(makeClassGuard(composeWithSuper));
 
-        // <Owner> __o = (<Owner>)other;
-        auto castType = selfType(owner);
-        const std::string castTypeName = castType->toString();
+        // Owner<T> __o = (Owner)other;  raw: type arguments do not count, and
+        // the guard above compared the classes.
         auto castExpr = std::make_unique<CastExpression>(
-            std::make_unique<VariableNode>("other"), castType);
+            std::make_unique<VariableNode>("other"), std::make_shared<GenericType>(owner->getClassName()));
         stmts.push_back(std::make_unique<AssignmentNode>(
             castedLocal, std::move(castExpr),
-            ValueType::OBJECT, castTypeName,
+            ValueType::OBJECT, selfType(owner)->toString(),
             /*isFinal*/ false, /*isStatic*/ false));
 
         // For each field: if (this.f != __o.f) return false;
