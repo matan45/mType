@@ -210,6 +210,24 @@ void DocumentSymbolHandlerTestSuite::registerTests(LspTestHarness& harness) {
             + std::to_string(r.end.line));
     });
 
+    harness.addTest("MYT-742 ranges behind interpolated strings and comments", []() {
+        const std::string src =
+            "/* class Fake { }\n */ string s = $\"a{1 + 2}b{\"}\"}\";\n"
+            "class Real { private int n; public function show(): string { return $\"{this.n}}\"; } }\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto syms = DocumentSymbolHandler(docMgr.get()).handleDocumentSymbol("file:///t.mt");
+        require(syms.size() == 1 && syms[0].children.size() == 2, "expected one class with two members");
+        const auto& field = syms[0].children[0];
+        const auto& method = syms[0].children[1];
+        const auto at = [](const Range& r, int line, int start, int end) {
+            return r.start.line == line && r.end.line == line
+                && r.start.character == start && r.end.character == end;
+        };
+        require(at(syms[0].selectionRange, 2, 6, 10) && at(syms[0].range, 2, 6, 85), "the class");
+        require(at(field.selectionRange, 2, 25, 26) && field.range.end.character == 27, "the field");
+        require(at(method.selectionRange, 2, 44, 48) && method.range.end.character == 83, "the method");
+    });
+
     harness.addTest("malformed source does not throw and returns best-effort", []() {
         // Unterminated class body. The parser will throw and
         // DocumentManager keeps the previous AST (empty here), so the

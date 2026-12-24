@@ -355,6 +355,45 @@ void registerDuplicateTypeTests(LspTestHarness& harness) {
     });
 }
 
+// MYT-742: and functions, whose parameter types count too.
+void registerDuplicateFunctionTests(LspTestHarness& harness) {
+    const std::string area = "function area(int side): int { return side * side; }\n";
+
+    harness.addTest("MYT-742 a function declared here and in an imported file", [area]() {
+        Workspace ws;
+        ws.dir.createFile("Area.mt", area);
+        ws.open("main.mt", "import * from \"Area.mt\";\n" + area + "function area(string side): int { return 0; }\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate function signature: 'area(int)'");
+        require(error.range.start.line == 1, "expected at the document's own declaration");
+    });
+
+    harness.addTest("MYT-742 a function declared twice in one file, and in two imports", [area]() {
+        Workspace ws;
+        ws.open("main.mt", area + area);
+        requireMessage(ws.onlyError(), "duplicate function signature: 'area(int)'");
+
+        Workspace imports;
+        imports.dir.createFile("A.mt", area);
+        imports.dir.createFile("B.mt", area);
+        imports.open("main.mt", "import * from \"A.mt\";\nimport * from \"B.mt\";\nprint(1);\n");
+        const Diagnostic error = imports.onlyError();
+        requireMessage(error, "duplicate function signature: 'area(int)'");
+        require(error.range.start.line == 1, "expected at the import that brings the second one");
+    });
+
+    harness.addTest("MYT-742 no duplicate: overloads, one file imported twice, an alias of another class", [area]() {
+        Workspace ws;
+        ws.dir.createFile("Item.mt", "class Item { public constructor() {} }\nclass Thing { public constructor() {} }\n");
+        ws.dir.createFile("Area.mt", area + "import { Item as It } from \"Item.mt\";\nfunction use(It it): void {}\n");
+        ws.dir.createFile("Again.mt", "import * from \"Area.mt\";\n");
+        ws.open("main.mt", "import * from \"Again.mt\";\nimport * from \"Area.mt\";\n"
+                           "import { Thing as It } from \"Item.mt\";\n"
+                           "function area(float side): float { return side; }\nfunction use(It it): void {}\n");
+        ws.requireClean("the compiler accepts this");
+    });
+}
+
 void registerOrganizeTests(LspTestHarness& harness) {
     harness.addTest("MYT-718 Organize Imports keeps the import getClass() uses", []() {
         Workspace ws;
@@ -374,6 +413,7 @@ void ImplicitReflectionTestSuite::registerTests(LspTestHarness& harness) {
     registerClashTests(harness);
     registerProxyTests(harness);
     registerDuplicateTypeTests(harness);
+    registerDuplicateFunctionTests(harness);
     registerOrganizeTests(harness);
 }
 

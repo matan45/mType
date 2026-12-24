@@ -85,6 +85,19 @@ namespace mtype::lsp::utils
             return p;
         }
 
+        // Behind the last character of a 0-based line; column 0 when there is none.
+        Position endOfLine(int line) const
+        {
+            Position p;
+            p.line = line;
+            p.character = 0;
+            if (line < 0 || static_cast<std::size_t>(line) >= lineStarts_.size()) return p;
+            const std::size_t next = static_cast<std::size_t>(line) + 1;
+            const std::size_t end = next < lineStarts_.size() ? lineStarts_[next] - 1 : text_.size();
+            p.character = static_cast<int>(end - lineStarts_[next - 1]);
+            return p;
+        }
+
     private:
         const std::string& text_;
         std::vector<std::size_t> lineStarts_;
