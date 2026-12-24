@@ -66,23 +66,25 @@ namespace tests::testSuite
                                             {value::Value{}});
             });
         }
-    }
 
-    namespace
-    {
-        // The one trace that differs (docs/limitations.md): compiled code runs a
-        // function's call of itself in its `return` as a loop.
+        void requireLines(const std::string& output, const std::string& lines)
+        {
+            if (output.find(lines) == std::string::npos) throw std::runtime_error("Expected:\n" + lines + "in:\n" + output);
+        }
+
+        // The one trace that differs (docs/limitations.md): a function that
+        // calls itself in its `return` runs as a loop when it is compiled.
         void requireOneLinePerLoop(const std::string& script)
         {
+            const std::string down = "  at down/int,int (" + script;
             const std::string failing = "  at " + script + ":4:21\n  at fail/int (" + script + ":8:48)\n";
-            const std::string caller = "  at down/int,int (" + script + ":13:19)\n";
-            const std::string repeated = "  at down/int,int (" + script + ":9:30)\n";
-            const auto requireTrace = [](const std::string& text, const std::string& lines) {
-                if (text.find(lines) == std::string::npos) throw std::runtime_error("Expected:\n" + lines + "in:\n" + text);
-            };
-            requireTrace(runToReport(script, /*jitEnabled=*/false), failing + repeated + repeated + repeated + repeated + repeated + caller);
+            const std::string started = down + ":13:19)\n";
+            std::string repeated;
+            for (int call = 0; call < 5; ++call) repeated += down + ":9:30)\n";
+
+            requireLines(runToReport(script, /*jitEnabled=*/false), failing + repeated + started);
             const EagerJit eager;
-            requireTrace(runToReport(script, /*jitEnabled=*/true), failing + caller);
+            requireLines(runToReport(script, /*jitEnabled=*/true), failing + started);
         }
     }
 
