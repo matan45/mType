@@ -131,6 +131,8 @@ namespace tests::testSuite
                                   passPath + "jitBoxedValueAsRawOperand.mt");
         addOutputVerificationTest("MYT-738 Array Length After A Loop Reassigns The Array",
                                   passPath + "jitArrayLengthAfterReassign.mt");
+        addOutputVerificationTest("MYT-738 Stream Pipelines Of Every Size In Compiled Code",
+                                  passPath + "jitStreamPipelineSizes.mt");
         for (const auto& shape : kShapes)
         {
             const std::string path = passPath + shape.file + ".mt";
