@@ -107,6 +107,9 @@ namespace vm::jit
     bool tryEmitProtocolFastMethodCall(JitEmissionState& s,
                                         const bytecode::BytecodeProgram::Instruction& instr);
 
+    // JitCompiler_StringBuild.cpp
+    bool emitStringBuildOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr);
+
     // JitCompiler_ObjectIteration.cpp
     bool emitGetIteratorOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr);
     bool emitIteratorHasNextOp(JitEmissionState& s);

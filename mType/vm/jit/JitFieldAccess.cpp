@@ -55,10 +55,12 @@ namespace vm::jit
         {
             return;
         }
+        const std::string& owner = field.owner->getName();
+        if (JitCallerClass::is(*ctx, owner)) return;
+
         const auto modifier = field.definition->getAccessModifier();
         const std::string caller = JitCallerClass::of(*ctx);
-        const std::string& owner = field.owner->getName();
-        if (caller == owner || (modifier != ast::AccessModifier::PRIVATE && JitCallerClass::isSubclassOf(caller, owner, *ctx)))
+        if (modifier != ast::AccessModifier::PRIVATE && JitCallerClass::isSubclassOf(caller, owner, *ctx))
         {
             return;
         }

@@ -27,6 +27,7 @@ namespace tests::testSuite
 
         // === MYT-553: JIT / OSR parity ===
         addOutputVerificationTest("MYT-553 Field Get Set Hot Loop", passPath + "fieldGetSetHotLoop.mt");
+        addOutputVerificationTest("MYT-745 Refused Field Sets In A Hot Loop", passPath + "myt745FieldSetErrorsHot.mt");
 
         // === MYT-553: errors raised before the field is touched ===
         addTestFromFile("MYT-553 Field Set Type Checked", errorPath + "fieldSetTypeChecked.mt",

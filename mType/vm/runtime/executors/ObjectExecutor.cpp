@@ -3,7 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
-#include "../utils/StaticFieldBinding.hpp"
+#include "../utils/StaticFieldBindings.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 
@@ -93,16 +93,16 @@ namespace vm::runtime
     // ObjectExecutor_Fields.cpp.
 
     void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction&) {
-        const auto target = utils::StaticFieldBinding::resolve(
-            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
         if (!target.field.isPublic()) requireFieldAccess(target.field, target.name);
         context.stackManager->push(target.field.definition->getValue());
     }
 
     void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction&) {
         const value::Value newValue = context.stackManager->pop();
-        const auto target = utils::StaticFieldBinding::resolve(
-            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
         target.requireAssignable(*context.program, context.instructionPointer);
 
         // A static initializer runs in global scope, for its class. Any other
@@ -158,6 +158,14 @@ namespace vm::runtime
         return "";
     }
 
+    bool ObjectExecutor::runsInClass(const std::string& className) {
+        // Compared where it is: a field access asks this.
+        if (!context.callStack.empty() && !context.callStack.back().definingClassName.empty()) {
+            return context.callStack.back().definingClassName == className;
+        }
+        return getCurrentClassName() == className;
+    }
+
     bool ObjectExecutor::isSubclass(const std::string& derivedClass, const std::string& baseClass) {
         if (derivedClass.empty()) return false;
         auto currentClass = environment->getClassRegistry()->findClass(derivedClass);
@@ -189,6 +197,8 @@ namespace vm::runtime
     }
 
     void ObjectExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) {
+        // A class may use its own fields: nearly every access needs no context.
+        if (field.isPublic() || runsInClass(field.owner->getName())) return;
         validation::AccessValidator::validateFieldAccess(
             fieldName, field.definition->getAccessModifier(), createAccessContext(field.owner->getName(), false));
     }

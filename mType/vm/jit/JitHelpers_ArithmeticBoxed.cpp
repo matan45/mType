@@ -89,6 +89,24 @@ namespace vm::jit
         return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Mod, ctx, ip);
     }
 
+    int64_t jit_string_build(value::Value* operands, uint64_t count, JitContext* ctx)
+    {
+        try
+        {
+            std::optional<vm::runtime::VmToStringInvoker> invoker;
+            if (ctx->vm) invoker.emplace(*ctx->vm);
+            value::Value text = vm::runtime::utils::ValueConcat::join({operands, count}, invoker ? &*invoker : nullptr);
+            for (uint64_t i = 1; i < count; ++i) operands[i] = value::Value{};
+            operands[0] = std::move(text);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            ctx->pendingException = std::current_exception();
+            return kJitFault;
+        }
+    }
+
     int64_t jit_generic_unary(value::Value* slot, int64_t op, JitContext* ctx, uint64_t ip)
     {
         using GenericArithmetic = vm::runtime::utils::GenericArithmetic;
