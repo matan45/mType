@@ -96,5 +96,10 @@ namespace vm::compiler::registration
         ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
             if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) linkSingleClass(classNode);
         });
+        // A parent may be declared after its child: what looks at the parents
+        // of a parent waits until every class is linked.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) checkLinkedClass(classNode);
+        });
     }
 }

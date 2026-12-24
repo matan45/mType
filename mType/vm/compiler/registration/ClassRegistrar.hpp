@@ -120,6 +120,9 @@ namespace vm::compiler::registration
         ) const;
 
         void linkSingleClass(ast::ClassNode* classNode);
+        // What a linked class owes its parents: depth, annotations such as
+        // @Override, and an implementation of every abstract method.
+        void checkLinkedClass(ast::ClassNode* classNode);
         void validateSingleClassInheritance(ast::ClassNode* classNode);
         void checkCircularInheritance(
             const std::string& className,

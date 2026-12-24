@@ -11,55 +11,17 @@ namespace vm::compiler::registration
 {
     void ClassRegistrar::linkSingleClass(ast::ClassNode* classNode)
     {
-        std::string className = classNode->getClassName();
+        const std::string className = classNode->getClassName();
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw std::runtime_error("Class registry not available");
         }
 
+        auto classDef = classRegistry->findClass(className);
         if (!classNode->hasParentClass()) {
-            if (className == "Object") {
-                auto classDef = classRegistry->findClass(className);
-                if (classDef && !classDef->isAbstract()) {
-                    auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                    if (!unimplemented.empty()) {
-                        std::string methodList;
-                        for (size_t i = 0; i < unimplemented.size(); ++i) {
-                            if (i > 0) methodList += ", ";
-                            methodList += unimplemented[i];
-                        }
-                        throw errors::AbstractClassException(
-                            "Concrete class '" + className + "' cannot have abstract methods: " + methodList,
-                            classNode->getLocation()
-                        );
-                    }
-                }
-                return;
-            }
-
             // Implicit Object parent — link it up explicitly.
-            auto classDef = classRegistry->findClass(className);
-            auto parentDef = classRegistry->findClass("Object");
-            if (classDef && parentDef) {
-                classDef->setParentClass(parentDef);
-
-                ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
-                if (!classDef->isAbstract()) {
-                    auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                    if (!unimplemented.empty()) {
-                        std::string methodList;
-                        for (size_t i = 0; i < unimplemented.size(); ++i) {
-                            if (i > 0) methodList += ", ";
-                            methodList += unimplemented[i];
-                        }
-                        throw errors::AbstractClassException(
-                            "Concrete class '" + className + "' cannot have abstract methods: " + methodList,
-                            classNode->getLocation()
-                        );
-                    }
-                }
-            }
+            auto objectDef = classRegistry->findClass("Object");
+            if (classDef && objectDef && className != "Object") classDef->setParentClass(objectDef);
             return;
         }
 
@@ -73,41 +35,44 @@ namespace vm::compiler::registration
 
         validateParentClassExists(baseParentClassName, classNode->getLocation());
 
-        auto classDef = classRegistry->findClass(className);
         auto parentDef = classRegistry->findClass(baseParentClassName);
+        if (!classDef || !parentDef) return;
 
-        if (classDef && parentDef) {
-            // Safety net for cross-file import scenarios. Parser already
-            // validates same-file circular inheritance.
-            checkCircularInheritance(className, parentClassName, parentDef);
+        // Safety net for cross-file import scenarios. Parser already
+        // validates same-file circular inheritance.
+        checkCircularInheritance(className, parentClassName, parentDef);
 
-            classDef->setParentClass(parentDef);
+        classDef->setParentClass(parentDef);
 
-            // Map parent's generic params to concrete args: parent<T>, child
-            // declares "Processor<String>" → substitution T → String.
-            if (genericStart != std::string::npos) {
-                parseAndStoreTypeSubstitutions(classDef, parentClassName, parentDef);
-            }
-
-            validateInheritanceDepth(className, classNode->getLocation());
-
-            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
-            if (!classDef->isAbstract()) {
-                auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                if (!unimplemented.empty()) {
-                    std::string methodList;
-                    for (size_t i = 0; i < unimplemented.size(); ++i) {
-                        if (i > 0) methodList += ", ";
-                        methodList += unimplemented[i];
-                    }
-                    throw errors::AbstractClassException(
-                        "Concrete class '" + className + "' must implement all abstract methods: " + methodList,
-                        classNode->getLocation()
-                    );
-                }
-            }
+        // Map parent's generic params to concrete args: parent<T>, child
+        // declares "Processor<String>" → substitution T → String.
+        if (genericStart != std::string::npos) {
+            parseAndStoreTypeSubstitutions(classDef, parentClassName, parentDef);
         }
+    }
+
+    void ClassRegistrar::checkLinkedClass(ast::ClassNode* classNode)
+    {
+        const std::string className = classNode->getClassName();
+        auto classDef = environment->findClass(className);
+        if (!classDef) return;
+
+        if (classNode->hasParentClass()) validateInheritanceDepth(className, classNode->getLocation());
+        if (classDef->getParentClass()) {
+            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
+        }
+        if (classDef->isAbstract()) return;
+
+        const auto unimplemented = classDef->getUnimplementedAbstractMethods();
+        if (unimplemented.empty()) return;
+        std::string methodList;
+        for (const auto& method : unimplemented) {
+            methodList += (methodList.empty() ? "" : ", ") + method;
+        }
+        const std::string problem = classNode->hasParentClass() ? "' must implement all abstract methods: "
+                                                                : "' cannot have abstract methods: ";
+        throw errors::AbstractClassException("Concrete class '" + className + problem + methodList,
+                                             classNode->getLocation());
     }
 
     void ClassRegistrar::checkCircularInheritance(
