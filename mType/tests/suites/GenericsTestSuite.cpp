@@ -1579,6 +1579,20 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "myt743InferNestedConflictPlace.mt:11:67: Type inference conflict for parameter 'T'");
 
+        // A value of type T is an Object, or what the bound of T says.
+        addOutputVerificationTest("Value Of A Type Parameter As An Argument",
+                        passPath + "typeParameterArgument.mt");
+        addMtcRoundTripTest("Value Of A Type Parameter As An Argument (.mtc)",
+                        passPath + "typeParameterArgument.mt");
+        addTestFromFile("Value Of A Type Parameter For A String Parameter",
+                        errorPath + "typeParameterArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects String but got T");
+        addTestFromFile("Value Of A Type Parameter For Another Class Than Its Bound",
+                        errorPath + "typeParameterArgumentBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Pear but got Item");
+
         // The classes on the way down may name a type parameter differently.
         addOutputVerificationTest("Override That Names The Type Parameter Differently",
                         passPath + "overrideRenamedParameter.mt");

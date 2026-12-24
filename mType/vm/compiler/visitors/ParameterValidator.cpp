@@ -292,21 +292,17 @@ namespace vm::compiler::visitors
 
                     if (normalizedArg != normalizedExpected)
                     {
-                        // PHASE 4: Allow generic type parameters to pass validation
-                        // If argClassName is a single uppercase letter (T, E, K, V, R, etc.), it's likely a generic type parameter
-                        // These will be bound to concrete types at call time, so allow them through.
-                        // MYT-534: so is any type parameter declared in scope, whatever
-                        // its spelling (Item, Elem, T1); the bound is checked at instantiation.
-                        // MYT-608: a two-letter argument class (`Bx`) is a class,
-                        // not a type parameter.
-                        bool isGenericTypeParameter = isTypeParameterName(argClassName, nullptr) ||
-                                                      isTypeParamInScope(ctx,
-                                                          ::types::TypeConversionUtils::stripNullable(argClassName));
+                        // Another declaration's type parameter that was not
+                        // replaced says nothing. One in scope is an Object, or
+                        // what its bound says: `T x` is no String.
+                        const std::string argName = ::types::TypeConversionUtils::stripNullable(argClassName);
+                        const bool typeIsUnknown = !isTypeParamInScope(ctx, argName) &&
+                                                   isTypeParameterName(argName, nullptr);
 
                         // MYT-600: the shared assignability rule. An argument of the
                         // parameter's own class used to be accepted without comparing
                         // its type arguments ("validated at runtime").
-                        if (!isGenericTypeParameter &&
+                        if (!typeIsUnknown &&
                             ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
                                                                        calleeTypeParameters) !=
                                 types::TypeValidator::ObjectAssignability::Ok)
