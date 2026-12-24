@@ -1222,6 +1222,8 @@ namespace tests::testSuite
         addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
         addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
         addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        addOutputVerificationTest("Print Of A Null Int Float And Bool", passPath + "printNullBoxes.mt");
+        addMtcRoundTripTest("Print Of A Null Int Float And Bool (.mtc)", passPath + "printNullBoxes.mt");
         // === ++, -- and - take an Int or a Float ===
         addOutputVerificationTest("Increment Of An Int And A Float", passPath + "boxedIncrement.mt");
         addMtcRoundTripTest("Increment Of An Int And A Float (.mtc)", passPath + "boxedIncrement.mt");

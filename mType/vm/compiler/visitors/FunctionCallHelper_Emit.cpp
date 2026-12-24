@@ -172,19 +172,12 @@ namespace vm::compiler::visitors
                     // Auto-unbox Box types for native functions (EXCEPT String):
                     // 1. String concatenation with mixed types may return primitive strings.
                     // 2. Native functions like print() handle both primitive and Box strings.
-                    if (argClassName == "Int" || argClassName == "Float" || argClassName == "Bool")
+                    // null stays null: `print(map.get("none"))`.
+                    arguments[i]->accept(ctx.visitor);
+                    if ((argClassName == "Int" || argClassName == "Float" || argClassName == "Bool") &&
+                        BoxUnboxing::isLoaded(ctx, argClassName))
                     {
-                        arguments[i]->accept(ctx.visitor);
-
-                        size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                        ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                                     static_cast<uint64_t>(methodNameIndex),
-                                                     0u,
-                                                     arguments[i].get());
-                    }
-                    else
-                    {
-                        arguments[i]->accept(ctx.visitor);
+                        BoxUnboxing::emitGetValueOrNull(ctx, arguments[i].get());
                     }
                 }
                 else
