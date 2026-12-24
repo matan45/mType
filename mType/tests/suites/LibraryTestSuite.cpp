@@ -174,6 +174,7 @@ namespace tests::testSuite
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
+        setupLargeDeclarationTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();
