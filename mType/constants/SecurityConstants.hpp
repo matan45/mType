@@ -48,8 +48,14 @@ namespace constants
         // once per level. The levels are weighted by the native stack the
         // compiler needs for them (ParserContextState: 0.9 KB per unit at
         // most), so the tallest tree takes about 0.75 MB of the 1 MB that is
-        // the Windows default.
+        // the Windows default. A Debug build needs up to 6 MB
+        // (reserveDebugStack in premake5.lua).
         constexpr size_t MAX_SYNTAX_TREE_HEIGHT      = 800;
+        // How many ancestors a class (Object included) or an interface (its
+        // longest path of `extends`) can have. The compiler reports more
+        // (InheritanceException::tooDeep) and every walk up the ancestors
+        // stops here, so that none misses one of a program that compiled.
+        constexpr size_t MAX_INHERITANCE_DEPTH       = 100;
         // Above every tree the parser accepts: a backstop for trees that
         // optimizer passes build.
         constexpr size_t MAX_OPTIMIZER_DEPTH         = 1024;

@@ -1,15 +1,9 @@
 #include "TypeRegistry.hpp"
 #include <cstddef>
-#include "../circularDependency/TrueCyclicException.hpp"
-#include "../circularDependency/DepthLimitException.hpp"
+#include <utility>
 
 namespace parser
 {
-    TypeRegistry::TypeRegistry()
-        : dependencyDetector(std::make_unique<circularDependency::CircularDependencyDetector>())
-    {
-    }
-
     std::string TypeRegistry::extractBaseName(const std::string& typeName) const noexcept
     {
         size_t genericStart = typeName.find('<');
@@ -20,73 +14,37 @@ namespace parser
         return typeName;
     }
 
-    std::vector<std::string> TypeRegistry::buildClassInheritanceChain(
-        const std::string& childClass,
-        const std::string& parentClass) const
+    bool TypeRegistry::isClassAmongAncestors(const std::string& className, const std::string& firstAncestor) const
     {
-        std::vector<std::string> chain;
-        chain.push_back(childClass);
-
-        // Walk up the parent chain
-        std::string current = parentClass;
-        while (!current.empty())
+        // Ends: the registered parents never form a circle.
+        const std::string* current = &firstAncestor;
+        while (*current != className)
         {
-            chain.push_back(current);
-
-            auto it = classParents.find(current);
-            if (it != classParents.end())
-            {
-                current = it->second;
-            }
-            else
-            {
-                break;
-            }
+            const auto it = classParents.find(*current);
+            if (it == classParents.end()) return false;
+            current = &it->second;
         }
-
-        return chain;
+        return true;
     }
 
-    std::vector<std::string> TypeRegistry::buildInterfaceInheritanceChain(
-        const std::string& childInterface,
-        const std::vector<std::string>& parentInterfaces) const
+    bool TypeRegistry::isInterfaceAmongAncestors(const std::string& interfaceName,
+                                                 const std::vector<std::string>& firstAncestors) const
     {
-        std::vector<std::string> chain;
-        chain.push_back(childInterface);
-
-        // Use BFS to build full chain including all parent paths
-        std::vector<std::string> toVisit = parentInterfaces;
+        std::vector<std::string> toVisit = firstAncestors;
         std::unordered_set<std::string> visited;
-        visited.insert(childInterface);
-
         while (!toVisit.empty())
         {
-            std::string current = toVisit.back();
+            const std::string current = std::move(toVisit.back());
             toVisit.pop_back();
-
-            if (visited.count(current) > 0)
-            {
-                continue; // Skip already visited
-            }
-
-            visited.insert(current);
-            chain.push_back(current);
-
-            // Add parents of current interface
-            auto it = interfaceParents.find(current);
+            if (current == interfaceName) return true;
+            if (!visited.insert(current).second) continue;
+            const auto it = interfaceParents.find(current);
             if (it != interfaceParents.end())
             {
-                for (const auto& parent : it->second)
-                {
-                    if (visited.count(parent) == 0)
-                    {
-                        toVisit.push_back(parent);
-                    }
-                }
+                toVisit.insert(toVisit.end(), it->second.begin(), it->second.end());
             }
         }
-
-        return chain;
+        return false;
     }
 
     bool TypeRegistry::isTypeDeclared(const std::string& typeName) const noexcept
@@ -109,12 +67,6 @@ namespace parser
         classParents.clear();
         interfaceParents.clear();
         typeDeclarationLocations.clear();
-
-        // Reset dependency detector for fresh validation
-        if (dependencyDetector)
-        {
-            dependencyDetector->resetAll();
-        }
     }
 
     bool TypeRegistry::isClassDeclared(const std::string& className) const noexcept
@@ -163,87 +115,23 @@ namespace parser
 
     bool TypeRegistry::registerClassInheritance(const std::string& childClass, const std::string& parentClass) noexcept
     {
-        // Extract base name without generic parameters
-        std::string baseParent = extractBaseName(parentClass);
-
-        // Check for immediate self-inheritance
-        if (childClass == baseParent)
-        {
-            return false;
-        }
-
-        // Build the full inheritance chain for validation
-        std::vector<std::string> chain = buildClassInheritanceChain(childClass, baseParent);
-
-        // Use CircularDependencyDetector to validate the chain
-        try
-        {
-            dependencyDetector->validateChain(
-                circularDependency::DependencyType::CLASS_INHERITANCE,
-                chain,
-                "Class: " + childClass
-            );
-
-            // No cycle found, register the relationship
-            classParents[childClass] = baseParent;
-            return true;
-        }
-        catch (const circularDependency::TrueCyclicException&)
-        {
-            // Cycle detected
-            return false;
-        }
-        catch (const circularDependency::DepthLimitException&)
-        {
-            // Depth limit exceeded (also considered invalid)
-            return false;
-        }
+        const std::string baseParent = extractBaseName(parentClass);
+        if (isClassAmongAncestors(childClass, baseParent)) return false;
+        classParents[childClass] = baseParent;
+        return true;
     }
 
     bool TypeRegistry::registerInterfaceInheritance(const std::string& childInterface,
                                                     const std::vector<std::string>& parentInterfaces) noexcept
     {
-        // Extract base names without generic parameters
         std::vector<std::string> baseParents;
         for (const auto& parent : parentInterfaces)
         {
-            std::string baseParent = extractBaseName(parent);
-
-            // Check for immediate self-inheritance
-            if (childInterface == baseParent)
-            {
-                return false;
-            }
-
-            baseParents.push_back(baseParent);
+            baseParents.push_back(extractBaseName(parent));
         }
-
-        // Build the full inheritance chain for validation
-        std::vector<std::string> chain = buildInterfaceInheritanceChain(childInterface, baseParents);
-
-        // Use CircularDependencyDetector to validate the chain
-        try
-        {
-            dependencyDetector->validateChain(
-                circularDependency::DependencyType::INTERFACE_INHERITANCE,
-                chain,
-                "Interface: " + childInterface
-            );
-
-            // No cycle found, register the relationships
-            interfaceParents[childInterface] = baseParents;
-            return true;
-        }
-        catch (const circularDependency::TrueCyclicException&)
-        {
-            // Cycle detected
-            return false;
-        }
-        catch (const circularDependency::DepthLimitException&)
-        {
-            // Depth limit exceeded (also considered invalid)
-            return false;
-        }
+        if (isInterfaceAmongAncestors(childInterface, baseParents)) return false;
+        interfaceParents[childInterface] = std::move(baseParents);
+        return true;
     }
 
     std::vector<std::string> TypeRegistry::getClassInheritanceChain(const std::string& className) const noexcept

@@ -310,10 +310,6 @@ namespace vm::compiler::registration
             methodDef->setGenericTypeParameters(methodNode->getGenericTypeParameters());
 
             methodDef->setAbstract(methodNode->isAbstract());
-            if (methodNode->isAbstract()) {
-                classDef->addAbstractMethod(methodNode->getName());
-            }
-
             methodDef->setFinal(methodNode->isFinal());
 
             // MYT-113: propagate async flag so VM::invokeMethod takes the

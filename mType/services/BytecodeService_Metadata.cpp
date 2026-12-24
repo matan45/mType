@@ -314,10 +314,6 @@ namespace services
             methodDef->setFinal(methodMeta.isFinal);
             LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
 
-            if (methodMeta.isAbstract) {
-                classDef->addAbstractMethod(methodMeta.name);
-            }
-
             LoadedAnnotations::applyMethod(*methodDef, methodMeta, isStatic);  // MYT-108, MYT-110
 
             if (isStatic)

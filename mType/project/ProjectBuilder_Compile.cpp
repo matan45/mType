@@ -141,7 +141,8 @@ namespace project
             // As compileToProgram: a source can use its packages' classes.
             linkPackages(config, interpreter.getEnvironment(), searchPaths, warnings);
 
-            interpreter.compileToFile(sourcePath, outputPath, searchPaths, mergedAliases(config, workspaceAliases));
+            interpreter.compileToFile(sourcePath, outputPath, searchPaths, mergedAliases(config, workspaceAliases),
+                                      parsedFiles);
             diagnostics::addNew(warnings, interpreter.getCompilerWarnings());
             return true;
         }

@@ -14,6 +14,15 @@
 
 namespace runMain::commands
 {
+    namespace
+    {
+        // What main() reads from anywhere in the command line.
+        bool isGlobalFlag(const std::string& arg)
+        {
+            return arg == "--no-color" || arg.starts_with("--color=") || arg == "--no-jit" || isJitThresholdFlag(arg);
+        }
+    }
+
     std::optional<int> handleBuildCommand(int argc, char* argv[])
     {
         if (argc < 2 || std::string(argv[1]) != "--build")
@@ -44,6 +53,11 @@ namespace runMain::commands
             else if (arg[0] != '-')
             {
                 configPath = arg;
+            }
+            else if (!isGlobalFlag(arg))
+            {
+                std::cerr << "Error: --build has no option '" << arg << "'; it takes --lib, --exe and --gui.\n";
+                return 1;
             }
         }
 

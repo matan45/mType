@@ -1,6 +1,7 @@
 #include "BytecodeCompiler.hpp"
 #include "../../ast/nodes/statements/ImportNode.hpp"
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 #include "../../services/ImportManager.hpp"
 #include "../../environment/registry/ExportRegistry.hpp"
 #include "../../environment/registry/AnnotationDefinition.hpp"
@@ -61,11 +62,6 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitImportNode(ast::ImportNode* node)
     {
-        // Library imports are resolved by LibraryLinker at project build time, not here
-        if (node->isLibraryImport()) {
-            return std::monostate{};
-        }
-
         // Get ImportManager from environment
         auto importManager = environment->getImportManager();
         if (!importManager) {
@@ -94,6 +90,9 @@ namespace vm::compiler
 
     void BytecodeCompiler::enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open)
     {
+        // Resolved by LibraryLinker at project build time.
+        if (import->isLibraryImport()) return;
+
         auto importManager = environment->getImportManager();
         const std::string resolvedPath = importManager->resolveImportPath(*import);
         auto* importedAST = importManager->parseAndCacheAST(resolvedPath);
@@ -105,24 +104,15 @@ namespace vm::compiler
             requireExportedSymbols(*import, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
             return;
         }
-        open.push_back({import, importedAST, resolvedPath, importHelper.programLevelImports(importedAST)});
+        open.push_back({import, importedAST, resolvedPath, ast::utils::importsIn(importedAST)});
     }
 
     void BytecodeCompiler::compileImportedFile(const ImportedFile& file)
     {
         requireExportedSymbols(*file.import, file.ast, file.path, importHelper, environment->getExportRegistry());
 
-        // compile() has declared every file it reaches through imports at
-        // program level or in blocks, all but those imported from inside a
-        // function or a branch. After the nested imports, so parent classes
-        // from them are available.
-        if (declaredFiles.insert(file.ast).second) {
-            registerClassesForBytecode(file.ast);
-            linkParentClasses(file.ast);
-            functionRegistrar.validateThrowAnnotations(file.ast);
-        }
-
         // Compile the imported file to generate bytecode for functions and methods.
+        // compile() has declared its classes and functions.
         // While compiling, top-level decls must stay globals (other modules may import
         // their PUBLIC names); the guard flag gates the promotion path.
         visitors::ImportedFileContextGuard guard(context, true);

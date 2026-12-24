@@ -40,7 +40,7 @@ namespace vm::compiler::visitors
         compileStaticInitializer(node);
 
         // Phase 2 (allocation perf): record own-class instance fields that every
-        // constructor definitely assigns before any read. initializeObjectFields()
+        // constructor definitely assigns before any read. ObjectInstance::initializeFields()
         // uses this to skip redundant default-init setField() calls.
         computeSkipDefaultInitFields(node);
 
@@ -237,7 +237,7 @@ namespace vm::compiler::visitors
         }
 
         // Only keep fields that belong to *this* class (not inherited). Parent
-        // classes handle their own fields via their own initializeObjectFields pass.
+        // classes handle their own fields (see ClassDefinition::getFieldsToInitialize).
         std::unordered_set<std::string> ownFieldsOnly;
         const auto& ownInstanceFields = classDef->getInstanceFields();
         for (const auto& name : intersection)

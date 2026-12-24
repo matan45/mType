@@ -8,6 +8,7 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -63,7 +64,7 @@ namespace optimizer::passes::structural_equality
     namespace
     {
         // Bounds the walks: a cyclic `extends` is reported after this pass.
-        constexpr int MAX_ANCESTORS = 64;
+        using constants::security::MAX_INHERITANCE_DEPTH;
 
         // Which of the two methods one class has itself, and whether each is synthetic.
         struct OwnPair
@@ -119,10 +120,10 @@ namespace optimizer::passes::structural_equality
 
         // The nearest ancestor with a user-written hashCode or equals (empty
         // when none), and how many classes lie between it and node.
-        std::pair<Ancestor, int> findEqualityDeclaringAncestor(const ast::ClassNode* node, const ClassLookup& classes)
+        std::pair<Ancestor, size_t> findEqualityDeclaringAncestor(const ast::ClassNode* node, const ClassLookup& classes)
         {
             Ancestor current = findParent(node->getParentClassName(), classes);
-            for (int depth = 0; current && depth < MAX_ANCESTORS; ++depth)
+            for (size_t depth = 0; current && depth < MAX_INHERITANCE_DEPTH; ++depth)
             {
                 if (current.pair().declared) return {current, depth};
                 current = findParent(current.parentName(), classes);
@@ -134,7 +135,7 @@ namespace optimizer::passes::structural_equality
     bool StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(const ast::ClassNode* node, const ClassLookup& classes)
     {
         std::string parentName = node->getParentClassName();
-        for (int depth = 0; depth < MAX_ANCESTORS; ++depth)
+        for (size_t depth = 0; depth < MAX_INHERITANCE_DEPTH; ++depth)
         {
             const Ancestor parent = findParent(parentName, classes);
             if (!parent)
@@ -157,7 +158,7 @@ namespace optimizer::passes::structural_equality
     bool StructuralEqualityPolicy::inheritsSyntheticPair(const ast::ClassNode* node, const ClassLookup& classes)
     {
         Ancestor current = findParent(node->getParentClassName(), classes);
-        for (int depth = 0; current && depth < MAX_ANCESTORS; ++depth)
+        for (size_t depth = 0; current && depth < MAX_INHERITANCE_DEPTH; ++depth)
         {
             const OwnPair pair = current.pair();
             if (pair.hashCode || pair.equals) return pair.hashCode && pair.equals && !pair.declared;

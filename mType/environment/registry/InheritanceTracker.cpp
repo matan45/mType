@@ -1,4 +1,6 @@
 #include "InheritanceTracker.hpp"
+#include <cstddef>
+#include "../../constants/SecurityConstants.hpp"
 
 namespace environment::registry
 {
@@ -19,41 +21,6 @@ namespace environment::registry
         invalidateCache(childName);
     }
 
-    bool InheritanceTracker::wouldCreateCycle(const std::string& childName, const std::string& parentName) const
-    {
-        std::unordered_set<std::string> visited;
-        return wouldCreateCycleHelper(parentName, childName, visited, 0);
-    }
-
-    bool InheritanceTracker::wouldCreateCycleHelper(const std::string& current, const std::string& target,
-                                                    std::unordered_set<std::string>& visited, int depth) const
-    {
-        if (depth > MAX_INHERITANCE_DEPTH)
-        {
-            return true;
-        }
-
-        if (current == target)
-        {
-            return true;
-        }
-
-        if (visited.find(current) != visited.end())
-        {
-            return false;
-        }
-
-        visited.insert(current);
-
-        auto it = childToParent.find(current);
-        if (it != childToParent.end())
-        {
-            return wouldCreateCycleHelper(it->second, target, visited, depth + 1);
-        }
-
-        return false;
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> InheritanceTracker::getInheritanceChain(const std::string& className) const
     {
         // Check cache first
@@ -67,9 +34,9 @@ namespace environment::registry
         std::vector<std::shared_ptr<ClassDefinition>> chain;
 
         auto classIt = childToParent.find(className);
-        int depth = 0;
+        size_t depth = 0;
 
-        while (classIt != childToParent.end() && depth < MAX_INHERITANCE_DEPTH)
+        while (classIt != childToParent.end() && depth < constants::security::MAX_INHERITANCE_DEPTH)
         {
             if (findClassCallback)
             {

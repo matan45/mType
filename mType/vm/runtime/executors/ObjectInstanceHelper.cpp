@@ -4,7 +4,6 @@
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../gc/GC.hpp"
-#include <algorithm>
 
 namespace vm::runtime
 {
@@ -143,97 +142,12 @@ namespace vm::runtime
         }
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef, genericTypeBindings);
-        // MYT-208: helper takes raw pointer — pass .get() (lifetime owned by the
-        // shared_ptr returned by acquire).
-        initializeObjectFields(instance.get(), classDef);
+        instance->initializeFields();
 
         // GC: Register the newly created object with the garbage collector.
         instance->registerWithGC();
 
         return instance;
-    }
-
-    void ObjectInstanceHelper::initializeObjectFields(
-        runtimeTypes::klass::ObjectInstance* instance,
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef)
-    {
-        // Phase 3b: if every own non-final field is in skipDefaultInitFields
-        // (and the parent chain is similarly trivial), the entire init pass
-        // is a no-op. Skip the hierarchy walk, vector allocation, reverse,
-        // and per-field unordered_map iteration. For tiny short-lived classes
-        // like Point (constructor assigns every field, no inheritance) this
-        // is the dominant alloc-path cost.
-        if (classDef && classDef->isInitTriviallySkippable()) return;
-
-        std::vector<std::shared_ptr<runtimeTypes::klass::ClassDefinition>> hierarchy;
-        auto current = classDef;
-        int depth = 0;
-        while (current) {
-            if (depth++ > 100) {
-                throw errors::RuntimeException("Circular inheritance detected in class hierarchy");
-            }
-            hierarchy.push_back(current);
-            current = current->getParentClass();
-        }
-        // Reverse once at end: O(n) total instead of O(n²).
-        std::reverse(hierarchy.begin(), hierarchy.end());
-
-        // Phase 2 (allocation perf): only the top-of-hierarchy class (the one
-        // being allocated) is safe to skip-default-init for. Parent fields
-        // stay fully default-initialised because a child constructor may
-        // read `this.<parent_field>` before calling super(), and we don't
-        // know the ctor ordering for inherited state at this point.
-        for (size_t i = 0; i < hierarchy.size(); ++i) {
-            const auto& classInHierarchy = hierarchy[i];
-            const bool isSelf = (i == hierarchy.size() - 1);
-            for (const auto& [fieldName, fieldDef] : classInHierarchy->getInstanceFields()) {
-                // Final fields are always written by the constructor: inline
-                // initializers fire in the prologue, ctor-initialized fields
-                // fire in the body. Pre-populating them here would make the
-                // instance-final check in ObjectExecutor::SET_FIELD see the
-                // field as already set and reject the legitimate first write.
-                // FieldInitializationValidator catches uninitialized finals
-                // at compile time.
-                if (fieldDef->isFinal()) continue;
-
-                // Phase 2: the compiler proved every constructor of this
-                // class assigns this field before any read. Skipping avoids
-                // the unordered_map<string,Value>::insert + write barrier on
-                // the allocation hot path.
-                if (isSelf && classInHierarchy->shouldSkipDefaultInit(fieldName)) continue;
-
-                value::Value initialValue = fieldDef->getValue();
-                if (value::isVoid(initialValue)) {
-                    switch (fieldDef->getType()) {
-                        case value::ValueType::INT:
-                            initialValue = static_cast<int64_t>(0);
-                            break;
-                        case value::ValueType::FLOAT:
-                            initialValue = 0.0;
-                            break;
-                        case value::ValueType::BOOL:
-                            initialValue = false;
-                            break;
-                        case value::ValueType::STRING:
-                            initialValue = std::string("");
-                            break;
-                        default:
-                            initialValue = nullptr;
-                            break;
-                    }
-                }
-                // MYT-212: route default-init through THIS class's own slot
-                // (not the most-derived slot) so a child shadowing the field
-                // doesn't overwrite the parent's value. setField()'s name path
-                // would resolve via getFieldInHierarchy → child's slot.
-                size_t ownSlot = classInHierarchy->getOwnFieldIndex(fieldName);
-                if (ownSlot != SIZE_MAX) {
-                    instance->setFieldByIndex(ownSlot, initialValue);
-                } else {
-                    instance->setField(fieldName, initialValue);
-                }
-            }
-        }
     }
 
     std::string ObjectInstanceHelper::getCurrentClassName() {

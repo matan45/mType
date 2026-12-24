@@ -69,12 +69,17 @@ void ImportResolver::reportDuplicateTypes(const Document& doc, const std::string
 
 std::optional<SourceLocation> ImportResolver::importThatBrings(const ast::nodes::statements::ProgramNode& program,
                                                                const std::string& docPath, const std::string& file) {
+    std::unordered_set<std::string> visited;  // none of them leads to `file`
     for (const auto& statement : program.getStatements()) {
         const auto* import = dynamic_cast<const ast::nodes::statements::ImportNode*>(statement.get());
         if (!import || import->isLibraryImport()) continue;
-        std::unordered_set<std::string> closure;
-        collectClosure(resolveTarget(docPath, import->getFilePath()), closure);
-        if (closure.count(file) > 0) return import->getLocation();
+        bool found = false;
+        forEachImportedFile(resolveTarget(docPath, import->getFilePath()), visited,
+                            [&](const std::string& path, const FileEntry* entry) {
+                                found = entry && path == file;
+                                return !found;
+                            });
+        if (found) return import->getLocation();
     }
     return std::nullopt;
 }

@@ -1,5 +1,7 @@
 #pragma once
+#include <string>
 #include "ScriptException.hpp"
+#include "../constants/SecurityConstants.hpp"
 
 namespace errors
 {
@@ -7,7 +9,7 @@ namespace errors
      * @brief Exception thrown when inheritance rules are violated
      *
      * This exception is thrown for inheritance-related errors such as:
-     * - Circular inheritance detected
+     * - Circular inheritance detected, or too many levels of it
      * - Parent class not found
      * - Invalid method override (signature mismatch)
      * - Invalid super() call (wrong position, wrong arguments)
@@ -49,6 +51,19 @@ namespace errors
               parentClassName(parentClass),
               methodName(method)
         {
+        }
+
+        // A class or interface above which there are too many levels. The
+        // language server shows the same text.
+        static std::string tooDeepMessage(const std::string& typeName)
+        {
+            return "Inheritance chain exceeds maximum depth of " +
+                   std::to_string(constants::security::MAX_INHERITANCE_DEPTH) + " levels above '" + typeName + "'";
+        }
+
+        static InheritanceException tooDeep(const std::string& typeName, const SourceLocation& loc)
+        {
+            return InheritanceException(tooDeepMessage(typeName), loc);
         }
 
         const std::string& getChildClassName() const { return childClassName; }
