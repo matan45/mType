@@ -117,10 +117,7 @@ namespace vm::runtime
 
             const auto field = bindField(instr, *instance, fieldName);
 
-            // Validate access control — use the class that OWNS the field.
-            auto accessContext = createAccessContext(field.owner->getName(), false);
-            validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
-
+            requireFieldAccess(field, fieldName);
             context.stackManager->push(field.read(*instance));
         }
 
@@ -177,10 +174,7 @@ namespace vm::runtime
                 utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
             }
 
-            // Validate access control — use the class that OWNS the field.
-            auto accessContext = createAccessContext(field.owner->getName(), true);
-            validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
-
+            requireFieldAccess(field, fieldName);
             field.write(*instance, newValue);
 
             // Push the value back onto the stack for chained assignments.
@@ -260,7 +254,8 @@ namespace vm::runtime
         void handleStructEqInt(const bytecode::BytecodeProgram::Instruction& instr);
 
         // Throws when the running code may not access a private or protected
-        // field (InlineCacheExecutor and ArrayExecutor ask here too).
+        // field: the class that declares it counts, not the object's
+        // (InlineCacheExecutor and ArrayExecutor ask here too).
         void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName);
 
         // The error of a field instruction whose receiver is null
@@ -277,6 +272,7 @@ namespace vm::runtime
             bool isSetter = false
         );
         std::string getCurrentClassName();
+        bool runsInClass(const std::string& className);  // getCurrentClassName() == className
         bool isGlobalScope();  // top-level code, outside any function
         bool isSubclass(const std::string& derivedClass, const std::string& baseClass);
 
