@@ -23,11 +23,34 @@ namespace services
 {
     namespace
     {
-        std::ifstream openBytecodeFile(const std::string& path)
+        using vm::bytecode::BytecodeProgram;
+
+        // What `read` gets from the file, or an error that names the file.
+        BytecodeProgram readProgram(const std::string& path, BytecodeProgram (*read)(std::istream&))
         {
             std::ifstream file(path, std::ios::binary);
             if (!file) throw errors::FileException("File does not exist: " + path); // as for a script
-            return file;
+            try
+            {
+                return read(file);
+            }
+            catch (const std::runtime_error& e)
+            {
+                throw errors::FileException("Could not load " + path + ": " + e.what());
+            }
+        }
+
+        // The program in a .mtc, or the one a .mtcLib container has.
+        BytecodeProgram readProgramOrLibrary(std::istream& in)
+        {
+            char magic[6] = {};
+            in.read(magic, sizeof(magic));
+            const bool isMtcLib = in.gcount() == static_cast<std::streamsize>(sizeof(magic)) &&
+                                  std::memcmp(magic, "MTCLIB", sizeof(magic)) == 0;
+            in.clear();
+            in.seekg(0, std::ios::beg);
+            return isMtcLib ? std::move(project::mtclib::MtcLibSerializer::deserialize(in).bytecodeProgram)
+                            : BytecodeProgram::deserialize(in);
         }
     }
 
@@ -97,34 +120,13 @@ namespace services
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runCompiledBytecode(
         const std::string& bytecodeFile)
     {
-        std::ifstream inFile = openBytecodeFile(bytecodeFile);
-        auto program = vm::bytecode::BytecodeProgram::deserialize(inFile);
-        inFile.close();
-
-        return runFromProgram(std::move(program));
+        return runFromProgram(readProgram(bytecodeFile, &BytecodeProgram::deserialize));
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadCompiledBytecodeWithoutExecuting(
         const std::string& bytecodeFile)
     {
-        using namespace vm::bytecode;
-
-        // Deserialize raw .mtc bytecode or unwrap a .mtcLib container.
-        std::ifstream inFile = openBytecodeFile(bytecodeFile);
-        char magic[6] = {};
-        inFile.read(magic, sizeof(magic));
-        const bool isMtcLib = inFile.gcount() == static_cast<std::streamsize>(sizeof(magic)) &&
-                              std::memcmp(magic, "MTCLIB", sizeof(magic)) == 0;
-
-        inFile.clear();
-        inFile.seekg(0, std::ios::beg);
-
-        auto program = isMtcLib
-            ? std::make_unique<BytecodeProgram>(
-                std::move(project::mtclib::MtcLibSerializer::deserialize(inFile).bytecodeProgram))
-            : std::make_unique<BytecodeProgram>(BytecodeProgram::deserialize(inFile));
-        inFile.close();
-
+        auto program = std::make_unique<BytecodeProgram>(readProgram(bytecodeFile, &readProgramOrLibrary));
         registerDefinitions(*program);
         completeDefinitions(*program, MissingParent::ACCEPT);
 

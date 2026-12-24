@@ -59,7 +59,7 @@ Lowers AST to a stack-based instruction stream. Emits:
 - Class metadata (fields, method tables, generic parameters).
 - Source locations for debugger and stack-trace use.
 
-Output is either an in-memory `BytecodeProgram` (for `mType script.mt`) or a serialized `.mtc` file (for `mType --compile`).
+Output is either an in-memory `BytecodeProgram` (for `mType script.mt`) or a serialized `.mtc` file (for `mType --compile`). A `.mtc`, a `.mtcLib` and the program in a built `.exe` carry a checksum, and the indices, jump targets and tables the VM relies on are checked once when the file is loaded: a file that was cut off or changed ends in one error, "The compiled file is damaged or incomplete".
 
 ### 5. Virtual Machine
 

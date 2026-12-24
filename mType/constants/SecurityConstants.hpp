@@ -28,7 +28,6 @@ namespace constants
         constexpr size_t MAX_FUNCTION_COUNT          = 100'000;
         constexpr size_t MAX_PARAMETERS_PER_FUNCTION = 256;
         constexpr size_t MAX_EXCEPTION_TABLE_ENTRIES = 100'000;
-        constexpr size_t MAX_STRING_BYTES            = 1 << 24; // 16 MiB cap on individual serialized strings
 
         // === VM runtime caps ===
         constexpr size_t MAX_LOCAL_STACK_PER_FRAME   = 100'000;
@@ -72,6 +71,5 @@ namespace constants
         constexpr size_t MAX_MTCLIB_DEPENDENCIES   = 1'000;
         constexpr size_t MAX_MTCLIB_EXPORTS        = 100'000;
         constexpr size_t MAX_MTCLIB_IMPORTS        = 100'000;
-        constexpr size_t MAX_MTCLIB_PAYLOAD_SIZE   = 256 * 1024 * 1024;  // 256 MiB
     }
 }
