@@ -161,6 +161,9 @@ private:
         const ast::ASTNode* callable = nullptr;
     };
     const EnclosingMembers& enclosingMembers() const;
+    // Its callable where the type parameters are in scope; null in script code
+    // below a class, where the line-based finder still gives its last method.
+    const ast::ASTNode* enclosingCallable() const;
 
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;

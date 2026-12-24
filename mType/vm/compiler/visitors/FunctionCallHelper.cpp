@@ -40,121 +40,25 @@ namespace vm::compiler::visitors
         return !function || function->isNative;
     }
 
-    std::string FunctionCallHelper::inferTypeFromArgument(ast::ASTNode* argument)
-    {
-        value::ValueType argType = ctx.typeInference.inferExpressionType(argument);
-
-        if (argType == value::ValueType::VOID)
-        {
-            return "";
-        }
-
-        // MYT-282: arrays bind generic type parameters to their precise full form
-        // ("int[]", "Animal[]") rather than the coarse "array" string — otherwise
-        // `<T extends Object> wrap(T)` called with `int[]` infers T="array" and
-        // conflicts with any return-context binding to "Object".
-        if (argType == value::ValueType::ARRAY)
-        {
-            std::string arrayName = ctx.typeInference.inferExpressionClassName(argument);
-            if (!arrayName.empty())
-            {
-                return arrayName;
-            }
-            return ::types::TypeConversionUtils::getTypeDisplayName(argType);
-        }
-
-        if (argType != value::ValueType::OBJECT)
-        {
-            return ::types::TypeConversionUtils::getTypeDisplayName(argType);
-        }
-
-        return ctx.typeInference.inferExpressionClassName(argument);
-    }
-
     bool FunctionCallHelper::setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName)
     {
         const auto* funcMetadata = ctx.typeInference.calledFunction(functionName, node->getArgumentCount());
-        // `functionName` can be a resolved overload ("f/Bx<Num>",
-        // "Cls::m/T$static"); messages name the function as written.
-        const std::string& displayName = node->getFunctionName();
         if (!funcMetadata)
         {
             return false;
         }
-
         if (funcMetadata->genericTypeParameters.empty())
         {
             if (node->hasGenericTypeArguments())
             {
                 throw errors::TypeException(
-                    "Function '" + displayName + "' is not generic but generic type arguments were provided",
+                    "Function '" + node->getFunctionName() + "' is not generic but generic type arguments were provided",
                     node->getLocation());
             }
             return false;
         }
-
-        std::unordered_map<std::string, std::string> typeBindings;
-
-        // PHASE 3 three-tier inference: explicit args > argument-shape > return-context.
-        if (node->hasGenericTypeArguments())
-        {
-            const auto& genericTypeArgs = node->getGenericTypeArguments();
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-
-            if (genericTypeArgs.size() != genericTypeParams.size())
-            {
-                throw errors::TypeException(
-                    "Function '" + displayName + "' expects " +
-                    std::to_string(genericTypeParams.size()) + " type argument(s) but got " +
-                    std::to_string(genericTypeArgs.size()),
-                    node->getLocation());
-            }
-
-            for (size_t i = 0; i < genericTypeParams.size(); ++i)
-            {
-                typeBindings[genericTypeParams[i]] = genericTypeArgs[i];
-            }
-        }
-        else
-        {
-            const auto& arguments = node->getArguments();
-
-            if (!funcMetadata->parameterTypes.empty() && !arguments.empty())
-            {
-                inferFromArguments(funcMetadata, arguments, typeBindings, node->getLocation());
-            }
-
-            inferFromReturnType(funcMetadata, typeBindings, node->getLocation());
-
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-            std::vector<std::string> uninferredParams;
-
-            for (const auto& param : genericTypeParams)
-            {
-                if (typeBindings.find(param) == typeBindings.end())
-                {
-                    uninferredParams.push_back(param);
-                }
-            }
-
-            if (!uninferredParams.empty())
-            {
-                std::string paramList;
-                for (size_t i = 0; i < uninferredParams.size(); ++i)
-                {
-                    if (i > 0) paramList += ", ";
-                    paramList += "'" + uninferredParams[i] + "'";
-                }
-
-                throw errors::TypeException(
-                    "Cannot infer type parameter(s) " + paramList + " for function '" +
-                    displayName + "'. " +
-                    "Provide explicit type arguments like '" + displayName + "<Type>(...)'",
-                    node->getLocation());
-            }
-        }
-
-        ctx.pushGenericTypeBindings(typeBindings);
+        ctx.pushGenericTypeBindings(node->hasGenericTypeArguments() ? explicitTypeArguments(*node, *funcMetadata)
+                                                                    : inferredTypeArguments(*node, *funcMetadata));
         return true;
     }
 
@@ -224,7 +128,7 @@ namespace vm::compiler::visitors
                     returnType != "void" && returnType != "object")
                 {
                     std::string resolvedReturnType = ctx.resolveGenericType(returnType);
-                    ctx.resolvedFunctionCallTypes[node] = resolvedReturnType;
+                    ctx.resolvedTypes[node] = resolvedReturnType;
                 }
             }
         }

@@ -85,7 +85,8 @@ namespace vm::compiler::types
         if (classDef) {
             // Walk parent chain, checking implemented interfaces at each level.
             auto currentClass = classDef;
-            while (currentClass) {
+            std::unordered_set<std::string> seen;
+            while (currentClass && seen.insert(currentClass->getName()).second) {
                 const auto& interfaces = currentClass->getImplementedInterfaces();
                 for (const auto& interfaceName : interfaces) {
                     std::string interfaceBaseName = interfaceName;
@@ -101,6 +102,11 @@ namespace vm::compiler::types
                 }
 
                 auto parentClass = currentClass->getParentClass();
+                if (!parentClass && currentClass->hasParentClass()) {
+                    // The language server registers classes without linking them.
+                    parentClass = environment->findClass(
+                        ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
+                }
                 if (parentClass) {
                     std::string parentName = parentClass->getName();
                     std::string parentBaseName = parentName;

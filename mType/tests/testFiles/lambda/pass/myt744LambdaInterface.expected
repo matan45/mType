@@ -1,0 +1,26 @@
+true false false true
+2
+Cannot cast a lambda for Num to Printer
+true false true true
+3
+cast to Printer
+false false false true
+Cannot cast a lambda to Printer
+true
+true
+true
+true false false true, true false false true, true false false true, true false false true, true false false true, true false false true, 
+false false false true
+true true false
+true false
+s4
+true false false
+false false true
+true false false
+false true false
+false false true
+false false true
+true false
+Cannot cast a lambda for Fn<Int,Int> to Fn<String, String>
+204000
+3000

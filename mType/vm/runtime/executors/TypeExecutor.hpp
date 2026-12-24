@@ -177,6 +177,8 @@ namespace vm::runtime
         value::Value castToFloat(const value::Value& val);
         value::Value castToBool(const value::Value& val);
         value::Value castToObject(const value::Value& val, const std::string& targetTypeName);
+        // A value that is no object: a lambda, else an error.
+        value::Value castLambda(const value::Value& val, const std::string& targetTypeName);
 
         // Convert value to string representation
         std::string valueToString(const value::Value& val);

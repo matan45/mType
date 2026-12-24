@@ -1,5 +1,6 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
+#include "ConditionalBranches.hpp"
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
@@ -147,6 +148,17 @@ namespace vm::compiler::visitors
                                                          bool isNullable,
                                                          const std::unordered_set<std::string>* calleeTypeParameters)
     {
+        ConditionalBranches::forEach(ctx, argument, location, [&](ast::ASTNode* value, const auto& place) {
+            validateArgumentValue(methodName, paramIndex, expectedType, value, place, isNullable, calleeTypeParameters);
+        });
+    }
+
+    void ParameterValidator::validateArgumentValue(const std::string& methodName, size_t paramIndex,
+                                                   const std::string& expectedType, ast::ASTNode* argument,
+                                                   const ast::SourceLocation& location,
+                                                   bool isNullable,
+                                                   const std::unordered_set<std::string>* calleeTypeParameters)
+    {
         // Resolve generic type parameters if present
         std::string resolvedExpectedType = ctx.resolveGenericType(expectedType);
         // MYT-727: `T x` of a `Holder<Apple?>` takes null.
@@ -292,18 +304,11 @@ namespace vm::compiler::visitors
 
                     if (normalizedArg != normalizedExpected)
                     {
-                        // Another declaration's type parameter that was not
-                        // replaced says nothing. One in scope is an Object, or
-                        // what its bound says: `T x` is no String.
-                        const std::string argName = ::types::TypeConversionUtils::stripNullable(argClassName);
-                        const bool typeIsUnknown = !isTypeParamInScope(ctx, argName) &&
-                                                   isTypeParameterName(argName, nullptr);
-
                         // MYT-600: the shared assignability rule. An argument of the
                         // parameter's own class used to be accepted without comparing
-                        // its type arguments ("validated at runtime").
-                        if (!typeIsUnknown &&
-                            ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
+                        // its type arguments ("validated at runtime"). MYT-744: and one
+                        // typed by a type parameter without looking at its bounds.
+                        if (ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
                                                                        calleeTypeParameters) !=
                                 types::TypeValidator::ObjectAssignability::Ok)
                         {

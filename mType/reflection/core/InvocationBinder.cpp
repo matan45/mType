@@ -15,9 +15,11 @@
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
+#include "../../vm/runtime/context/ExecutionContext.hpp"
 #include "../../vm/runtime/executors/TypeExecutor.hpp"
 #include "../../vm/runtime/utils/BoxingUtils.hpp"
 #include "../../vm/runtime/utils/ClasslessObjectMethods.hpp"
+#include "../../vm/runtime/utils/LambdaInterface.hpp"
 #include "../../vm/runtime/utils/RuntimeSubtypeChecker.hpp"
 #include "../../vm/runtime/utils/UnloadedClass.hpp"
 
@@ -26,6 +28,7 @@ namespace reflection
     using namespace value;
     using Kind = ReflectionErrors::Kind;
     using vm::runtime::utils::CallBoundary;
+    using vm::runtime::utils::LambdaInterface;
     using runtimeTypes::klass::ClassDefinition;
 
     namespace
@@ -62,14 +65,17 @@ namespace reflection
         }
 
         // A class, interface or array parameter: an instance of it; a lambda
-        // for a functional interface; a raw primitive whose box is one (boxed,
-        // or raw for a type parameter).
+        // made for that interface (MYT-744); a raw primitive whose box is one
+        // (boxed, or raw for a type parameter).
         std::optional<Value> bindReference(environment::NativeContext& ctx, const ParameterCheck& parameter,
                                            const Value& arg)
         {
             if (isLambda(arg))
             {
-                return parameter.functional ? std::optional<Value>(arg) : std::nullopt;
+                // One made for no interface, as in an Object[], fits every functional one.
+                const bool fits = LambdaInterface::of(*asLambda(arg)).empty()
+                    ? parameter.functional : LambdaInterface::canCast(arg, parameter.typeName, ctx.env.get());
+                return fits ? std::optional<Value>(arg) : std::nullopt;
             }
             if (CallBoundary::rawTag(arg) != PrimitiveTypeTag::NONE)
             {

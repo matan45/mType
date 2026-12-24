@@ -20,6 +20,12 @@ namespace vm::compiler::visitors
         // method takes another number of parameters.
         static std::optional<LambdaTarget> of(const CompilerContext& ctx, const ast::LambdaNode& lambda);
 
+        // The interface type the lambda is at run time: "Fn<Int, T>", or only
+        // "Fn" when the type arguments are not known where it is made, as in
+        // an argument whose type names type parameters of the callee. Empty
+        // when no interface is expected.
+        static std::string runtimeType(const CompilerContext& ctx);
+
         const runtimeTypes::klass::MethodSignature& method() const { return *signature; }
 
         // `type` of the interface with the type arguments in place of its
@@ -32,6 +38,11 @@ namespace vm::compiler::visitors
         // lambda gives a Promise: an error where the method returns another
         // type, void and Object aside.
         std::string returnType(const CompilerContext& ctx, const ast::LambdaNode& lambda) const;
+
+        // The type "auto" stands for in returnType, or "" where it names type
+        // parameters of the method itself. An array is left out: its literal
+        // would be created with that element type.
+        std::string uncheckedReturnType() const;
 
         // What a lambda with that frame return type expects `result` to be: a
         // generic call infers from it (`Reader r = s -> convert(s)`). The
@@ -46,6 +57,8 @@ namespace vm::compiler::visitors
         std::unordered_map<std::string, std::string> bindings;
 
         bool isKnownType(const CompilerContext& ctx, const std::string& typeText) const;
+        // Whether `typeText` names a type parameter the method declares.
+        bool namesOwnParameter(const std::string& typeText) const;
         // The frame's return type for an async lambda that implements a method
         // with the return type `type`, which is no Promise<X>.
         std::string asyncReturnType(const CompilerContext& ctx, const std::string& type,

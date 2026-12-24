@@ -16,6 +16,7 @@ namespace vm::compiler::variables
             size_t localStartSlot;
             int scopeDepthStart;
             std::string returnType;
+            std::string uncheckedReturnType;  // For lambdas with the return type "auto": the type it stands for
             std::string functionName;  // Name of the function (for exception table access)
             bool isLambda = false;  // Track if this frame is for a lambda
             bool isAsync = false;   // Track if this frame is for an async function/lambda

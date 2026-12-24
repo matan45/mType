@@ -3,11 +3,14 @@
 #include <unordered_set>
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/FunctionalMethod.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
+    using runtimeTypes::klass::FunctionalMethod;
+
     DeclaredMethods::Result DeclaredMethods::byClass(const environment::Environment& env, const std::string& name,
                                                      const std::string& methodName, size_t argCount)
     {
@@ -32,6 +35,7 @@ namespace vm::compiler::types
     DeclaredMethods::Result DeclaredMethods::byInterface(const environment::Environment& env, const std::string& name,
                                                          const std::string& methodName, size_t argCount)
     {
+        const auto receiver = env.findInterface(::types::TypeConversionUtils::extractBaseTypeName(name));
         Result result = Result::No;
         std::unordered_set<std::string> visited;
         std::vector<std::string> pending{name};
@@ -45,7 +49,8 @@ namespace vm::compiler::types
                 continue;
             }
             // `equals(Object)` next to a method of its own: Object's.
-            if (iface->findMethod(methodName, argCount) && !iface->redeclaresObjectMethod(methodName, argCount))
+            const auto* method = iface->findMethod(methodName, argCount);
+            if (method && !FunctionalMethod::redeclaresObjectMethod(env, *receiver, *method))
             {
                 return Result::Yes;
             }

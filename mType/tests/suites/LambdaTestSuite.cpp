@@ -541,5 +541,53 @@ namespace tests::testSuite
                         errorPath + "lambdaInGenericField.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'nope' not found on type parameter 'T'");
+        addInheritedMethodTests();
+        addInterfaceTests();
+    }
+
+    void LambdaTestSuite::addInheritedMethodTests()
+    {
+        // === MYT-744: a method an interface inherits ===
+        addOutputVerificationTest("MYT-744 Lambda For An Inherited Method",
+                        passPath + "myt744InheritedMethod.mt");
+        addMtcRoundTripTest("MYT-744 Lambda For An Inherited Method (.mtc)",
+                        passPath + "myt744InheritedMethod.mt");
+        addTestFromFile("MYT-744 One Method Of Its Own And An Inherited One",
+                        errorPath + "myt744InheritedMethodAndOwn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Interface 'More' has 2 methods (inherited ones included)");
+        addTestFromFile("MYT-744 Two Inherited Methods",
+                        errorPath + "myt744InheritedMethodsOfTwo.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Interface 'Both' has 2 methods (inherited ones included)");
+        addTestFromFile("MYT-744 Parameter Count Of An Inherited Method",
+                        errorPath + "myt744InheritedMethodCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Child'. Lambda has 0 parameter(s) but interface method 'run' expects 1");
+        addTestFromFile("MYT-744 Result Type Of An Inherited Method",
+                        errorPath + "myt744InheritedMethodResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign String to Int");
+        addTestFromFile("MYT-744 Two Inherited Methods With Other Types",
+                        errorPath + "myt744InheritedMethodTypes.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Interface 'Both' has 2 methods (inherited ones included)");
+        addTestFromFile("MYT-744 Null For The Stricter Of Two Inherited Methods",
+                        errorPath + "myt744InheritedMethodNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return nullable value from function with non-nullable return type 'Int'");
+    }
+
+    void LambdaTestSuite::addInterfaceTests()
+    {
+        // === MYT-744: a lambda knows its interface at run time ===
+        addOutputVerificationTest("MYT-744 The Interface Of A Lambda",
+                        passPath + "myt744LambdaInterface.mt");
+        addMtcRoundTripTest("MYT-744 The Interface Of A Lambda (.mtc)",
+                        passPath + "myt744LambdaInterface.mt");
+        addTestFromFile("MYT-744 Cast To Another Interface",
+                        errorPath + "myt744LambdaCastWrongInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast a lambda for Num to Printer");
     }
 }

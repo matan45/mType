@@ -60,14 +60,16 @@ std::vector<types::UnifiedTypePtr> leafBounds(const types::UnifiedTypePtr& type,
 
 }  // namespace
 
+const ast::ASTNode* ReceiverTypeResolver::enclosingCallable() const {
+    const auto& members = enclosingMembers();
+    const bool isLeft = dynamic_cast<const ast::nodes::classes::MethodNode*>(members.callable) &&
+        !isMethodOf(members.cls, members.callable);
+    return isLeft ? nullptr : members.callable;
+}
+
 std::vector<types::UnifiedTypePtr> ReceiverTypeResolver::memberTypes(const types::UnifiedTypePtr& type) const {
     if (!type) return {};
-    const auto& members = enclosingMembers();
-    const ast::ASTNode* callable = members.callable;
-    if (dynamic_cast<const ast::nodes::classes::MethodNode*>(callable) && !isMethodOf(members.cls, callable)) {
-        callable = nullptr;
-    }
-    auto leaves = leafBounds(type, callable, members.cls);
+    auto leaves = leafBounds(type, enclosingCallable(), enclosingMembers().cls);
     for (auto& leaf : leaves) {
         if (type->isNullable() && !leaf->isNullable()) leaf = leaf->makeNullable();
     }

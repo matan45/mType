@@ -9,10 +9,12 @@
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
+#include "../../../mType/environment/registry/FunctionalMethod.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../../mType/token/TokenType.hpp"
+#include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 #include "../analysis/ReceiverTypeResolver.hpp"
 #include "../analysis/TypeHierarchy.hpp"
@@ -776,15 +778,16 @@ void InlayHintHandler::emitLambdaTypeHints(
         if (lam.targetInterface.empty()) continue;
         auto iface = doc->environment->findInterface(lam.targetInterface);
         if (!iface) continue;
-        const auto* sam = iface->getFunctionalMethod();
+        const auto sam = runtimeTypes::klass::FunctionalMethod::of(*doc->environment, *iface);
         if (!sam) continue;
-        const auto& params = sam->parameters;
+        const auto& params = sam->signature->parameters;
         if (params.size() != lam.params.size()) continue;
 
         for (std::size_t i = 0; i < lam.params.size(); ++i) {
             const auto& sigParam = params[i];
             if (!sigParam.second) continue;
-            std::string typeName = sigParam.second->toString();
+            const std::string typeName = types::TypeSubstitutionService().resolveGenericType(
+                sigParam.second->toString(), sam->bindings);
             if (typeName.empty() || typeName == "unknown") continue;
 
             InlayHint h;

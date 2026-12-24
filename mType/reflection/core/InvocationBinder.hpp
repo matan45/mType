@@ -61,9 +61,10 @@ namespace reflection
      *
      * Arguments are converted as a compiled call converts them
      * (vm::runtime::utils::CallBoundary): `int` widens to `float`, `int` and
-     * `Int` box and unbox, a lambda is accepted for a functional interface,
-     * null only for a parameter declared `?` (D4). A type parameter is
-     * checked by its erasure, and a raw primitive passed to one stays raw.
+     * `Int` box and unbox, a lambda is accepted for the interface it was made
+     * for (made for none, for any functional one), null only for a parameter
+     * declared `?` (D4). A type parameter is checked by its erasure, and a raw
+     * primitive passed to one stays raw.
      */
     class InvocationBinder
     {

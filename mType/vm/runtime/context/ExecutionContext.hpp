@@ -137,6 +137,10 @@ namespace vm::runtime
         // the lambdas it makes itself; null when the creator binds none.
         std::shared_ptr<const TypeArgMap> typeArgBindings;
 
+        // MYT-744: the interface the lambda was made for, as the source has it
+        // (utils::LambdaInterface reads it); null when an Object was asked for.
+        std::shared_ptr<const std::string> interfaceType;
+
         bool isCapturedByValue(size_t i) const { return i < byValue.size() && byValue[i] != 0; }
 
         // The shared frame that holds capture i (null when there is none).

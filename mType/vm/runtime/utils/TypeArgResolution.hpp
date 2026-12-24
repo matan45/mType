@@ -28,14 +28,40 @@
 
 namespace vm::runtime::utils
 {
-    // Whether the frame runs a method its receiver's class inherits: the
-    // method names the type parameters of the class that declares it.
-    inline bool runsInheritedMethod(const CallFrame& frame)
+    // Whether code of the class `codeOwner` runs for a receiver whose class
+    // inherits it: it names the type parameters of the class that declares it.
+    inline bool isInheritedCode(const runtimeTypes::klass::ObjectInstance* receiver, const std::string& codeOwner)
     {
-        const auto* receiver = frame.getThisInstanceRaw();
         const auto* receiverClass = receiver ? receiver->getClassDefinitionRaw() : nullptr;
-        return receiverClass && receiverClass->hasParentClass() && !frame.definingClassName.empty() &&
-               receiverClass->getName() != frame.definingClassName;
+        return receiverClass && receiverClass->hasParentClass() && !codeOwner.empty() &&
+               receiverClass->getName() != codeOwner;
+    }
+
+    inline const std::string* findTypeArg(const TypeArgMap& bindings, const std::string& paramName)
+    {
+        const auto it = bindings.find(paramName);
+        return it == bindings.end() || it->second.empty() ? nullptr : &it->second;
+    }
+
+    // The type argument `receiver` has for `paramName`, as code of the class
+    // `codeOwner` names it. See resolveTypeParamInFrame.
+    inline const std::string* resolveTypeParamOfReceiver(
+        const runtimeTypes::klass::ObjectInstance& receiver,
+        const std::string& codeOwner,
+        const std::string& paramName,
+        std::string& storage)
+    {
+        if (!isInheritedCode(&receiver, codeOwner))
+        {
+            return findTypeArg(receiver.getGenericTypeBindings(), paramName);
+        }
+        auto inherited = inheritedTypeArgument(receiver, codeOwner, paramName);
+        if (!inherited)
+        {
+            return nullptr;
+        }
+        storage = std::move(*inherited);
+        return &storage;
     }
 
     // Resolve `paramName` against a single frame's bindings.
@@ -57,41 +83,39 @@ namespace vm::runtime::utils
         const std::string& paramName,
         std::string& storage)
     {
-        const auto find = [&](const TypeArgMap& bindings) -> const std::string*
-        {
-            const auto it = bindings.find(paramName);
-            return it == bindings.end() || it->second.empty() ? nullptr : &it->second;
-        };
         if (frame.typeArgBindings)
         {
-            if (const auto* bound = find(*frame.typeArgBindings))
+            if (const auto* bound = findTypeArg(*frame.typeArgBindings, paramName))
             {
                 return bound;
             }
         }
         if (frame.originatingLambda && frame.originatingLambda->typeArgBindings)
         {
-            if (const auto* bound = find(*frame.originatingLambda->typeArgBindings))
+            if (const auto* bound = findTypeArg(*frame.originatingLambda->typeArgBindings, paramName))
             {
                 return bound;
             }
         }
         const auto* receiver = frame.getThisInstanceRaw();
-        if (!receiver)
+        return receiver ? resolveTypeParamOfReceiver(*receiver, frame.definingClassName, paramName, storage) : nullptr;
+    }
+
+    // The same for the code that made `lambda`, as it was then.
+    inline const std::string* resolveTypeParamInLambda(
+        const BytecodeLambda& lambda,
+        const std::string& paramName,
+        std::string& storage)
+    {
+        if (lambda.typeArgBindings)
         {
-            return nullptr;
+            if (const auto* bound = findTypeArg(*lambda.typeArgBindings, paramName))
+            {
+                return bound;
+            }
         }
-        if (!runsInheritedMethod(frame))
-        {
-            return find(receiver->getGenericTypeBindings());
-        }
-        auto inherited = inheritedTypeArgument(*receiver, frame.definingClassName, paramName);
-        if (!inherited)
-        {
-            return nullptr;
-        }
-        storage = std::move(*inherited);
-        return &storage;
+        return lambda.capturedThis
+            ? resolveTypeParamOfReceiver(*lambda.capturedThis, lambda.creatingClassName, paramName, storage) : nullptr;
     }
 
     // MYT-630: the explicit type arguments of an instance-method call are
@@ -222,7 +246,7 @@ namespace vm::runtime::utils
         const bool binds = (frame.typeArgBindings && !frame.typeArgBindings->empty()) ||
                            (frame.originatingLambda && frame.originatingLambda->typeArgBindings) ||
                            (thisInstance && !thisInstance->getGenericTypeBindings().empty()) ||
-                           runsInheritedMethod(frame);
+                           isInheritedCode(thisInstance, frame.definingClassName);
         return binds ? &frame : nullptr;
     }
 

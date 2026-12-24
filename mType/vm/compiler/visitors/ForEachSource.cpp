@@ -47,10 +47,10 @@ namespace vm::compiler::visitors::foreachSource
     namespace
     {
         // The element type of `arrayType` without its `?`; "" when unknown.
-        std::string arrayElement(CompilerContext& ctx, const std::string& arrayType)
+        std::string arrayElement(const std::string& arrayType)
         {
             using ::types::TypeConversionUtils;
-            const std::string type = TypeConversionUtils::stripNullable(ctx.resolveGenericType(arrayType));
+            const std::string type = TypeConversionUtils::stripNullable(arrayType);
             return TypeConversionUtils::hasArraySuffix(type)
                 ? TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(type)) : "";
         }
@@ -64,20 +64,20 @@ namespace vm::compiler::visitors::foreachSource
 
     void requireArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node)
     {
-        const std::string element = arrayElement(ctx, arrayType);
+        const std::string element = arrayElement(arrayType);
         if (element.empty())
         {
             return;
         }
         const std::string variable = ::types::TypeConversionUtils::stripNullable(
-            ctx.resolveGenericType(node->getVariableTypeInfo().toString()));
+            node->getVariableTypeInfo().toString());
         ctx.typeValidator.validateAssignment(valueTypeOf(variable), variable, valueTypeOf(element), element,
                                              /*isNullValue*/ false, node->getLocation());
     }
 
     void convertArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node)
     {
-        const std::string element = arrayElement(ctx, arrayType);
+        const std::string element = arrayElement(arrayType);
         const value::ValueType variable = node->getVariableType();
         BoxUnboxing::unboxTo(ctx, variable, node, valueTypeOf(element), element);
         if (variable == value::ValueType::FLOAT && element == "int")

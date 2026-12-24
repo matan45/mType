@@ -1,6 +1,6 @@
-// MYT-547: a lambda's getClass() is the one "lambda" Class (lambdas do not
-// record the interface they implement); it is not a primitive, and the
-// lambda is not called.
+// MYT-547: a lambda's getClass() is the one "lambda" Class, whatever
+// interface it implements (isInstance tells that); it is not a primitive, and
+// the lambda is not called.
 import * from "../../lib/reflect/Class.mt";
 
 interface IntOp {

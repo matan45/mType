@@ -90,8 +90,8 @@ namespace vm::compiler
         , classCompiler(context)
         , skipStrictValidation(skipStrictValidation)
     {
-        typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
-        typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
+        typeInference.setTypeValidator(&typeValidator);
+        typeInference.setResolvedTypes(&context.resolvedTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
         // MYT-608: a bare field name and `this.f` are one null-fact key.
         context.nullNarrowing.setKeyResolver([&inference = typeInference](const std::string& key) {
@@ -136,7 +136,7 @@ namespace vm::compiler
         // The AST compiled before is freed: nothing may still name its nodes.
         typeDeclarations.forgetNodes();
         classRegistrar.beginProgram();
-        context.resolvedFunctionCallTypes.clear();
+        context.resolvedTypes.clear();
 
         program.setSourceFilePath(root->getLocation().getFilename());
 

@@ -265,12 +265,6 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveIndexAccess(
     return nullptr;
 }
 
-types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
-    const ast::nodes::expressions::TernaryExpNode& node) const {
-    if (auto t = resolve(node.getTrueExpression())) return t;
-    return resolve(node.getFalseExpression());
-}
-
 types::UnifiedTypePtr ReceiverTypeResolver::resolveNew(
     const ast::nodes::classes::NewNode& node) const {
     return analysis::unifiedTypeFromTypeName(node.getClassName());

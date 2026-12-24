@@ -168,10 +168,17 @@ namespace types {
     }
 
     bool TypeConversionUtils::isBoxClassFor(value::ValueType primitive, const std::string& className) {
-        return (primitive == value::ValueType::INT && className == "Int") ||
-               (primitive == value::ValueType::FLOAT && className == "Float") ||
-               (primitive == value::ValueType::BOOL && className == "Bool") ||
-               (primitive == value::ValueType::STRING && className == "String");
+        return !className.empty() && className == boxClassOf(primitive);
+    }
+
+    std::string TypeConversionUtils::boxClassOf(value::ValueType primitive) {
+        switch (primitive) {
+        case value::ValueType::INT: return "Int";
+        case value::ValueType::FLOAT: return "Float";
+        case value::ValueType::BOOL: return "Bool";
+        case value::ValueType::STRING: return "String";
+        default: return "";
+        }
     }
 
     std::vector<std::string> TypeConversionUtils::getTypeSuggestions(

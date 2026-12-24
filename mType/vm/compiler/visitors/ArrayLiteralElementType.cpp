@@ -4,6 +4,7 @@
 #include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -217,6 +218,11 @@ namespace vm::compiler::visitors
 
     bool ArrayLiteralElementType::objectElementFits(const std::string& elementType, ast::ASTNode* element) const
     {
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(element))
+        {
+            return elementFits(elementType, conditional->getTrueExpression()) &&
+                   elementFits(elementType, conditional->getFalseExpression());
+        }
         const value::ValueType type = ctx.typeInference.inferExpressionType(element);
         if (type == value::ValueType::VOID)
         {
@@ -371,6 +377,11 @@ namespace vm::compiler::visitors
 
     std::string ArrayLiteralElementType::provenMisfit(const std::string& elementType, ast::ASTNode* element) const
     {
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(element))
+        {
+            const std::string misfit = provenMisfit(elementType, conditional->getTrueExpression());
+            return misfit.empty() ? provenMisfit(elementType, conditional->getFalseExpression()) : misfit;
+        }
         if (isNullLiteral(element))
         {
             return ""; // null in a primitive literal is reported by ArrayCompiler

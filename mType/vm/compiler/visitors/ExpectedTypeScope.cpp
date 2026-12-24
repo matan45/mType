@@ -1,13 +1,36 @@
 #include "ExpectedTypeScope.hpp"
-#include <algorithm>
 #include "GenericScopeHelper.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        using ast::nodes::expressions::ArrayLiteralNode;
+        using ast::nodes::expressions::LambdaNode;
+
+        // The lambda or array literal that `value` is, or that a branch of it
+        // is when it is a conditional expression; else null.
+        ast::ASTNode* literalIn(ast::ASTNode* value)
+        {
+            if (auto* conditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(value))
+            {
+                auto* literal = literalIn(conditional->getTrueExpression());
+                return literal ? literal : literalIn(conditional->getFalseExpression());
+            }
+            return dynamic_cast<LambdaNode*>(value) || dynamic_cast<ArrayLiteralNode*>(value) ? value : nullptr;
+        }
+
+        bool isLambda(ast::ASTNode* value)
+        {
+            return dynamic_cast<LambdaNode*>(literalIn(value)) != nullptr;
+        }
+    }
+
     ExpectedTypeScope::ExpectedTypeScope(CompilerContext& context, const types::ExpectedTypeContext& expected)
         : ctx(context)
         , pushed(expected.isActive || expected.hidesOuter)
@@ -29,11 +52,11 @@ namespace vm::compiler::visitors
     types::ExpectedTypeContext ExpectedTypeScope::forLiteral(const CompilerContext& context, ast::ASTNode* value,
                                                              const std::string& targetType)
     {
-        if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(value))
+        if (isLambda(value))
         {
             return forLambda(context, targetType);
         }
-        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value) ||
+        if (!literalIn(value) ||
             !::types::TypeConversionUtils::hasArraySuffix(::types::TypeConversionUtils::stripNullable(targetType)))
         {
             return types::ExpectedTypeContext::none();
@@ -64,19 +87,14 @@ namespace vm::compiler::visitors
         {
             return expected;
         }
-        const auto names = ::types::TypeConversionUtils::typeIdentifiers(expected.expectedClassName);
-        const bool allKnown = std::all_of(names.begin(), names.end(), [&context](const std::string& name) {
-            return isTypeParamInScope(context, name) || context.env->findClass(name) || context.env->findInterface(name) ||
-                name == "Promise" ||
-                ::types::TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT;
-        });
-        return allKnown ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
+        return namesKnownTypes(context, expected.expectedClassName)
+            ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArgument(const CompilerContext& context, ast::ASTNode* argument,
                                                               const std::string& parameterType)
     {
-        if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(argument))
+        if (isLambda(argument))
         {
             return forLambda(context, parameterType);
         }
@@ -95,7 +113,7 @@ namespace vm::compiler::visitors
     types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(const CompilerContext& context, ast::ASTNode* element,
                                                                   const std::string& elementType)
     {
-        if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(element))
+        if (isLambda(element))
         {
             return forLambda(context, elementType);
         }

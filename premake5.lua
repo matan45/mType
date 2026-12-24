@@ -682,11 +682,18 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
 
-      -- MYT-744: the choice of an overload, shared the same way.
+      -- MYT-744: the choice of an overload, and the type of a conditional
+      -- expression, shared the same way.
       "mType/vm/compiler/overload/OverloadResolver.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Arrays.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
       "mType/vm/compiler/types/TypeParameterSpelling.cpp",
+      "mType/vm/compiler/types/ConditionalType.cpp",
+      "mType/vm/compiler/types/NullFactKey.cpp",
+      "mType/vm/compiler/types/NullNarrowingTracker.cpp",
+      "mType/vm/compiler/types/NullableSpelling.cpp",
+      "mType/vm/compiler/types/TypeValidator.cpp",
+      "mType/vm/compiler/types/TypeValidator_Generics.cpp",
 
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
@@ -707,7 +714,9 @@ project "mtype-language-server-lib"
       "mType/environment/registry/ClassDefinition_Interfaces.cpp",
       "mType/environment/registry/ConstructorDefinition.cpp",
       "mType/environment/registry/FieldDefinition.cpp",
-      "mType/environment/registry/InterfaceDefinition.cpp",
+      "mType/environment/registry/BoundSignature.cpp",
+      "mType/environment/registry/InterfaceAncestor.cpp",
+      "mType/environment/registry/FunctionalMethod.cpp",
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",

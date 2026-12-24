@@ -77,47 +77,23 @@ namespace vm::compiler::types
             return false;  // MYT-547: every value has a Class
         }
 
-        const std::string className = resolveMethodCallReceiverClassName(methodCall);
-        if (className.empty())
+        const std::string receiver = resolveMethodCallReceiverClassName(methodCall);
+        if (receiver.empty())
         {
             return false;
         }
-        const auto* funcMeta = findInstanceMethodMetadata(className, methodCall);
-        if (funcMeta && !funcMeta->returnType.empty())
+        if (const auto method = calledMethod(methodCall, receiver))
         {
-            return memberTypeNullable(
-                applyGenericMethodReturnSubstitutions(funcMeta->returnType, methodCall, funcMeta->genericTypeParameters),
-                className, metadataOwnerClassName(funcMeta));
+            return memberTypeNullable(*method, receiver, methodCall->getGenericTypeArguments());
         }
-        if (auto methodDef = resolveEnvironmentMethodCall(methodCall))
-        {
-            const std::string ownerClass = methodOwnerClassName(className, methodDef);
-            return methodResultNullable(*methodDef, className, ownerClass) ||
-                   memberTypeNullable(getMethodDefinitionReturnTypeName(methodDef, methodCall), className, ownerClass);
-        }
-        return interfaceMethodReturnNullable(className, methodCall).value_or(false);
+        return interfaceMethodReturnNullable(receiver, methodCall).value_or(false);
     }
 
-    bool TypeInferenceEngine::memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
-                                                 const std::string& ownerClass) const
+    bool TypeInferenceEngine::memberTypeNullable(const DeclaredMember& member, const std::string& receiverType,
+                                                 const std::vector<std::string>& typeArguments) const
     {
         return ::types::TypeConversionUtils::isNullableType(
-            applyReceiverTypeArguments(declaredType, receiverType, ownerClass));
-    }
-
-    bool TypeInferenceEngine::methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
-                                                   const std::string& receiverType,
-                                                   const std::string& ownerClass) const
-    {
-        // MYT-608: the declared `?`, kept at registration whatever the
-        // compile order (the unified return type drops it).
-        if (method.isReturnNullable())
-        {
-            return true;
-        }
-        const auto returnType = method.getUnifiedReturnType();
-        return returnType &&
-               (returnType->isNullable() || memberTypeNullable(returnType->toString(), receiverType, ownerClass));
+            typeSeenByCaller(member, receiverType, typeArguments).value_or(member.type));
     }
 
     bool TypeInferenceEngine::fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
@@ -136,7 +112,7 @@ namespace vm::compiler::types
             return true;
         }
         return field->getUnifiedType() &&
-               memberTypeNullable(field->getUnifiedType()->toString(), receiverType, owner->getName());
+               memberTypeNullable({field->getUnifiedType()->toString(), owner->getName(), {}}, receiverType);
     }
 
     bool TypeInferenceEngine::awaitedValueNullable(ast::ASTNode* promise) const
@@ -177,15 +153,9 @@ namespace vm::compiler::types
                         return signature.returnNullable;
                     }
                     // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
-                    std::vector<std::string> typeParameters;
-                    for (const auto& parameter : signature.genericParameters)
-                    {
-                        typeParameters.push_back(parameter.name);
-                    }
-                    return memberTypeNullable(
-                        applyGenericMethodReturnSubstitutions(signature.returnType->toString(), methodCall,
-                                                              typeParameters),
-                        interfaceName, interfaceDef->getName());
+                    return memberTypeNullable({signature.returnType->toString(), interfaceDef->getName(),
+                                               namesOf(signature.genericParameters)},
+                                              interfaceName, methodCall->getGenericTypeArguments());
                 }
             }
             for (const auto& parent : interfaceDef->getExtendedInterfaces())
@@ -267,9 +237,8 @@ namespace vm::compiler::types
             return false;
         }
         // `T` returned by `id<Apple?>(x)` is an `Apple?`.
-        const auto bound = substituteCallTypeArguments(
-            funcMeta->returnType, funcMeta->genericTypeParameters, funcCall->getGenericTypeArguments());
-        return ::types::TypeConversionUtils::isNullableType(bound.value_or(funcMeta->returnType));
+        return memberTypeNullable({funcMeta->returnType, "", funcMeta->genericTypeParameters}, "",
+                                  funcCall->getGenericTypeArguments());
     }
 
     bool TypeInferenceEngine::inferCastNullable(ast::CastExpression* castExpr) const
@@ -282,21 +251,6 @@ namespace vm::compiler::types
         // `(int) null` is not a null: the cast itself fails.
         return !(target && NullableSpelling::isPrimitive(target->toString())) &&
                inferExpressionNullable(castExpr->getExpression());
-    }
-
-    bool TypeInferenceEngine::inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        const NullConditionFacts facts = analyzeNullCondition(ternary->getCondition());
-        const auto armNullable = [this](ast::ASTNode* arm, const std::vector<std::string>& nonNull) {
-            if (!nullNarrowingTracker)
-            {
-                return inferExpressionNullable(arm);
-            }
-            ScopedNullNarrowing narrowing(*nullNarrowingTracker, nonNull);
-            return inferExpressionNullable(arm);
-        };
-        return armNullable(ternary->getTrueExpression(), facts.whenTrueNonNull) ||
-               armNullable(ternary->getFalseExpression(), facts.whenFalseNonNull);
     }
 
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const

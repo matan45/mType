@@ -1,7 +1,5 @@
 #include "FunctionCallHelper.hpp"
-#include "ArrayLiteralRetype.hpp"
-#include "../types/NullableSpelling.hpp"
-#include "../types/TypeParameterSpelling.hpp"
+#include "FunctionArgumentCheck.hpp"
 #include "ParameterValidator.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
@@ -15,112 +13,56 @@
 
 namespace vm::compiler::visitors
 {
-    void FunctionCallHelper::inferFromArguments(
-        const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-        std::unordered_map<std::string, std::string>& typeBindings,
-        const ast::SourceLocation& location
-    )
+    // The messages name the function as it is written: the metadata of an
+    // overload has a mangled name ("f/Bx<Num>", "Cls::m/T$static").
+    types::TypeArgumentInference::Bindings FunctionCallHelper::explicitTypeArguments(
+        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const
     {
-        if (!funcMetadata || funcMetadata->genericTypeParameters.empty())
+        const auto& typeArguments = node.getGenericTypeArguments();
+        const auto& typeParameters = function.genericTypeParameters;
+        if (typeArguments.size() != typeParameters.size())
         {
-            return;
+            throw errors::TypeException(
+                "Function '" + node.getFunctionName() + "' expects " + std::to_string(typeParameters.size()) +
+                " type argument(s) but got " + std::to_string(typeArguments.size()),
+                node.getLocation());
         }
-
-        const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-
-        // PHASE 3: pattern matching for nested generic inference.
-        if (funcMetadata->hasNestedTypeParameters())
+        types::TypeArgumentInference::Bindings bindings;
+        for (size_t i = 0; i < typeParameters.size(); ++i)
         {
-            std::unordered_set<std::string> declaredTypeParams(
-                genericTypeParams.begin(),
-                genericTypeParams.end()
-            );
+            bindings[typeParameters[i]] = typeArguments[i];
+        }
+        return bindings;
+    }
 
-            std::vector<std::string> argumentTypes;
-            for (const auto& arg : arguments)
+    // The arguments bind a type parameter first, then what the call is used for.
+    types::TypeArgumentInference::Bindings FunctionCallHelper::inferredTypeArguments(
+        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function)
+    {
+        std::vector<std::string> argumentTypes;
+        for (const auto& argument : node.getArguments())
+        {
+            argumentTypes.push_back(ctx.typeInference.argumentTypeName(argument.get()));
+        }
+        auto bindings = types::TypeArgumentInference::fromArguments(function, argumentTypes, node.getLocation());
+        inferFromReturnType(&function, bindings, node.getLocation());
+
+        std::string unbound;
+        for (const auto& typeParameter : function.genericTypeParameters)
+        {
+            if (!bindings.contains(typeParameter))
             {
-                std::string argType = inferTypeFromArgument(arg.get());
-                argumentTypes.push_back(argType);
-            }
-
-            types::GenericPatternAnalyzer analyzer;
-            std::unordered_map<std::string, std::string> patternBindings =
-                analyzer.inferTypeBindings(
-                    funcMetadata->parameterTypes,
-                    argumentTypes,
-                    declaredTypeParams,
-                    location
-                );
-
-            for (const auto& [param, type] : patternBindings)
-            {
-                auto it = typeBindings.find(param);
-                if (it == typeBindings.end())
-                {
-                    typeBindings[param] = type;
-                }
-                else if (it->second != type)
-                {
-                    throw errors::TypeException(
-                        "Type parameter '" + param + "' inferred as both '" +
-                        it->second + "' and '" + type + "'",
-                        location
-                    );
-                }
+                unbound += (unbound.empty() ? "'" : ", '") + typeParameter + "'";
             }
         }
-        else
+        if (!unbound.empty())
         {
-            // Simple (non-nested) generic inference.
-            for (const auto& typeParam : genericTypeParams)
-            {
-                std::optional<std::string> unifiedType;
-
-                for (size_t i = 0; i < funcMetadata->parameterTypes.size(); ++i)
-                {
-                    const std::string& paramType = funcMetadata->parameterTypes[i];
-
-                    if (paramType == typeParam && i < arguments.size())
-                    {
-                        std::string argType = inferTypeFromArgument(arguments[i].get());
-
-                        if (!argType.empty())
-                        {
-                            if (!unifiedType.has_value())
-                            {
-                                unifiedType = argType;
-                            }
-                            else if (unifiedType.value() != argType)
-                            {
-                                throw errors::TypeException(
-                                    "Type parameter '" + typeParam + "' cannot be both '" +
-                                    unifiedType.value() + "' and '" + argType + "'",
-                                    location
-                                );
-                            }
-                        }
-                    }
-                }
-
-                if (unifiedType.has_value())
-                {
-                    auto it = typeBindings.find(typeParam);
-                    if (it == typeBindings.end())
-                    {
-                        typeBindings[typeParam] = unifiedType.value();
-                    }
-                    else if (it->second != unifiedType.value())
-                    {
-                        throw errors::TypeException(
-                            "Type parameter '" + typeParam + "' inferred as both '" +
-                            it->second + "' and '" + unifiedType.value() + "'",
-                            location
-                        );
-                    }
-                }
-            }
+            throw errors::TypeException("Cannot infer type parameter(s) " + unbound + " for function '" +
+                                            node.getFunctionName() + "'. Provide explicit type arguments like '" +
+                                            node.getFunctionName() + "<Type>(...)'",
+                                        node.getLocation());
         }
+        return bindings;
     }
 
     void FunctionCallHelper::inferFromReturnType(
@@ -290,138 +232,13 @@ namespace vm::compiler::visitors
 
         for (size_t i = 0; i < arguments.size(); ++i)
         {
-            std::string expectedType = funcMetadata->parameterTypes[i];
-
-            expectedType = ctx.resolveGenericType(expectedType);
-
-            value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
-
-            // Skip if type inference failed (expression is void or unknown).
-            const bool argIsNullable = ctx.typeInference.inferExpressionNullable(arguments[i].get());
-            if (argType == value::ValueType::VOID && !argIsNullable)
-            {
-                continue;
-            }
-
-            // Null-safety: reject nullable values passed to non-nullable parameters.
             // The `T x` of a call `id<Apple?>(null)` is an `Apple?`.
-            const bool expectedIsNullable =
-                (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]) ||
-                ::types::TypeConversionUtils::isNullableType(expectedType);
-            expectedType = ::types::TypeConversionUtils::stripNullable(expectedType);
-            if (!expectedIsNullable)
-            {
-                if (argIsNullable && !types::TypeParameterSpelling::matches(*ctx.env, expectedType))
-                {
-                    throw errors::TypeException(
-                        "Cannot pass nullable value to non-nullable parameter " + std::to_string(i + 1) +
-                        " of '" + functionName + "'. Parameter type is '" + expectedType +
-                        "', use " + types::NullableSpelling::of(expectedType) + " to allow null.",
-                        node->getLocation()
-                    );
-                }
-            }
-
-            if (argType == value::ValueType::VOID)
-            {
-                continue;
-            }
-            std::string argTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(argType);
-
-            if (expectedType != "int" && expectedType != "float" &&
-                expectedType != "string" && expectedType != "bool" &&
-                expectedType != "void")
-            {
-                bool expectedIsArray = (::types::TypeConversionUtils::hasArraySuffix(expectedType) ||
-                                       expectedType.find("Array<") == 0);
-                if (expectedIsArray && argType == value::ValueType::ARRAY)
-                {
-                    // MYT-602: same rule as an assignment (it used to accept any array).
-                    if (auto mismatch = mismatchedArrayArgument(ctx, arguments[i].get(), expectedType,
-                                                                &calleeTypeParameters, node->getLocation()))
-                    {
-                        throw errors::TypeException(
-                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                            " expects " + expectedType + " but got " + *mismatch,
-                            node->getLocation()
-                        );
-                    }
-                    continue;
-                }
-
-                // MYT-281: arrays widen to `Object` as the universal heap-typed slot.
-                if (expectedType == "Object" && argType == value::ValueType::ARRAY)
-                {
-                    continue;
-                }
-
-                if (argType != value::ValueType::OBJECT)
-                {
-                    if (!dynamic_cast<ast::NullNode*>(arguments[i].get()))
-                    {
-                        // PHASE 4: allow primitive literals for Box types (auto-boxing).
-                        bool canAutoBox = false;
-                        if ((expectedType == "Int" && argType == value::ValueType::INT) ||
-                            (expectedType == "Float" && argType == value::ValueType::FLOAT) ||
-                            (expectedType == "Bool" && argType == value::ValueType::BOOL) ||
-                            (expectedType == "String" && argType == value::ValueType::STRING))
-                        {
-                            canAutoBox = true;
-                        }
-
-                        if (!canAutoBox)
-                        {
-                            throw errors::TypeException(
-                                "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                                " expects " + expectedType + " but got " + argTypeStr,
-                                node->getLocation()
-                            );
-                        }
-                    }
-                }
-                else if (expectedType != "object")
-                {
-                    std::string argClassName = ctx.typeInference.inferExpressionClassName(arguments[i].get());
-
-                    // MYT-600: the shared assignability rule. A generic argument
-                    // of the parameter's own class used to be accepted without
-                    // comparing type arguments ("validates at runtime").
-                    if (!argClassName.empty() && !dynamic_cast<ast::NullNode*>(arguments[i].get()) &&
-                        ctx.typeValidator.classifyObjectAssignment(expectedType, argClassName, &calleeTypeParameters) !=
-                            types::TypeValidator::ObjectAssignability::Ok)
-                    {
-                        throw errors::TypeException(
-                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                            " expects " + expectedType + " but got " + argClassName,
-                            node->getLocation()
-                        );
-                    }
-                }
-            }
-            // Primitive types: exact match except int->float widening (MYT-610:
-            // the shared rule, TypeConversionUtils::canImplicitlyConvert).
-            else if (expectedType != argTypeStr)
-            {
-                // A box is unboxed for it (MYT-721), as for a method parameter.
-                const value::ValueType expectedPrimitive =
-                    ::types::TypeConversionUtils::stringToValueType(expectedType);
-                if (argType == value::ValueType::OBJECT &&
-                    ::types::TypeConversionUtils::isBoxClassFor(
-                        expectedPrimitive, ctx.typeInference.inferExpressionClassName(arguments[i].get())))
-                {
-                    continue;
-                }
-                if (!::types::TypeConversionUtils::canImplicitlyConvert(
-                        ::types::TypeConversionUtils::stringToValueType(argTypeStr),
-                        ::types::TypeConversionUtils::stringToValueType(expectedType)))
-                {
-                    throw errors::TypeException(
-                        "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                        " expects " + expectedType + " but got " + argTypeStr,
-                        node->getLocation()
-                    );
-                }
-            }
+            const std::string type = ctx.resolveGenericType(funcMetadata->parameterTypes[i]);
+            const bool nullable = (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]) ||
+                ::types::TypeConversionUtils::isNullableType(type);
+            const FunctionArgumentCheck check(ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type),
+                                                    nullable, calleeTypeParameters});
+            check.require(arguments[i].get(), node->getLocation());
         }
     }
 }

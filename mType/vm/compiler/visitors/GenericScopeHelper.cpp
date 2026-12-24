@@ -1,5 +1,6 @@
 #include "GenericScopeHelper.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
@@ -168,6 +169,16 @@ namespace vm::compiler::visitors
             }
         }
         return false;
+    }
+
+    bool namesKnownTypes(const CompilerContext& ctx, const std::string& typeText)
+    {
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(typeText);
+        return std::all_of(names.begin(), names.end(), [&ctx](const std::string& name) {
+            return isTypeParamInScope(ctx, name) || ctx.env->findClass(name) || ctx.env->findInterface(name) ||
+                name == "Object" || name == "Promise" ||
+                ::types::TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT;
+        });
     }
 
     void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node)

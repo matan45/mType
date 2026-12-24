@@ -47,9 +47,9 @@ namespace reflection
      * The value is converted as an invoke argument is (InvocationBinder::
      * convert against the field's erased declared type, InvocationPlan::
      * forField): `int` widens to `float`, `int` and `Int` box and unbox,
-     * a lambda fits a functional interface, null only for a field declared
-     * `?`. Anything else is an IllegalArgumentException and the field keeps
-     * its value.
+     * a lambda fits the interface it was made for, null only for a field
+     * declared `?`. Anything else is an IllegalArgumentException and the field
+     * keeps its value.
      */
     class FieldAccessor
     {

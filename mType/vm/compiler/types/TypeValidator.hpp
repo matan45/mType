@@ -66,6 +66,8 @@ namespace vm::compiler::types
         // The bounds of a type parameter in scope ("Named" for `T extends
         // Named`). Set by BytecodeCompiler.
         void setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds);
+        bool isTypeParameterInScope(const std::string& name) const;
+        std::vector<std::string> boundsOfTypeParameter(const std::string& name) const;
 
         // Binary operation validation
         void validateBinaryOperation(

@@ -4,13 +4,14 @@
 #include "MirrorRecords.hpp"
 #include "ReflectionContext.hpp"
 #include "../../environment/Environment.hpp"
-#include "../../environment/registry/InterfaceDefinition.hpp"
+#include "../../environment/registry/FunctionalMethod.hpp"
 
 namespace reflection
 {
     namespace
     {
         using EnvPtr = std::shared_ptr<environment::Environment>;
+        using runtimeTypes::klass::FunctionalMethod;
         using vm::runtime::utils::CallBoundary;
 
         // The erased type of a closed view's type argument ("Int",
@@ -36,7 +37,7 @@ namespace reflection
             if (check.slot.kind == CallBoundary::Kind::Reference && env)
             {
                 auto iface = env->findInterface(check.typeName);
-                check.functional = iface && iface->isFunctionalInterface();
+                check.functional = iface && FunctionalMethod::of(*env, *iface);
             }
             return check;
         }
@@ -102,7 +103,7 @@ namespace reflection
         if (check.slot.kind == CallBoundary::Kind::Reference && env)
         {
             auto iface = env->findInterface(name);
-            check.functional = iface && iface->isFunctionalInterface();
+            check.functional = iface && FunctionalMethod::of(*env, *iface);
         }
         return check;
     }

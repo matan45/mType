@@ -2,22 +2,17 @@
 #include "NullableValueCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
-#include <unordered_map>
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "ConditionalBranches.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
-#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
-#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../errors/AccessViolationException.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../types/SupertypeProjector.hpp"
-#include "../types/TypeParameterSpelling.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -123,11 +118,6 @@ namespace vm::compiler::visitors
                                                                const std::string& fieldName,
                                                                ast::ASTNode* value) const
     {
-        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value) &&
-            !dynamic_cast<ast::nodes::expressions::LambdaNode*>(value))
-        {
-            return types::ExpectedTypeContext::none();
-        }
         return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
     }
 
@@ -140,36 +130,42 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        auto target = resolveField(receiverType, fieldName);
-        if (!target)
+        if (const auto target = resolveField(receiverType, fieldName))
         {
-            return;
+            ConditionalBranches::forEach(ctx, value, location, [&](ast::ASTNode* stored, const auto& place) {
+                validateValue(*target, stored, place);
+            });
         }
+    }
+
+    void FieldStoreCheck::validateValue(const FieldTarget& target, ast::ASTNode* value,
+                                        const ast::SourceLocation& location) const
+    {
         // MYT-604: before the type-parameter skip, so `Node<T> next = null`
         // is checked too.
-        if (target->type == value::ValueType::OBJECT && ctx.typeInference.isEffectivelyNullLiteral(value))
+        if (target.type == value::ValueType::OBJECT && ctx.typeInference.isEffectivelyNullLiteral(value))
         {
-            ctx.typeValidator.validateAssignment(target->type, target->typeName,
+            ctx.typeValidator.validateAssignment(target.type, target.typeName,
                                                  value::ValueType::NULL_TYPE, "",
                                                  /*isNullValue*/ true, location,
-                                                 /*isNullableTarget*/ acceptsNull(*target));
+                                                 /*isNullableTarget*/ acceptsNull(target));
             return;
         }
-        validateStoredClass(*target, value, location);
+        validateStoredClass(target, value, location);
         // MYT-624: a nullable value into a field declared without `?`. Not
         // subject to the type-parameter skips of the class check (like the
         // literal null above), and after it, so a value of the wrong class
         // is reported as that.
-        if (!acceptsNull(*target))
+        if (!acceptsNull(target))
         {
-            NullableValueCheck::requireNonNull(ctx, value, target->typeName, location);
+            NullableValueCheck::requireNonNull(ctx, value, target.typeName, location);
         }
     }
 
     void FieldStoreCheck::validateStoredClass(const FieldTarget& target, ast::ASTNode* value,
                                               const ast::SourceLocation& location) const
     {
-        if (mentionsTypeParameter(target.typeName, target.owner))
+        if (!target.bound)
         {
             return;
         }
@@ -180,16 +176,6 @@ namespace vm::compiler::visitors
             return; // unknown value type
         }
         std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        // MYT-649: a type-parameter value is unchecked only for a class or
-        // array field; into a primitive field (`string s = this.t`) it is an
-        // object that is not a box, and is rejected.
-        const bool referenceTarget = target.type == value::ValueType::OBJECT ||
-                                     target.type == value::ValueType::ARRAY;
-        if (referenceTarget && mentionsTypeParameter(valueClassName, target.owner))
-        {
-            return;
-        }
-
         valueClassName = retypeArrayLiteralForTarget(ctx, value, target.typeName,
                                                      valueClassName, location);
         ctx.typeValidator.validateAssignment(target.type, target.typeName,
@@ -217,8 +203,8 @@ namespace vm::compiler::visitors
 
         const std::string declaredName = ::types::TypeConversionUtils::stripNullable(
             field->getUnifiedType()->toCanonicalString());
-        const std::string bound = substituteOwnerParameters(receiver, owner, declaredName);
-        const std::string declared = ::types::TypeConversionUtils::stripNullable(bound);
+        const auto seen = ctx.typeInference.typeSeenByCaller({declaredName, owner->getName(), {}}, receiver, {});
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(seen.value_or(declaredName));
         // The value type comes from the declared name: a field loaded from
         // library (.mtcLib) metadata can report OBJECT for an `int` field.
         // Arrays and classes are OBJECT here; validateAssignment recognizes
@@ -229,7 +215,7 @@ namespace vm::compiler::visitors
             return std::nullopt;
         }
         return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability(),
-                           ::types::TypeConversionUtils::isNullableType(bound)};
+                           seen && ::types::TypeConversionUtils::isNullableType(*seen), seen.has_value()};
     }
 
     bool FieldStoreCheck::acceptsNull(const FieldTarget& target) const
@@ -246,42 +232,5 @@ namespace vm::compiler::visitors
         }
         return isTypeParamInScope(ctx, target.typeName) ? typeParamInScopeMayBeNullable(ctx, target.typeName)
                                                         : target.typeName == target.declaredName;
-    }
-
-    std::string FieldStoreCheck::substituteOwnerParameters(const std::string& receiverType,
-                                                           const ClassPtr& owner,
-                                                           const std::string& declaredType) const
-    {
-        if (owner->getGenericParameters().empty())
-        {
-            return declaredType;
-        }
-        // View the receiver as the owning class (Child -> Base<Num>) and bind
-        // the owner's parameters to that view's arguments.
-        auto bindings = types::SupertypeProjector(*ctx.env).ownerBindings(receiverType, owner->getName());
-        if (!bindings)
-        {
-            return declaredType; // raw `this` / raw receiver: stays unsubstituted
-        }
-        return ::types::TypeSubstitutionService().resolveGenericType(declaredType, *bindings);
-    }
-
-    bool FieldStoreCheck::mentionsTypeParameter(const std::string& typeName, const ClassPtr& owner) const
-    {
-        for (const auto& token : ::types::TypeConversionUtils::typeIdentifiers(typeName))
-        {
-            if (types::TypeParameterSpelling::matches(*ctx.env, token) || isTypeParamInScope(ctx, token))
-            {
-                return true;
-            }
-            for (auto cls = owner; cls; cls = cls->getParentClass())
-            {
-                if (cls->hasGenericParameter(token))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }

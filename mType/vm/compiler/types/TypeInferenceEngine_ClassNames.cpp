@@ -103,17 +103,16 @@ namespace vm::compiler::types
                 if (!uType) {
                     continue;
                 }
-                const std::string declared = ::types::TypeConversionUtils::stripNullable(uType->toString());
                 if (parentDef->getGenericParameters().empty()) {
-                    return declared;
+                    return ::types::TypeConversionUtils::stripNullable(uType->toString());
                 }
                 // A generic parent's field is seen through this class, as
                 // `this.f` sees it (receiverFieldTypeName): T of Holder<T> is
                 // Engine in `Car extends Holder<Engine>`. A type that still
                 // names a type parameter is unknown, as for `this.f`.
-                const std::string seen = ::types::TypeConversionUtils::stripNullable(
-                    applyReceiverTypeArguments(declared, currentClassNode->getClassName(), parentDef->getName()));
-                return namesOnlyKnownTypes(seen) ? seen : "";
+                const auto seen = typeSeenByCaller({uType->toString(), parentDef->getName(), {}},
+                                                   currentClassNode->getClassName(), {});
+                return seen && namesOnlyKnownTypes(*seen) ? ::types::TypeConversionUtils::stripNullable(*seen) : "";
             }
         }
 
@@ -140,10 +139,10 @@ namespace vm::compiler::types
         // Cache hit: function-call resolution stashes the substituted return
         // type during compilation (while bindings are active) so this lookup
         // works even after bindings are popped.
-        if (resolvedFunctionCallTypes)
+        if (resolvedTypes)
         {
-            auto it = resolvedFunctionCallTypes->find(funcCall);
-            if (it != resolvedFunctionCallTypes->end())
+            auto it = resolvedTypes->find(funcCall);
+            if (it != resolvedTypes->end())
             {
                 return it->second;
             }
@@ -151,33 +150,16 @@ namespace vm::compiler::types
 
         const auto* funcMetadata = findCallMetadata(funcCall);
 
-        if (funcMetadata && !funcMetadata->returnType.empty()) {
-            if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
-                funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
-                funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
-                // MYT-600: explicit type arguments substitute anywhere in the
-                // return type (`Bx<T>`), and a type parameter left unbound
-                // makes the type unknown instead of leaking "Bx<Item>".
-                std::string returnType = funcMetadata->returnType;
-                if (auto substituted = substituteCallTypeArguments(
-                        returnType, funcMetadata->genericTypeParameters, funcCall->getGenericTypeArguments())) {
-                    returnType = *substituted;
-                }
-                std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-                // Not the parameter's name either: `<A> pick(A a): A` has no
-                // class A to offer, also when the program declares one.
-                if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
-                    return "";
-                }
-                return classNameUnlessPrimitive(resolved);
-            }
+        if (funcMetadata && !funcMetadata->returnType.empty() && funcMetadata->returnType != "object") {
+            return classNameUnlessPrimitive(
+                ::types::TypeConversionUtils::stripNullable(functionCallResult(funcCall, *funcMetadata)));
         }
 
         const auto funcDef = environment->findFunction(callNameInContext(funcCall));
         if (funcDef && !funcDef->isFromLibrary()) {
             std::string returnClassName = funcDef->getReturnClassName();
             if (!returnClassName.empty()) {
-                return ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnClassName));
+                return ::types::TypeConversionUtils::stripNullable(returnClassName);
             }
         }
         return "";
@@ -372,26 +354,6 @@ namespace vm::compiler::types
             return unwrapPromise(inferFunctionCallClassName(funcCall));
         }
         return unwrapPromise(inferExpressionClassName(innerExpr));
-    }
-
-    std::string TypeInferenceEngine::inferTernaryClassName(
-        ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        std::string trueClassName = inferExpressionClassName(ternary->getTrueExpression());
-        std::string falseClassName = inferExpressionClassName(ternary->getFalseExpression());
-
-        if (trueClassName == falseClassName) {
-            return trueClassName;
-        }
-        // MYT-735: null beside a class or an array.
-        if (dynamic_cast<ast::NullNode*>(ternary->getTrueExpression())) {
-            return falseClassName;
-        }
-        if (dynamic_cast<ast::NullNode*>(ternary->getFalseExpression())) {
-            return trueClassName;
-        }
-
-        return "";
     }
 
     std::string TypeInferenceEngine::inferExpressionClassName(ast::ASTNode* node) const

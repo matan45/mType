@@ -317,6 +317,8 @@ print(text);
                                 [](BytecodeProgram& p) { put(p, 2, OpCode::CALL, {0}); });
                 requireRejected("a lambda", "has no function",
                                 [](BytecodeProgram& p) { put(p, 2, OpCode::LAMBDA, {5, 0, 0, 0, 0}); });
+                requireRejected("a lambda's interface", "is for an interface that is not listed",
+                                [](BytecodeProgram& p) { put(p, 2, OpCode::LAMBDA, {4, 0, 0, 1, 0}); });
             });
 
         addCallbackTest("MYT-739 a table that does not fit is reported", "",

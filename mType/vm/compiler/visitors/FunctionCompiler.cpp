@@ -265,11 +265,4 @@ namespace vm::compiler::visitors
     {
         return callHelper->compileFunctionCall(node);
     }
-
-    bool FunctionCompiler::isGenericParamWithPossiblyNullableInstantiation(
-        const std::string& name) const
-    {
-        // Shared with NullableValueCheck (MYT-624) and FieldStoreCheck (MYT-604).
-        return typeParamInScopeMayBeNullable(ctx, name);
-    }
 }

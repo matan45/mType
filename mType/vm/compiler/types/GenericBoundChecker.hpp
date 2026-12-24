@@ -44,6 +44,12 @@ namespace vm::compiler::types
         // The first violation in `type`, its nested type arguments included.
         [[nodiscard]] std::optional<TypeArgumentViolation> check(const std::string& type, const Scope& scope) const;
 
+        // The same for a type in an `extends` or `implements` clause, which has
+        // to give type arguments to a generic type: without them every
+        // inherited member keeps a type parameter that nothing binds.
+        [[nodiscard]] std::optional<TypeArgumentViolation> checkParent(const std::string& type,
+                                                                       const Scope& scope) const;
+
         // The first name in `type` that is no class, interface, built-in type
         // or type parameter in `scope`.
         [[nodiscard]] std::optional<std::string> unknownName(const std::string& type, const Scope& scope) const;

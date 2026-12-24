@@ -41,8 +41,8 @@ namespace vm::compiler::visitors
         // An inherited method's class type parameters, as the receiver binds
         // them. Pushed when there are none too: the bindings of a call this
         // one is an argument of are not this method's.
-        const auto bindings = types::SupertypeProjector(*ctx.env).ownerBindings(receiverType,
-                                                                               declared.definingClassName);
+        const auto bindings = types::SupertypeProjector(*ctx.env).ownerBindings(
+            ctx.typeInference.withOwnTypeArguments(receiverType), declared.definingClassName);
         ctx.pushGenericTypeBindings(bindings.value_or(std::unordered_map<std::string, std::string>{}));
         ParameterValidator(ctx).validateMethodParameters(name, declared.qualifiedName, arguments, location);
         std::vector<std::string> parameterTypes;

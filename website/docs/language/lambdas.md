@@ -145,6 +145,15 @@ use(a -> a);                 // compile error: the method has two parameters
 Box box = a -> a;            // compile error: Box is a class
 ```
 
+Own and inherited methods count together. A method that is declared again counts once:
+
+```mtype
+interface Reader<T> { function read(string line): T; }
+interface IntReader extends Reader<Int> { }
+
+IntReader reader = line -> new Int(1);
+```
+
 With several overloads the number of parameters chooses. When two interfaces fit, the call is ambiguous; a cast names the one you mean:
 
 ```mtype
@@ -160,9 +169,20 @@ use(() -> "text");             // Reader
 use((Printer) (n -> print(n))); // without the cast: ambiguous with Counter
 ```
 
-A cast has to name the interface at the lambda itself. A lambda does not know it when the program runs, so `(Printer) object` fails for a lambda that an `Object` holds.
+A lambda keeps the interface it was made for, with its type arguments. An `Object` that holds one can be tested and cast, also when `T` was a type parameter where the lambda was made:
 
-A lambda whose expression is itself a lambda needs parentheses: `() -> (x -> x + 1)`.
+```mtype
+Printer printer = n -> print(n);
+Object object = printer;
+print(object isClassOf Printer);    // true, also for an interface Printer extends
+print(object isClassOf Counter);    // false, although the methods look alike
+Printer same = (Printer) object;    // the same lambda: same == printer
+Counter other = (Counter) object;   // ClassCastException: Cannot cast a lambda for Printer to Counter
+```
+
+A lambda that is made where only an `Object` is asked for implements no interface, so every such cast of it fails. Name the interface there: `Object object = (Printer) (n -> print(n));`. `getClass()` gives the one `lambda` class for all of them.
+
+In generic code, a lambda passed as an argument for a parameter type such as `Fn<T, T>` keeps only `Fn`: `isClassOf Fn<Int, Int>` is false for it, and a cast compares only the interface.
 
 The standard library provides ready-made SAM interfaces:
 

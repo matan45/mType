@@ -24,7 +24,7 @@ namespace vm::compiler::visitors
             }
             if (!declared.empty())
             {
-                return ctx.resolveGenericType(declared);
+                return declared;
             }
         }
         return ctx.typeInference.inferExpressionClassName(receiver);

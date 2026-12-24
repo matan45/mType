@@ -47,7 +47,7 @@ namespace vm::bytecode
         }
     }
 
-    // [start, parameters, captures, 0, function name, a slot per capture, a name
+    // [start, parameters, captures, interface, function name, a slot per capture, a name
     // per parameter, a name per capture, a bit per capture] (emitLambdaInstruction)
     void BytecodeVerifier::verifyLambda(size_t ip) const
     {
@@ -65,6 +65,10 @@ namespace vm::bytecode
         const size_t modes = names + parameters + captures;
         verifyOperandCount(ip, modes + (captures + BITS - 1) / BITS);
 
+        if (!program.lambdaInterfaces().contains(lambda.operandAt(3)))
+        {
+            reject(ip, "is for an interface that is not listed");
+        }
         verifyString(ip, lambda.operandAt(4));
         const auto* function = program.getFunction(program.getConstantPool().getString(lambda.operandAt(4)));
         if (!function || function->isNative || function->startOffset != lambda.inlineOperands[0] ||

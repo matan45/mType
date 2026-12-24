@@ -5,6 +5,8 @@
 #include "../testFramework/InProcessLibraryConsumer.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../../services/ScriptInterpreter.hpp"
+#include "../../value/ValueShim.hpp"
+#include "../../vm/runtime/utils/LambdaInterface.hpp"
 
 // MYT-744: calls of a library's functions and overloaded methods, run in the
 // test's process and as an exe. The calls that must not compile are in
@@ -33,7 +35,7 @@ namespace tests::testSuite
             kProjects + "function-consumer/",
             "FunctionCalls.mtproj",
             "1.5 100 0\n42 shows 5\ntrue false\none, two 5\ncrate, array of 2, grower 2\n"
-            "true false crate 1.5 true\n750\n1.5\n"};
+            "true false crate 1.5 true\ntrue true 6 true false\n750\n1.5\n"};
 
         const CallProject kMethods{
             "Calls of overloaded library methods",
@@ -69,5 +71,18 @@ namespace tests::testSuite
                 requireExpected(project, runConsumerExe(project.consumerRoot + project.consumer, cleanup));
             });
         }
+        addInterpreterCallbackTest("MYT-744 A lambda keeps its interface when its library is unloaded", "",
+                                   [](ScriptInterpreter& interp) {
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(kFunctions.library, kFunctions.consumerRoot, cleanup);
+            runConsumerInProcess(interp, kFunctions.consumerRoot + kFunctions.consumer, library, "App", "main",
+                                 {value::Value{}});
+            const value::Value lambda = interp.callStaticMethod("App", "theirs");
+            interp.unloadLibrary("FunctionLib");
+            if (vm::runtime::utils::LambdaInterface::of(*value::asLambda(lambda)) != "Grower")
+            {
+                throw std::runtime_error("the lambda should still be a Grower");
+            }
+        });
     }
 }

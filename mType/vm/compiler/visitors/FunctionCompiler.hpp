@@ -42,9 +42,6 @@ namespace vm::compiler::visitors
         // Throws where `return <value>;` has nothing to return to: `resultType`
         // is void, or the frame is a constructor's.
         void requireReturnsValue(ast::ASTNode* node, const std::string& resultType) const;
-        // Throws when `returnValue` is known not to be a Promise, where the
-        // frame has to return one and is not async.
-        void requirePromise(ast::ASTNode* node, ast::ASTNode* returnValue, const std::string& returnType) const;
 
         // MYT-369: a wrapper returned as its primitive (the other direction is
         // BoxUnboxing::boxTo, in compileReturnValue). validateReturnType permits
@@ -56,6 +53,10 @@ namespace vm::compiler::visitors
         // The declared return type without `?`, unwrapped from Promise<...>
         // in an async function; "" outside a function or for `auto`.
         std::string effectiveReturnType() const;
+
+        // MYT-744: the same for a lambda whose results are not checked, "auto":
+        // the type a lambda it returns is made for, `Fn<T, T>` in generic code.
+        std::string uncheckedReturnType() const;
 
         // The returned value: auto-boxed or auto-unboxed when that applies,
         // otherwise compiled for the return type (MYT-606).
@@ -95,13 +96,5 @@ namespace vm::compiler::visitors
         void registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,
                                     size_t lambdaStart, size_t lambdaEnd, std::vector<std::string> parameterTypes,
                                     std::vector<std::string> localVarNames, size_t localCount);
-
-        // MYT-280: returns true iff `name` is a generic type parameter currently
-        // in scope (free function, method, or enclosing class) AND that parameter
-        // MAY be instantiated with a nullable type — i.e. it has no constraint
-        // or any of its constraints is nullable. Returns false when the name is
-        // not a generic parameter in scope (caller falls through to normal
-        // validation) or when every constraint is non-nullable.
-        bool isGenericParamWithPossiblyNullableInstantiation(const std::string& name) const;
     };
 }

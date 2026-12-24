@@ -116,6 +116,7 @@ namespace vm::compiler::visitors
 
         // Store captured names in the frame for shadowing validation.
         auto& currentFrame = ctx.functionFrameManager.currentFrame();
+        currentFrame.uncheckedReturnType = target && currentFrame.returnType == "auto" ? target->uncheckedReturnType() : "";
         for (const auto& captured : capturedVars)
         {
             currentFrame.capturedVariableNames.push_back(captured.name);
@@ -200,19 +201,17 @@ namespace vm::compiler::visitors
     {
         const auto& params = node->getParameters();
 
-        // Operands layout: [lambdaStart, paramCount, captureCount, parentLocalCount, functionNameIdx,
+        // Operands layout: [lambdaStart, paramCount, captureCount, interface, functionNameIdx,
         //                   captureSlot1..N, paramNameIdx1..N, capturedNameIdx1..N,
         //                   captureModeWord1..M]
-        // MYT-612: the parent name/slot pairs that followed the names were
-        // never read; they are no longer emitted (parentLocalCount is 0).
-        // After the names comes one capture-mode bit per capture (set: by
-        // value), 64 per word. A program compiled before has no words, so
-        // every capture is by reference there.
+        // MYT-744: `interface` is a position in the program's
+        // LambdaInterfaceTable. MYT-612: after the names comes one
+        // capture-mode bit per capture (set: by value), 64 per word.
         std::vector<uint64_t> operands;
         operands.push_back(static_cast<uint64_t>(lambdaStart));
         operands.push_back(static_cast<uint64_t>(params.size()));
         operands.push_back(static_cast<uint64_t>(capturedVars.size()));
-        operands.push_back(0u);
+        operands.push_back(ctx.program.lambdaInterfaces().add(LambdaTarget::runtimeType(ctx)));
 
         size_t funcNameIdx = ctx.program.getConstantPool().addString(lambdaFuncName);
         operands.push_back(static_cast<uint64_t>(funcNameIdx));

@@ -58,6 +58,9 @@ namespace types {
          */
         static bool isBoxClassFor(value::ValueType primitive, const std::string& className);
 
+        /** The box class of a primitive type ("Int" for INT); "" for any other type. */
+        static std::string boxClassOf(value::ValueType primitive);
+
         /**
          * Get type suggestions for unknown type names
          */
