@@ -47,8 +47,8 @@ namespace vm::runtime
             }
             if (inner->isRejected())
             {
-                outer->rejectWithException(inner->getExceptionValue(),
-                                           inner->getExceptionTypeName(), inner->getError());
+                outer->rejectWithException(inner->getExceptionValue(), inner->getExceptionTypeName(),
+                                           inner->getError(), inner->getThrownAt());
                 return;
             }
             // Pending: CREATE_PROMISE only builds settled promises, so this is
@@ -65,8 +65,8 @@ namespace vm::runtime
             {
                 if (auto settled = weakPending.lock())
                 {
-                    outer->rejectWithException(settled->getExceptionValue(),
-                                               settled->getExceptionTypeName(), error);
+                    outer->rejectWithException(settled->getExceptionValue(), settled->getExceptionTypeName(),
+                                               error, settled->getThrownAt());
                 }
                 else
                 {
@@ -126,7 +126,7 @@ namespace vm::runtime
         {
             restoreOuter();
             outerPromise->rejectWithException(
-                e.getExceptionValue(), e.getExceptionTypeName(), e.what());
+                e.getExceptionValue(), e.getExceptionTypeName(), e.what(), e.getLocation());
         }
         catch (const std::exception& e)
         {
@@ -233,14 +233,13 @@ namespace vm::runtime
         // Weak: the promise holds this callback, so a strong one would keep a
         // promise nobody settles, and the body with it, alive for good.
         std::weak_ptr<value::AsyncPromiseValue> weakAwaited = awaited;
-        awaited->catch_([weakSelf, outerPromise, body, weakAwaited](std::string error)
+        awaited->catch_([weakSelf, outerPromise, body, weakAwaited](std::string)
         {
             const auto self = weakSelf.lock();
             const auto rejected = weakAwaited.lock();
             if (self && rejected)
             {
-                self->interopPendingRejection = PendingAwaitRejection{
-                    rejected->getExceptionValue(), rejected->getExceptionTypeName(), error};
+                self->interopPendingRejection = PendingAwaitRejection::of(*rejected);
                 self->resumeBody(outerPromise, *body, nullptr);
             }
         });

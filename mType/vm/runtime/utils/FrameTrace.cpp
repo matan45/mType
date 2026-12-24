@@ -42,11 +42,6 @@ namespace vm::runtime::utils
             const auto& value = thrown.getExceptionValue();
             return value::isObject(value) ? value::asObject(value).get() : nullptr;
         }
-
-        bool isKnown(const errors::SourceLocation& location)
-        {
-            return location.getFilename() != errors::SourceLocation().getFilename();
-        }
     }
 
     FrameTrace::FrameTrace(const VirtualMachine& vm)
@@ -102,7 +97,7 @@ namespace vm::runtime::utils
 
     std::string FrameTrace::text(const errors::SourceLocation& at) const
     {
-        std::string trace = "  at " + (isKnown(at) ? at.toString() : "<unknown location>") + "\n";
+        std::string trace = "  at " + (at.isKnown() ? at.toString() : "<unknown location>") + "\n";
         for (const auto& line : calls())
         {
             trace += line + "\n";
@@ -143,14 +138,15 @@ namespace vm::runtime::utils
         std::istringstream text{std::string(value::asStringView(trace))};
         std::vector<std::string> lines;
         std::string line;
-        // The place comes first; the diagnostic shows it, unless the exception
-        // was raised again elsewhere (by the `await` of a rejected promise).
+        // The place comes first; the diagnostic shows it, unless it is another
+        // one (a script may write the field itself).
         const std::string shown = "  at " + thrown.getLocation().toString();
         while (std::getline(text, line))
         {
             if (!lines.empty() || line != shown) lines.push_back(line);
         }
         shorten(lines);
+        if (const auto& awaited = thrown.getAwaitedAt()) lines.push_back("  awaited at " + awaited->toString());
         thrown.setStackTrace(std::move(lines));
     }
 }

@@ -74,5 +74,16 @@ namespace tests::testSuite
                           "uncaught exception of type 'StockException': only 3 left", 9,
                           {"take/int (" + errorPath + "myt743UncaughtSubclassMessage.mt:11:8)", "__script_main__ ("});
         });
+        addInterpreterCallbackTest("MYT-743 Report Of An Exception That Await Passes On", "", [](services::ScriptInterpreter& interp) {
+            const std::string script = errorPath + "myt743UncaughtAfterAwait.mt";
+            requireReport(reportOf(interp, script), "MT-E5003", "uncaught exception of type 'Exception': no item 7", 7,
+                          {"load/int (" + script + ":11:29)", "first (" + script + ":14:14)", "__script_main__ (",
+                           "  awaited at " + script + ":14:1"});
+        });
+        addInterpreterCallbackTest("MYT-743 Report Of An Exception Thrown After A Suspension", "", [](services::ScriptInterpreter& interp) {
+            const std::string script = errorPath + "myt743UncaughtAfterSuspension.mt";
+            requireReport(reportOf(interp, script), "MT-E5003", "uncaught exception of type 'Exception': too late for 3", 8,
+                          {"late/int (" + script + ":10:14)", "__script_main__ (", "  awaited at " + script + ":10:1"});
+        });
     }
 }

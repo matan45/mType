@@ -139,6 +139,9 @@ namespace vm::runtime
             value::Value exceptionValue;
             std::string exceptionTypeName;
             std::string errorMessage;
+            std::optional<errors::SourceLocation> thrownAt;
+
+            static PendingAwaitRejection of(const value::PromiseValue& promise);
         };
         std::optional<PendingAwaitRejection> pendingAwaitRejection;
 
@@ -184,7 +187,8 @@ namespace vm::runtime
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
         // MYT-644: throws what an `await` of a rejected promise raises, as a
-        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // user exception located where it was thrown, or at the AWAIT
+        // (`awaitIP` in `prog`) when no code threw it. A
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.

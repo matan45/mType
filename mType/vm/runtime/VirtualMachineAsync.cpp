@@ -176,17 +176,13 @@ namespace vm::runtime
         // Weak: the promise holds this callback, so a strong one would keep a
         // promise nobody settles, and itself, alive for good.
         std::weak_ptr<value::AsyncPromiseValue> weakPromise = promise;
-        promise->catch_([weakVM, taskId, weakPromise](std::string error)
+        promise->catch_([weakVM, taskId, weakPromise](std::string)
         {
             const auto promise = weakPromise.lock();
             const auto vm = weakVM.lock();
             if (vm && promise)
             {
-                vm->pendingAwaitRejection = PendingAwaitRejection{
-                    promise->getExceptionValue(),
-                    promise->getExceptionTypeName(),
-                    error
-                };
+                vm->pendingAwaitRejection = PendingAwaitRejection::of(*promise);
                 if (vm->eventLoop)
                     vm->eventLoop->resumeTask(taskId, value::Value(std::monostate{}));
             }
@@ -215,10 +211,7 @@ namespace vm::runtime
         }
         if (promise->isRejected())
         {
-            throwAwaitRejection(
-                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
-                                      promise->getError()},
-                prog, awaitIP);
+            throwAwaitRejection(PendingAwaitRejection::of(*promise), prog, awaitIP);
         }
         return promise->getValue();
     }
@@ -260,6 +253,11 @@ namespace vm::runtime
         return true;
     }
 
+    VirtualMachine::PendingAwaitRejection VirtualMachine::PendingAwaitRejection::of(const value::PromiseValue& promise)
+    {
+        return {promise.getExceptionValue(), promise.getExceptionTypeName(), promise.getError(), promise.getThrownAt()};
+    }
+
     void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
                                              const bytecode::BytecodeProgram* prog,
                                              size_t awaitIP) const
@@ -279,7 +277,9 @@ namespace vm::runtime
             }
         }
         // An exception object, or no exception class loaded at all.
-        throw errors::UserException(rejection.exceptionValue, typeName, location);
+        errors::UserException raised(rejection.exceptionValue, typeName, rejection.thrownAt.value_or(location));
+        if (rejection.thrownAt) raised.setAwaitedAt(location);
+        throw raised;
     }
 
     VirtualMachine::VMState VirtualMachine::takeState()

@@ -128,7 +128,8 @@ namespace value
          * @param error Error message describing the rejection
          * @throws std::runtime_error if promise is already settled
          */
-        void rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error) override;
+        void rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error,
+                                 const std::optional<errors::SourceLocation>& place = std::nullopt) override;
 
         /**
          * @brief Chain another promise to this one

@@ -1,7 +1,9 @@
 #pragma once
 #include "ValueType.hpp"
+#include "../errors/SourceLocation.hpp"
 #include <chrono>
 #include <condition_variable>
+#include <optional>
 
 namespace value
 {
@@ -35,6 +37,7 @@ namespace value
         std::string errorMessage; // For future error handling
         Value exceptionValue; // Store the actual exception object when rejected
         std::string exceptionTypeName; // Type name of the exception
+        std::optional<errors::SourceLocation> thrownAt; // Where the exception was thrown, when it was
 
     public:
         /**
@@ -143,9 +146,11 @@ namespace value
          * @param exceptionVal The exception value object
          * @param typeName The type name of the exception
          * @param error The error message
+         * @param place Where the exception was thrown; nothing for one that no code threw
          * @throws std::runtime_error if promise is already settled (fulfilled or rejected)
          */
-        virtual void rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error)
+        virtual void rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error,
+                                         const std::optional<errors::SourceLocation>& place = std::nullopt)
         {
             {
                 std::lock_guard<std::mutex> lock(promiseMutex);
@@ -160,6 +165,7 @@ namespace value
                 exceptionValue = exceptionVal;
                 exceptionTypeName = typeName;
                 errorMessage = error;
+                if (place && place->isKnown()) thrownAt = place;
             }
             // Notify all threads waiting on this promise (outside lock to avoid deadlock)
             cv.notify_all();
@@ -204,6 +210,15 @@ namespace value
         {
             std::lock_guard<std::mutex> lock(promiseMutex);
             return exceptionTypeName;
+        }
+
+        /**
+         * @brief Where the exception was thrown; nothing when no code threw it
+         */
+        std::optional<errors::SourceLocation> getThrownAt() const
+        {
+            std::lock_guard<std::mutex> lock(promiseMutex);
+            return thrownAt;
         }
 
         /**
