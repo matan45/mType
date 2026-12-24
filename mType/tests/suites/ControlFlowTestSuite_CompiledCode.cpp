@@ -29,5 +29,7 @@ namespace tests::testSuite
                                   passPath + "jitShapeGlobalArrayInLoop.mt");
         addOutputVerificationTest("MYT-738 Compiled Loop With Calls In A Branch",
                                   passPath + "jitShapeCallsInBranch.mt");
+        addOutputVerificationTest("MYT-738 Throw Out Of A Compiled Loop",
+                                  passPath + "jitThrowFromCompiledLoop.mt");
     }
 }

@@ -57,11 +57,7 @@ namespace vm::jit
             // doesn't yet replay it; an OSR'd async function with an early
             // return still falls through. Re-enable once the OSR push
             // helper grows a promise-wrap variant.
-            // MYT-625: THROW compiles in function JIT only. An OSR exit with a
-            // pending exception rethrows before the loop's locals are written
-            // back, so a catch in the same frame would see stale locals.
-            if (instr.opcode == OpCode::CREATE_PROMISE_RETURN_VALUE ||
-                instr.opcode == OpCode::THROW)
+            if (instr.opcode == OpCode::CREATE_PROMISE_RETURN_VALUE)
             {
                 if (outOpcode) *outOpcode = instr.opcode;
                 return false;
