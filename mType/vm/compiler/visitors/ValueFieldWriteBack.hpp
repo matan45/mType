@@ -124,11 +124,6 @@ namespace vm::compiler::visitors
         // Field `field` of `owner` (null: of the class the code is in, or a
         // `Class::field` name) is final.
         bool isFinalField(ast::ASTNode* owner, const std::string& field) const;
-        // A local slot of the current frame that no source name reaches
-        // (frame-relative). Released again, last one first, by
-        // releaseTemporary.
-        size_t declareTemporary(const std::string& name);
-        void releaseTemporary(const std::string& name);
         // emitReplace for `array[index]`: both are evaluated once.
         void emitReplaceElement(ast::IndexAccessNode* element, const Emit& emitChanged, ast::ASTNode* site);
         // Replaces the value object `target` denotes by what `emitChanged`

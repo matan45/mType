@@ -11,6 +11,9 @@
 #include "../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "TestFixtures.hpp"
 
+#include <set>
+#include <string>
+
 namespace mtype::lsp::test {
 
 namespace {
@@ -237,6 +240,34 @@ void AstPositionIndexTestSuite::registerTests(LspTestHarness& harness) {
         auto target = analysis::memberAtCursor(doc->environment, doc->ast, toks, 5, 4, "count");
         require(target.has_value() && target->isField && !target->fromSuper && target->receiverType == "Foo",
             "memberAtCursor types the write's receiver (and isn't fooled by the compound's synthesized read)");
+    });
+
+    // The tree of `t += v` is that of `t = t + v` with one node for both t.
+    harness.addTest("walkAst visits the target of a compound assignment once", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Foo {\n"
+            "    public int count;\n"
+            "    public int[] cells;\n"
+            "}\n"
+            "function f(): Foo { return new Foo(); }\n"
+            "function i(): int { return 0; }\n"
+            "f().count += i();\n"
+            "f().cells[i()] -= 1;\n"
+            "f().cells[i()] = i();\n");
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+
+        std::set<const ast::ASTNode*> nodes;
+        int visits = 0;
+        int calls = 0;
+        walkAst(doc->ast, [&](const ast::ASTNode* n) {
+            nodes.insert(n);
+            ++visits;
+            if (dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(n)) ++calls;
+            return false;
+        });
+        require(visits == static_cast<int>(nodes.size()), "no node is visited twice");
+        require(calls == 7, "seven calls are written, got " + std::to_string(calls));
     });
 
     harness.addTest("MYT-497 findSuperFieldAt matches super.f reads and writes", []() {

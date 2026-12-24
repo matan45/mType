@@ -24,6 +24,8 @@
 
 namespace vm::compiler::visitors
 {
+    class CaseSubject;
+
     /**
      * Compiles control flow nodes to bytecode
      * Handles: if, while, do-while, for, foreach, switch, break, continue
@@ -59,14 +61,17 @@ namespace vm::compiler::visitors
         void compileCaseBody(ast::ASTNode* caseNode);
 
         // Switch lowering (ControlFlowCompiler_Switch.cpp).
-        void validateCaseLabels(ast::SwitchNode* node) const;
         void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);
         size_t emitStringSwitchTable(ast::SwitchNode* node, size_t stringCaseCount,
                                      std::vector<size_t>& targetOperandByCase, size_t& defaultCaseIndex);
         void compileValueSwitch(ast::SwitchNode* node);
-        size_t storeSwitchValue(ast::SwitchNode* node);
-        std::vector<size_t> emitCaseComparisons(ast::SwitchNode* node, size_t switchValueSlot,
+        std::vector<size_t> emitCaseComparisons(ast::SwitchNode* node, const CaseSubject& subject,
                                                 size_t& defaultCaseIndex);
+
+        // Match lowering (ControlFlowCompiler_Match.cpp).
+        void compileMatchCases(ast::MatchNode* node);
+        void emitPatternTest(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
+        void compileMatchBody(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
 
         // MYT-382/MYT-384: a `break` at the current compile point binds to the
         // INNERMOST breakable construct. Returns true iff such a break exits the

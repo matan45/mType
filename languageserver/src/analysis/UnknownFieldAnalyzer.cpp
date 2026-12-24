@@ -169,7 +169,7 @@ private:
         report(errors::FieldNotFoundException(field, name, location));
     }
 
-    // An access is a node of its own on each side of `a.f += 1`.
+    // An access is a node of its own on each side of `C::f += 1`.
     template <typename Error>
     void report(const Error& error) {
         auto diagnostic = diagnostics::fromException(error);

@@ -1,0 +1,19 @@
+Int: one two other two
+Int?: two other
+case null: null two other
+Bool: yes no
+Float: one and a half two other
+String: wanted b other
+String literals: a b other
+boxed label: one two three other
+mixed labels: boxed plain seven other
+2.0 is 2
+2 is 2.0
+2 is Float 2.0
+3
+subject label1 label3 
+inner outer through
+lambda one
+element
+field
+null field
