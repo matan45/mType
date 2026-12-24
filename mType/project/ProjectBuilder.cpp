@@ -1,6 +1,7 @@
 #include "ProjectBuilder.hpp"
 #include <cstddef>
 #include <filesystem>
+#include "../services/ParsedFiles.hpp"
 
 namespace project
 {
@@ -38,6 +39,7 @@ namespace project
         }
 
         ensureOutputDirectories(config, sourceFiles);
+        parsedFiles = std::make_shared<services::ParsedFiles>();
 
         for (size_t i = 0; i < total; ++i)
         {
@@ -66,6 +68,7 @@ namespace project
             }
         }
 
+        parsedFiles.reset();
         auto endTime = std::chrono::steady_clock::now();
         result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 

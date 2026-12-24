@@ -129,7 +129,7 @@ namespace project
 
             interpreter.compileToFile(sourcePath, outputPath,
                                       absoluteSearchPaths,
-                                      mergedAliases(config, workspaceAliases));
+                                      mergedAliases(config, workspaceAliases), parsedFiles);
             return true;
         }
         catch (const std::exception& e)
