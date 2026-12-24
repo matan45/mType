@@ -1130,6 +1130,10 @@ namespace tests::testSuite
                         passPath + "hundredAncestors.mt");
         addMtcRoundTripTest("MYT-742 A Class With 100 Ancestors (.mtc)",
                         passPath + "hundredAncestors.mt");
+        addTestFromFile("MYT-742 Each Arity Of An Abstract Method Needs An Implementation",
+                        errorPath + "abstractOverloadLeftOut.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Concrete class 'Half' must implement all abstract methods: scale");
         addOutputVerificationTest("MYT-742 Names That Grow Are No Circle",
                         passPath + "growingClassNames.mt");
         addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",

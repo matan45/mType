@@ -1,7 +1,7 @@
 #include "ClassRegistrar.hpp"
+#include "../../../analysis/AbstractMethodCheck.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
-#include "../../../errors/AbstractClassException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
 #include "../../../constants/SecurityConstants.hpp"
@@ -64,18 +64,11 @@ namespace vm::compiler::registration
         if (classDef->getParentClass()) {
             ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
         }
-        if (classDef->isAbstract()) return;
 
-        const auto unimplemented = classDef->getUnimplementedAbstractMethods();
-        if (unimplemented.empty()) return;
-        std::string methodList;
-        for (const auto& method : unimplemented) {
-            methodList += (methodList.empty() ? "" : ", ") + method;
-        }
-        const std::string problem = classNode->hasParentClass() ? "' must implement all abstract methods: "
-                                                                : "' cannot have abstract methods: ";
-        throw errors::AbstractClassException("Concrete class '" + className + problem + methodList,
-                                             classNode->getLocation());
+        ::analysis::AbstractMethodCheck::ClassChain chain{classDef};
+        const auto ancestors = classDef->getInheritanceChain();
+        chain.insert(chain.end(), ancestors.begin(), ancestors.end());
+        if (const auto error = ::analysis::AbstractMethodCheck::check(chain, classNode->getLocation())) throw *error;
     }
 
     void ClassRegistrar::checkCircularInheritance(

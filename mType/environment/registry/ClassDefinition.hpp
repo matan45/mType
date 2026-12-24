@@ -102,7 +102,6 @@ namespace runtimeTypes::klass
 
         // NEW: Value class modifier for value types (copy semantics, lightweight)
         bool valueClass;
-        std::unordered_set<std::string> abstractMethods; // Track which methods are abstract
 
         // NEW: Annotations for this class
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
@@ -447,16 +446,6 @@ namespace runtimeTypes::klass
         // NEW: Value class modifier methods
         bool isValueClass() const { return valueClass; }
         void setValueClass(bool isValue) { valueClass = isValue; }
-
-        // Abstract method management
-        void addAbstractMethod(const std::string& methodName) { abstractMethods.insert(methodName); }
-        void removeAbstractMethod(const std::string& methodName) { abstractMethods.erase(methodName); }
-        bool isMethodAbstract(const std::string& methodName) const { return abstractMethods.count(methodName) > 0; }
-        const std::unordered_set<std::string>& getAbstractMethods() const { return abstractMethods; }
-
-        // Check if all abstract methods from parent are implemented
-        std::vector<std::string> getUnimplementedAbstractMethods() const;
-        bool hasAllAbstractMethodsImplemented() const;
 
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const
