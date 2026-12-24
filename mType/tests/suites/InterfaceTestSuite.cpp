@@ -349,6 +349,10 @@ namespace tests::testSuite
                         passPath + "deepAndWideInterfaces.mt");
         addMtcRoundTripTest("MYT-742 Deep And Wide Interfaces (.mtc)",
                         passPath + "deepAndWideInterfaces.mt");
+        addTestFromFile("MYT-742 A Method Of An Interface Far Up Is Missing",
+                        errorPath + "missingMethodFarUp.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingMethodFarUp.mt:44:7: Class 'Leaf' must implement method 'top' from interface 'Far0' (via 'Far40')");
         addTestFromFile("MYT-742 Interface Inheritance Too Deep",
                         errorPath + "inheritanceTooDeep.mt",
                         TestType::ERROR_EXPECTED,

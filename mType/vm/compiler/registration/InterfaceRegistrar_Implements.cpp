@@ -3,6 +3,7 @@
 #include <optional>
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../types/SupertypeProjector.hpp"
@@ -25,10 +26,7 @@ namespace vm::compiler::registration
 {
     namespace
     {
-        // Interface hierarchies are cycle-checked at registration; this only
-        // guards definitions loaded from bytecode.
-        constexpr int kMaxInterfaceClosureDepth = 20;
-        constexpr int kMaxClassChainDepth = 100;
+        using constants::security::MAX_INHERITANCE_DEPTH;
 
         // Removes spaces so "Function<String, Bool>" equals "Function<String,Bool>".
         std::string normalizeTypeString(const std::string& typeStr)
@@ -136,7 +134,7 @@ namespace vm::compiler::registration
                              const std::string& methodName)
         {
             size_t count = 0;
-            for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
+            for (size_t depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
             {
                 count += current->getAllInstanceMethodOverloads(methodName).size() +
                          current->getAllStaticMethodOverloads(methodName).size();
@@ -224,10 +222,10 @@ namespace vm::compiler::registration
         const RequiredInterface& node,
         std::vector<RequiredInterface>& out,
         std::unordered_set<std::string>& seen,
-        int depth
+        size_t depth
     ) const
     {
-        if (depth >= kMaxInterfaceClosureDepth) return;
+        if (depth >= MAX_INHERITANCE_DEPTH) return;
 
         auto interfaceRegistry = environment->getInterfaceRegistry();
         const types::SupertypeProjector projector(*environment);
@@ -262,7 +260,7 @@ namespace vm::compiler::registration
     {
         ImplementingMethod found;
         ClassDefPtr current = classDef;
-        for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
+        for (size_t depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
         {
             if (auto method = ownOverload(*current, methodName, arity)) {
                 found.method = method;

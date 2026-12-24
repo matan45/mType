@@ -249,3 +249,11 @@ print(diamond.top());
 Left0 top = diamond;
 print(top.top());
 print(diamond isClassOf Right7);
+
+// An overloaded call looks for the way from Left20 up to each parameter type:
+// there are 2^20 of them, and it used to try them all.
+class Taker {
+    public function take(Left0 x): string { return "Left0 " + x.top(); }
+    public function take(Deep0 x): string { return "Deep0"; }
+}
+print(new Taker().take(diamond));

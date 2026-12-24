@@ -1144,6 +1144,10 @@ namespace tests::testSuite
                         passPath + "hundredAncestors.mt");
         addMtcRoundTripTest("MYT-742 A Class With 100 Ancestors (.mtc)",
                         passPath + "hundredAncestors.mt");
+        addOutputVerificationTest("MYT-742 Super Members And Supertypes Far Up",
+                        passPath + "superFarUp.mt");
+        addMtcRoundTripTest("MYT-742 Super Members And Supertypes Far Up (.mtc)",
+                        passPath + "superFarUp.mt");
         addOutputVerificationTest("MYT-742 Fields Without An Initializer In Compiled Code",
                         passPath + "defaultFieldsCompiled.mt");
         addMtcRoundTripTest("MYT-742 Fields Without An Initializer In Compiled Code (.mtc)",
