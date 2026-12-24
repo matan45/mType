@@ -21,5 +21,7 @@ namespace tests::testSuite
                                   passPath + "jitArrayLengthAfterReassign.mt");
         addOutputVerificationTest("MYT-738 Compiled Loop With A Chain Of Conditions",
                                   passPath + "jitShapeOrChainInLoop.mt");
+        addOutputVerificationTest("MYT-738 Compiled Loop With Several Returns Of Objects",
+                                  passPath + "jitEarlyBoxedReturns.mt");
     }
 }

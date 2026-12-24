@@ -34,15 +34,6 @@ namespace vm::jit
                 return false;
             }
         }
-        // MYT-291 follow-up: JsonNode::parseObject exposed a second unsafe
-        // function-level shape: a regular loop with several boxed early
-        // RETURN_VALUE exits returning the same object local. Until the
-        // boxed-return cleanup/codegen path is fixed, keep these functions
-        // in the VM. Primitive return loops are unaffected.
-        if (!isPrimitiveOrVoidReturnType(meta.returnType) &&
-            endOffset > meta.startOffset &&
-            hasUnsafeEarlyBoxedReturnLoopShape(program, meta.startOffset, endOffset - 1))
-            return false;
         // MYT-308: heap helpers over global arrays can crash in emitted
         // function JIT code on Windows. heapPush has a dead-store sentinel
         // (`i = 0; i = -1`), while heapPop has the same global-array loop
