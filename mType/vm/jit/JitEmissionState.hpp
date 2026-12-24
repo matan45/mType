@@ -1,6 +1,8 @@
 #pragma once
 #include "SlotType.hpp"
+#include "JitFrameExtent.hpp"
 #include "JitJoinState.hpp"
+#include "JitOperandDepth.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "JitContext.hpp"
@@ -92,7 +94,7 @@ namespace vm::jit
         size_t localCount;
         size_t localStride;
 
-        int stackDepth = 0;
+        JitOperandDepth stackDepth;
         std::vector<SlotType> slotTypes;
         // MYT-211: per-stack-slot hint cache, sized in lockstep with stackDepth.
         // Only populated when !usesBoxedTypes; in boxed mode left empty so all
@@ -246,6 +248,8 @@ namespace vm::jit
         bool isAsyncFunction = false;
         // OSR only: leaves the loop for the interpreter at a bytecode offset.
         const ExitHandler* osrExit = nullptr;
+        // What the frame is cut down to once the body is emitted.
+        JitFrameExtent frameExtent;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -492,9 +496,8 @@ namespace vm::jit
         const bytecode::BytecodeProgram& program,
         size_t startOffset, size_t endOffset);
 
-    void emitMemoryInit(asmjit::x86::Compiler& cc,
-                        asmjit::x86::Gp localsBase, size_t localCount,
-                        asmjit::x86::Gp boxedBase, size_t boxedCount);
+    void emitMemoryInit(asmjit::x86::Compiler& cc, JitFrameExtent& extent,
+                        asmjit::x86::Gp localsBase, asmjit::x86::Gp boxedBase);
 
     bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
                           JitCodeCache& codeCache, uint32_t programId, const std::string& key,

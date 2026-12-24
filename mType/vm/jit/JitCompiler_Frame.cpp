@@ -26,6 +26,7 @@ namespace vm::jit
             size_t localCount;
             size_t localStride;
             std::unordered_map<size_t, SlotType> localTypes;
+            JitFrameExtent extent;
         };
 
         // Replaces the previous 7 by-pointer counter params on emitFunctionBody.
@@ -199,12 +200,16 @@ namespace vm::jit
             Mem stackArea = cc.new_stack(MAX_OP_STACK * 8, 8);
             Gp stackBase = cc.new_gp64("stackBase");
             cc.lea(stackBase, stackArea);
+            JitFrameExtent extent(localCount, localStride);
+            extent.setLocals(localsArea, localsBase);
+            extent.setOperands(stackArea, stackBase);
 
             Gp boxedBase = cc.new_gp64("boxedBase");
             if (usesBoxedTypes)
             {
                 Mem boxedArea = cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8);
                 cc.lea(boxedBase, boxedArea);
+                extent.setBoxed(boxedArea, boxedBase);
             }
 
             Gp progPtr = cc.new_gp64("progPtr");
@@ -215,11 +220,11 @@ namespace vm::jit
             // slack) so an inlined callee's locals area starts in a clean
             // state — no destructor calls on uninitialised shared_ptr bytes.
             if (usesBoxedTypes)
-                emitMemoryInit(cc, localsBase, reservedLocals, boxedBase, MAX_OP_STACK);
+                emitMemoryInit(cc, extent, localsBase, boxedBase);
 
             std::unordered_map<size_t, SlotType> localTypes;
             return {localsBase, stackBase, boxedBase, progPtr,
-                    usesBoxedTypes, localCount, localStride, std::move(localTypes)};
+                    usesBoxedTypes, localCount, localStride, std::move(localTypes), std::move(extent)};
         }
 
         void emitCodegenLoop(JitEmissionState& s,
@@ -273,7 +278,7 @@ namespace vm::jit
             JitEmissionState s{cc, ctxPtr, frame.localsBase, frame.stackBase,
                                frame.boxedBase, frame.progPtr,
                                frame.usesBoxedTypes, frame.localCount, frame.localStride,
-                               0, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
+                               /*stackDepth=*/{}, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
                                /*invariantFloatLocals=*/{}, frame.localTypes, false,
                                OSRBailoutReason::NONE, 0,
                                0, labels, program,
@@ -291,6 +296,7 @@ namespace vm::jit
             s.selfDirectCalls = metrics.selfDirectCalls;
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
             s.joinFacts = &joinFacts;
+            s.frameExtent = std::move(frame.extent);
             s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset + instrCount);
             s.returnsVoid = funcMeta.returnType == "void";
             s.isAsyncFunction = funcMeta.isAsync;
@@ -345,7 +351,7 @@ namespace vm::jit
                 emitCleanup(s);
                 cc.ret();
             }
-            return true;
+            return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()));
         }
     }
 

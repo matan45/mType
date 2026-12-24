@@ -18,5 +18,6 @@ namespace tests::testSuite
         void setupTests() override;
     private:
         void setupMyt646Tests();  // IntegrationTestSuite_Myt646.cpp
+        void setupMyt745Tests();  // IntegrationTestSuite_Myt745.cpp
     };
 }
