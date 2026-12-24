@@ -15,5 +15,7 @@ namespace tests::testSuite
                                   passPath + "jitForEachSubclassOfArrayList.mt");
         addOutputVerificationTest("MYT-738 Static Fields In Inlined Callees",
                                   passPath + "jitStaticFieldInInlinedCallee.mt");
+        addOutputVerificationTest("MYT-738 Boxed Ints And Bools As Indexes, Sizes And Conditions",
+                                  passPath + "jitBoxedValueAsRawOperand.mt");
     }
 }

@@ -349,6 +349,11 @@ namespace vm::jit
     void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
                            SlotType type, SlotType targetType);
+    // MYT-738: the int or the bool in an operand slot, whatever the slot's
+    // type. The payload of a BOXED slot is in its Value only; it is also left
+    // in stackBase, where the target of a short-circuit jump reads a BOOL.
+    asmjit::x86::Gp emitOperandPayload(JitEmissionState& s, int stackIdx,
+                                       SlotType type, SlotType targetType);
     void emitBoxOrCopy(JitEmissionState& s, asmjit::x86::Gp destAddr,
                        int stackOff, SlotType type);
     SlotType popType(JitEmissionState& s);

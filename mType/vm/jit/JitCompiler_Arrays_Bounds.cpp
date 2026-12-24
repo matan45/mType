@@ -17,11 +17,8 @@ namespace vm::jit::detail
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t fieldNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
+        Gp idx = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
         popType(s);
-        popType(s);
-
-        Gp idx = cc.new_gp64();
-        cc.mov(idx, Mem(s.stackBase, (s.stackDepth - 1) * 8));
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
         Gp dest = cc.new_gp64();
@@ -73,13 +70,11 @@ namespace vm::jit::detail
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t fieldNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         SlotType valType = popType(s);
-        popType(s);
+        SlotType indexType = popType(s);
         popType(s);
 
         Gp newValAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
-
-        Gp idx = cc.new_gp64();
-        cc.mov(idx, Mem(s.stackBase, (s.stackDepth - 2) * 8));
+        Gp idx = emitOperandPayload(s, s.stackDepth - 2, indexType, SlotType::INT);
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 3) * valueSize)));
         Gp pPtr = cc.new_gp64();

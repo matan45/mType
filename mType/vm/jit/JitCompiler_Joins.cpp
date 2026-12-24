@@ -218,8 +218,8 @@ namespace vm::jit
     void noteShortCircuitJump(JitEmissionState& s, size_t target)
     {
         if (s.slotTypes.empty()) return;
-        // Whatever the condition is typed as, the branch reads it from
-        // stackBase, where a boxed bool is mirrored.
+        // Whatever the condition is typed as, emitOperandPayload has left it in
+        // stackBase, where the target reads it.
         const SlotType condition = std::exchange(s.slotTypes.back(), SlotType::BOOL);
         recordJump(s, target, true);
         s.slotTypes.back() = condition;
