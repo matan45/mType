@@ -639,6 +639,18 @@ namespace tests::testSuite
                         errorPath + "matchPatternTypeArguments.mt", TestType::ERROR_EXPECTED,
                         "matchPatternTypeArguments.mt:8:17: A type pattern takes no type arguments");
 
+        // A case without a break runs into the next one, also for the check that every path returns.
+        addOutputVerificationTest("Switch Whose Every Path Returns",
+                        passPath + "switchEveryPathReturns.mt");
+        addMtcRoundTripTest("Switch Whose Every Path Returns (.mtc)",
+                        passPath + "switchEveryPathReturns.mt");
+        addTestFromFile("Switch That A Break Leaves Before The Return",
+                        errorPath + "switchBreakSkipsReturn.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+        addTestFromFile("Switch Whose Last Case Does Not Return",
+                        errorPath + "switchLastCaseFallsOut.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+
         addDuplicateCaseTests();
     }
 
