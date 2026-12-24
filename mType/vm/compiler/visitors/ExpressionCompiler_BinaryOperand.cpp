@@ -1,25 +1,26 @@
 #include "ExpressionCompiler.hpp"
-#include <cstddef>
-#include <cstdint>
-#include "../../bytecode/OpCode.hpp"
+#include "BoxUnboxing.hpp"
 #include "NumericWidening.hpp"
+#include "../types/BoxOperatorPlan.hpp"
 
 namespace vm::compiler::visitors
 {
-    // Converts one operand, just compiled, of a non-overloaded binary operator. A box operand
-    // may be unboxed (types::BoxOperatorPlan::unboxedOperand). MYT-606: in a comparison or
-    // + - * /, an int operand facing a float is widened; MYT-609: so is one
-    // unboxed from Int.
+    // Converts one operand, just compiled, of a binary operator that is not a
+    // box call. A box may be unboxed (types::BoxOperatorPlan::unboxedOperand);
+    // in `==` and `!=` null stays null. MYT-606: in a comparison or + - * /,
+    // an int operand facing a float is widened; MYT-609: so is one unboxed from
+    // Int (INT_TO_FLOAT leaves null alone).
     void ExpressionCompiler::convertBinaryOperand(ast::ASTNode* operand, value::ValueType type,
                                                   value::ValueType compiled, value::ValueType otherCompiled,
                                                   token::TokenType op)
     {
-        if (compiled != type)
+        if (compiled != type && types::BoxOperatorPlan::isEquality(op))
         {
-            size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                         static_cast<uint64_t>(getValueIndex),
-                                         0u, operand);
+            BoxUnboxing::emitGetValueOrNull(ctx, operand);
+        }
+        else if (compiled != type)
+        {
+            BoxUnboxing::emitGetValue(ctx, operand);
         }
 
         if (NumericWidening::widensMixedOperands(op) && compiled == value::ValueType::INT &&

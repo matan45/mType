@@ -68,8 +68,6 @@ namespace vm::compiler::types
             case Op::MULTIPLY: return "multiply";
             case Op::DIVIDE: return "divide";
             case Op::MODULO: return "modulo";
-            case Op::EQUALS:
-            case Op::NOT_EQUALS: return "equals";  // `!=` negates the call
             case Op::LESS: return "lessThan";
             case Op::LESS_EQUALS: return "lessThanOrEqual";
             case Op::GREATER: return "greaterThan";
@@ -83,11 +81,6 @@ namespace vm::compiler::types
             return op == Op::LESS || op == Op::GREATER || op == Op::LESS_EQUALS || op == Op::GREATER_EQUALS;
         }
 
-        bool isEquality(Op op)
-        {
-            return op == Op::EQUALS || op == Op::NOT_EQUALS;
-        }
-
         bool isArithmetic(Op op)
         {
             return op == Op::PLUS || op == Op::MINUS || op == Op::MULTIPLY || op == Op::DIVIDE || op == Op::MODULO;
@@ -99,6 +92,11 @@ namespace vm::compiler::types
             if (className == "Float") return value::ValueType::FLOAT;
             return value::ValueType::VOID;
         }
+    }
+
+    bool BoxOperatorPlan::isEquality(token::TokenType op)
+    {
+        return op == Op::EQUALS || op == Op::NOT_EQUALS;
     }
 
     std::optional<BoxOperatorPlan> BoxOperatorPlan::of(const TypeInferenceEngine& inference,

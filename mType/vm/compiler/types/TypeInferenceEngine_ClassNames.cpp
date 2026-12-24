@@ -337,12 +337,6 @@ namespace vm::compiler::types
             return "";
         }
 
-        // equals() returns primitive bool, not a Bool object
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS)
-        {
-            return "";
-        }
-
         if (op == token::TokenType::LESS || op == token::TokenType::GREATER ||
             op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS)
         {

@@ -347,7 +347,6 @@ namespace vm::compiler::types
             std::string& outLeftClassName) const;
 
         // Per-operator-category helpers for inferBinaryOperationType
-        value::ValueType inferOverloadedBinaryType(token::TokenType op) const;
         value::ValueType inferArithmeticBinaryType(
             token::TokenType op,
             value::ValueType leftType,

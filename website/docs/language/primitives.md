@@ -63,6 +63,17 @@ print(boxed.compareTo(new Int(10)));  // 1 (greater)
 
 `Int`, `Float`, and `Bool` provide `getValue()`, comparison, and arithmetic methods. `Bool` adds `and`, `or`, `xor`, `not`. `Float` adds `lessThan`, `greaterThan`, and `toInt`.
 
+A box can be `null` when its type says so (`Int?`). `==` and `!=` take null like any other value: null equals only null, whichever side it is on.
+
+```mtype
+import * from "lib/primitives/Int.mt";
+
+Int? count = null;
+print(count == 2);      // false
+print(count != 2);      // true
+print(count == null);   // true
+```
+
 ## `Box<T>`
 
 A generic single-slot holder for any class type. A type argument is a class, so a primitive goes in as its wrapper (`Box<string>` is a compile error):

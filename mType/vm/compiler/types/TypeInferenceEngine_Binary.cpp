@@ -34,24 +34,6 @@ namespace vm::compiler::types
         return true;
     }
 
-    value::ValueType TypeInferenceEngine::inferOverloadedBinaryType(token::TokenType op) const
-    {
-        // equals() returns primitive bool by Object-interface contract
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS)
-        {
-            return value::ValueType::BOOL;
-        }
-
-        // lessThan/greaterThan etc. return Bool objects
-        if (op == token::TokenType::LESS || op == token::TokenType::GREATER ||
-            op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS)
-        {
-            return value::ValueType::OBJECT;
-        }
-
-        return value::ValueType::OBJECT;
-    }
-
     value::ValueType TypeInferenceEngine::inferArithmeticBinaryType(
         token::TokenType op,
         value::ValueType leftType,
@@ -104,7 +86,7 @@ namespace vm::compiler::types
         std::string leftClassName;
         if (tryBinaryOperatorOverload(binOp, leftType, rightType, leftClassName))
         {
-            return inferOverloadedBinaryType(op);
+            return value::ValueType::OBJECT;  // a box's method returns a box
         }
 
         // MYT-612: a box operand the compiler unboxes counts as its primitive
