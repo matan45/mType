@@ -175,25 +175,23 @@ namespace vm::jit
     // The receiver's class has a cached field index at this site, or nullptr.
     // The hit path of both helpers: nothing on it throws, so it runs before
     // their try blocks and costs what it did before they returned a status.
-    static const ic::FieldICEntry* cachedFieldEntry(const value::Value* object, JitContext* ctx,
-                                                    size_t bytecodeOffset)
+    static const ic::FieldICEntry* cachedFieldEntry(const value::Value* object, const ic::FieldInlineCache* cache)
     {
         using namespace vm::jit::ic;
-        if (!ctx->icTable || !value::isAnyObject(*object))
+        if (!cache || !value::isAnyObject(*object))
             return nullptr;
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
-        if (cache.state != ICState::MONOMORPHIC && cache.state != ICState::POLYMORPHIC)
+        if (cache->state != ICState::MONOMORPHIC && cache->state != ICState::POLYMORPHIC)
             return nullptr;
         const FieldICEntry* entry =
-            cache.lookup(value::asObjectInstanceRaw(*object)->getClassDefinitionRaw());
+            cache->lookup(value::asObjectInstanceRaw(*object)->getClassDefinitionRaw());
         return (entry && entry->fieldIndex != SIZE_MAX) ? entry : nullptr;
     }
 
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex)
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache)
     {
-        if (const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset))
+        if (const auto* entry = cachedFieldEntry(object, cache))
         {
             auto* instance = value::asObjectInstanceRaw(*object);
             if (!instance->hasFieldVector())
@@ -328,10 +326,10 @@ namespace vm::jit
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex)
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache)
     {
         // MYT-632: a final entry's check can throw: it takes the path below.
-        const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset);
+        const auto* entry = cachedFieldEntry(object, cache);
         if (entry && !entry->isFinal)
         {
             auto* instance = value::asObjectInstanceRaw(*object);

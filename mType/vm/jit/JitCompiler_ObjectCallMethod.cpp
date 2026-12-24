@@ -91,13 +91,19 @@ namespace vm::jit
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
+        auto* siteCache = s.typeFeedback
+            ? &s.typeFeedback->getICTable().getMethodIC(s.program.siteKey(s.currentIP)) : nullptr;
+        Gp cacheReg = cc.new_gp64();
+        cc.mov(cacheReg, reinterpret_cast<uint64_t>(siteCache));
+
         InvokeNode* callInv;
         cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_method_ic),
-                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t>());
+                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t, void*>());
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, ipReg);
         callInv->set_arg(2, miReg);
         callInv->set_arg(3, acReg);
+        callInv->set_arg(4, cacheReg);
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 

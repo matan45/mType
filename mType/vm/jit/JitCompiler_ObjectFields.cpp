@@ -44,6 +44,17 @@ namespace vm::jit
         return emitPushStringOpImpl(s, instr);
     }
 
+    // The address of the site's field cache: the helpers read it on every
+    // access, so the code does not look the site up in the table each time.
+    static Gp emitFieldCacheAddr(JitEmissionState& s)
+    {
+        const auto* cache = s.typeFeedback
+            ? &s.typeFeedback->getICTable().getFieldIC(s.program.siteKey(s.currentIP)) : nullptr;
+        Gp reg = s.cc.new_gp64();
+        s.cc.mov(reg, reinterpret_cast<uint64_t>(cache));
+        return reg;
+    }
+
     // Helper-call slow path for GET_FIELD. Used both by emitGetFieldOp (when
     // the inline IC path can't fire) and as the fall-through tail of
     // tryEmitInlinedFieldGet on shape miss / null data pointer / non-primitive
@@ -63,15 +74,17 @@ namespace vm::jit
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(fieldNameIndex));
+        Gp cacheAddr = emitFieldCacheAddr(s);
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_get_field_ic),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*,
-                      JitContext*, size_t, uint32_t>());
+                      JitContext*, size_t, uint32_t, const void*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, objAddr);
         inv->set_arg(2, s.ctxPtr);
         inv->set_arg(3, ipReg);
         inv->set_arg(4, idx);
+        inv->set_arg(5, cacheAddr);
         // MYT-611: a null or non-object receiver leaves the compiled code
         // with the interpreter's error pending.
         Gp status = cc.new_gp64();
@@ -273,17 +286,19 @@ namespace vm::jit
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(fieldNameIndex));
+        Gp cacheAddr = emitFieldCacheAddr(s);
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_set_field_ic),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*,
                       const value::Value*,
-                      JitContext*, size_t, uint32_t>());
+                      JitContext*, size_t, uint32_t, const void*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, objAddr);
         inv->set_arg(2, newValAddr);
         inv->set_arg(3, s.ctxPtr);
         inv->set_arg(4, ipReg);
         inv->set_arg(5, idx);
+        inv->set_arg(6, cacheAddr);
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);  // MYT-611: as the field read

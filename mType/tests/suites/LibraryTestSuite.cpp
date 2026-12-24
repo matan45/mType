@@ -167,6 +167,7 @@ namespace tests::testSuite
         setupWaitTests();
         setupGenericArgumentTests();
         setupSharedProgramTests();
+        setupCachedSiteTests();
         setupAsyncUnloadTests();
         setupLoadInitializerTests();
         setupKindClashTests();

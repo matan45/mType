@@ -8,6 +8,12 @@
 
 namespace vm::jit
 {
+    namespace ic
+    {
+        struct FieldInlineCache;
+        struct MethodInlineCache;
+    }
+
     // GC safepoint polling counter. JIT-emitted code (JUMP_BACK back-edge,
     // self-recursive tail call) inlines the inc + threshold check and only
     // invokes jit_gc_safepoint() once per gc::config::GC_CHECK_INTERVAL
@@ -255,7 +261,8 @@ namespace vm::jit
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
-                             size_t argCount);
+                             size_t argCount,
+                             ic::MethodInlineCache* siteCache);
 
     // MYT-315: direct JIT-to-JIT method dispatch. Called from the JIT emitter
     // after an inline shape guard has matched and the IC entry holds a non-null
@@ -437,14 +444,16 @@ namespace vm::jit
     // and an access violation are the interpreter's exceptions, stored on
     // ctx->pendingException (they used to be thrown through JIT frames, or
     // the receiver was dereferenced unchecked).
+    // `cache` is the site's cache, or null when the code was compiled without
+    // feedback.
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)
