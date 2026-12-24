@@ -61,8 +61,6 @@ namespace vm::compiler::validation
                                           size_t argCount, bool isStatic = false);
 
         // Helper to check if a method exists in an interface or any of its parent interfaces
-        bool hasMethodInInterfaceHierarchy(
-            std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> interfaceDef,
-            const std::string& methodName);
+        bool hasMethodInInterfaceHierarchy(const std::string& interfaceName, const std::string& methodName) const;
     };
 }

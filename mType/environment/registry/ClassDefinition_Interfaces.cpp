@@ -1,6 +1,8 @@
 #include "ClassDefinition.hpp"
 #include "InterfaceRegistry.hpp"
 #include "InterfaceDefinition.hpp"
+#include <unordered_set>
+#include <vector>
 #include "../../types/TypeSubstitutionService.hpp"
 
 namespace runtimeTypes::klass
@@ -55,7 +57,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (current->implementsInterfaceOwnLevel(interfaceName, registry)) {
                 return true;
@@ -86,8 +88,7 @@ namespace runtimeTypes::klass
             }
         }
 
-        std::unordered_set<std::string> visited;
-        return implementsInterfaceTransitive(interfaceName, visited, 0, registry);
+        return registry && extendsThroughInterfaces(interfaceName, *registry);
     }
 
     std::string ClassDefinition::extractBaseTypeName(const std::string& typeName)
@@ -115,68 +116,23 @@ namespace runtimeTypes::klass
         return normalized;
     }
 
-    bool ClassDefinition::checkDirectInterfaceMatch(const std::string& interfaceName,
-                                                     const std::string& implementedInterface,
-                                                     std::unordered_set<std::string>& visited,
-                                                     std::shared_ptr<InterfaceRegistry> registry) const
+    bool ClassDefinition::extendsThroughInterfaces(const std::string& interfaceName,
+                                                   const InterfaceRegistry& registry) const
     {
-        std::string baseImplementedName = extractBaseTypeName(implementedInterface);
-
-        if (visited.find(baseImplementedName) != visited.end()) {
-            return false;
-        }
-
-        visited.insert(baseImplementedName);
-
-        auto interfaceDef = registry->findInterface(baseImplementedName);
-        if (interfaceDef) {
-            const auto& extendedInterfaces = interfaceDef->getExtendedInterfaces();
-            for (const auto& extendedInterface : extendedInterfaces) {
-                std::string baseExtendedName = extractBaseTypeName(extendedInterface);
-
-                if (baseExtendedName == interfaceName) {
-                    visited.erase(baseImplementedName);
-                    return true;
-                }
-
-                auto extendedInterfaceDef = registry->findInterface(baseExtendedName);
-                if (extendedInterfaceDef) {
-                    const auto& furtherExtended = extendedInterfaceDef->getExtendedInterfaces();
-                    for (const auto& furtherInterface : furtherExtended) {
-                        std::string furtherBaseName = extractBaseTypeName(furtherInterface);
-
-                        if (furtherBaseName == interfaceName) {
-                            visited.erase(baseImplementedName);
-                            return true;
-                        }
-                    }
-                }
+        std::vector<std::string> pending(implementedInterfaces);
+        std::unordered_set<std::string> visited;
+        while (!pending.empty())
+        {
+            const std::string name = extractBaseTypeName(pending.back());
+            pending.pop_back();
+            const auto definition = visited.insert(name).second ? registry.findInterface(name) : nullptr;
+            if (!definition) continue;
+            for (const auto& extended : definition->getExtendedInterfaces())
+            {
+                if (extractBaseTypeName(extended) == interfaceName) return true;
+                pending.push_back(extended);
             }
         }
-
-        visited.erase(baseImplementedName);
-        return false;
-    }
-
-    bool ClassDefinition::implementsInterfaceTransitive(const std::string& interfaceName,
-                                                       std::unordered_set<std::string>& visited,
-                                                       int depth,
-                                                       std::shared_ptr<InterfaceRegistry> registry) const
-    {
-        if (depth > MAX_INTERFACE_DEPTH) {
-            return false;
-        }
-
-        if (!registry) {
-            return false;
-        }
-
-        for (const auto& implementedInterface : implementedInterfaces) {
-            if (checkDirectInterfaceMatch(interfaceName, implementedInterface, visited, registry)) {
-                return true;
-            }
-        }
-
         return false;
     }
 

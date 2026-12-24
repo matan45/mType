@@ -96,6 +96,11 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-558 Closed Generic Inherited Member (.mtc)",
                             passPath + "closedGenericInheritedMember.mt");
 
+        addOutputVerificationTest("MYT-742 Members Of A Class With 100 Ancestors",
+                                  passPath + "deepInheritance.mt");
+        addMtcRoundTripTest("MYT-742 Members Of A Class With 100 Ancestors (.mtc)",
+                            passPath + "deepInheritance.mt");
+
         // === MYT-558: identity (AC4) ===
         addOutputVerificationTest("MYT-558 Closed Vs Open Members Distinct",
                                   passPath + "closedVsOpenMembersDistinct.mt");

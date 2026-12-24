@@ -50,6 +50,11 @@ namespace constants
         // most), so the tallest tree takes about 0.75 MB of the 1 MB that is
         // the Windows default.
         constexpr size_t MAX_SYNTAX_TREE_HEIGHT      = 800;
+        // How many ancestors a class (Object included) or an interface (its
+        // longest path of `extends`) can have. The compiler reports more
+        // (InheritanceException::tooDeep) and every walk up the ancestors
+        // stops here, so that none misses one of a program that compiled.
+        constexpr size_t MAX_INHERITANCE_DEPTH       = 100;
         // Above every tree the parser accepts: a backstop for trees that
         // optimizer passes build.
         constexpr size_t MAX_OPTIMIZER_DEPTH         = 1024;

@@ -198,7 +198,7 @@ void registerChainTests(LspTestHarness& harness) {
 
     harness.addTest("walk stops at the depth guard", []() {
         auto classes = std::make_shared<environment::registry::ClassRegistry>();
-        constexpr int kChainLength = 40;
+        constexpr int kChainLength = TypeHierarchy::kMaxDepth + 8;
         for (int i = 0; i < kChainLength; ++i) {
             const std::string parent = i + 1 < kChainLength ? "C" + std::to_string(i + 1) : "";
             classes->registerClass("C" + std::to_string(i), makeClass("C" + std::to_string(i), parent));

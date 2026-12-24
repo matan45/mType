@@ -192,37 +192,6 @@ namespace circularDependency
     }
 
 
-    bool CircularDependencyDetector::validateChain(DependencyType type, const std::vector<std::string>& chain,
-                                                   const std::string& location)
-    {
-        // Check for cycles in the chain
-        std::unordered_set<std::string> seen;
-        for (const auto& item : chain)
-        {
-            if (seen.find(item) != seen.end())
-            {
-                throw TrueCyclicException(type, item, chain, location);
-            }
-            seen.insert(item);
-        }
-
-        // Check depth limit
-        if (static_cast<int>(chain.size()) > config_.getMaxDepth(type))
-        {
-            throw DepthLimitException(type, static_cast<int>(chain.size()), config_.getMaxDepth(type), chain, location);
-        }
-
-        // Check patterns if enabled
-        if (config_.enableEarlyDetection && patternAnalyzer_->detectAnyPattern(chain))
-        {
-            std::string suggestion = patternAnalyzer_->suggestSimplification(chain);
-            throw TrueCyclicException(type, chain.empty() ? "" : chain.back(), chain,
-                                      location + (suggestion.empty() ? "" : "\nSuggestion: " + suggestion));
-        }
-
-        return true;
-    }
-
     std::string CircularDependencyDetector::createCacheKey(DependencyType type,
                                                            const std::vector<std::string>& chain) const
     {

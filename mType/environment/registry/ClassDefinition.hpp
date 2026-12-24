@@ -16,6 +16,7 @@
 #include "../../ast/GenericTypeParameter.hpp"
 #include "../../ast/VisibilityModifier.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "../../constants/SecurityConstants.hpp"
 #include "../../types/UnifiedType.hpp"
 
 namespace vm
@@ -278,6 +279,8 @@ namespace runtimeTypes::klass
 
         // NEW: Inheritance-related methods
         bool isSubclassOf(const std::string& className) const;
+        // More ancestors than the walks up the chain visit.
+        bool isInheritanceTooDeep() const;
 
         // Parent class management
         const std::string& getParentClassName() const { return parentClassName; }
@@ -574,37 +577,28 @@ namespace runtimeTypes::klass
         // MYT-556: last, so the hot fields above keep their offsets.
         DefinitionOrigin origin;
 
-        // Depth protection for interface and class inheritance chains
-        static constexpr int MAX_INTERFACE_DEPTH = 20;
-        static constexpr int MAX_INHERITANCE_DEPTH = 20;
+        // Bounds the walks up the ancestors.
+        static constexpr size_t MAX_INHERITANCE_DEPTH = constants::security::MAX_INHERITANCE_DEPTH;
 
         // Single-level check: this class's own implements-list (normalized +
-        // base-name match) plus transitive interface-extends resolution.
+        // base-name match) plus the interfaces those extend.
         // The public registry overload walks the parent chain over this.
         bool implementsInterfaceOwnLevel(const std::string& interfaceName,
                                          std::shared_ptr<InterfaceRegistry> registry) const;
 
-        // Helper method for transitive interface checking with depth protection
-        // Requires InterfaceRegistry for complete transitive resolution
-        bool implementsInterfaceTransitive(const std::string& interfaceName,
-                                           std::unordered_set<std::string>& visited,
-                                           int depth,
-                                           std::shared_ptr<InterfaceRegistry> registry) const;
+        // An interface of the implements-list extends `interfaceName` (a base
+        // name), directly or not.
+        bool extendsThroughInterfaces(const std::string& interfaceName, const InterfaceRegistry& registry) const;
 
-        // Helper methods for implementsInterfaceTransitive
         static std::string extractBaseTypeName(const std::string& typeName);
         static std::string normalizeGenericTypeName(const std::string& typeName);
-        bool checkDirectInterfaceMatch(const std::string& interfaceName,
-                                       const std::string& implementedInterface,
-                                       std::unordered_set<std::string>& visited,
-                                       std::shared_ptr<InterfaceRegistry> registry) const;
 
         // Template helper for traversing parent class hierarchy
         template <typename Func>
         std::shared_ptr<MethodDefinition> traverseHierarchyForMethod(Func findFunc) const
         {
             auto current = parentClass.lock();
-            int depth = 0;
+            size_t depth = 0;
 
             while (current && depth < MAX_INHERITANCE_DEPTH)
             {

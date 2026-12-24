@@ -447,7 +447,8 @@ namespace tests::testSuite
 
         addTestFromFile("Circular Inheritance Error",
                         errorPath + "circularInheritance.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: B -> A (creates cycle)");
         addTestFromFile("Parent Not Found Error",
                         errorPath + "parentNotFound.mt",
                         TestType::ERROR_EXPECTED);
@@ -1120,7 +1121,17 @@ namespace tests::testSuite
         addTestFromFile("MYT-742 Inheritance Too Deep With The Children First",
                         errorPath + "inheritanceTooDeepChildrenFirst.mt",
                         TestType::ERROR_EXPECTED,
-                        "Inheritance chain exceeds maximum depth");
+                        "Inheritance chain exceeds maximum depth of 100 levels above 'C120'");
+        addTestFromFile("MYT-742 Inheritance Too Deep With The Parents First",
+                        errorPath + "inheritanceTooDeep.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inheritanceTooDeep.mt:102:7: Inheritance chain exceeds maximum depth of 100 levels above 'C100'");
+        addOutputVerificationTest("MYT-742 A Class With 100 Ancestors",
+                        passPath + "hundredAncestors.mt");
+        addMtcRoundTripTest("MYT-742 A Class With 100 Ancestors (.mtc)",
+                        passPath + "hundredAncestors.mt");
+        addOutputVerificationTest("MYT-742 Names That Grow Are No Circle",
+                        passPath + "growingClassNames.mt");
         addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",
                         passPath + "manyFields.mt");
         addMtcRoundTripTest("MYT-742 Equality Of Classes With Many Int Fields (.mtc)",

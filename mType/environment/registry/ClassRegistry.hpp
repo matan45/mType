@@ -43,7 +43,6 @@ namespace environment::registry
         // MYT-719: a class gained its parent after it was registered
         // (ParentRelinker). Virtual so TypeCatalog can drop its subtype cache.
         virtual void onParentsRelinked() {}
-        [[nodiscard]] bool wouldCreateCycle(const std::string& childName, const std::string& parentName) const;
         [[nodiscard]] std::vector<std::shared_ptr<ClassDefinition>> getInheritanceChain(const std::string& className) const;
         [[nodiscard]] std::vector<std::string> getChildClasses(const std::string& parentName) const;
         [[nodiscard]] std::string getParentClass(const std::string& childName) const;

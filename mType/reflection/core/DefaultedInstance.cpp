@@ -29,9 +29,8 @@ namespace reflection
     std::shared_ptr<runtimeTypes::klass::ObjectInstance> DefaultedInstance::create(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
-        constexpr int MAX_DEPTH = 100;
         std::vector<std::shared_ptr<runtimeTypes::klass::ClassDefinition>> hierarchy;
-        for (auto level = classDef; level && hierarchy.size() < MAX_DEPTH; level = level->getParentClass())
+        for (auto level = classDef; level && hierarchy.size() <= constants::security::MAX_INHERITANCE_DEPTH; level = level->getParentClass())
         {
             hierarchy.push_back(level);
         }

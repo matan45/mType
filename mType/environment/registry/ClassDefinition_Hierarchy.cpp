@@ -14,7 +14,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (current->getName() == className) {
@@ -27,6 +27,15 @@ namespace runtimeTypes::klass
         return false;
     }
 
+    bool ClassDefinition::isInheritanceTooDeep() const
+    {
+        size_t ancestors = 0;
+        for (auto current = parentClass.lock(); current; current = current->parentClass.lock()) {
+            if (++ancestors > MAX_INHERITANCE_DEPTH) return true;
+        }
+        return false;
+    }
+
     bool ClassDefinition::hasUnresolvedAncestor() const
     {
         if (!hasParentClass()) {
@@ -34,7 +43,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (!current->hasParentClass()) {
@@ -88,7 +97,7 @@ namespace runtimeTypes::klass
         std::vector<std::shared_ptr<ClassDefinition>> chain;
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             chain.push_back(current);
@@ -170,7 +179,7 @@ namespace runtimeTypes::klass
         std::vector<std::unordered_map<std::string, std::string>> levels;
         std::shared_ptr<ClassDefinition> child;
         for (auto parent = parentClass.lock();
-             parent && levels.size() < static_cast<size_t>(MAX_INHERITANCE_DEPTH); parent = parent->parentClass.lock())
+             parent && levels.size() < MAX_INHERITANCE_DEPTH; parent = parent->parentClass.lock())
         {
             auto bindings = child ? child->parentTypeSubstitutionMap : parentTypeSubstitutionMap;
             if (!levels.empty())

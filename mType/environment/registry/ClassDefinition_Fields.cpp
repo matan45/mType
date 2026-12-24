@@ -102,7 +102,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             field = current->getField(fieldName);
@@ -126,7 +126,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             field = current->getField(fieldName);

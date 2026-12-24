@@ -4,8 +4,9 @@
 #include "../../../errors/AbstractClassException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
+#include "../../../constants/SecurityConstants.hpp"
+#include <cstddef>
 #include <stdexcept>
-#include <unordered_set>
 
 namespace vm::compiler::registration
 {
@@ -57,7 +58,9 @@ namespace vm::compiler::registration
         auto classDef = environment->findClass(className);
         if (!classDef) return;
 
-        if (classNode->hasParentClass()) validateInheritanceDepth(className, classNode->getLocation());
+        if (classDef->isInheritanceTooDeep()) {
+            throw errors::InheritanceException::tooDeep(className, classNode->getLocation());
+        }
         if (classDef->getParentClass()) {
             ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
         }
@@ -81,31 +84,17 @@ namespace vm::compiler::registration
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentDef
     ) const
     {
-        std::unordered_set<std::string> visited;
-        auto currentCheck = parentDef;
-        int depth = 0;
-        while (currentCheck) {
-            std::string checkName = currentCheck->getName();
-            if (depth++ > 100) {
-                throw errors::RuntimeException(
-                    "Circular inheritance loop detected (depth > 100): class '" + className +
-                    "' cannot extend '" + parentClassName + "'"
-                );
-            }
-            if (visited.count(checkName)) {
+        // Each link is checked before it is made, so only this class can close
+        // a circle. A longer one is reported as too deep (checkLinkedClass).
+        size_t level = 0;
+        for (auto current = parentDef; current && level <= constants::security::MAX_INHERITANCE_DEPTH;
+             current = current->getParentClass(), ++level) {
+            if (current->getName() == className) {
                 throw errors::RuntimeException(
                     "Circular inheritance detected: class '" + className +
                     "' cannot extend '" + parentClassName + "'"
                 );
             }
-            if (checkName == className) {
-                throw errors::RuntimeException(
-                    "Circular inheritance detected: class '" + className +
-                    "' cannot extend '" + parentClassName + "'"
-                );
-            }
-            visited.insert(checkName);
-            currentCheck = currentCheck->getParentClass();
         }
     }
 
@@ -126,13 +115,5 @@ namespace vm::compiler::registration
                 location
             );
         }
-    }
-
-    void ClassRegistrar::validateInheritanceDepth(
-        const std::string& className,
-        const ast::SourceLocation& location
-    ) const
-    {
-        inheritanceValidator->validateInheritanceDepth(className, location);
     }
 }

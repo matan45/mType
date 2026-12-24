@@ -17,7 +17,6 @@ namespace vm::compiler::registration
         : environment(environment)
         , program(program)
         , interfaceRegistrar(interfaceRegistrar)
-        , inheritanceValidator(std::make_unique<ClassInheritanceValidator>(environment->getClassRegistry()))
         , typeSubstitutionService(std::make_shared<::types::TypeSubstitutionService>())
         , typeDeclarations(typeDeclarations)
     {
