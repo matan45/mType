@@ -37,6 +37,7 @@
 #include "../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../vm/compiler/analysis/AstChildren.hpp"
+#include "../../token/TokenType.hpp"
 
 namespace optimizer::passes::detail
 {
@@ -259,6 +260,8 @@ namespace optimizer::passes::detail
 
         if (auto* binOp = dynamic_cast<expr::BinaryExpNode*>(node))
         {
+            // `text + p` calls p.toString(), a method call with p as receiver.
+            if (binOp->getOperator() == token::TokenType::PLUS) ctx = Ctx::ESCAPING;
             // Operators produce new values (non-identity-preserving). ctx=ESCAPING
             // inherited here propagates conservatively: if `+ p` appears inside
             // `return ...`, we play it safe and escape p. Promotion still works
