@@ -97,17 +97,16 @@ namespace vm::compiler::types
                 if (!uType) {
                     continue;
                 }
-                const std::string declared = ::types::TypeConversionUtils::stripNullable(uType->toString());
                 if (parentDef->getGenericParameters().empty()) {
-                    return declared;
+                    return ::types::TypeConversionUtils::stripNullable(uType->toString());
                 }
                 // A generic parent's field is seen through this class, as
                 // `this.f` sees it (receiverFieldTypeName): T of Holder<T> is
                 // Engine in `Car extends Holder<Engine>`. A type that still
                 // names a type parameter is unknown, as for `this.f`.
-                const std::string seen = ::types::TypeConversionUtils::stripNullable(
-                    applyReceiverTypeArguments(declared, currentClassNode->getClassName(), parentDef->getName()));
-                return namesOnlyKnownTypes(seen) ? seen : "";
+                const auto seen = typeSeenByCaller({uType->toString(), parentDef->getName(), {}},
+                                                   currentClassNode->getClassName(), {});
+                return seen && namesOnlyKnownTypes(*seen) ? ::types::TypeConversionUtils::stripNullable(*seen) : "";
             }
         }
 
@@ -145,33 +144,21 @@ namespace vm::compiler::types
 
         const auto* funcMetadata = findCallMetadata(funcCall);
 
-        if (funcMetadata && !funcMetadata->returnType.empty()) {
-            if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
-                funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
-                funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
-                // MYT-600: explicit type arguments substitute anywhere in the
-                // return type (`Bx<T>`), and a type parameter left unbound
-                // makes the type unknown instead of leaking "Bx<Item>".
-                std::string returnType = funcMetadata->returnType;
-                if (auto substituted = substituteCallTypeArguments(
-                        returnType, funcMetadata->genericTypeParameters, funcCall->getGenericTypeArguments())) {
-                    returnType = *substituted;
-                }
-                std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-                // Not the parameter's name either: `<A> pick(A a): A` has no
-                // class A to offer, also when the program declares one.
-                if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
-                    return "";
-                }
-                return classNameUnlessPrimitive(resolved);
-            }
+        if (funcMetadata && !funcMetadata->returnType.empty() && funcMetadata->returnType != "object") {
+            // MYT-600: explicit type arguments substitute anywhere in the
+            // return type (`Bx<T>`); a type parameter left unbound makes the
+            // type unknown. It is no class name either: `<A> pick(A a): A`
+            // has no class A to offer, also when the program declares one.
+            const auto seen = typeSeenByCaller({funcMetadata->returnType, "", funcMetadata->genericTypeParameters}, "",
+                                               funcCall->getGenericTypeArguments());
+            return seen ? classNameUnlessPrimitive(::types::TypeConversionUtils::stripNullable(*seen)) : "";
         }
 
         const auto funcDef = environment->findFunction(callNameInContext(funcCall));
         if (funcDef && !funcDef->isFromLibrary()) {
             std::string returnClassName = funcDef->getReturnClassName();
             if (!returnClassName.empty()) {
-                return ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnClassName));
+                return ::types::TypeConversionUtils::stripNullable(returnClassName);
             }
         }
         return "";

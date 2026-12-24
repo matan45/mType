@@ -276,15 +276,13 @@ namespace vm::compiler::visitors
             // MYT-602: the resolved overload's metadata (the bare "Cls::m"
             // alias is the last overload registered), and the method's
             // bindings visible while its arguments are checked and boxed: an
-            // unbound T would reject `S::m<Int>(5)`.
+            // unbound T would reject `S::m<Int>(5)`. Pushed when there are
+            // none too: those of a call around this one are not this method's.
             const std::string metadataName =
                 ctx.program.getFunction(resolvedMethodName) ? resolvedMethodName : qualifiedName;
             const auto* methodMetadata = ctx.program.getFunction(metadataName);
             const auto bindings = staticCallTypeArgBindings(node, methodMetadata, className, methodName);
-            if (!bindings.empty())
-            {
-                ctx.pushGenericTypeBindings(bindings);
-            }
+            ctx.pushGenericTypeBindings(bindings);
 
             // Validate parameter count and types
             paramValidator->validateMethodParameters(qualifiedName, metadataName, arguments, node->getLocation());
@@ -329,10 +327,7 @@ namespace vm::compiler::visitors
                 }
             }
 
-            if (!bindings.empty())
-            {
-                ctx.popGenericTypeBindings();
-            }
+            ctx.popGenericTypeBindings();
 
             // MYT-228: stage method-level type-arg bindings into the next frame
             // so `obj isClassOf T` and `(T)cast` in the callee resolve correctly.

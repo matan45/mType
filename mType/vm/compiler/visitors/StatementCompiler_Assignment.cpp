@@ -96,7 +96,7 @@ namespace vm::compiler::visitors
                                                  bool isReassignment, const std::string& existingClassName)
     {
         value::ValueType varType = node->getVariableType();
-        std::string targetClassName = isReassignment ? existingClassName : ctx.resolveGenericType(node->getClassName());
+        std::string targetClassName = isReassignment ? existingClassName : node->getClassName();
 
         bool shouldAutoBox = false;
         if (!targetClassName.empty())
@@ -158,8 +158,8 @@ namespace vm::compiler::visitors
         VoidValueCheck::requireValue(ctx, value);
         value::ValueType varType = node->getVariableType();
         value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        std::string varClassName = ctx.resolveGenericType(node->getClassName());
-        std::string valueClassName = ctx.resolveGenericType(ctx.typeInference.inferExpressionClassName(value));
+        const std::string varClassName = node->getClassName();
+        std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
         bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
 
         bool canAutoBox = autoBoxed;

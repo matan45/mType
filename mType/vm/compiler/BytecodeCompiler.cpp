@@ -91,7 +91,9 @@ namespace vm::compiler
         , classCompiler(context)
         , skipStrictValidation(skipStrictValidation)
     {
-        typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
+        typeInference.setTypeParameterOracle([this](const std::string& name) {
+            return visitors::isTypeParamInScope(context, name);
+        });
         typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
         // MYT-608: a bare field name and `this.f` are one null-fact key.

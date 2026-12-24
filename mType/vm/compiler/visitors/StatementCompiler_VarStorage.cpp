@@ -62,12 +62,12 @@ namespace vm::compiler::visitors
         }
 
         const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        const std::string targetClassName = ctx.resolveGenericType(target.className);
+        const std::string& targetClassName = target.className;
         // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
         // declaration `Animal[] a = [new Dog()]` (MYT-137).
         const std::string valueClassName = retypeArrayLiteralForTarget(
             ctx, value, targetClassName,
-            ctx.resolveGenericType(ctx.typeInference.inferExpressionClassName(value)), node->getLocation());
+            ctx.typeInference.inferExpressionClassName(value), node->getLocation());
 
         ctx.typeValidator.validateAssignment(targetType, targetClassName, valueType, valueClassName,
                                              ctx.typeInference.isEffectivelyNullLiteral(value),

@@ -40,6 +40,28 @@ void requireResult(const std::string& before, const std::string& call, bool appl
     require(hasItemWithLabel(items, "core") != apple, call + (apple ? " is no Pear" : " is a Pear"));
 }
 
+// Two classes and a function that name their type parameters alike.
+const std::string kBoxes =
+    "class Apple { public function peel(): void {} }\n"
+    "class Pear { public function core(): void {} }\n"
+    "class Box<T> {\n"
+    "    public T item;\n"
+    "    public function get(): T { return this.item; }\n"
+    "    public function <W> with(W w): Box<W> { return new Box<W>(); }\n"
+    "    public function <W> same(W w): W { return w; }\n"
+    "}\n"
+    "interface Source<T> { function <W> conv(W w): W; }\n"
+    "function <T> id(T value): T { return value; }\n"
+    "class Use<T extends Pear> {\n"
+    "    public function go(Box<Apple> box, Source<Apple> source, T t): void {\n"
+    "        ";
+
+void requirePear(const std::string& call) {
+    const auto items = completeMarked("file:///myt744.mt", kBoxes + call + ".|hashCode();\n    }\n}\n");
+    require(hasItemWithLabel(items, "core"), call + " is a Pear");
+    require(!hasItemWithLabel(items, "peel"), call + " is no Apple");
+}
+
 } // namespace
 
 void registerMyt744CompletionTests(LspTestHarness& harness) {
@@ -77,6 +99,15 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         requireResult("", "grow(1)", true);
         requireResult("", "grow(\"x\")", false);
         requireResult("Apple[] apples = new Apple[1];\n", "grow(apples)", false);
+    });
+
+    harness.addTest("MYT-744 type arguments of a call are the caller's types", []() {
+        requirePear("box.same<Pear>(new Pear())");
+        requirePear("box.with<Pear>(new Pear()).item");
+        requirePear("box.same<T>(t)");
+        requirePear("box.with<T>(t).get()");
+        requirePear("source.conv<T>(t)");
+        requirePear("id<T>(t)");
     });
 
     harness.addTest("MYT-744 an argument of unknown type leaves the choice to the number of arguments", []() {

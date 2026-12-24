@@ -160,7 +160,7 @@ namespace vm::compiler::visitors
                         inheritedMethod = declared.method;
                         declaringMethodName = declared.qualifiedName;
                         if (auto ownerBindings = types::SupertypeProjector(*ctx.env).ownerBindings(
-                                receiverType, declared.definingClassName))
+                                ctx.typeInference.withOwnTypeArguments(receiverType), declared.definingClassName))
                         {
                             // Only the declaring class's: a type parameter of
                             // the receiver's class may have the same name.
@@ -170,11 +170,10 @@ namespace vm::compiler::visitors
                 }
             }
 
-            // Push generic type bindings onto the stack for resolution during validation
-            if (!genericBindings.empty())
-            {
-                ctx.pushGenericTypeBindings(genericBindings);
-            }
+            // Push generic type bindings onto the stack for resolution during
+            // validation; when there are none too: the bindings of a call this
+            // one is an argument of are not this method's.
+            ctx.pushGenericTypeBindings(genericBindings);
 
             // Setup method-level generic type bindings if method has type arguments
             bool hasMethodGenericBindings = false;
@@ -566,10 +565,7 @@ namespace vm::compiler::visitors
             {
                 ctx.popGenericTypeBindings();
             }
-            if (!genericBindings.empty())
-            {
-                ctx.popGenericTypeBindings();
-            }
+            ctx.popGenericTypeBindings();
 
             // MYT-228: stage method-level type-arg bindings into the next frame.
             // Class-level bindings (on the receiver via ObjectInstance::genericTypeBindings)

@@ -1567,5 +1567,38 @@ namespace tests::testSuite
                         errorPath + "myt743InferNestedConflictPlace.mt",
                         TestType::ERROR_EXPECTED,
                         "myt743InferNestedConflictPlace.mt:11:67: Type inference conflict for parameter 'T'");
+        // MYT-744: a type parameter named in a call is the caller's.
+        addOutputVerificationTest("MYT-744 Type Parameter Of The Caller",
+                        passPath + "myt744CallerTypeParameter.mt");
+        addMtcRoundTripTest("MYT-744 Type Parameter Of The Caller (.mtc)",
+                        passPath + "myt744CallerTypeParameter.mt");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller In A Method Result",
+                        errorPath + "myt744CallerTMethodResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTMethodResult.mt:14:13: Type mismatch: cannot assign T to Int");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller In A Field Of A Result",
+                        errorPath + "myt744CallerTFieldOfResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTFieldOfResult.mt:14:9: Type mismatch: cannot assign T to Int");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller As An Argument",
+                        errorPath + "myt744CallerTArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTArgument.mt:14:13: Method 'set' parameter 1 expects Int but got T");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller Stored Into A Field",
+                        errorPath + "myt744CallerTFieldStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTFieldStore.mt:14:18: Type mismatch: cannot assign T to Int");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller For An Inherited Method",
+                        errorPath + "myt744CallerTInherited.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTInherited.mt:15:14: Method 'set' parameter 1 expects Int but got T");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller May Be Null",
+                        errorPath + "myt744CallerTNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTNullable.mt:15:11: Cannot assign nullable value to non-nullable type 'T'");
+        addTestFromFile("MYT-744 Type Parameter Of The Caller In An Interface Method",
+                        errorPath + "myt744CallerTInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt744CallerTInterface.mt:9:13: Type mismatch: cannot assign T to Int");
     }
 }

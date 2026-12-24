@@ -423,10 +423,9 @@ namespace vm::compiler::types
         return inferAssignmentType(node);
     }
 
-    void TypeInferenceEngine::setGenericTypeBindingsStack(
-        const std::vector<std::unordered_map<std::string, std::string>>* stack)
+    void TypeInferenceEngine::setTypeParameterOracle(std::function<bool(const std::string&)> oracle)
     {
-        genericTypeBindingsStack = stack;
+        isTypeParameterInScope = std::move(oracle);
     }
 
     void TypeInferenceEngine::setResolvedFunctionCallTypes(
@@ -446,24 +445,5 @@ namespace vm::compiler::types
     void TypeInferenceEngine::setNullNarrowingTracker(NullNarrowingTracker* tracker)
     {
         nullNarrowingTracker = tracker;
-    }
-
-    std::string TypeInferenceEngine::resolveGenericType(const std::string& typeName) const
-    {
-        if (!genericTypeBindingsStack || genericTypeBindingsStack->empty())
-        {
-            return typeName;
-        }
-
-        for (auto it = genericTypeBindingsStack->rbegin(); it != genericTypeBindingsStack->rend(); ++it)
-        {
-            auto found = it->find(typeName);
-            if (found != it->end())
-            {
-                return found->second;
-            }
-        }
-
-        return typeName;
     }
 }

@@ -111,16 +111,13 @@ namespace vm::compiler::visitors
             std::string declaredName; // MYT-604: as declared, unsubstituted
             runtimeTypes::klass::FieldNullability nullability;
             bool boundNullable;       // MYT-727: the receiver binds it to `X?`
+            bool bound;               // no type parameter is left open by a raw receiver
         };
 
         CompilerContext& ctx;
 
         std::optional<FieldTarget> resolveField(const std::string& receiverType,
                                                 const std::string& fieldName) const;
-        std::string substituteOwnerParameters(const std::string& receiverType,
-                                              const ClassPtr& owner,
-                                              const std::string& declaredType) const;
-        bool mentionsTypeParameter(const std::string& typeName, const ClassPtr& owner) const;
         bool acceptsNull(const FieldTarget& target) const;
         // The class half of validateStore: `value`'s type against the field's.
         void validateStoredClass(const FieldTarget& target, ast::ASTNode* value,

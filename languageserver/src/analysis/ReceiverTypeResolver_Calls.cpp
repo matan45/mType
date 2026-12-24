@@ -27,7 +27,8 @@ namespace {
 // the other scope to mirror DocumentManager's handling of upper-case
 // receivers whose method is actually instance-side (or vice versa). When no
 // method has as many parameters, the first (most-derived) one answers.
-// Generic-arg inference is out of scope (MYT-359).
+// A call's type arguments count when they are written; inferring them is out
+// of scope (MYT-359).
 types::UnifiedTypePtr methodReturnType(const environment::Environment& env,
                                        const std::string& ownerType,
                                        const std::string& method,
@@ -44,7 +45,14 @@ types::UnifiedTypePtr methodReturnType(const environment::Environment& env,
 
     const auto* fitting = overloads.method(hits, call);
     const auto& chosen = fitting ? *fitting : hits.front();
-    return analysis::substituteTypeArgs(chosen.declaredReturn, chosen.typeArgs);
+    return analysis::callResult(chosen, call.typeArguments);
+}
+
+types::UnifiedTypePtr functionResult(const runtimeTypes::global::FunctionDefinition& func,
+                                     const std::vector<std::string>& typeArguments) {
+    return analysis::substituteTypeArgs(
+        func.getUnifiedReturnType(),
+        analysis::bindTypeArguments(analysis::typeParameterNames(func.getGenericTypeParameters()), typeArguments));
 }
 
 }  // namespace
@@ -77,10 +85,10 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
     // MYT-718 — a bare call of a method of the enclosing class.
     const auto bareHits = bareMethodHits(name);
     if (const auto* hit = overloads.method(bareHits, call)) {
-        return analysis::substituteTypeArgs(hit->declaredReturn, hit->typeArgs);
+        return analysis::callResult(*hit, call.typeArguments);
     }
-    if (auto func = overloads.function(name, call)) return func->getUnifiedReturnType();
-    if (auto func = env_->findFunction(name)) return func->getUnifiedReturnType();
+    if (auto func = overloads.function(name, call)) return functionResult(*func, call.typeArguments);
+    if (auto func = env_->findFunction(name)) return functionResult(*func, call.typeArguments);
     // The compiler types a call to a builtin native from the same table.
     const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
     return builtin ? analysis::unifiedTypeFromTypeName(std::string(builtin->returnType)) : nullptr;

@@ -2,7 +2,6 @@
 #include "NullableValueCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
-#include <unordered_map>
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
@@ -14,9 +13,7 @@
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../errors/AccessViolationException.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -181,7 +178,7 @@ namespace vm::compiler::visitors
     void FieldStoreCheck::validateStoredClass(const FieldTarget& target, ast::ASTNode* value,
                                               const ast::SourceLocation& location) const
     {
-        if (mentionsTypeParameter(target.typeName, target.owner))
+        if (!target.bound)
         {
             return;
         }
@@ -192,16 +189,6 @@ namespace vm::compiler::visitors
             return; // unknown value type
         }
         std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        // MYT-649: a type-parameter value is unchecked only for a class or
-        // array field; into a primitive field (`string s = this.t`) it is an
-        // object that is not a box, and is rejected.
-        const bool referenceTarget = target.type == value::ValueType::OBJECT ||
-                                     target.type == value::ValueType::ARRAY;
-        if (referenceTarget && mentionsTypeParameter(valueClassName, target.owner))
-        {
-            return;
-        }
-
         valueClassName = retypeArrayLiteralForTarget(ctx, value, target.typeName,
                                                      valueClassName, location);
         ctx.typeValidator.validateAssignment(target.type, target.typeName,
@@ -229,8 +216,8 @@ namespace vm::compiler::visitors
 
         const std::string declaredName = ::types::TypeConversionUtils::stripNullable(
             field->getUnifiedType()->toCanonicalString());
-        const std::string bound = substituteOwnerParameters(receiver, owner, declaredName);
-        const std::string declared = ::types::TypeConversionUtils::stripNullable(bound);
+        const auto seen = ctx.typeInference.typeSeenByCaller({declaredName, owner->getName(), {}}, receiver, {});
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(seen.value_or(declaredName));
         // The value type comes from the declared name: a field loaded from
         // library (.mtcLib) metadata can report OBJECT for an `int` field.
         // Arrays and classes are OBJECT here; validateAssignment recognizes
@@ -241,7 +228,7 @@ namespace vm::compiler::visitors
             return std::nullopt;
         }
         return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability(),
-                           ::types::TypeConversionUtils::isNullableType(bound)};
+                           seen && ::types::TypeConversionUtils::isNullableType(*seen), seen.has_value()};
     }
 
     bool FieldStoreCheck::acceptsNull(const FieldTarget& target) const
@@ -258,44 +245,5 @@ namespace vm::compiler::visitors
         }
         return isTypeParamInScope(ctx, target.typeName) ? typeParamInScopeMayBeNullable(ctx, target.typeName)
                                                         : target.typeName == target.declaredName;
-    }
-
-    std::string FieldStoreCheck::substituteOwnerParameters(const std::string& receiverType,
-                                                           const ClassPtr& owner,
-                                                           const std::string& declaredType) const
-    {
-        if (owner->getGenericParameters().empty())
-        {
-            return declaredType;
-        }
-        // View the receiver as the owning class (Child -> Base<Num>) and bind
-        // the owner's parameters to that view's arguments.
-        auto bindings = types::SupertypeProjector(*ctx.env).ownerBindings(receiverType, owner->getName());
-        if (!bindings)
-        {
-            return declaredType; // raw `this` / raw receiver: stays unsubstituted
-        }
-        return ::types::TypeSubstitutionService().resolveGenericType(declaredType, *bindings);
-    }
-
-    bool FieldStoreCheck::mentionsTypeParameter(const std::string& typeName, const ClassPtr& owner) const
-    {
-        for (const auto& token : ::types::TypeConversionUtils::typeIdentifiers(typeName))
-        {
-            const bool leaked = ::types::TypeConversionUtils::isGenericTypeParameter(token) &&
-                                !ctx.env->findClass(token) && !ctx.env->findInterface(token);
-            if (leaked || isTypeParamInScope(ctx, token))
-            {
-                return true;
-            }
-            for (auto cls = owner; cls; cls = cls->getParentClass())
-            {
-                if (cls->hasGenericParameter(token))
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }

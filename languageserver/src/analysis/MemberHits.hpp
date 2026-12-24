@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../mType/ast/AccessModifier.hpp"
+#include "../../../mType/ast/GenericTypeParameter.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 
 #include <memory>
@@ -34,6 +35,7 @@ namespace mtype::lsp::analysis
         std::string returnType;                                   // display; "" if unknown
         ::types::UnifiedTypePtr declaredReturn;                   // unsubstituted, may be null
         TypeArgMap typeArgs;
+        std::vector<std::string> typeParameters;                  // the method's own (`<W>`)
         ast::AccessModifier access = ast::AccessModifier::PUBLIC;
         bool isStatic = false;
         // Null for an interface method signature.
@@ -68,6 +70,18 @@ namespace mtype::lsp::analysis
     FieldHit makeFieldHit(const std::string& owner,
                           const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
                           const TypeArgMap& typeArgs);
+
+    // MYT-744 — what a call of the method returns. The receiver's type
+    // arguments and the ones written in the call are put in at once: the `T`
+    // of `box.with<T>(t)` is the caller's, not the one of box's class.
+    ::types::UnifiedTypePtr callResult(const MethodHit& hit, const std::vector<std::string>& typeArguments);
+
+    // `typeParameters` bound to the type arguments of a call; empty when
+    // the call has another number of them.
+    TypeArgMap bindTypeArguments(const std::vector<std::string>& typeParameters,
+                                 const std::vector<std::string>& typeArguments);
+
+    std::vector<std::string> typeParameterNames(const std::vector<ast::GenericTypeParameter>& parameters);
 
     // `name(T1,T2)` over the substituted parameter types. Two hits with the
     // same key are one method seen at two levels (an override); the first

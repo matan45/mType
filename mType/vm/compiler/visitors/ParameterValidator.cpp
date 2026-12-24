@@ -295,22 +295,11 @@ namespace vm::compiler::visitors
 
                     if (normalizedArg != normalizedExpected)
                     {
-                        // PHASE 4: Allow generic type parameters to pass validation
-                        // If argClassName is a single uppercase letter (T, E, K, V, R, etc.), it's likely a generic type parameter
-                        // These will be bound to concrete types at call time, so allow them through.
-                        // MYT-534: so is any type parameter declared in scope, whatever
-                        // its spelling (Item, Elem, T1); the bound is checked at instantiation.
-                        // MYT-608: a two-letter argument class (`Bx`) is a class,
-                        // not a type parameter.
-                        bool isGenericTypeParameter = isTypeParameterName(argClassName, nullptr) ||
-                                                      isTypeParamInScope(ctx,
-                                                          ::types::TypeConversionUtils::stripNullable(argClassName));
-
                         // MYT-600: the shared assignability rule. An argument of the
                         // parameter's own class used to be accepted without comparing
-                        // its type arguments ("validated at runtime").
-                        if (!isGenericTypeParameter &&
-                            ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
+                        // its type arguments ("validated at runtime"). MYT-744: and one
+                        // typed by a type parameter without looking at its bounds.
+                        if (ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
                                                                        calleeTypeParameters) !=
                                 types::TypeValidator::ObjectAssignability::Ok)
                         {

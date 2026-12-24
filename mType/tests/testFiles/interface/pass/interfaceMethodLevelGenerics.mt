@@ -20,7 +20,8 @@ class SimpleContainer implements Container {
     }
 
     public function <T> add(T item): void {
-        this.items.add(item);
+        // The method's T is not the T of ArrayList<Int>.
+        this.items.add((Int) item);
     }
 
     public function <T> get(int index): T {
