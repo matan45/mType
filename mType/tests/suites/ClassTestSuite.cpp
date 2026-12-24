@@ -1109,6 +1109,10 @@ namespace tests::testSuite
         // === Which methods override (the warnings: DiagnosticsTestSuite) ===
         addOutputVerificationTest("Missing @Override Is Only A Warning",
                         passPath + "missingOverrideWarnings.mt");
+        addOutputVerificationTest("Compound Assignment Evaluates A Receiver Once",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates A Receiver Once (.mtc)",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
         // === Access errors at run time name the line of the access, in both tiers ===
         addOutputVerificationTest("Private And Protected Calls In Compiled Code",
                         passPath + "accessInCompiledCode.mt");

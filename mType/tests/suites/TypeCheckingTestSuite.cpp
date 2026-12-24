@@ -925,6 +925,17 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'put' parameter 1 expects Apple but got Pear");
 
+        // An assignment that is read has the type of its target.
+        addTestFromFile("Value Of An Assignment To A Variable",
+                        errorPath + "assignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("Value Of An Assignment To An Element",
+                        errorPath + "elementAssignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to bool");
+        addTestFromFile("Value Of An Assignment To A Field",
+                        errorPath + "fieldAssignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+
         addPrimitiveToObjectTests();
     }
 }

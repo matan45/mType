@@ -410,6 +410,10 @@ namespace vm::compiler::types
             }
         }
 
+        if (const auto assigned = readOfAssignmentTarget(node)) {
+            return inferExpressionType(assigned.get());
+        }
+
         return value::ValueType::VOID;
     }
 

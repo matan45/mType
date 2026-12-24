@@ -135,34 +135,32 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // `super.f` takes f from the nearest class above that declares it.
+    void ClassCompiler::requireAccessibleSuperField(const std::string& memberName,
+                                                    const ast::SourceLocation& location) const
+    {
+        const auto current = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        for (auto parent = current ? current->getParentClass() : nullptr; parent; parent = parent->getParentClass())
+        {
+            const auto field = parent->getField(memberName);
+            if (field && field->getAccessModifier() == ast::AccessModifier::PRIVATE)
+            {
+                throw errors::AccessViolationException(
+                    "Cannot access private field '" + memberName + "' from parent class '" +
+                    parent->getName() + "' in child class '" + current->getName() + "'", location);
+            }
+            if (field)
+            {
+                return;
+            }
+        }
+    }
+
     value::Value ClassCompiler::compileSuperMemberAccess(ast::SuperMemberAccessNode* node)
     {
         std::string memberName = node->getMemberName();
         FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
+        requireAccessibleSuperField(memberName, node->getLocation());
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
@@ -181,30 +179,7 @@ namespace vm::compiler::visitors
     {
         std::string memberName = node->getMemberName();
         FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
+        requireAccessibleSuperField(memberName, node->getLocation());
 
         auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
         const std::string parentType = currentClass ? currentClass->getParentClassName() : "";
@@ -213,6 +188,11 @@ namespace vm::compiler::visitors
         if (currentClass)
         {
             FieldStoreCheck(ctx).checkStore(parentType, memberName, node->getValue(), node->getLocation());
+        }
+        if (ctx.currentStatement != node)
+        {
+            // SUPER_SET_FIELD consumes the value; something reads it here.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
         }
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";

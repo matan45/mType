@@ -304,6 +304,12 @@ namespace vm::compiler::types
         value::ValueType inferIndexAccessType(ast::nodes::expressions::IndexAccessNode* indexAccess) const;
         value::ValueType inferTernaryType(ast::nodes::expressions::TernaryExpNode* ternary) const;
 
+        // An assignment used as a value (TypeInferenceEngine_Assignment.cpp).
+        // The target of the assignment `node` as an expression that reads it,
+        // whose type the assignment has; null for any other node.
+        std::unique_ptr<ast::ASTNode> readOfAssignmentTarget(ast::ASTNode* node) const;
+        bool inferAssignmentNullable(ast::ASTNode* node) const;
+
         // Helper methods for inferExpressionClassName
         std::string inferCastClassName(ast::CastExpression* castExpr) const;
         std::string inferVariableClassName(ast::VariableNode* varNode) const;

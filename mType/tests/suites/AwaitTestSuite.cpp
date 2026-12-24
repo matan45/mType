@@ -384,6 +384,8 @@ namespace tests::testSuite
                         passPath + "reflectiveWaitsNested.mt");
         addOutputVerificationTest("Wait Keeps Top Level Objects",
                         passPath + "waitKeepsTopLevelObjects.mt");
+        addOutputVerificationTest("Compound Assignment Across An Await",
+                        passPath + "compoundTargetAcrossAwait.mt");
         addTestFromFile("Wait That Would Never End",
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,

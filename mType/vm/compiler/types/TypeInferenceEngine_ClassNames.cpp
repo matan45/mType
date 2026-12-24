@@ -466,6 +466,10 @@ namespace vm::compiler::types
             return inferTernaryClassName(ternary);
         }
 
+        if (const auto assigned = readOfAssignmentTarget(node)) {
+            return inferExpressionClassName(assigned.get());
+        }
+
         return "";
     }
 }

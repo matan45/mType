@@ -755,5 +755,17 @@ namespace tests::testSuite
         // both paths reach.
         addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
                         passPath + "lengthOfChosenArray.mt");
+
+        // === `target op= value` evaluates its target once ===
+        addOutputVerificationTest("Compound Assignment Evaluates An Element Once",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates An Element Once (.mtc)",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addOutputVerificationTest("Compound Assignment In Hot Loops",
+                        passPath + "compoundTargetHotLoops.mt");
+        addOutputVerificationTest("Assignment To An Element As A Value",
+                        passPath + "assignmentAsValue.mt");
+        addMtcRoundTripTest("Assignment To An Element As A Value (.mtc)",
+                        passPath + "assignmentAsValue.mt");
     }
 }

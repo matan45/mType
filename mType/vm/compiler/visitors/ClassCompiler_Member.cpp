@@ -3,6 +3,8 @@
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/GetClassIntrinsic.hpp"
 #include "../overload/StaticMemberOwner.hpp"
+#include "CompoundRead.hpp"
+#include "ElementTarget.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
@@ -10,6 +12,7 @@
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -19,6 +22,11 @@ namespace vm::compiler::visitors
 {
     value::Value ClassCompiler::compileMemberAccess(ast::MemberAccessNode* node)
     {
+        if (CompoundRead::emitFor(ctx, node))
+        {
+            return std::monostate{};
+        }
+
         std::string memberName = node->getMemberName();
         bool isStaticAccess = node->getIsStaticAccess();
 
@@ -185,61 +193,73 @@ namespace vm::compiler::visitors
             );
         }
 
-        ValueFieldWriteBack writeBack(ctx);  // MYT-612: a value object is written back
-        if (writeBack.applies(receiverNode))
+        // The value is compiled with the receiver on top of the stack: a read
+        // of a target that is evaluated once takes the field from there.
+        std::optional<CompoundRead> read;
+        if (ast::ASTNode* readNode = node->getCompoundRead(); CompoundRead::needed(readNode))
         {
-            if (safe)
-            {
-                throw errors::TypeException(
-                    "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
-                    "check it for null first", node->getLocation());
-            }
-            const std::string receiverType = writeBack.fieldOwnerType(receiverNode);
-            FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
-                                            FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
-            writeBack.emit(receiverNode, memberName, [&] {
-                compileFieldValue(receiverType, memberName, node->getValue());
-                FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-            }, node);
-            invalidateMemberFacts(receiverNode, memberName, false);
-            return std::monostate{};
+            read.emplace(ctx, readNode, [this, receiverNode, memberName, readNode] {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, readNode);
+                emitFieldRead(receiverNode, memberName, readNode);
+            });
         }
 
-        compileObjectFieldAssignment(node, safe);
+        if (ValueFieldWriteBack(ctx).applies(receiverNode))
+        {
+            compileValueObjectFieldAssignment(node, safe);
+        }
+        else
+        {
+            compileObjectFieldAssignment(node, safe);
+        }
         return std::monostate{};
     }
 
-    // `array[index].field = value` (ARRAY_SET_FIELD, which leaves nothing).
-    // MYT-612: as an expression its value is the field's new value: the value
-    // is computed first and kept below the store's operands (it read a stray
-    // stack value).
+    // MYT-612: `value.field = v` on a value object changes a copy, which is
+    // written back.
+    void ClassCompiler::compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe)
+    {
+        const std::string memberName = node->getMemberName();
+        ast::ASTNode* receiverNode = node->getObject();
+        if (safe)
+        {
+            throw errors::TypeException(
+                "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
+                "check it for null first", node->getLocation());
+        }
+        ValueFieldWriteBack writeBack(ctx);
+        const std::string receiverType = writeBack.fieldOwnerType(receiverNode);
+        FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
+                                        FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
+        writeBack.emit(receiverNode, memberName, [&] {
+            compileFieldValue(receiverType, memberName, node->getValue());
+            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+        }, node);
+        invalidateMemberFacts(receiverNode, memberName, false);
+    }
+
+    // `array[index].field = value` (ARRAY_SET_FIELD).
     void ClassCompiler::compileElementFieldAssignment(ast::MemberAssignmentNode* node)
     {
         const std::string memberName = node->getMemberName();
         auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
         const std::string receiverType = ctx.typeInference.inferExpressionClassName(indexAccessNode);
         FieldStoreCheck(ctx).checkFinal(receiverType, memberName, /*throughThis*/ false, node->getLocation());
-        const auto emitValue = [&] {
-            compileFieldValue(receiverType, memberName, node->getValue());
-            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-        };
-        if (ctx.currentStatement == node)
-        {
-            indexAccessNode->getCollection()->accept(ctx.visitor);
-            indexAccessNode->getIndex()->accept(ctx.visitor);
-            emitValue();
-        }
-        else
-        {
-            // [v v] -> [v arr v] -> [v arr i v]
-            emitValue();
-            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-            indexAccessNode->getCollection()->accept(ctx.visitor);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-            indexAccessNode->getIndex()->accept(ctx.visitor);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-        }
-        FieldAccessEmitter(ctx).emit(bytecode::OpCode::ARRAY_SET_FIELD, memberName, receiverType, node);
+
+        FieldAccessEmitter fields(ctx);
+        ast::ASTNode* read = node->getCompoundRead();
+        const ElementTarget target(ctx, node, read, [&] {
+            fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), read);
+        });
+        indexAccessNode->getCollection()->accept(ctx.visitor);
+        target.keepArray();
+        indexAccessNode->getIndex()->accept(ctx.visitor);
+        target.keepIndex();
+        compileFieldValue(receiverType, memberName, node->getValue());
+        FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+        target.emitStore([&] {
+            fields.emit(bytecode::OpCode::ARRAY_SET_FIELD, memberName, receiverType, node);
+        });
     }
 
     // `object.field = value` (or `object?.field = value`) on a reference object.
