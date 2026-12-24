@@ -37,6 +37,8 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | `--build --exe --gui [.mtproj]` | As above, but uses the windowed-subsystem launcher (no console window when launched from Explorer). Windows-only effect; on Linux/macOS behaves the same as `--exe`. |
 | `--clean [project.mtproj]` | Remove compiled bytecode files. |
 
+`--build` refuses an option it does not know: `Error: --build has no option '--mtcLib'; it takes --lib, --exe and --gui.`
+
 ## Project
 
 | Flag | Description |

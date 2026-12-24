@@ -1,5 +1,11 @@
 #include "ExeTestSuite.hpp"
 
+#include "../testFramework/LibraryConsumerExe.hpp"
+#include "../../util/ExecutablePath.hpp"
+
+#include <stdexcept>
+#include <string>
+
 namespace tests::testSuite
 {
     void ExeTestSuite::setupTests()
@@ -66,6 +72,20 @@ namespace tests::testSuite
         addDirectScriptWithProjectTest(
             "Exe - mt_modules Direct Script Discovers .mtproj (MYT-310)",
             basePath + "imports/mtmodules-basic/DirectMain.mt");
+
+        // An option --build does not know was ignored: `--build --mtcLib` built
+        // plain .mtc files.
+        addCallbackTest("Exe - Unknown Build Option (MYT-742)", "", [](auto&) {
+            const auto self = util::executablePath();
+            if (!self) throw std::runtime_error("SKIP: the path of mType is not known");
+            const auto outputOf = [&self](const std::string& options) {
+                return testFramework::captureOutput("\"" + self->string() + "\" --build " + options + " no-such.mtproj");
+            };
+            const std::string unknown = outputOf("--exe --mtcLib");
+            if (unknown.find("Error: --build has no option '--mtcLib'") == std::string::npos) throw std::runtime_error(unknown);
+            const std::string known = outputOf("--no-color --exe");
+            if (known.find("has no option") != std::string::npos) throw std::runtime_error(known);
+        });
 
         // ===== COLLECTIONS =====
         addExeTest("Exe - Collections",
