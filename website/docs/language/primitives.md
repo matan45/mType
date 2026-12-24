@@ -104,7 +104,7 @@ A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A ca
 
 ## Increment and decrement
 
-`++` and `--` change an `int` or `float` variable, field or array element by one. The postfix form yields the value before the change, the prefix form the value after it:
+`++` and `--` change an `int` or `float` variable, field or array element by one. An `Int` or a `Float` gets a new object; an `Int?` must be checked for `null` first. The postfix form yields the value before the change, the prefix form the value after it:
 
 ```mtype
 int a = 0;

@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <optional>
 #include <vector>
+#include "BoxUnboxing.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "IntOperand.hpp"
+#include "NumericOperand.hpp"
 #include "TemporaryLocal.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -42,6 +44,8 @@ namespace vm::compiler::visitors
         postfix = unary->isPostfix();
 
         ast::ASTNode* operand = unary->getOperand();
+        const std::string symbol = unary->getOperator() == token::TokenType::INCREMENT ? "++" : "--";
+        boxClass = NumericOperand::boxClass(ctx, operand, symbol);
         if (auto* variable = dynamic_cast<ast::VariableNode*>(operand))
         {
             compileName(variable);
@@ -62,8 +66,7 @@ namespace vm::compiler::visitors
             compileSuperField(superField);
             return;
         }
-        const char* symbol = unary->getOperator() == token::TokenType::INCREMENT ? "++" : "--";
-        throw errors::TypeException(std::string("The operand of '") + symbol +
+        throw errors::TypeException("The operand of '" + symbol +
                                         "' must be a variable, a field or an array element",
                                     unary->getLocation());
     }
@@ -321,7 +324,15 @@ namespace vm::compiler::visitors
 
     void IncrementCompiler::emitStep()
     {
+        if (!boxClass.empty())
+        {
+            BoxUnboxing::emitGetValue(ctx, node);
+        }
         emit(ctx.emitter.getUnaryOpCode(node->getOperator()));
+        if (!boxClass.empty())
+        {
+            BoxUnboxing::emitBox(ctx, boxClass, node);
+        }
     }
 
     size_t IncrementCompiler::frameStart() const

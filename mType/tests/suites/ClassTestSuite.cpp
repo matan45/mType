@@ -1222,5 +1222,17 @@ namespace tests::testSuite
         addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
         addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
         addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        // === ++, -- and - take an Int or a Float ===
+        addOutputVerificationTest("Increment Of An Int And A Float", passPath + "boxedIncrement.mt");
+        addMtcRoundTripTest("Increment Of An Int And A Float (.mtc)", passPath + "boxedIncrement.mt");
+        addTestFromFile("Increment Of An Int That May Be Null",
+                        errorPath + "incrementNullableBox.mt", TestType::ERROR_EXPECTED,
+                        "Cannot apply '++' to a nullable operand");
+        addTestFromFile("Increment Of An Object",
+                        errorPath + "incrementObject.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '++' must be a number, not Step");
+        addTestFromFile("Minus Of A String",
+                        errorPath + "minusOnString.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '-' must be a number, not string");
     }
 }

@@ -212,6 +212,16 @@ namespace vm::compiler::types
             return value::ValueType::BOOL;
         }
 
+        // `-boxed` is the number; `boxed++` stays the box that is stored.
+        if (operandType == value::ValueType::OBJECT &&
+            op != token::TokenType::INCREMENT && op != token::TokenType::DECREMENT) {
+            const std::string box = ::types::TypeConversionUtils::stripNullable(
+                inferExpressionClassName(unaryOp->getOperand()));
+            for (const auto number : {value::ValueType::INT, value::ValueType::FLOAT}) {
+                if (::types::TypeConversionUtils::isBoxClassFor(number, box)) return number;
+            }
+        }
+
         return operandType;
     }
 

@@ -2,7 +2,9 @@
 #include "ConditionCompiler.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
+#include "BoxUnboxing.hpp"
 #include "IncrementCompiler.hpp"
+#include "NumericOperand.hpp"
 #include "NumericWidening.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -56,6 +58,11 @@ namespace vm::compiler::visitors
         else
         {
             node->getOperand()->accept(ctx.visitor);
+            const std::string symbol = op == token::TokenType::MINUS ? "-" : op == token::TokenType::PLUS ? "+" : "~";
+            if (!NumericOperand::boxClass(ctx, node->getOperand(), symbol).empty())
+            {
+                BoxUnboxing::emitGetValue(ctx, node->getOperand());
+            }
         }
 
         bytecode::OpCode opcode = ctx.emitter.getUnaryOpCode(op);
