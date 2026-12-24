@@ -354,8 +354,20 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isOverloadedMethod(const std::shared_ptr<rk::ClassDefinition>& classDef,
                                                  const std::string& methodName) const
     {
-        return classDef && classDef->getAllStaticMethodOverloadsInHierarchy(methodName).size() +
-                               classDef->getAllInstanceMethodOverloadsInHierarchy(methodName).size() > 1;
+        // Counted first: most names are declared once, and the lookups below
+        // spell the signatures of the whole chain, for every call.
+        size_t declared = 0;
+        for (auto current = classDef; current; current = current->getParentClass())
+        {
+            const auto& instance = current->getInstanceMethods();
+            const auto& statics = current->getStaticMethods();
+            const auto own = instance.find(methodName);
+            const auto ownStatic = statics.find(methodName);
+            declared += (own == instance.end() ? 0 : own->second.size()) +
+                        (ownStatic == statics.end() ? 0 : ownStatic->second.size());
+        }
+        return declared > 1 && classDef->getAllStaticMethodOverloadsInHierarchy(methodName).size() +
+                                       classDef->getAllInstanceMethodOverloadsInHierarchy(methodName).size() > 1;
     }
 
     std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethodOverload(
