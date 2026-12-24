@@ -20,6 +20,7 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::FINALLY,
                                      static_cast<uint64_t>(ctx.loopManager.getCurrentStackScopeDepth()), block);
         locals.thrown.keep();
+        exits.clear(entry.resultSlot, block);
         pushExit(TryExit::THROWN, block);
         locals.exit.keep();
 

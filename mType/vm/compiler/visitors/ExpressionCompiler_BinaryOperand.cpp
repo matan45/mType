@@ -15,13 +15,19 @@ namespace vm::compiler::visitors
                                                   value::ValueType compiled, value::ValueType otherCompiled,
                                                   token::TokenType op)
     {
-        if (compiled != type && types::BoxOperatorPlan::isEquality(op))
+        const bool isEquality = types::BoxOperatorPlan::isEquality(op);
+        // Beside a string null is a text.
+        const bool takesNull = isEquality || (op == token::TokenType::PLUS && otherCompiled == value::ValueType::STRING);
+        if (!takesNull)
+        {
+            NullableValueCheck::requireNonNullOperand(ctx, operand, op);
+        }
+        if (compiled != type && isEquality)
         {
             BoxUnboxing::emitGetValueOrNull(ctx, operand);
         }
         else if (compiled != type)
         {
-            NullableValueCheck::requireNonNullOperand(ctx, operand, op);
             BoxUnboxing::emitGetValue(ctx, operand);
         }
 

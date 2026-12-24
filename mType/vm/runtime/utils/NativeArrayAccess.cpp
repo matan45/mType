@@ -110,9 +110,9 @@ namespace vm::runtime::utils
         // Strict only for a parameterized element type (`Box<Int>[]`): it takes
         // what a cast to it takes, a subclass or an implementing class too.
         // Type arguments that are not known prove no mismatch.
-        if (expectedTypeName.find('<') != std::string::npos && value::isObject(value))
+        if (expectedTypeName.find('<') != std::string::npos && value::isAnyObject(value))
         {
-            const auto& object = *value::asObject(value);
+            const auto& object = *value::asObjectInstanceRaw(value);
             const std::string actualTypeName = object.getFullTypeName();
             if (expectedTypeName != actualTypeName &&
                 !CastCompatibility::canCast(*object.getClassDefinition(), actualTypeName, expectedTypeName, env))

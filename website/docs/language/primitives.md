@@ -98,7 +98,7 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
 | `int` → `Int` | Implicit where an `Int` is wanted: a variable, field, array element, argument or result. Or `new Int(n)`. |
 | `Int` → `int` | Implicit where an `int` is wanted. Or `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or a `String` object, whatever the other side is. |
+| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or an object that is no number (a `String`, a `Bool`, an object of your own class), whatever the other side is. `bool + bool` is a compile error, also with `Bool` objects. A value that may be `null` needs a null check first, except beside a `string` (`"n = " + n`). |
 
 The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
 

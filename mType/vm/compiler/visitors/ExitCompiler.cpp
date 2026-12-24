@@ -14,6 +14,14 @@ namespace vm::compiler::visitors
     {
         const Target target = targetOf(exit);
         auto* crossed = ctx.exceptionManager.innermostFinallySince(target.offset);
+        auto* closing = exit == TryExit::RETURN ? ctx.loopManager.innermostReturnEntry() : nullptr;
+        if (closing && (!crossed || closing->loopStart > crossed->beginOffset))
+        {
+            keepResult(closing->returnEntry->resultSlot, node);
+            closeStackScopes(closing->stackScopeDepthAtEntry, node);
+            closing->returnEntry->jumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
+            return;
+        }
         if (!crossed)
         {
             closeStackScopes(target.stackScopeDepth, node);
@@ -22,25 +30,41 @@ namespace vm::compiler::visitors
         }
         if (exit == TryExit::RETURN)
         {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                         static_cast<uint64_t>(crossed->finallyEntry->resultSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            keepResult(crossed->finallyEntry->resultSlot, node);
         }
         // The block may use the objects made before its try.
         closeStackScopes(crossed->stackScopeDepth, node);
         enterFinally(*crossed, exit, node);
     }
 
+    void ExitCompiler::keepResult(size_t slot, ast::ASTNode* node) const
+    {
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+    }
+
     void ExitCompiler::enterFinally(control::ExceptionContextManager::TryContext& context, TryExit exit,
                                     ast::ASTNode* node) const
     {
         auto& entry = *context.finallyEntry;
+        if (exit != TryExit::RETURN)
+        {
+            clear(entry.resultSlot, node);
+        }
+        clear(entry.thrownSlot, node);
         const size_t exitIndex = ctx.program.getConstantPool().addInteger(static_cast<int64_t>(exit));
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT, static_cast<uint64_t>(exitIndex), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(entry.exitSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
         entry.jumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
         entry.exits.insert(exit);
+    }
+
+    void ExitCompiler::clear(size_t slot, ast::ASTNode* node) const
+    {
+        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
     }
 
     bool ExitCompiler::breakBindsToLoop() const

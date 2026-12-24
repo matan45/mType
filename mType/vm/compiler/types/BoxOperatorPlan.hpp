@@ -38,7 +38,7 @@ namespace vm::compiler::types
         // The call `left op right` compiles to, if any: the left operand is a
         // box (or a primitive literal facing a box), the right one is a
         // variable, field, element, `new`, binary operation or literal of the
-        // same box class, and `op` maps to a box method.
+        // same box class, and that class has a method for `op`.
         static std::optional<BoxOperatorPlan> of(const TypeInferenceEngine& inference,
                                                  ast::ASTNode* left, ast::ASTNode* right,
                                                  token::TokenType op);
@@ -53,6 +53,14 @@ namespace vm::compiler::types
         //  - a Bool or String box facing its primitive in `==` / `!=` is it.
         // Any other operand keeps its type.
         static value::ValueType unboxedOperand(value::ValueType type, const std::string& className,
+                                               value::ValueType otherType, const std::string& otherClassName,
+                                               token::TokenType op);
+
+        // The type `+ - * / %` is checked with: a Bool or String object has no
+        // operator its primitive lacks, so `flag + flag` and `text - text` are
+        // the errors they are for a bool and a string. Not a `+` that makes a
+        // text of the object.
+        static value::ValueType checkedOperand(value::ValueType type, const std::string& className,
                                                value::ValueType otherType, const std::string& otherClassName,
                                                token::TokenType op);
 

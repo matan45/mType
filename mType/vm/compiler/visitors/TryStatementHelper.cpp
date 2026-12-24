@@ -23,7 +23,7 @@ namespace vm::compiler::visitors
         if (finallyBlock)
         {
             locals.emplace(ctx, finallyBlock);
-            entry = {locals->exit.getSlot(), locals->result.getSlot(), {}, {}};
+            entry = {locals->exit.getSlot(), locals->result.getSlot(), locals->thrown.getSlot(), {}, {}};
         }
 
         ctx.exceptionManager.enterTry({ctx.program.getCurrentOffset(),

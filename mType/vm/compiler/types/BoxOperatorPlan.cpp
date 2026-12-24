@@ -135,12 +135,32 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         plan.methodName = methodFor(op, plan.boxClass);
-        if (plan.methodName.empty())
+        // A Bool has no add(), a Float no modulo(): the operator then does what
+        // it does with the primitives.
+        if (plan.methodName.empty() || !inference.hasInstanceMethod(plan.boxClass, plan.methodName, 1))
         {
             return std::nullopt;
         }
         plan.boxRight = rightType != value::ValueType::OBJECT;
         return plan;
+    }
+
+    value::ValueType BoxOperatorPlan::checkedOperand(value::ValueType type, const std::string& className,
+                                                     value::ValueType otherType, const std::string& otherClassName,
+                                                     token::TokenType op)
+    {
+        if (type != value::ValueType::OBJECT || (className != "Bool" && className != "String"))
+        {
+            return type;
+        }
+        const bool otherIsBool = otherType == value::ValueType::BOOL ||
+                                 (otherType == value::ValueType::OBJECT && otherClassName == "Bool");
+        const bool isText = op == Op::PLUS && !(className == "Bool" && otherIsBool);
+        if (!isArithmetic(op) || isText)
+        {
+            return type;
+        }
+        return className == "Bool" ? value::ValueType::BOOL : value::ValueType::STRING;
     }
 
     value::ValueType BoxOperatorPlan::unboxedOperand(value::ValueType type, const std::string& className,

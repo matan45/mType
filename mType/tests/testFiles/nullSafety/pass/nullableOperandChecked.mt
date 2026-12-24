@@ -30,6 +30,23 @@ function mark(String? s): string {
 }
 print(mark(null) + " " + mark(new String("a")));
 
+// So does one in a text that begins with an object or a number.
+class Label {
+    public String? text = null;
+    public constructor() {}
+    public function add(float f): string {
+        if (this.text != null) { this.text += f; }
+        return "" + this.text;
+    }
+}
+function count(String? s, int n): string { return s == null ? "none" : s + n; }
+Label label = new Label();
+print(count(null, 1) + " " + count(new String("a"), 1) + " " + label.add(0.5));
+label.text = new String("t");
+print(label.add(0.5));
+
 // A string takes null as text, as before.
 Int? none = null;
 print("n = " + none);
+String? text = none == null ? null : new String("some");
+print(text + label.add(1.5) + text + 1);

@@ -28,8 +28,9 @@ namespace vm::compiler::visitors
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
 
-        // Throws a TypeException when `operand`, a box, may be null and the
-        // operator reads its value (every one but `==` and `!=`).
+        // Throws a TypeException when `operand` may be null: for the operators
+        // that read its value, every binary one but `==`, `!=` and the `+` of a
+        // string.
         static void requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, token::TokenType op);
         // The same for an operator given as it is written: "!", "++".
         static void requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, const std::string& symbol);

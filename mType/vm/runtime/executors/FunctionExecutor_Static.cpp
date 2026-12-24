@@ -127,10 +127,9 @@ namespace vm::runtime
                 {
                     typeSignature += "string";
                 }
-                else if (value::isObject(arg))
+                else if (value::isAnyObject(arg))
                 {
-                    auto obj = value::asObject(arg);
-                    typeSignature += obj->getTypeName();
+                    typeSignature += value::asObjectInstanceRaw(arg)->getTypeName();
                 }
                 else if (value::isNativeArray(arg))
                 {
