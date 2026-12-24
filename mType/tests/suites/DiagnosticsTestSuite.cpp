@@ -1228,6 +1228,27 @@ namespace tests::testSuite
                     "_-prefixed variables are deliberately marked unused");
             });
 
+        // The compiler and the language server warn with this analyzer. A static
+        // field may be read in a method, an imported global in its own file.
+        addCallbackTest("MYT-738 assignment_without_a_type_is_no_declaration",
+            "", [](ScriptAPI&) {
+                using namespace ast::nodes;
+                std::vector<std::unique_ptr<ast::ASTNode>> stmts;
+                for (const char* name : {"A::on", "importedCounter"})
+                {
+                    auto value = std::make_unique<expressions::IntegerNode>(
+                        42, errors::SourceLocation("a.mt", 1, 9));
+                    stmts.push_back(std::make_unique<statements::AssignmentNode>(
+                        name, std::move(value), value::ValueType::VOID, "", false, false,
+                        errors::SourceLocation("a.mt", 1, 1)));
+                }
+                auto program = std::make_unique<statements::ProgramNode>(
+                    std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
+
+                auto warns = analysis::UnusedVariableAnalyzer::analyze(program.get());
+                require(warns.empty(), "a store to a static field or a global declares no variable");
+            });
+
         addCallbackTest("phase49: warning_carries_unnecessary_tag",
             "", [](ScriptAPI&) {
                 using namespace ast::nodes;
