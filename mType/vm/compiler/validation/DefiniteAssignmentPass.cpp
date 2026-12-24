@@ -20,6 +20,7 @@
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::validation
 {
@@ -77,31 +78,39 @@ namespace vm::compiler::validation
                 continue;
             }
             variable.reported = true;
-            report("Variable '" + variable.name + "' of type '" + variable.type +
-                       "' is read before it is assigned. Assign it on every path first, or declare it as '" +
-                       variable.type + "?'.",
+            const std::string start =
+                "Variable '" + variable.name + "' of type '" + variable.type + "' is read before it is assigned";
+            report(read.declaredInOtherCase
+                       ? start + ": another case of the switch declares it. Assign it in this case first, or "
+                                 "declare it before the switch."
+                       : start + ". Assign it on every path first, or declare it as '" + variable.type + "?'.",
                    read.location);
         }
     }
 
     void DefiniteAssignmentPass::declareAssigned(const std::string& name)
     {
-        frame.scopes.back()[name] = UNCHECKED;
+        frame.scopes.back().variables[name] = UNCHECKED;
     }
 
-    void DefiniteAssignmentPass::declareUnassigned(const ast::AssignmentNode& declaration)
+    void DefiniteAssignmentPass::declare(const ast::AssignmentNode& declaration)
     {
         const std::string& name = declaration.getVariableName();
         const bool changedElsewhere = atTopLevel && (functionsUnknown || assignedByFunctions.count(name) > 0);
-        if (changedElsewhere || !startsAsNull(declaration))
+        const bool startsUnassigned = !declaration.getValue() && startsAsNull(declaration);
+        const bool inCase = frame.scopes.back().caseStart > 0;
+        if (changedElsewhere || (!startsUnassigned && !inCase))
         {
             declareAssigned(name);
             return;
         }
         const size_t index = variables.size();
-        variables.push_back({name, declaration.getClassName(), ++clock});
-        frame.scopes.back()[name] = index;
-        if (frame.flow.reachable)
+        const std::string type = declaration.getClassName().empty()
+            ? ::types::TypeConversionUtils::getTypeDisplayName(declaration.getVariableType())
+            : declaration.getClassName();
+        variables.push_back({name, type, ++clock});
+        frame.scopes.back().variables[name] = index;
+        if (startsUnassigned && frame.flow.reachable)
         {
             frame.flow.unassigned.insert(index);
         }
@@ -126,16 +135,18 @@ namespace vm::compiler::validation
         return true;
     }
 
+    const DefiniteAssignmentPass::Scope* DefiniteAssignmentPass::scopeOf(const std::string& name) const
+    {
+        const auto scope = std::find_if(frame.scopes.rbegin(), frame.scopes.rend(), [&](const Scope& candidate) {
+            return candidate.variables.count(name) > 0;
+        });
+        return scope == frame.scopes.rend() ? nullptr : &*scope;
+    }
+
     size_t DefiniteAssignmentPass::find(const std::string& name) const
     {
-        for (auto scope = frame.scopes.rbegin(); scope != frame.scopes.rend(); ++scope)
-        {
-            if (const auto found = scope->find(name); found != scope->end())
-            {
-                return found->second;
-            }
-        }
-        return UNCHECKED;
+        const Scope* scope = scopeOf(name);
+        return scope ? scope->variables.at(name) : UNCHECKED;
     }
 
     void DefiniteAssignmentPass::assign(const std::string& name)
@@ -162,7 +173,8 @@ namespace vm::compiler::validation
             // start of a loop that repeats it.
             from = *std::upper_bound(frame.repeats.begin(), frame.repeats.end(), variables[index].declaredAt);
         }
-        reads.push_back({index, from, variable.getLocation()});
+        const bool declaredInOtherCase = scopeOf(variable.getName())->caseStart > variables[index].declaredAt;
+        reads.push_back({index, from, variable.getLocation(), declaredInOtherCase});
     }
 
     void DefiniteAssignmentPass::visit(ast::ASTNode* node)
@@ -243,13 +255,9 @@ namespace vm::compiler::validation
         {
             assign(assignment->getVariableName());
         }
-        else if (assignment->getValue())
-        {
-            declareAssigned(assignment->getVariableName());
-        }
         else
         {
-            declareUnassigned(*assignment);
+            declare(*assignment);
         }
         return true;
     }

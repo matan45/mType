@@ -235,5 +235,8 @@ namespace vm::compiler::visitors
         for (const auto& stmt : *statements) {
             statementCleanup::compileStatement(ctx, stmt.get());
         }
+        // A variable declared with a type is known in the cases that follow
+        // (DefiniteAssignmentPass checks its reads there).
+        ctx.variableTracker.hideInferredLocals();
     }
 }

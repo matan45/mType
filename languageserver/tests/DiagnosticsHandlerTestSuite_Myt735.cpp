@@ -68,6 +68,22 @@ void registerMyt735DiagnosticsTests(LspTestHarness& harness) {
             "import { Nope } from \"./Nope.mt\";\nint[] row;\nprint(row.length);\n");
         require(text.find("before it is assigned") == std::string::npos, "unexpected: " + text);
     });
+
+    harness.addTest("A variable that another case of the switch declares is reported", []() {
+        const std::string text = diagnosticsOf(
+            "function f(int x): int {\n"
+            "    switch (x) {\n"
+            "        case 1: int n = 2; return n;\n"
+            "        case 2: n = 3; return n;\n"
+            "        case 3: return n;\n"
+            "    }\n"
+            "    return 0;\n"
+            "}\n");
+        const std::string message = "Variable 'n' of type 'int' is read before it is assigned: "
+                                    "another case of the switch declares it";
+        require(text.find("5: " + message) == 0, "expected line 5 only: " + text);
+        require(text.find(message) == text.rfind(message), "reported twice: " + text);
+    });
 }
 
 } // namespace mtype::lsp::test

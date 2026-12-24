@@ -251,6 +251,7 @@ namespace vm::compiler::visitors
             const InferredLocalType inferred = InferredLocalType::of(ctx, node);
             node->markDeclaresInferredLocal();  // MYT-612: for LambdaCaptureStability
             declareAndStoreLocal(node, inferred.type, inferred.className, inferred.nullable);
+            ctx.variableTracker.markLastLocalInferred();
             return;
         }
         case AssignmentTarget::Kind::Undeclared:

@@ -639,7 +639,36 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
         addDuplicateCaseTests();
+        addCaseVariableTests();
         addFinalGlobalTests();
+    }
+
+    void ControlFlowTestSuite::addCaseVariableTests()
+    {
+        addOutputVerificationTest("Variables Of The Cases", passPath + "caseVariables.mt");
+        addMtcRoundTripTest("Variables Of The Cases (.mtc)", passPath + "caseVariables.mt");
+        addOutputVerificationTest("Blocks Are Scopes", passPath + "blockScopes.mt");
+        addMtcRoundTripTest("Blocks Are Scopes (.mtc)", passPath + "blockScopes.mt");
+        addTestFromFile("Variable Of A Block After It", errorPath + "blockVariableAfter.mt",
+                        TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
+        const auto otherCase = [](const std::string& name, const std::string& type) {
+            return "Variable '" + name + "' of type '" + type +
+                   "' is read before it is assigned: another case of the switch declares it";
+        };
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"caseVariableUnassigned", otherCase("n", "int")},
+                 {"caseVariableFallThrough", otherCase("n", "int")},
+                 {"caseVariableStringSwitch", otherCase("s", "string")},
+                 {"caseVariableNullable", otherCase("a", "A")},
+                 {"caseVariableSomePaths", otherCase("n", "int")},
+                 {"caseVariableIncrement", otherCase("n", "int")},
+                 {"caseVariableInLambda", otherCase("n", "int")},
+                 {"caseVariableInferred", "Variable 'n' is not defined"},
+                 {"caseVariableMatch", "Variable 'n' is not defined"}})
+        {
+            addTestFromFile("Variable Of Another Case: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 
     // Refused when it is compiled: none of the functions is called.

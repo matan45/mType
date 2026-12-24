@@ -15,6 +15,7 @@ namespace tests::testSuite
     private:
         void addChainCompileTimeTests();
         void addDuplicateCaseTests();
+        void addCaseVariableTests();
         void addFinalGlobalTests();
         void addCompiledCodeTests();  // ControlFlowTestSuite_CompiledCode.cpp
     }; 
