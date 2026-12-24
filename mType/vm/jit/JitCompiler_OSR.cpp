@@ -197,11 +197,7 @@ namespace vm::jit
             dropDeadHints(s);
             const auto& instr = program.getInstruction(ip);
             s.currentIP = ip;
-            s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
-
-            const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
-                                 emitControlFlowOps(s, instr, osrExit) || emitObjectOps(s, instr);
-            if (!handled) s.compileFailed = true;
+            emitInstruction(s, instr, osrExit);
         }
     }
 

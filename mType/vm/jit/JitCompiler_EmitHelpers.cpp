@@ -19,6 +19,15 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    void emitInstruction(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr,
+                         const ExitHandler& onExit)
+    {
+        s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
+        const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
+                             emitControlFlowOps(s, instr, onExit) || emitObjectOps(s, instr);
+        if (!handled) s.compileFailed = true;
+    }
+
     void emitValueDestroy(JitEmissionState& s, int slotOffset)
     {
         auto& cc = s.cc;

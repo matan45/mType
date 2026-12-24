@@ -415,6 +415,12 @@ namespace vm::jit
     bool emitObjectOps(JitEmissionState& s,
                        const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Emits one instruction with the emitter that takes it. The compile fails
+    // when none does.
+    void emitInstruction(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr,
+                         const ExitHandler& onExit);
+
     void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
