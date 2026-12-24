@@ -268,8 +268,17 @@ namespace vm::compiler::visitors
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
-        size_t nameIndex = ctx.program.getConstantPool().addString(
-            overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
+        emitSetStatic(overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name), node);
+    }
+
+    void StatementCompiler::emitSetStatic(const std::string& qualifiedName, ast::AssignmentNode* node)
+    {
+        if (ctx.currentStatement != node)
+        {
+            // SET_STATIC consumes the value; something reads it here.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+        }
+        const size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
     }
 
@@ -326,10 +335,7 @@ namespace vm::compiler::visitors
 
         if (isStatic)
         {
-            std::string qualifiedName = ownerName + "::" + name;
-            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
-                                         node);
+            emitSetStatic(ownerName + "::" + name, node);
             return;
         }
         // Instance field: LOAD_LOCAL this, value, SET_FIELD. `this` is slot 0

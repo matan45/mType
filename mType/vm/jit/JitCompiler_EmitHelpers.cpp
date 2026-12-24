@@ -28,7 +28,9 @@ namespace vm::jit
         const size_t instruction = s.currentIP;
         const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
                              emitControlFlowOps(s, instr, onExit) || emitObjectOps(s, instr);
-        if (!handled) s.compileFailed = true;
+        // Checked after the fact: the code is dropped, so nothing it writes past
+        // the operand stack's end is ever written.
+        if (!handled || !checkOpStackHeadroom(s, 0)) s.compileFailed = true;
         notePlaceOfCalls(s, before, instruction);
     }
 
@@ -163,7 +165,6 @@ namespace vm::jit
                 case OpCode::SUPER_INVOKE: case OpCode::SUPER_CONSTRUCTOR:
                 case OpCode::SUPER_GET_FIELD: case OpCode::SUPER_SET_FIELD:
                 case OpCode::GET_SUPER:
-                case OpCode::STRING_BUILD:
                 case OpCode::JUMP_IF_NULL:
                 // MYT-601: mirrors the InlineAnalysis type-parameter deny-list.
                 case OpCode::INSTANCEOF_TYPEPARAM:
@@ -197,7 +198,8 @@ namespace vm::jit
             }
             switch (si.opcode)
             {
-                case OpCode::PUSH_STRING: case OpCode::GET_FIELD:
+                case OpCode::PUSH_STRING: case OpCode::STRING_BUILD:
+                case OpCode::GET_FIELD:
                 case OpCode::GET_FIELD_CACHED: case OpCode::SET_FIELD_CACHED:
                 case OpCode::SET_FIELD:   case OpCode::INLINE_SET_FIELD:
                 case OpCode::INLINE_GET_FIELD:

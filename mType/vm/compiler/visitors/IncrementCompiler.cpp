@@ -1,15 +1,19 @@
 #include "IncrementCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <vector>
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "IntOperand.hpp"
+#include "TemporaryLocal.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -50,7 +54,12 @@ namespace vm::compiler::visitors
         }
         if (auto* element = dynamic_cast<ast::IndexAccessNode*>(operand))
         {
-            compileElement(element);
+            compileElement(element, [this] { emit(OpCode::ARRAY_GET); }, [this] { emit(OpCode::ARRAY_SET); });
+            return;
+        }
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(operand))
+        {
+            compileSuperField(superField);
             return;
         }
         const char* symbol = unary->getOperator() == token::TokenType::INCREMENT ? "++" : "--";
@@ -141,17 +150,24 @@ namespace vm::compiler::visitors
     {
         const uint64_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
         ctx.emitter.emitWithLocation(OpCode::GET_STATIC, nameIndex, node);
-        // SET_STATIC consumes the value: the one read is copied first.
-        if (valueRead && postfix)
-        {
-            emit(OpCode::DUP);
-        }
-        emitStep();
-        if (valueRead && !postfix)
-        {
-            emit(OpCode::DUP);
-        }
+        emitStepForConsumingStore();
         ctx.emitter.emitWithLocation(OpCode::SET_STATIC, nameIndex, node);
+    }
+
+    void IncrementCompiler::compileSuperField(ast::SuperMemberAccessNode* member)
+    {
+        const std::string& name = member->getMemberName();
+        const std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
+        const auto current = ctx.env->findClass(className);
+        FieldStoreCheck(ctx).checkFinal(current ? current->getParentClassName() : "", name, /*throughThis*/ false,
+                                        node->getLocation());
+        member->accept(ctx.visitor);
+        emitStepForConsumingStore();
+        auto& constants = ctx.program.getConstantPool();
+        ctx.emitter.emitWithLocation(OpCode::SUPER_SET_FIELD,
+                                     std::vector<uint64_t>{static_cast<uint64_t>(constants.addString(className)),
+                                                           static_cast<uint64_t>(constants.addString(name))},
+                                     node);
     }
 
     void IncrementCompiler::compileStoreLeavesValue(OpCode load, OpCode store, uint64_t operand,
@@ -179,7 +195,7 @@ namespace vm::compiler::visitors
         }
     }
 
-    void IncrementCompiler::compileField(ast::ASTNode* receiver, const std::string& fieldName)
+    void IncrementCompiler::requireWritableField(ast::ASTNode* receiver, const std::string& fieldName) const
     {
         FieldExistenceCheck(ctx).instanceField(receiver, fieldName, node->getLocation());
         // MYT-612: `obj.field++` writes the field, so a nullable receiver is
@@ -194,25 +210,42 @@ namespace vm::compiler::visitors
         // MYT-632: as for `obj.field = v`.
         FieldStoreCheck(ctx).checkFinal(ctx.typeInference.inferExpressionClassName(receiver), fieldName,
                                         FieldStoreCheck::isThisReceiver(receiver), node->getLocation());
+    }
 
-        static const std::string oldName = "__increment_old__";
-        const bool keepOld = valueRead && postfix;
-        const size_t oldSlot = keepOld ? declareTemporary(oldName) : 0;
+    void IncrementCompiler::compileField(ast::ASTNode* receiver, const std::string& fieldName)
+    {
+        requireWritableField(receiver, fieldName);
         const FieldAccessEmitter fields(ctx);
         const std::string receiverType = fields.receiverType(receiver);
+        ValueFieldWriteBack writeBack(ctx);
+        if (auto* element = dynamic_cast<ast::IndexAccessNode*>(receiver); element && writeBack.applies(receiver))
+        {
+            // `a[i].x++` on a value object: as for `a[i].x += 1`, the array
+            // store changes the element in place.
+            const auto emitAccess = [&](OpCode opcode) {
+                return [&, opcode] { fields.emit(opcode, fieldName, receiverType, node); };
+            };
+            compileElement(element, emitAccess(OpCode::ARRAY_GET_FIELD), emitAccess(OpCode::ARRAY_SET_FIELD));
+            return;
+        }
+
+        std::optional<TemporaryLocal> old;
+        if (valueRead && postfix)
+        {
+            old.emplace(ctx, "$increment_old", node);
+        }
         // [object] -> [object, changed field value]
         const auto emitChangedField = [&] {
             emit(OpCode::DUP);
             fields.emit(OpCode::GET_FIELD, fieldName, receiverType, node);
-            if (keepOld)
+            if (old)
             {
-                emitSlot(OpCode::STORE_LOCAL, oldSlot);  // leaves what it stored
+                old->store();
             }
             emitStep();
         };
 
         // MYT-612: `p.x++` on a value object writes the changed copy back.
-        ValueFieldWriteBack writeBack(ctx);
         if (writeBack.applies(receiver))
         {
             writeBack.emit(receiver, fieldName, emitChangedField, node);
@@ -224,60 +257,66 @@ namespace vm::compiler::visitors
             // SET_FIELD pops the value, then the object; it leaves the value.
             fields.emit(OpCode::SET_FIELD, fieldName, receiverType, node);
         }
-        if (keepOld)
+        if (old)
         {
             emit(OpCode::POP);
-            emitSlot(OpCode::LOAD_LOCAL, oldSlot);
-            releaseTemporary(oldName);
+            old->load();
         }
     }
 
-    void IncrementCompiler::compileElement(ast::IndexAccessNode* element)
+    void IncrementCompiler::compileElement(ast::IndexAccessNode* element, const std::function<void()>& emitGet,
+                                           const std::function<void()>& emitSet)
     {
-        static const std::string arrayName = "__increment_array__";
-        static const std::string indexName = "__increment_index__";
-        static const std::string valueName = "__increment_value__";
-        const size_t arraySlot = declareTemporary(arrayName);
-        const size_t indexSlot = declareTemporary(indexName);
-        const size_t valueSlot = valueRead ? declareTemporary(valueName) : 0;
+        const TemporaryLocal array(ctx, "$increment_array", node);
+        const TemporaryLocal index(ctx, "$increment_index", node);
+        std::optional<TemporaryLocal> value;
+        if (valueRead)
+        {
+            value.emplace(ctx, "$increment_value", node);
+        }
 
         // The array and the index are evaluated once. A local store leaves
-        // what it stored: [array, index] stay for ARRAY_SET.
+        // what it stored: [array, index] stay for the store.
         element->getCollection()->accept(ctx.visitor);
-        emitSlot(OpCode::STORE_LOCAL, arraySlot);
+        array.store();
         IntOperand::compile(ctx, element->getIndex(), "Array index");
-        emitSlot(OpCode::STORE_LOCAL, indexSlot);
-        emitSlot(OpCode::LOAD_LOCAL, arraySlot);
-        emitSlot(OpCode::LOAD_LOCAL, indexSlot);
-        ctx.emitter.emitWithLocation(OpCode::ARRAY_GET, node);
+        index.store();
+        array.load();
+        index.load();
+        emitGet();
+        if (value && postfix)
+        {
+            value->store();
+        }
+        emitStep();
+        if (value && !postfix)
+        {
+            value->store();
+        }
+        // The store consumes array, index and value.
+        emitSet();
+        if (value)
+        {
+            value->load();
+        }
+    }
+
+    void IncrementCompiler::emitStepForConsumingStore()
+    {
         if (valueRead && postfix)
         {
-            emitSlot(OpCode::STORE_LOCAL, valueSlot);
+            emit(OpCode::DUP);
         }
         emitStep();
         if (valueRead && !postfix)
         {
-            emitSlot(OpCode::STORE_LOCAL, valueSlot);
+            emit(OpCode::DUP);
         }
-        // ARRAY_SET consumes array, index and value.
-        ctx.emitter.emitWithLocation(OpCode::ARRAY_SET, node);
-        if (valueRead)
-        {
-            emitSlot(OpCode::LOAD_LOCAL, valueSlot);
-            releaseTemporary(valueName);
-        }
-        releaseTemporary(indexName);
-        releaseTemporary(arrayName);
     }
 
     void IncrementCompiler::emit(OpCode opcode)
     {
         ctx.emitter.emitWithLocation(opcode, node);
-    }
-
-    void IncrementCompiler::emitSlot(OpCode opcode, size_t slot)
-    {
-        ctx.emitter.emitWithLocation(opcode, static_cast<uint64_t>(slot), node);
     }
 
     void IncrementCompiler::emitStep()
@@ -288,17 +327,5 @@ namespace vm::compiler::visitors
     size_t IncrementCompiler::frameStart() const
     {
         return ctx.functionFrameManager.isInFunction() ? ctx.functionFrameManager.currentFrame().localStartSlot : 0;
-    }
-
-    size_t IncrementCompiler::declareTemporary(const std::string& name)
-    {
-        ctx.variableTracker.declareLocal(name, value::ValueType::OBJECT, "");
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        return ctx.variableTracker.getNextLocalSlot() - 1 - frameStart();
-    }
-
-    void IncrementCompiler::releaseTemporary(const std::string& name)
-    {
-        ctx.variableTracker.releaseLastLocal(name);
     }
 }

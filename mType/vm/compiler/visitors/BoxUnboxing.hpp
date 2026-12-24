@@ -39,5 +39,8 @@ namespace vm::compiler::visitors
 
         // Unconditionally emits `getValue()` on the value just compiled from `value`.
         static void emitGetValue(CompilerContext& ctx, ast::ASTNode* value);
+
+        // Same for a box that may be null at run time: null stays null.
+        static void emitGetValueOrNull(CompilerContext& ctx, ast::ASTNode* value);
     };
 }

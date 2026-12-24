@@ -3,7 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
-#include "../utils/StaticFieldBinding.hpp"
+#include "../utils/StaticFieldBindings.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 
@@ -93,16 +93,16 @@ namespace vm::runtime
     // ObjectExecutor_Fields.cpp.
 
     void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction&) {
-        const auto target = utils::StaticFieldBinding::resolve(
-            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
         if (!target.field.isPublic()) requireFieldAccess(target.field, target.name);
         context.stackManager->push(target.field.definition->getValue());
     }
 
     void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction&) {
         const value::Value newValue = context.stackManager->pop();
-        const auto target = utils::StaticFieldBinding::resolve(
-            *environment->getClassRegistry(), *context.program, context.instructionPointer);
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
         target.requireAssignable(*context.program, context.instructionPointer);
 
         // A static initializer runs in global scope, for its class. Any other

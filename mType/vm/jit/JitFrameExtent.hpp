@@ -17,6 +17,8 @@ namespace vm::jit
     // not see what is done with an address once it is in another register:
     //   - the address of one slot, used in place or passed to a helper (the lea
     //     that makes it is seen, and nothing touches the slot's neighbour);
+    //   - jit_string_build walks its operands, slots that were all pushed and so
+    //     lie below the deepest one;
     //   - jit_locals_init and jit_locals_cleanup walk an area from its start,
     //     by the counts finish() fills in.
     // Register spills are asmjit's own slots, which it places after finish().

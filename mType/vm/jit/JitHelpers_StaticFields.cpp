@@ -6,13 +6,13 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/context/ExecutionContext.hpp"
-#include "../runtime/utils/StaticFieldBinding.hpp"
+#include "../runtime/utils/StaticFieldBindings.hpp"
 #include <cstdint>
 #include <exception>
 
 namespace vm::jit
 {
-    using runtime::utils::StaticFieldBinding;
+    using runtime::utils::StaticFieldBindings;
 
     namespace
     {
@@ -20,7 +20,7 @@ namespace vm::jit
         // script itself runs there, in the frame it was compiled in.
         bool runsInGlobalScope(const JitContext& ctx)
         {
-            if (!ctx.osrLocals || ctx.inlinedCallingClassDepth != 0 || !JitCallerClass::of(ctx).empty())
+            if (!ctx.osrLocals || ctx.inlinedCallingClassDepth != 0 || !JitCallerClass::is(ctx, ""))
             {
                 return false;
             }
@@ -35,7 +35,7 @@ namespace vm::jit
         if (ctx->pendingException) return kJitFault;
         try
         {
-            const auto target = StaticFieldBinding::resolve(*ctx->environment->getClassRegistry(), *ctx->program, ip);
+            const auto& target = StaticFieldBindings::at(*ctx->environment->getClassRegistryRaw(), *ctx->program, ip);
             JitFieldAccess::requireAccess(target.field, target.name, ctx, ip);
             *dest = target.field.definition->getValue();
             return kJitOk;
@@ -52,9 +52,9 @@ namespace vm::jit
         if (ctx->pendingException) return kJitFault;
         try
         {
-            const auto target = StaticFieldBinding::resolve(*ctx->environment->getClassRegistry(), *ctx->program, ip);
+            const auto& target = StaticFieldBindings::at(*ctx->environment->getClassRegistryRaw(), *ctx->program, ip);
             target.requireAssignable(*ctx->program, ip);
-            if (!runsInGlobalScope(*ctx))
+            if (!target.field.isPublic() && !runsInGlobalScope(*ctx))
             {
                 JitFieldAccess::requireAccess(target.field, target.name, ctx, ip);
             }

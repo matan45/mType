@@ -64,13 +64,6 @@ namespace vm::jit
                 s.joinFacts->changed = true;
         }
 
-        void boxSlotInPlace(JitEmissionState& s, size_t slot, SlotType type)
-        {
-            Gp dest = s.cc.new_gp64();
-            s.cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(slot * JitEmissionState::VALUE_SIZE)));
-            emitBox(s, dest, static_cast<int>(slot), type);
-        }
-
         // Boxes the slots of the current path that an earlier emission found
         // to be boxed on another path to `key`.
         void applyBoxedFacts(JitEmissionState& s, const JoinKey& key, std::vector<SlotType>& types, bool emitCode)
@@ -79,7 +72,7 @@ namespace vm::jit
             for (size_t i = 0; i < types.size(); ++i)
             {
                 if (!s.joinFacts->boxedSlots.count({key, distanceFromTop(types.size(), i)})) continue;
-                if (emitCode && !isBoxedSlotType(types[i])) boxSlotInPlace(s, i, types[i]);
+                if (emitCode && !isBoxedSlotType(types[i])) emitBoxInPlace(s, static_cast<int>(i), types[i]);
                 types[i] = SlotType::BOXED;
             }
         }
@@ -95,7 +88,7 @@ namespace vm::jit
                 if (merged[i] == current[i]) continue;
                 if (!isBoxedSlotType(merged[i])) requireBoxed(s, key, distanceFromTop(merged.size(), i));
                 if (s.compileFailed) return;
-                if (!isBoxedSlotType(current[i])) boxSlotInPlace(s, i, current[i]);
+                if (!isBoxedSlotType(current[i])) emitBoxInPlace(s, static_cast<int>(i), current[i]);
                 merged[i] = SlotType::BOXED;
             }
         }
@@ -136,7 +129,7 @@ namespace vm::jit
                 if (bound != SlotType::BOXED)
                     requireBoxed(s, key, distanceFromTop(s.slotTypes.size(), i));
                 else if (!isBoxedSlotType(s.slotTypes[i]))
-                    boxSlotInPlace(s, i, s.slotTypes[i]);
+                    emitBoxInPlace(s, static_cast<int>(i), s.slotTypes[i]);
             }
         }
 

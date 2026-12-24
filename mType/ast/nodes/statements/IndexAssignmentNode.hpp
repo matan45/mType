@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "../../ASTNode.hpp"
+#include "../../../token/TokenType.hpp"
 #include <memory>
 
 namespace ast::nodes::statements
@@ -12,13 +13,19 @@ namespace ast::nodes::statements
         std::shared_ptr<ASTNode> value;
 
     public:
-        // Constructor accepting shared_ptr
         explicit IndexAssignmentNode(std::shared_ptr<ASTNode> obj, std::shared_ptr<ASTNode> idx, std::shared_ptr<ASTNode> val,
                              const SourceLocation& loc = SourceLocation());
 
-        // Constructor accepting unique_ptr for backward compatibility
-        explicit IndexAssignmentNode(std::unique_ptr<ASTNode> obj, std::unique_ptr<ASTNode> idx, std::unique_ptr<ASTNode> val,
-                             const SourceLocation& loc = SourceLocation());
+        // `object[index] op= right`: the value is `object[index] op right`, and its read shares the
+        // target's nodes, so that the compiler can evaluate the target once.
+        static std::unique_ptr<IndexAssignmentNode> compound(std::shared_ptr<ASTNode> obj, std::shared_ptr<ASTNode> idx,
+                                                             token::TokenType op, std::unique_ptr<ASTNode> right,
+                                                             const SourceLocation& loc);
+
+        // The read of the target in the value of a compound assignment; null for a plain assignment.
+        [[nodiscard]] ASTNode* getCompoundRead() const;
+        // The right side as written: `v` of `a[i] = v` and of `a[i] op= v`.
+        [[nodiscard]] ASTNode* getWrittenValue() const;
 
         // For code that just needs to read
         [[nodiscard]] ASTNode* getObject() const noexcept;

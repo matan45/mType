@@ -1,4 +1,5 @@
 ﻿#include "ClassRegistry.hpp"
+#include <atomic>
 
 namespace environment::registry
 {
@@ -12,8 +13,16 @@ namespace environment::registry
         });
     }
 
+    uint64_t ClassRegistry::nextRevision() noexcept
+    {
+        static std::atomic<uint64_t> last{0};
+        return ++last;
+    }
+
     void ClassRegistry::removeItem(const std::string& name)
     {
+        revision = nextRevision();
+
         // Call base class to remove from items map
         Registry<ClassDefinition>::removeItem(name);
 
@@ -28,6 +37,7 @@ namespace environment::registry
 
     void ClassRegistry::registerClass(const std::string& name, std::shared_ptr<ClassDefinition> classDefinition)
     {
+        revision = nextRevision();
         registerItem(name, classDefinition);
     }
 
@@ -89,6 +99,7 @@ namespace environment::registry
         }
         items.clear();
         items.insert(preserved.begin(), preserved.end());
+        revision = nextRevision();
 
         inheritanceTracker->clear();
         reifiedTypeRegistry->clear();

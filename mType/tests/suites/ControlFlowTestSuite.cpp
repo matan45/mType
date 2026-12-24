@@ -495,11 +495,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-612 Int Case Labels On A Bool Switch",
                         errorPath + "myt612SwitchBoolCaseInt.mt",
                         TestType::ERROR_EXPECTED,
-                        "myt612SwitchBoolCaseInt.mt:6:5: Switch case value of type int cannot match a switch on bool");
+                        "myt612SwitchBoolCaseInt.mt:6:10: Switch case value of type int cannot match a switch on bool");
         addTestFromFile("MYT-612 String Case Label On An Int Switch",
                         errorPath + "myt612SwitchIntCaseString.mt",
                         TestType::ERROR_EXPECTED,
-                        "myt612SwitchIntCaseString.mt:7:5: Switch case value of type string cannot match a switch on int");
+                        "myt612SwitchIntCaseString.mt:7:10: Switch case value of type string cannot match a switch on int");
 
         // === MYT-572: JIT short-circuit merge with a boxed right operand ===
         // `count < max && this.flag` returned the stale boxed slot on the jump
@@ -601,5 +601,33 @@ namespace tests::testSuite
                         errorPath + "longChainErrorLocation.mt", TestType::ERROR_EXPECTED,
                         "longChainErrorLocation.mt:155:");
         addChainCompileTimeTests();
+
+        // === switch and match compare as `==` does ===
+        addOutputVerificationTest("Switch On A Box", passPath + "switchOnBox.mt");
+        addMtcRoundTripTest("Switch On A Box (.mtc)", passPath + "switchOnBox.mt");
+        addOutputVerificationTest("Match On A Box", passPath + "matchOnBox.mt");
+        addMtcRoundTripTest("Match On A Box (.mtc)", passPath + "matchOnBox.mt");
+        addOutputVerificationTest("Switch And Match On A Box In Hot Loops", passPath + "switchOnBoxHotLoops.mt");
+        addTestFromFile("Switch On An Int Object With A String Label",
+                        errorPath + "switchIntBoxCaseString.mt", TestType::ERROR_EXPECTED,
+                        "switchIntBoxCaseString.mt:7:10: Switch case value of type string cannot match a switch on Int");
+        addTestFromFile("Switch On A String Object With An Int Label",
+                        errorPath + "switchStringBoxCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on String");
+        addTestFromFile("Switch On An Object With An Int Label",
+                        errorPath + "switchObjectCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on Object");
+        addTestFromFile("Switch On A Type Parameter With A String Label",
+                        errorPath + "switchTypeParameterCaseString.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type string cannot match a switch on T");
+        addTestFromFile("Switch On A Class With A Label Of Another Class",
+                        errorPath + "switchUnrelatedClasses.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type Cat cannot match a switch on Dog");
+        addTestFromFile("Match On An Int With A String Pattern",
+                        errorPath + "matchIntCaseString.mt", TestType::ERROR_EXPECTED,
+                        "matchIntCaseString.mt:5:10: Match case value of type string cannot match a match on int");
+        addTestFromFile("Match On A Bool Object With An Int Pattern",
+                        errorPath + "matchBoolBoxCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Match case value of type int cannot match a match on Bool");
     }
 }

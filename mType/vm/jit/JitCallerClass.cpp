@@ -8,23 +8,41 @@
 
 namespace vm::jit
 {
-    // emitInlineCalleeBody bumps inlinedCallingClassDepth and writes the
-    // owner's c-string into inlinedCallingClassNames.
+    namespace
+    {
+        std::string_view classPart(std::string_view qualifiedName)
+        {
+            const size_t separator = qualifiedName.find("::");
+            return separator == std::string_view::npos ? std::string_view{} : qualifiedName.substr(0, separator);
+        }
+
+        // emitInlineCalleeBody bumps inlinedCallingClassDepth and writes the
+        // owner's c-string into inlinedCallingClassNames.
+        std::string_view callerOf(const JitContext& ctx)
+        {
+            if (ctx.inlinedCallingClassDepth == 0)
+            {
+                return ctx.callingClassName.empty() && !(ctx.callingFunction == bytecode::INVALID_FN_HANDLE)
+                    ? classPart(ctx.program->getFrameName(ctx.callingFunction)) : std::string_view(ctx.callingClassName);
+            }
+            const char* top = ctx.inlinedCallingClassNames[ctx.inlinedCallingClassDepth - 1];
+            return top ? std::string_view(top) : std::string_view{};
+        }
+    }
+
     std::string JitCallerClass::of(const JitContext& ctx)
     {
-        if (ctx.inlinedCallingClassDepth == 0)
-        {
-            return ctx.callingClassName.empty() && !(ctx.callingFunction == bytecode::INVALID_FN_HANDLE)
-                ? ofFunction(ctx.program->getFrameName(ctx.callingFunction)) : ctx.callingClassName;
-        }
-        const char* top = ctx.inlinedCallingClassNames[ctx.inlinedCallingClassDepth - 1];
-        return top ? top : "";
+        return std::string(callerOf(ctx));
+    }
+
+    bool JitCallerClass::is(const JitContext& ctx, std::string_view className)
+    {
+        return callerOf(ctx) == className;
     }
 
     std::string JitCallerClass::ofFunction(const std::string& qualifiedName)
     {
-        const size_t separator = qualifiedName.find("::");
-        return separator == std::string::npos ? "" : qualifiedName.substr(0, separator);
+        return std::string(classPart(qualifiedName));
     }
 
     bool JitCallerClass::isSubclassOf(const std::string& className, const std::string& ancestor,

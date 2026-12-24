@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 #include <string>
 #include "../../../value/ValueType.hpp"
 
@@ -12,7 +13,8 @@ namespace vm::runtime::utils
     /**
      * MYT-611: string concatenation by a generic `+`, shared by the
      * interpreter (ArithmeticExecutor::performBinaryOp, STRING_BUILD) and the
-     * JIT (jit_generic_add), so both tiers decide and format alike.
+     * JIT (jit_generic_add, jit_string_build), so both tiers decide and format
+     * alike.
      *
      * The JIT used to concatenate only when an operand unboxed to a string and
      * printed an object as its field 0: `"p=" + point` gave "p=1" compiled and
@@ -43,6 +45,10 @@ namespace vm::runtime::utils
 
         // The text one operand contributes.
         static std::string toString(const value::Value& val, const ToStringInvoker* invoker = nullptr);
+
+        // The value of a chain of `+` with a string in it: the texts of its
+        // operands, one after the other.
+        static value::Value join(std::span<const value::Value> operands, const ToStringInvoker* invoker = nullptr);
 
         // Whether objects of this class are formatted by their toString().
         static bool declaresToString(const runtimeTypes::klass::ClassDefinition* classDef);

@@ -1,11 +1,9 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "IncrementCompiler.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
-#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
@@ -181,17 +179,11 @@ namespace vm::compiler::visitors
 
         // Increment location (continue jumps here)
         size_t incrementStart = ctx.program.getCurrentOffset();
-        if (auto* increment = dynamic_cast<ast::UnaryOpNode*>(node->getUpdate());
-            IncrementCompiler::isIncrementOrDecrement(increment)) {
-            // MYT-633: nothing reads the update's value: `i++` is compiled as a
-            // statement (its short form, which the loop-header fusions match),
-            // and StatementCleanup discards what the store leaves (a static or
-            // array store leaves nothing).
-            statementCleanup::compileStatement(ctx, increment);
-        } else if (node->getUpdate()) {
-            node->getUpdate()->accept(ctx.visitor);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // Discard increment result
-        }
+        // MYT-633: nothing reads the update's value, so it is compiled as a
+        // statement: `i++` in its short form, which the loop-header fusions
+        // match, and a store into an array or a static field, which leaves
+        // nothing, without a POP.
+        statementCleanup::compileStatement(ctx, node->getUpdate());
 
         // Jump back to condition
         ctx.emitter.emitLoop(loopStart);
