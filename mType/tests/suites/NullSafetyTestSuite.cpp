@@ -365,14 +365,16 @@ namespace tests::testSuite
         addOutputVerificationTest("Safe Navigation In Compiled Code",
                         passPath + "safeNavigationHotLoops.mt");
 
-        // === The other operators need a box that is not null ===
+        // === The other operators need an operand that is not null ===
         addOutputVerificationTest("Operators On Boxes That Were Checked",
                         passPath + "nullableOperandChecked.mt");
         for (const auto& [fixture, op] : std::vector<std::pair<std::string, std::string>>{
                  {"nullableOperandLess", "<"}, {"nullableOperandRight", ">="}, {"nullableOperandAdd", "+"},
-                 {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}})
+                 {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}, {"nullableOperandTextPlusInt", "+"},
+                 {"nullableOperandTextCompound", "+"}, {"nullableOperandFieldCompound", "+"},
+                 {"nullableOperandObject", "+"}, {"nullableOperandIntPlusObject", "+"}, {"nullableOperandNull", "+"}})
         {
-            addTestFromFile("Operator On A Nullable Box: " + fixture, errorPath + fixture + ".mt",
+            addTestFromFile("Operator On A Nullable Value: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
         }
     }

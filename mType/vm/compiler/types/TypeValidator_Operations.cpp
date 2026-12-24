@@ -3,6 +3,7 @@
 #include <optional>
 #include <unordered_set>
 #include <vector>
+#include "BoxOperatorPlan.hpp"
 #include "SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -274,6 +275,9 @@ namespace vm::compiler::types
         if (op == token::TokenType::PLUS || op == token::TokenType::MINUS ||
             op == token::TokenType::MULTIPLY || op == token::TokenType::DIVIDE ||
             op == token::TokenType::MODULO) {
+            const auto left = BoxOperatorPlan::checkedOperand(leftType, leftClassName, rightType, rightClassName, op);
+            rightType = BoxOperatorPlan::checkedOperand(rightType, rightClassName, leftType, leftClassName, op);
+            leftType = left;
             isValid = isArithmeticOperationValid(leftType, rightType, op);
         }
         else if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS ||

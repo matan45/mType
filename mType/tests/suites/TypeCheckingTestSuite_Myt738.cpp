@@ -39,7 +39,13 @@ namespace tests::testSuite
                  {"Object Plus Int As A Result", "myt738ObjectPlusReturn", "expected int but got string"},
                  {"Object Plus Int As An Element", "myt738ObjectPlusElement", "cannot assign string to int"},
                  {"Interface Plus Int", "myt738InterfacePlusInt", "cannot assign string to int"},
-                 {"Bounded Type Parameter Plus Int", "myt738BoundedPlusInt", "expected int but got string"}})
+                 {"Bounded Type Parameter Plus Int", "myt738BoundedPlusInt", "expected int but got string"},
+                 // A Bool or String object has no operator its primitive lacks.
+                 {"Bool Object Plus Bool Object", "myt738BoolBoxPlusBoolBox", "cannot apply '+' to bool and bool"},
+                 {"Bool Plus Bool Object", "myt738BoolPlusBoolBox", "cannot apply '+' to bool and bool"},
+                 {"Compound Plus Bool", "myt738CompoundPlusBoolBox", "cannot apply '+' to bool and bool"},
+                 {"String Object Minus String", "myt738StringBoxMinus", "cannot apply '-' to string and string"},
+                 {"Bool Object Times Int", "myt738BoolBoxTimesInt", "cannot apply '*' to bool and int"}})
         {
             addTestFromFile("MYT-738 " + name, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }

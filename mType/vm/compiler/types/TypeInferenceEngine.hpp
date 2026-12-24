@@ -145,6 +145,10 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(const std::string& resolvedName,
                                                                           size_t argCount) const;
 
+        // Whether the class has or inherits an instance method with that name
+        // and number of parameters.
+        bool hasInstanceMethod(const std::string& className, const std::string& methodName, size_t argCount) const;
+
         // MYT-597: the names of the method-level type parameters (`R` of
         // `function <R> drainTo(...)`) that same interface method declares,
         // in order; empty for a non-generic method. nullopt when the receiver
