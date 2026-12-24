@@ -79,6 +79,19 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         requireResult("Apple[] apples = new Apple[1];\n", "grow(apples)", false);
     });
 
+    harness.addTest("The elements of an array literal choose the overload", []() {
+        const std::string pick = "class Rack {\n"
+                                 "    public constructor() {}\n"
+                                 "    public function hang(Apple[] all): Apple { return new Apple(); }\n"
+                                 "    public function hang(Object[] all): Pear { return new Pear(); }\n"
+                                 "    public function hang(string[] all): Pear { return new Pear(); }\n"
+                                 "}\nRack rack = new Rack();\n";
+        requireResult(pick, "rack.hang([new Golden(), new Apple()])", true);
+        requireResult(pick, "rack.hang([new Golden(), new Pear()])", false);
+        requireResult(pick, "rack.hang([\"x\"])", false);
+        requireResult(pick + "Apple[] apples = [new Golden()];\n", "rack.hang(apples)", true);
+    });
+
     harness.addTest("MYT-744 an argument of unknown type leaves the choice to the number of arguments", []() {
         const auto items = completeMarked("file:///myt744.mt", kPicks + "Pick::find(missing).|hashCode();\n");
         require(hasItemWithLabel(items, "peel"), "the first overload with one parameter answers");

@@ -191,13 +191,6 @@ namespace types {
         static bool isGenericTypeParameter(const std::string& typeName);
 
         /**
-         * Check whether a type expression contains an unresolved generic type
-         * parameter anywhere inside it, e.g. "T", "Predicate<T>", or
-         * "Map<K, List<V>>".
-         */
-        static bool containsGenericTypeParameter(const std::string& typeName);
-
-        /**
          * MYT-603: the identifiers of a type expression, in order
          * ("Pair<T, Box<Num>>[]" -> Pair, T, Box, Num). Punctuation, spaces,
          * `[]` and `?` are skipped.

@@ -4,6 +4,7 @@
 #include <optional>
 #include <utility>
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../environment/registry/FunctionRegistry.hpp"
@@ -267,59 +268,45 @@ namespace vm::compiler::types
     {
         std::vector<value::ParameterType> argTypes;
         argTypes.reserve(arguments.size());
-
-        for (const auto& arg : arguments)
+        for (const auto& argument : arguments)
         {
-            if (dynamic_cast<ast::NullNode*>(arg.get()))
-            {
-                argTypes.emplace_back(value::ValueType::NULL_TYPE);
-                continue;
-            }
-            if (const auto* lambda = dynamic_cast<ast::LambdaNode*>(arg.get()))
-            {
-                argTypes.push_back(value::ParameterType::forLambda(lambda->getParameters().size()));
-                continue;
-            }
+            argTypes.push_back(argumentParameterType(argument.get()));
+        }
+        return argTypes;
+    }
 
-            value::ValueType basicType = inferExpressionType(arg.get());
-            if (basicType == value::ValueType::OBJECT)
-            {
-                std::string className = inferExpressionClassName(arg.get());
-                if (!className.empty())
-                {
-                    if (environment && environment->findInterface(className))
-                    {
-                        argTypes.emplace_back(value::ParameterType::forInterface(className));
-                    }
-                    else
-                    {
-                        argTypes.emplace_back(value::ParameterType::forClass(className));
-                    }
-                }
-                else
-                {
-                    argTypes.emplace_back(basicType);
-                }
-            }
-            else if (basicType == value::ValueType::ARRAY)
-            {
-                std::string arrayTypeName = inferExpressionClassName(arg.get());
-                if (!arrayTypeName.empty())
-                {
-                    argTypes.emplace_back(value::ParameterType::forArray(arrayTypeName));
-                }
-                else
-                {
-                    argTypes.emplace_back(basicType);
-                }
-            }
-            else
-            {
-                argTypes.emplace_back(basicType);
-            }
+    value::ParameterType TypeInferenceEngine::argumentParameterType(ast::ASTNode* argument) const
+    {
+        if (dynamic_cast<ast::NullNode*>(argument))
+        {
+            return value::ParameterType(value::ValueType::NULL_TYPE);
+        }
+        if (const auto* lambda = dynamic_cast<ast::LambdaNode*>(argument))
+        {
+            return value::ParameterType::forLambda(lambda->getParameters().size());
+        }
+        if (const auto* literal = dynamic_cast<ast::ArrayLiteralNode*>(argument))
+        {
+            return value::ParameterType::forArrayLiteral(inferExpressionClassName(argument),
+                                                         inferArgumentParameterTypes(literal->getElements()));
         }
 
-        return argTypes;
+        const value::ValueType basicType = inferExpressionType(argument);
+        if (basicType != value::ValueType::OBJECT && basicType != value::ValueType::ARRAY)
+        {
+            return value::ParameterType(basicType);
+        }
+        const std::string typeName = inferExpressionClassName(argument);
+        if (typeName.empty())
+        {
+            return value::ParameterType(basicType);
+        }
+        if (basicType == value::ValueType::ARRAY)
+        {
+            return value::ParameterType::forArray(typeName);
+        }
+        return environment && environment->findInterface(typeName) ? value::ParameterType::forInterface(typeName)
+                                                                   : value::ParameterType::forClass(typeName);
     }
 
     std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::resolveEnvironmentMethodCall(

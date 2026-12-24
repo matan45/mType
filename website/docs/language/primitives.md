@@ -96,8 +96,8 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | From → To | How |
 |---|---|
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
-| `int` → `Int` | `new Int(n)`. |
-| `Int` → `int` | `boxed.getValue()`. |
+| `int` → `Int` | Implicit where an `Int` is wanted: a variable, field, array element, argument or result. Or `new Int(n)`. |
+| `Int` → `int` | Implicit where an `int` is wanted. Or `boxed.getValue()`. |
 | anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or a `String` object, whatever the other side is. |
 
 The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
@@ -106,7 +106,7 @@ A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A ca
 
 ## Increment and decrement
 
-`++` and `--` change an `int` or `float` variable, field or array element by one. The postfix form yields the value before the change, the prefix form the value after it:
+`++` and `--` change an `int` or `float` variable, field or array element by one. An `Int` or a `Float` gets a new object; an `Int?` must be checked for `null` first. The postfix form yields the value before the change, the prefix form the value after it:
 
 ```mtype
 int a = 0;

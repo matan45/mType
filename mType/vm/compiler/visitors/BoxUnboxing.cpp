@@ -6,11 +6,16 @@
 
 namespace vm::compiler::visitors
 {
+    bool BoxUnboxing::isLoaded(const CompilerContext& ctx, const std::string& boxName)
+    {
+        return ctx.env->findClass(boxName) != nullptr;
+    }
+
     void BoxUnboxing::unboxTo(CompilerContext& ctx, value::ValueType targetType, ast::ASTNode* value,
                               value::ValueType valueType, const std::string& valueClassName)
     {
         if (!value || valueType != value::ValueType::OBJECT ||
-            !::types::TypeConversionUtils::isBoxClassFor(targetType, valueClassName))
+            !::types::TypeConversionUtils::isBoxClassFor(targetType, valueClassName) || !isLoaded(ctx, valueClassName))
         {
             return;
         }
@@ -45,10 +50,16 @@ namespace vm::compiler::visitors
     {
         const std::string boxName = ::types::TypeConversionUtils::stripNullable(targetTypeName);
         if (!value || !::types::TypeConversionUtils::isBoxClassFor(
-                          ctx.typeInference.inferExpressionType(value), boxName))
+                          ctx.typeInference.inferExpressionType(value), boxName) || !isLoaded(ctx, boxName))
         {
             return false;
         }
+        emitBox(ctx, boxName, value);
+        return true;
+    }
+
+    void BoxUnboxing::emitBox(CompilerContext& ctx, const std::string& boxName, ast::ASTNode* value)
+    {
         const uint64_t classNameIndex = ctx.program.getConstantPool().addString(boxName);
         const auto boxClass = ctx.env->findClass(boxName);
         if (boxClass && boxClass->isValueClass())
@@ -60,7 +71,6 @@ namespace vm::compiler::visitors
         {
             ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT, classNameIndex, 1u, value);
         }
-        return true;
     }
 
     void BoxUnboxing::emitGetValue(CompilerContext& ctx, ast::ASTNode* value)

@@ -1,6 +1,7 @@
 #include "ExpectedTypeScope.hpp"
 #include <algorithm>
 #include "GenericScopeHelper.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -25,11 +26,12 @@ namespace vm::compiler::visitors
         }
     }
 
-    types::ExpectedTypeContext ExpectedTypeScope::forLiteral(ast::ASTNode* value, const std::string& targetType)
+    types::ExpectedTypeContext ExpectedTypeScope::forLiteral(const CompilerContext& context, ast::ASTNode* value,
+                                                             const std::string& targetType)
     {
         if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(value))
         {
-            return forLambda(targetType);
+            return forLambda(context, targetType);
         }
         if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value) ||
             !::types::TypeConversionUtils::hasArraySuffix(::types::TypeConversionUtils::stripNullable(targetType)))
@@ -39,10 +41,11 @@ namespace vm::compiler::visitors
         return types::ExpectedTypeContext(value::ValueType::ARRAY, targetType);
     }
 
-    types::ExpectedTypeContext ExpectedTypeScope::forLambda(const std::string& targetType)
+    types::ExpectedTypeContext ExpectedTypeScope::forLambda(const CompilerContext& context,
+                                                            const std::string& targetType)
     {
         const std::string type = ::types::TypeConversionUtils::stripNullable(targetType);
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(type) ||
+        if (types::TypeParameterSpelling::isIn(*context.env, type) ||
             ::types::TypeConversionUtils::hasArraySuffix(type))
         {
             return types::ExpectedTypeContext::openType(type);
@@ -55,7 +58,7 @@ namespace vm::compiler::visitors
     types::ExpectedTypeContext ExpectedTypeScope::forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
                                                                const std::string& targetType)
     {
-        const auto expected = forLiteral(value, targetType);
+        const auto expected = forLiteral(context, value, targetType);
         if (expected.expectedClassName.empty() || expected.isActive ||
             ::types::TypeConversionUtils::hasArraySuffix(expected.expectedClassName))
         {
@@ -70,29 +73,31 @@ namespace vm::compiler::visitors
         return allKnown ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
     }
 
-    types::ExpectedTypeContext ExpectedTypeScope::forArgument(ast::ASTNode* argument, const std::string& parameterType)
+    types::ExpectedTypeContext ExpectedTypeScope::forArgument(const CompilerContext& context, ast::ASTNode* argument,
+                                                              const std::string& parameterType)
     {
         if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(argument))
         {
-            return forLambda(parameterType);
+            return forLambda(context, parameterType);
         }
         if (parameterType.empty() ||
             ::types::TypeConversionUtils::stringToValueType(parameterType) != value::ValueType::OBJECT)
         {
             return types::ExpectedTypeContext::none();
         }
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(parameterType))
+        if (types::TypeParameterSpelling::isIn(*context.env, parameterType))
         {
-            return forLiteral(argument, parameterType);
+            return forLiteral(context, argument, parameterType);
         }
         return types::ExpectedTypeContext(value::ValueType::OBJECT, parameterType);
     }
 
-    types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(ast::ASTNode* element, const std::string& elementType)
+    types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(const CompilerContext& context, ast::ASTNode* element,
+                                                                  const std::string& elementType)
     {
         if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(element))
         {
-            return forLambda(elementType);
+            return forLambda(context, elementType);
         }
         if (elementType.empty() || elementType == "Object")
         {

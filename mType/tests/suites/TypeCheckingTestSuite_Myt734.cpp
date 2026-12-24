@@ -40,7 +40,7 @@ namespace tests::testSuite
                         passPath + "myt734EqualsFallsBackToObject.mt");
         addTestFromFile("MYT-734 Equals Own Overload", errorPath + "myt734EqualsOwnOverload.mt",
                         TestType::ERROR_EXPECTED,
-                        "Method 'equals' parameter 1 expects P but got int");
+                        "Method 'equals' parameter 1 expects Object but got int. Use its box class");
         addTestFromFile("MYT-734 Equals Type Parameter", errorPath + "myt734EqualsTypeParameter.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' parameter 1 expects Object but got int");

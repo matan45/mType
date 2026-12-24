@@ -2,6 +2,7 @@
 #include "GenericScopeHelper.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/DeclaredMethods.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -17,14 +18,15 @@ namespace vm::compiler::visitors
         // Whether a parameter of this type takes the primitive: it is the
         // primitive, a wider one, its box, or a type parameter, which the
         // ordinary check reads.
-        bool takesPrimitive(const std::string& parameterType, value::ValueType primitive)
+        bool takesPrimitive(const environment::Environment& env, const std::string& parameterType,
+                            value::ValueType primitive)
         {
             const std::string name = TypeConversionUtils::stripNullable(parameterType);
             const value::ValueType declared = TypeConversionUtils::stringToValueType(name);
             return declared == primitive ||
                    (declared == value::ValueType::FLOAT && primitive == value::ValueType::INT) ||
                    TypeConversionUtils::isBoxClassFor(primitive, name) ||
-                   TypeConversionUtils::containsGenericTypeParameter(name);
+                   types::TypeParameterSpelling::isIn(env, name);
         }
 
         // An interface's own equals is checked against its signature. A type
@@ -49,7 +51,7 @@ namespace vm::compiler::visitors
                 {
                     const auto& parameters = method->getUnifiedParameters();
                     if (parameters.size() == 1 && parameters[0].second &&
-                        takesPrimitive(parameters[0].second->toString(), primitive))
+                        takesPrimitive(*ctx.env, parameters[0].second->toString(), primitive))
                     {
                         return true;
                     }

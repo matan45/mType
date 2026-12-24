@@ -1239,5 +1239,42 @@ namespace tests::testSuite
         // === Constructors and super methods have room for the locals of an expression ===
         addOutputVerificationTest("Locals Inside Expressions", passPath + "localsInsideExpressions.mt");
         addMtcRoundTripTest("Locals Inside Expressions (.mtc)", passPath + "localsInsideExpressions.mt");
+
+        // === A call without a receiver is checked against the method as it is declared ===
+        for (const std::string fixture : {"abstractMethodUnqualifiedCall", "abstractMethodSignatureOfParent"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        // === A class named with one letter is no type parameter ===
+        addOutputVerificationTest("Members Of A Class Named With One Letter",
+                        passPath + "oneLetterClassMembers.mt");
+        addMtcRoundTripTest("Members Of A Class Named With One Letter (.mtc)",
+                        passPath + "oneLetterClassMembers.mt");
+        addTestFromFile("Constructor Argument For A Class Named With One Letter",
+                        errorPath + "oneLetterClassArgument.mt", TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects A but got B");
+        addTestFromFile("Result Of A Class Named With One Letter",
+                        errorPath + "oneLetterClassResult.mt", TestType::ERROR_EXPECTED,
+                        "cannot assign A to B");
+        // === A slot of type Int, Float, Bool or String holds the object ===
+        addOutputVerificationTest("Primitives Stored As Objects", passPath + "boxedSlots.mt");
+        addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
+        addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
+        addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        addOutputVerificationTest("Print Of A Null Int Float And Bool", passPath + "printNullBoxes.mt");
+        addMtcRoundTripTest("Print Of A Null Int Float And Bool (.mtc)", passPath + "printNullBoxes.mt");
+        // === ++, -- and - take an Int or a Float ===
+        addOutputVerificationTest("Increment Of An Int And A Float", passPath + "boxedIncrement.mt");
+        addMtcRoundTripTest("Increment Of An Int And A Float (.mtc)", passPath + "boxedIncrement.mt");
+        addTestFromFile("Increment Of An Int That May Be Null",
+                        errorPath + "incrementNullableBox.mt", TestType::ERROR_EXPECTED,
+                        "Cannot apply '++' to a nullable operand");
+        addTestFromFile("Increment Of An Object",
+                        errorPath + "incrementObject.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '++' must be a number, not Step");
+        addTestFromFile("Minus Of A String",
+                        errorPath + "minusOnString.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '-' must be a number, not string");
     }
 }

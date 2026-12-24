@@ -277,9 +277,19 @@ namespace vm::compiler::visitors
             // alias is the last overload registered), and the method's
             // bindings visible while its arguments are checked and boxed: an
             // unbound T would reject `S::m<Int>(5)`.
-            const std::string metadataName =
-                ctx.program.getFunction(resolvedMethodName) ? resolvedMethodName : qualifiedName;
+            // A library's method has no metadata and is read from its class.
+            std::string metadataName = resolvedMethodName;
             const auto* methodMetadata = ctx.program.getFunction(metadataName);
+            if (!methodMetadata)
+            {
+                runtimeTypes::klass::SignatureUtils::ensureStaticSuffix(metadataName);
+                methodMetadata = ctx.typeInference.classMethodSignature(metadataName, arguments.size());
+            }
+            if (!methodMetadata)
+            {
+                metadataName = qualifiedName;
+                methodMetadata = ctx.program.getFunction(metadataName);
+            }
             const auto bindings = staticCallTypeArgBindings(node, methodMetadata, className, methodName);
             if (!bindings.empty())
             {
@@ -319,7 +329,7 @@ namespace vm::compiler::visitors
                         }
                     }
                     {
-                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(arguments[i].get(), expectedType));
+                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, arguments[i].get(), expectedType));
                         arguments[i]->accept(ctx.visitor);
                     }
                     // MYT-649: a box argument to a primitive parameter arrives unboxed.

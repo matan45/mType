@@ -6,7 +6,36 @@
 namespace tests::testSuite
 {
     using namespace testFramework;
-    
+
+    // A condition is a bool or a Bool. Every other type used to compile, and to be true.
+    void ControlFlowTestSuite::registerConditionTests()
+    {
+        addOutputVerificationTest("Conditions Of Type Bool And bool", passPath + "boolConditions.mt");
+        addMtcRoundTripTest("Conditions Of Type Bool And bool (.mtc)", passPath + "boolConditions.mt");
+        const std::pair<const char*, const char*> refused[] = {
+            {"conditionObject", "conditionObject.mt:9:7: The condition of 'if' must be a bool, not Node. "
+                                "Use '!= null' to ask whether it is null."},
+            {"conditionPromise", "The condition of 'if' must be a bool, not Promise<Bool>. "
+                                 "Use 'await' to get its value."},
+            {"conditionInt", "The condition of 'while' must be a bool, not int."},
+            {"conditionString", "The condition of '?:' must be a bool, not string."},
+            {"conditionDoWhile", "The condition of 'do ... while' must be a bool, not Page."},
+            {"conditionFor", "The condition of 'for' must be a bool, not int."},
+            {"conditionTypeParameter", "The condition of 'if' must be a bool, not T."},
+            {"conditionNullableBool", "The condition of 'if' may be null. Add a null check, or compare it with 'true'."},
+            {"notPromise", "The operand of '!' must be a bool, not Promise<Bool>. Use 'await' to get its value."},
+            {"andOperandObject", "An operand of '&&' must be a bool, not Door."},
+            {"andOperandNullableBool", "Cannot apply '&&' to a nullable operand. Add a null check"},
+            {"orOperandNullableBool", "Cannot apply '||' to a nullable operand. Add a null check"},
+            {"notNullableBool", "Cannot apply '!' to a nullable operand. Add a null check"},
+        };
+        for (const auto& [fixture, message] : refused)
+        {
+            addTestFromFile(std::string("Condition That Is No bool: ") + fixture,
+                            errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
+    }
+
     void ControlFlowTestSuite::setupTests()
     {
         // Function-related tests
@@ -638,9 +667,26 @@ namespace tests::testSuite
         addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
+        addTestFromFile("Match Type Pattern With Type Arguments",
+                        errorPath + "matchPatternTypeArguments.mt", TestType::ERROR_EXPECTED,
+                        "matchPatternTypeArguments.mt:8:17: A type pattern takes no type arguments");
+
+        // A case without a break runs into the next one, also for the check that every path returns.
+        addOutputVerificationTest("Switch Whose Every Path Returns",
+                        passPath + "switchEveryPathReturns.mt");
+        addMtcRoundTripTest("Switch Whose Every Path Returns (.mtc)",
+                        passPath + "switchEveryPathReturns.mt");
+        addTestFromFile("Switch That A Break Leaves Before The Return",
+                        errorPath + "switchBreakSkipsReturn.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+        addTestFromFile("Switch Whose Last Case Does Not Return",
+                        errorPath + "switchLastCaseFallsOut.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+
         addDuplicateCaseTests();
         addCaseVariableTests();
         addFinalGlobalTests();
+        registerConditionTests();
     }
 
     void ControlFlowTestSuite::addCaseVariableTests()

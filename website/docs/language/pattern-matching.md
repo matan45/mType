@@ -27,6 +27,7 @@ match (s) {
 ```
 
 - The case `Circle c` introduces a new local `c` of type `Circle`, bound to `s` if the runtime type matches.
+- The pattern names a class or an interface without type arguments: `case Box b`, not `case Box<Int> b`.
 - Arms are checked top-to-bottom; the first compatible match runs.
 - A `default ->` arm catches anything not matched above.
 

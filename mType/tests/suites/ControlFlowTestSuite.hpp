@@ -18,5 +18,6 @@ namespace tests::testSuite
         void addCaseVariableTests();
         void addFinalGlobalTests();
         void addCompiledCodeTests();  // ControlFlowTestSuite_CompiledCode.cpp
+        void registerConditionTests();
     }; 
 }

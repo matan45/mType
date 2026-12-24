@@ -144,7 +144,8 @@ namespace vm::compiler::types
                         methodCall,
                         funcMetadata->genericTypeParameters),
                     className, metadataOwnerClassName(funcMetadata));
-                if (isUnresolvedGenericReturnTypeName(returnType))
+                if (isUnresolvedGenericReturnTypeName(returnType) ||
+                    isReceiverTypeParameterName(returnType, className))
                 {
                     return value::ValueType::VOID;
                 }
@@ -159,7 +160,7 @@ namespace vm::compiler::types
             std::string returnType = applyReceiverTypeArguments(
                 getMethodDefinitionReturnTypeName(methodDef, methodCall),
                 className, methodOwnerClassName(className, methodDef));
-            if (isUnresolvedGenericReturnTypeName(returnType))
+            if (isUnresolvedGenericReturnTypeName(returnType) || isReceiverTypeParameterName(returnType, className))
             {
                 return value::ValueType::VOID;
             }

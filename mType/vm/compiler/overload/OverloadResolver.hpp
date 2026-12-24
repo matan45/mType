@@ -202,6 +202,23 @@ namespace vm::compiler::overload
         // The `Apple[]` of an `Apple[][]`.
         static value::ParameterType elementType(const value::ParameterType& array);
 
+        // An array for another array type, as TypeValidator::classifyObjectAssignment
+        // checks the overload that is chosen: `Dog[]` is no `Animal[]`, and a
+        // type parameter as the element takes any object.
+        static ConversionType arrayConversion(
+            const value::ParameterType& from,
+            const value::ParameterType& to,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
+        // An array literal fits every array type all its elements fit, and as
+        // well as the worst of them does.
+        static ParameterConversion literalConversion(
+            const value::ParameterType& literal,
+            const value::ParameterType& arrayParameter,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
         // MYT-744: a lambda fits an interface with one method that takes as
         // many parameters; a type parameter and Object take any, and rank behind.
         static ParameterConversion lambdaConversion(

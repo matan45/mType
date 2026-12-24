@@ -79,6 +79,12 @@ namespace vm::compiler::visitors
         {
             return metadata->parameterTypes;
         }
+        // The overload of a class loaded from a library, which has no metadata.
+        if (const auto* signature = ctx.typeInference.classMethodSignature(resolvedMethodName, argCount);
+            signature && signature->isStatic)
+        {
+            return signature->parameterTypes;
+        }
         // The class being compiled has no metadata for a method whose body
         // comes later; its AST has the parameters (MYT-606).
         if (ctx.currentClassNode && ctx.currentClassNode->getClassName() == className)
@@ -166,19 +172,12 @@ namespace vm::compiler::visitors
                     // Auto-unbox Box types for native functions (EXCEPT String):
                     // 1. String concatenation with mixed types may return primitive strings.
                     // 2. Native functions like print() handle both primitive and Box strings.
-                    if (argClassName == "Int" || argClassName == "Float" || argClassName == "Bool")
+                    // null stays null: `print(map.get("none"))`.
+                    arguments[i]->accept(ctx.visitor);
+                    if ((argClassName == "Int" || argClassName == "Float" || argClassName == "Bool") &&
+                        BoxUnboxing::isLoaded(ctx, argClassName))
                     {
-                        arguments[i]->accept(ctx.visitor);
-
-                        size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                        ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                                     static_cast<uint64_t>(methodNameIndex),
-                                                     0u,
-                                                     arguments[i].get());
-                    }
-                    else
-                    {
-                        arguments[i]->accept(ctx.visitor);
+                        BoxUnboxing::emitGetValueOrNull(ctx, arguments[i].get());
                     }
                 }
                 else
@@ -250,7 +249,7 @@ namespace vm::compiler::visitors
             // Lambdas need the target type to infer SAM parameter types when
             // passed directly as function arguments.
             ExpectedTypeScope scope(ctx, expectedType == value::ValueType::OBJECT
-                ? ExpectedTypeScope::forArgument(argument, expectedTypeName) : types::ExpectedTypeContext::none());
+                ? ExpectedTypeScope::forArgument(ctx, argument, expectedTypeName) : types::ExpectedTypeContext::none());
             argument->accept(ctx.visitor);
         }
         if (!BoxUnboxing::boxTo(ctx, expectedTypeName, argument))

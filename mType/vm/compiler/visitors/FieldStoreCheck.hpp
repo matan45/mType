@@ -29,7 +29,8 @@ namespace vm::compiler::visitors
      * metadata) accept null.
      *
      * MYT-606: a `float` field always receives a float: an int value is
-     * widened (NumericWidening) after the check.
+     * widened (NumericWidening) after the check. A field of a box class
+     * always receives a box: `Int y = 4` used to hold the int.
      */
     class FieldStoreCheck
     {
@@ -39,7 +40,7 @@ namespace vm::compiler::visitors
         // `receiverType`: the receiver's static class name ("Bx<Num>", or the
         // current class for `this`, unqualified fields and initializers).
         // `value` has already been compiled and is on top of the stack:
-        // validateStore, then emitUnboxing, then emitWidening.
+        // validateStore, then emitConversion.
         void checkStore(const std::string& receiverType,
                         const std::string& fieldName,
                         ast::ASTNode* value,
@@ -74,17 +75,13 @@ namespace vm::compiler::visitors
                            ast::ASTNode* value,
                            const ast::SourceLocation& location) const;
 
-        // MYT-649: unboxes the value on top of the stack when the field is a
-        // primitive and the value's static type is its box (`h.name = boxed`).
-        void emitUnboxing(const std::string& receiverType,
-                          const std::string& fieldName,
-                          ast::ASTNode* value) const;
-
-        // MYT-606: widens the value on top of the stack when the field is a
-        // `float`.
-        void emitWidening(const std::string& receiverType,
-                          const std::string& fieldName,
-                          ast::ASTNode* value) const;
+        // Converts the value on top of the stack to the field's type: a
+        // primitive for a field of its box class is boxed, a box for a
+        // primitive field unboxed (MYT-649), an int for a float one widened
+        // (MYT-606).
+        void emitConversion(const std::string& receiverType,
+                            const std::string& fieldName,
+                            ast::ASTNode* value) const;
 
         // MYT-606: the field's declared type seen through the receiver
         // ("float", "Animal[]", "Num" for `T` on a `Bx<Num>`), or "" when the

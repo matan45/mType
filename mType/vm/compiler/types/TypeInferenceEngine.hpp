@@ -226,6 +226,8 @@ namespace vm::compiler::types
         std::string superReceiverType() const;
         std::string canonicalSuperKey(const std::string& key) const;
 
+        value::ParameterType argumentParameterType(ast::ASTNode* argument) const;
+
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
         const variables::VariableTracker& variableTracker;

@@ -1,4 +1,5 @@
 #include "CompileTimeValidator.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include <cstddef>
 #include <unordered_set>
 #include "../../../errors/TypeException.hpp"
@@ -18,8 +19,7 @@ namespace vm::compiler::validation
 
     bool CompileTimeValidator::isUndeclaredTypeParameter(const std::string& name) const
     {
-        return name.length() == 1 && std::isupper(static_cast<unsigned char>(name[0])) &&
-               !environment->findClass(name) && !environment->findInterface(name);
+        return types::TypeParameterSpelling::matches(*environment, name);
     }
 
     void CompileTimeValidator::validateFunctionExists(const std::string& functionName,

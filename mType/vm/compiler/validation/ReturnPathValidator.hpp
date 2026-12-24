@@ -9,7 +9,9 @@
 #include "../../../ast/nodes/statements/MatchNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../errors/TypeException.hpp"
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace vm::compiler::validation
 {
@@ -60,11 +62,13 @@ namespace vm::compiler::validation
          */
         static bool pathAlwaysExitsLoopIteration(ast::ASTNode* node, bool breakExits);
 
-        // Whether the body ends in a loop that never does: the loop's exit is
-        // a jump behind the last instruction, which the JIT cannot place.
-        static bool endsInEndlessLoop(ast::ASTNode* body);
+        // Whether the body ends in a loop that never does, also in a branch of
+        // its last statement: the loop's exit is a jump behind the last
+        // instruction, which the JIT cannot place.
+        static bool endsInEndlessLoop(ast::ASTNode* node);
 
     private:
+        using Statements = std::vector<std::unique_ptr<ast::ASTNode>>;
 
         /**
          * Which leaf statements count as "exiting" the analyzed path. Lets the
@@ -88,12 +92,17 @@ namespace vm::compiler::validation
 
         // A loop on a literal `true` (or `for (;;)`) that nothing breaks out of.
         static bool neverEnds(ast::ASTNode* loop);
-        // Whether a `break` that binds to the loop around `node` is in it.
+        // Whether a `break` that binds to the loop or switch around `node` is
+        // in it and can be reached.
         static bool mayBreak(ast::ASTNode* node);
+        static bool mayBreak(const Statements& statements);
 
-        static bool blockAlwaysExits(ast::BlockNode* block, ExitCriteria crit);
+        // A list of statements exits once any of them definitely exits.
+        static bool anyExits(const Statements& statements, ExitCriteria crit);
 
         static bool ifAlwaysExits(ast::IfNode* ifNode, ExitCriteria crit);
+
+        static const Statements* caseStatements(ast::ASTNode* arm);
 
         static bool switchAlwaysExits(ast::SwitchNode* switchNode, ExitCriteria crit);
 

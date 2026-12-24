@@ -12,6 +12,7 @@
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -459,6 +460,13 @@ namespace vm::compiler::types
 
         if (auto* ternary = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node)) {
             return inferTernaryClassName(ternary);
+        }
+
+        // `boxed++` is the box; every other unary operation gives a primitive.
+        if (auto* unary = dynamic_cast<ast::UnaryOpNode*>(node)) {
+            const auto op = unary->getOperator();
+            return op == token::TokenType::INCREMENT || op == token::TokenType::DECREMENT
+                ? inferExpressionClassName(unary->getOperand()) : "";
         }
 
         return inferAssignmentClassName(node);

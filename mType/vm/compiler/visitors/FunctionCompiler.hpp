@@ -46,13 +46,10 @@ namespace vm::compiler::visitors
         // frame has to return one and is not async.
         void requirePromise(ast::ASTNode* node, ast::ASTNode* returnValue, const std::string& returnType) const;
 
-        // Phase 4: Auto-boxing helper for return statements
-        bool tryEmitReturnAutoBoxing(ast::ASTNode* returnValue);
-
-        // MYT-369: complement to tryEmitReturnAutoBoxing for the reverse direction
-        // (OBJECT wrapper -> primitive). validateReturnType permits returning an
-        // Int/Float/Bool/String wrapper from a primitive-typed function; without
-        // emitting the corresponding `getValue` call here, the caller would
+        // MYT-369: a wrapper returned as its primitive (the other direction is
+        // BoxUnboxing::boxTo, in compileReturnValue). validateReturnType permits
+        // returning an Int/Float/Bool/String wrapper from a primitive-typed
+        // function; without the `getValue` call emitted here, the caller would
         // receive an OBJECT in a primitive-tagged slot.
         bool tryEmitReturnAutoUnboxing(ast::ASTNode* returnValue);
 

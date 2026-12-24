@@ -3,6 +3,7 @@
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../types/SupertypeProjector.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
@@ -99,13 +100,8 @@ namespace vm::compiler::overload
     // no class still counts, as before.
     bool OverloadResolver::isTypeParameter(const std::string& typeName, const environment::Environment& environment,
                                            const TypeParameterNames* typeParameters) {
-        if (typeParameters && typeParameters->count(typeName)) {
-            return true;
-        }
-        if (environment.findClass(typeName) || environment.findInterface(typeName)) {
-            return false;
-        }
-        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
+        return (typeParameters && typeParameters->count(typeName)) ||
+               vm::compiler::types::TypeParameterSpelling::matches(environment, typeName);
     }
 
     static std::string removeSpaces(std::string text) {
@@ -146,7 +142,8 @@ namespace vm::compiler::overload
         // like T/K/V should be detected before any other check so they get
         // GENERIC_PARAMETER's lowest priority (= 10).
         if (to.basicType == value::ValueType::OBJECT && to.className.has_value()) {
-            const std::string& className = to.className.value();
+            // `U? x` of a generic class has its `?` in the name.
+            const std::string className = ::types::TypeConversionUtils::stripNullable(to.className.value());
 
             std::string baseClassName = className;
             size_t anglePos = className.find('<');
@@ -162,7 +159,8 @@ namespace vm::compiler::overload
             if (anglePos != std::string::npos) {
 
                 if (from.basicType == value::ValueType::OBJECT && from.className.has_value()) {
-                    const std::string& fromClassName = from.className.value();
+                    const std::string fromClassName =
+                        ::types::TypeConversionUtils::stripNullable(from.className.value());
                     std::string fromBaseClass = fromClassName;
                     size_t fromAngle = fromClassName.find('<');
                     if (fromAngle != std::string::npos) {
@@ -264,17 +262,8 @@ namespace vm::compiler::overload
             }
         }
 
-        // Another array type (the same one is exact, above). It still fits a
-        // literal, which is built as the parameter's type, and a `T[]`, but
-        // the argument's own array type wins: `f(int[])` against `f(Apple[])`
-        // was ambiguous (MYT-721). No literal of apples is a `string[]`.
         if (from.isArray() && to.isArray()) {
-            if (::types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
-                ::types::TypeConversionUtils::stripNullable(to.getArrayTypeName())) {
-                return ConversionType::EXACT_MATCH;
-            }
-            const auto elements = getConversionType(elementType(from), elementType(to), environment, typeParameters);
-            return elements == ConversionType::INCOMPATIBLE ? elements : ConversionType::GENERIC_PARAMETER;
+            return arrayConversion(from, to, environment, typeParameters);
         }
 
         // Primitive-to-primitive compatibility. OBJECT was handled above.
@@ -285,12 +274,6 @@ namespace vm::compiler::overload
         }
 
         return ConversionType::INCOMPATIBLE;
-    }
-
-    value::ParameterType OverloadResolver::elementType(const value::ParameterType& array)
-    {
-        return boundParameter(typeNameToParameterType(
-            array.getArrayTypeName().substr(0, array.getArrayTypeName().rfind('['))), {});
     }
 
     value::ParameterType OverloadResolver::boundParameter(value::ParameterType parameter, const TypeBindings& bindings)
@@ -381,6 +364,9 @@ namespace vm::compiler::overload
         if (argumentType.lambdaParameterCount) {
             return lambdaConversion(*argumentType.lambdaParameterCount, parameterType, environment, typeParameters);
         }
+        if (argumentType.literalElements && parameterType.isArray()) {
+            return literalConversion(argumentType, parameterType, environment, typeParameters);
+        }
 
         ConversionType convType = getConversionType(argumentType, parameterType, environment, typeParameters);
 
@@ -410,7 +396,8 @@ namespace vm::compiler::overload
                     distance = 1;
                 }
             } else {
-                distance = 1;
+                // `T[]` says more about an array than `T`.
+                distance = parameterType.isArray() ? 0 : 1;
             }
         }
 

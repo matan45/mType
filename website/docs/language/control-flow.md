@@ -19,6 +19,15 @@ if (x > 0) {
 }
 ```
 
+A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+
+```mtype
+if (count != 0) { ... }          // not: if (count)
+if (node.next != null) { ... }   // not: if (node.next)
+if (await isReady()) { ... }     // not: if (isReady())
+if (flag == true) { ... }        // Bool? flag: false and null both go on
+```
+
 ## Loops
 
 ### `for`
@@ -178,7 +187,7 @@ public function validate(string input): bool { ... }
 
 ## Returning a value
 
-Every path through a function, method or block lambda with a return type must end in a `return` or a `throw`; a missing one is a compile error. An endless loop without a `break` (`while (true)`, `for (;;)`) and a `match` whose arms all return count as such an end.
+Every path through a function, method or block lambda with a return type must end in a `return` or a `throw`; a missing one is a compile error. An endless loop without a `break` (`while (true)`, `for (;;)`), a `match` whose arms all return, and a `switch` with a `default` count as such an end. In a `switch`, a `case` that does not return runs into the next one, so the last one must return, and no `break` may leave the `switch`.
 
 ```mtype
 function sign(int n): int {

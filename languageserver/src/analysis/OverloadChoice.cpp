@@ -3,6 +3,7 @@
 #include "ReceiverTypeResolver.hpp"
 #include "TypeNames.hpp"
 
+#include "../../../mType/ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
 #include "../../../mType/ast/nodes/expressions/FloatNode.hpp"
 #include "../../../mType/ast/nodes/expressions/IntegerNode.hpp"
@@ -110,6 +111,13 @@ namespace mtype::lsp::analysis
             return ParameterType::forLambda(lambda->getParameters().size());
         }
         const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(argument)));
+        if (const auto* literal = dynamic_cast<const nodes::ArrayLiteralNode*>(argument)) {
+            std::vector<ParameterType> elements;
+            for (const auto& element : literal->getElements()) {
+                elements.push_back(argumentType(element.get()).value_or(ParameterType(ValueType::OBJECT)));
+            }
+            return ParameterType::forArrayLiteral(name, std::move(elements));
+        }
         if (name.empty()) return std::nullopt;
         return parameterTypeNamed(name, env_);
     }

@@ -995,6 +995,18 @@ namespace parser
         }
     }
 
+    bool ExpressionParser::isGenericTypePatternStart() const
+    {
+        if (!tokenStream.check(TokenType::IDENTIFIER) || tokenStream.peekAhead(1).type != TokenType::LESS)
+        {
+            return false;
+        }
+        const TypeArgsScan args = scanTypeArgumentList(tokenStream, 1);
+        return args.end == TypeArgsEnd::Closed &&
+               tokenStream.peekAhead(args.after).type == TokenType::IDENTIFIER &&
+               tokenStream.peekAhead(args.after + 1).type == TokenType::ARROW;
+    }
+
     // ============================================================
     // Primary / literals (absorbed from LiteralParser)
     // ============================================================
