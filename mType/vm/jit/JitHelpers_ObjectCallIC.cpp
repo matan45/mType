@@ -317,10 +317,13 @@ namespace vm::jit
                         // callArgs[0] is already the receiver and [1..argCount]
                         // are the args — same layout jit_call_method_direct
                         // expects (argCount+1 params).
+                        if (entry->frameNameId == UINT32_MAX)
+                            entry->frameNameId = jitFrameNameId(*entry->program, entry->funcMetadata);
                         jit_call_method_direct(ctx, directTarget,
                                                 entry->program,
                                                 entry->funcMetadata,
-                                                argCount + 1);
+                                                argCount + 1,
+                                                entry->frameNameId);
                         return;
                     }
 

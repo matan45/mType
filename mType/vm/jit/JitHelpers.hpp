@@ -264,6 +264,10 @@ namespace vm::jit
                              size_t argCount,
                              ic::MethodInlineCache* siteCache);
 
+    // The name a frame of `funcMetadata` shows, interned in the program that
+    // owns it.
+    uint32_t jitFrameNameId(const bytecode::BytecodeProgram& program, const void* funcMetadata);
+
     // MYT-315: direct JIT-to-JIT method dispatch. Called from the JIT emitter
     // after an inline shape guard has matched and the IC entry holds a non-null
     // cached JitFunction pointer. Skips jit_call_method_ic's IC lookup +
@@ -277,7 +281,8 @@ namespace vm::jit
     // including the receiver (i.e. argCount + 1).
     // `calleeProgram` and `funcMetadata` must describe the program/function
     // that owns `cachedJit`; library callees must not run against the caller's
-    // constant pool.
+    // constant pool. `frameNameId` is the callee's name interned in that
+    // program (jitFrameNameId), so the call does not hash the name.
     //
     // Stores any thrown exception on ctx->pendingException (the same channel
     // jit_call_method_ic uses); the JIT caller's emit pattern is unchanged
@@ -286,7 +291,8 @@ namespace vm::jit
                                  const void* cachedJit,
                                  const bytecode::BytecodeProgram* calleeProgram,
                                  const void* funcMetadata,
-                                 size_t argCountPlusReceiver);
+                                 size_t argCountPlusReceiver,
+                                 uint32_t frameNameId);
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
