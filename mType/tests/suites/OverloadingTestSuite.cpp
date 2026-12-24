@@ -276,7 +276,7 @@ namespace tests::testSuite
         // === ARRAY ARGUMENTS ===
         // A literal is built as the array type it is passed to; a variable has its type.
         for (const std::string fixture : {
-                 "arrayLiteralOverloads", "arrayVariableOverloads"})
+                 "arrayLiteralOverloads", "arrayVariableOverloads", "genericElementArrayOverloads"})
         {
             addOutputVerificationTest(fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");

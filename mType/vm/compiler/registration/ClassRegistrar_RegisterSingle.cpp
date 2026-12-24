@@ -209,6 +209,13 @@ namespace vm::compiler::registration
         if (genericType->isGenericParameter()) {
             std::string typeName = genericType->toString();
 
+            // MYT-282: array params carry ARRAY tag + precise form ("int[]",
+            // "Animal[][]"). Before the class lookup: `List<Int>[]` starts with
+            // the name of an interface, and is an array of them.
+            if (::types::TypeConversionUtils::hasArraySuffix(typeName)) {
+                return value::ParameterType::forArray(typeName);
+            }
+
             std::string baseTypeName = typeName;
             size_t anglePos = typeName.find('<');
             if (anglePos != std::string::npos) {
@@ -232,15 +239,6 @@ namespace vm::compiler::registration
             }
             if (isInterface) {
                 return value::ParameterType::forInterface(typeName);
-            }
-
-            // MYT-282: array params carry ARRAY tag + precise form ("int[]",
-            // "Animal[][]"). Pre-MYT-282 these were coerced to forClass()
-            // and lied about basicType (claiming OBJECT).
-            if (typeName.size() >= 2 &&
-                typeName.compare(typeName.size() - 2, 2, "[]") == 0)
-            {
-                return value::ParameterType::forArray(typeName);
             }
 
             return value::ParameterType::forClass(typeName);
