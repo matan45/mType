@@ -164,7 +164,7 @@ Functions choose in the same way. A lambda fits an interface with one method tha
 
 - `final class C` — cannot be extended.
 - `final function f()` — cannot be overridden.
-- `final` on a local or field — write-once. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
+- `final` on a local or field — write-once. Assigning a final variable again is a compile error, also in a lambda or a function. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
 
 ## Static
 
@@ -210,7 +210,7 @@ Point p2 = p1;          // p2 is an independent copy
 print(p1.toString());
 ```
 
-Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
+Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. The value is evaluated before the object changes, so `p.x = (p.y = 5)` changes both fields. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
 
 Value classes cannot use `extends` — primitives' Object-subtype membership comes from the type registry, not source-level inheritance.
 

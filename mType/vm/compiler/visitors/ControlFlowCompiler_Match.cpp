@@ -54,6 +54,7 @@ namespace vm::compiler::visitors
         std::vector<size_t> endJumps;
         for (const auto& entry : node->getCases())
         {
+            ctx.variableTracker.beginScope();  // what an arm declares is its own
             if (auto* matchCase = dynamic_cast<MatchCaseNode*>(entry.get()))
             {
                 emitPatternTest(matchCase, subject);
@@ -67,6 +68,7 @@ namespace vm::compiler::visitors
                 statementCleanup::compileStatement(ctx, defaultCase->getBody());
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
             }
+            ctx.variableTracker.endScope();
         }
         for (const size_t jump : endJumps)
         {
@@ -104,7 +106,6 @@ namespace vm::compiler::visitors
             statementCleanup::compileStatement(ctx, matchCase->getBody());
             return;
         }
-        ctx.variableTracker.beginScope();
         ctx.variableTracker.declareLocal(matchCase->getBindingName(), value::ValueType::OBJECT,
                                          matchCase->getTypeName());
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -117,6 +118,5 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), matchCase);
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, matchCase);
         statementCleanup::compileStatement(ctx, matchCase->getBody());
-        ctx.variableTracker.endScope();
     }
 }

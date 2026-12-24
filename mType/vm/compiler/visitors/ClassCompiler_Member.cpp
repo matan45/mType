@@ -2,6 +2,7 @@
 #include "../types/NullFactKey.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/GetClassIntrinsic.hpp"
+#include "../analysis/EffectScan.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "CompoundRead.hpp"
 #include "ElementTarget.hpp"
@@ -194,20 +195,18 @@ namespace vm::compiler::visitors
             );
         }
 
-        // The value is compiled with the receiver on top of the stack: a read
-        // of a target that is evaluated once takes the field from there.
+        const bool isValueObject = ValueFieldWriteBack(ctx).applies(receiverNode);
+        const bool valueFirst = isValueObject &&
+            analysis::EffectScan(ctx.typeInference).mayChangeState(node->getValue());
         std::optional<CompoundRead> read;
         if (ast::ASTNode* readNode = node->getCompoundRead(); CompoundRead::needed(readNode))
         {
-            read.emplace(ctx, readNode, [this, receiverNode, memberName, readNode] {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, readNode);
-                emitFieldRead(receiverNode, memberName, readNode);
-            });
+            read.emplace(ctx, readNode, [this, node, valueFirst] { emitCompoundFieldRead(node, valueFirst); });
         }
 
-        if (ValueFieldWriteBack(ctx).applies(receiverNode))
+        if (isValueObject)
         {
-            compileValueObjectFieldAssignment(node, safe);
+            compileValueObjectFieldAssignment(node, safe, valueFirst);
         }
         else
         {
@@ -216,9 +215,27 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // The read half of `t.f op= v` when t is evaluated once. The value is
+    // compiled with t on top of the stack, or with `valueFirst` the object t
+    // is reached through.
+    void ClassCompiler::emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst)
+    {
+        ast::ASTNode* readNode = node->getCompoundRead();
+        if (valueFirst)
+        {
+            ValueFieldWriteBack(ctx).emitReceiverOf(node->getObject(), readNode);
+        }
+        else
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, readNode);
+        }
+        emitFieldRead(node->getObject(), node->getMemberName(), readNode);
+    }
+
     // MYT-612: `value.field = v` on a value object changes a copy, which is
     // written back.
-    void ClassCompiler::compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe)
+    void ClassCompiler::compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe,
+                                                          bool valueFirst)
     {
         const std::string memberName = node->getMemberName();
         ast::ASTNode* receiverNode = node->getObject();
@@ -232,10 +249,18 @@ namespace vm::compiler::visitors
         const std::string receiverType = writeBack.fieldOwnerType(receiverNode);
         FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
                                         FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
-        writeBack.emit(receiverNode, memberName, [&] {
+        const auto emitValue = [&] {
             compileFieldValue(receiverType, memberName, node->getValue());
             FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-        }, node);
+        };
+        if (valueFirst)
+        {
+            writeBack.emitValueFirst(receiverNode, memberName, emitValue, node);
+        }
+        else
+        {
+            writeBack.emit(receiverNode, memberName, emitValue, node);
+        }
         invalidateMemberFacts(receiverNode, memberName, false);
     }
 

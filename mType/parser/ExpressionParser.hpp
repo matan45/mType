@@ -44,6 +44,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseAssignment();
         std::unique_ptr<ASTNode> parseAssignedValue(const SourceLocation& assignmentLocation);
         std::unique_ptr<ASTNode> parseLambda();
+        std::unique_ptr<ASTNode> parseConditional(bool lambdaBranches);
         std::unique_ptr<ASTNode> parseLogicalOr();
         std::unique_ptr<ASTNode> parseLogicalAnd();
         std::unique_ptr<ASTNode> parseBitwiseOr();

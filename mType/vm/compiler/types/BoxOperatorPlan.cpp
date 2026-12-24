@@ -25,14 +25,14 @@ namespace vm::compiler::types
         }
     }
 
+    bool isBoxClass(const std::string& className)
+    {
+        return className == "Int" || className == "Float" || className == "Bool" || className == "String";
+    }
+
     namespace
     {
         using Op = token::TokenType;
-
-        bool isBoxClass(const std::string& name)
-        {
-            return name == "Int" || name == "Float" || name == "Bool" || name == "String";
-        }
 
         // The box class of a primitive literal on the left of a box; "" if it
         // is not one (a string literal concatenates instead).

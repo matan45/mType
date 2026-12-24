@@ -111,7 +111,25 @@ print(name(null));         // nothing
 
 A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error. So are two literal labels with one value (`case 2:` and `case 2.0:`) and a second `default:`. The value of a variable or a constant used as a label is not looked at: of two labels that are equal at run time, the first one matches.
 
-The cases share one scope: a variable declared in one of them is known in those below it, and not after the `switch`.
+The cases share one scope: a variable declared in one of them is known in those below it, and not after the `switch`. A case that is entered directly has not run the declaration above it, so it must assign the variable before it reads it:
+
+```mtype
+function size(int n): int {
+    switch (n) {
+        case 1:
+            int width = 10;
+            return width;
+        case 2:
+            width = 20;      // without this line: "Variable 'width' of type 'int' is read before it is assigned"
+            return width;
+    }
+    return 0;
+}
+
+print(size(2));   // 20
+```
+
+A case in braces (`case 1: { ... }`) keeps its variables to itself, as every block does, and so does an arm of a `match`.
 
 ## `try` / `catch` / `finally`
 

@@ -22,6 +22,10 @@ namespace vm::compiler::validation
      * assignment). Primitives start as their default and are not looked at,
      * nor is a type parameter that may stand for a nullable type.
      *
+     * The cases of a switch share one scope, but a variable that one of them
+     * declares has no value where another is entered, whatever its type: its
+     * declaration did not run. There it may only be read once it is assigned.
+     *
      * Where the order of execution is not known, only what must be wrong is
      * reported:
      *  - a lambda that reads the variable may run after a later assignment, so
@@ -66,6 +70,14 @@ namespace vm::compiler::validation
             size_t variable;
             size_t from;
             ast::SourceLocation location;
+            bool declaredInOtherCase;
+        };
+
+        struct Scope
+        {
+            std::unordered_map<std::string, size_t> variables;
+            // Of a switch: when the case being walked started. Otherwise 0.
+            size_t caseStart = 0;
         };
 
         // What `break` (and, in a loop, `continue`) leaves behind.
@@ -80,7 +92,7 @@ namespace vm::compiler::validation
         struct Frame
         {
             AssignmentFlow flow;
-            std::vector<std::unordered_map<std::string, size_t>> scopes{1};
+            std::vector<Scope> scopes{1};
             std::vector<JumpTarget> targets;
             std::vector<size_t> repeats;  // when each enclosing loop or lambda started
             size_t firstOwnVariable = 0;  // in a lambda, those before it are captured
@@ -102,9 +114,10 @@ namespace vm::compiler::validation
 
         // Names and variables.
         void declareAssigned(const std::string& name);
-        void declareUnassigned(const ast::AssignmentNode& declaration);
+        void declare(const ast::AssignmentNode& declaration);
         bool startsAsNull(const ast::AssignmentNode& declaration) const;
         size_t find(const std::string& name) const;
+        const Scope* scopeOf(const std::string& name) const;
         void assign(const std::string& name);
         void read(const ast::VariableNode& variable);
 
@@ -125,6 +138,7 @@ namespace vm::compiler::validation
         void visitIf(const ast::IfNode& node);
         void visitTernary(const ast::TernaryOpNode& node);
         void visitSwitch(const ast::SwitchNode& node);
+        void enterCase(const AssignmentFlow& start);
         void visitMatch(const ast::MatchNode& node);
         void visitTry(const ast::TryNode& node);
         void visitFinally(ast::ASTNode* finallyBlock, const AssignmentFlow& before, std::vector<JumpTarget> outer);

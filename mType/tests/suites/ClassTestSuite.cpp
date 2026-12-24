@@ -1199,5 +1199,31 @@ namespace tests::testSuite
             addTestFromFile("Super Field: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        // === `super.method()` has a type ===
+        addOutputVerificationTest("Super Call Types", passPath + "superCallTypes.mt");
+        addMtcRoundTripTest("Super Call Types (.mtc)", passPath + "superCallTypes.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"superCallWrongType", "cannot assign int to bool"},
+                 {"superCallWrongReturn", "expected int but got string"},
+                 {"superCallWrongArgument", "parameter 1 expects int but got string"},
+                 {"superCallGenericWrongType", "cannot assign Num to Other"},
+                 {"superCallOverloadWrongType", "cannot assign string to int"},
+                 {"superCallNullableOverload", "Cannot access field 'v' on nullable receiver"},
+                 {"superCallVoidValue", "Cannot use the result of 'm()' as a value: it returns void"}})
+        {
+            addTestFromFile("Super Call: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+
+        // === A store to a field of a value object keeps what its value changed ===
+        addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
+        addMtcRoundTripTest("Value Field Store Order (.mtc)", passPath + "valueFieldStoreOrder.mt");
+        addTestFromFile("Value Field Receiver Set To Null", errorPath + "valueFieldReceiverSetToNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot set field 'x' on null object");
+
+        // === Constructors and super methods have room for the locals of an expression ===
+        addOutputVerificationTest("Locals Inside Expressions", passPath + "localsInsideExpressions.mt");
+        addMtcRoundTripTest("Locals Inside Expressions (.mtc)", passPath + "localsInsideExpressions.mt");
     }
 }

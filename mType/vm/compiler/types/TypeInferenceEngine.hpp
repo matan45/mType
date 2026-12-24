@@ -223,6 +223,7 @@ namespace vm::compiler::types
         value::ValueType inferSuperFieldType(const std::string& fieldName) const;
         std::string inferSuperFieldClassName(const std::string& fieldName) const;
         bool inferSuperFieldNullable(ast::SuperMemberAccessNode* access) const;
+        std::string superReceiverType() const;
         std::string canonicalSuperKey(const std::string& key) const;
 
         const bytecode::BytecodeProgram& program;
@@ -505,8 +506,6 @@ namespace vm::compiler::types
                                   const std::string& receiverType, const std::string& ownerClass) const;
         bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                            const std::string& receiverType, const std::string& fieldName) const;
-        // `super.m(...)`, seen through the `extends` clause.
-        bool superCallNullable(const ast::nodes::classes::SuperMethodCallNode& call) const;
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
 

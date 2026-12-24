@@ -164,15 +164,8 @@ namespace vm::compiler::validation
         frame.flow.clear();
         for (const auto& arm : node.getCases())
         {
-            const AssignmentFlow fallenThrough = std::exchange(frame.flow, start);
-            // A variable an earlier case declares is in scope, unassigned.
-            for (const auto& [name, index] : frame.scopes.back())
-            {
-                if (start.reachable && index < variables.size())
-                {
-                    frame.flow.unassigned.insert(index);
-                }
-            }
+            const AssignmentFlow fallenThrough = frame.flow;
+            enterCase(start);
             auto* caseNode = dynamic_cast<ast::CaseNode*>(arm.get());
             if (caseNode)
             {
@@ -195,6 +188,22 @@ namespace vm::compiler::validation
         if (!hasDefault)
         {
             frame.flow.join(start);
+        }
+    }
+
+    // `start` is the flow before the switch. A variable an earlier case
+    // declares is in scope, unassigned.
+    void DefiniteAssignmentPass::enterCase(const AssignmentFlow& start)
+    {
+        frame.flow = start;
+        Scope& cases = frame.scopes.back();
+        cases.caseStart = ++clock;
+        for (const auto& [name, index] : cases.variables)
+        {
+            if (start.reachable && index < variables.size())
+            {
+                frame.flow.unassigned.insert(index);
+            }
         }
     }
 

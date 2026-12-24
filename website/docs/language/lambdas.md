@@ -33,7 +33,7 @@ add.apply(5);
 print(total);  // 15
 ```
 
-It may be another lambda too: `a -> b -> a + b`.
+It may be another lambda too: `a -> b -> a + b`. A lambda can also be a branch of `?:`: `Op op = up ? a -> a + 1 : a -> a - 1;`.
 
 ## Capturing Variables
 

@@ -151,9 +151,9 @@ namespace vm::compiler::visitors
     {
         // Function body blocks must NOT create their own scope — the function
         // already created one, and a second beginScope here would clear all
-        // variables before FunctionCompiler can capture their names. Anonymous
-        // blocks SHOULD create their own scopes, even inside functions.
-        bool shouldManageScope = false;
+        // variables before FunctionCompiler can capture their names. A block
+        // that is a statement is a scope of its own, inside functions too.
+        bool shouldManageScope = ctx.currentStatement == node;
 
         if (!ctx.functionFrameManager.isInFunction())
         {

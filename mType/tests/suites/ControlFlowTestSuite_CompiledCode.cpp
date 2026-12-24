@@ -124,10 +124,11 @@ namespace tests::testSuite
 
     namespace
     {
-        // `"" + d + d + ...`, the operands of which are on the stack together.
+        // `"x" + d + d + ...`, the operands of which are on the stack together.
+        // (An empty text in front would be left out.)
         std::string longChain(size_t operands)
         {
-            std::string chain = "\"\"";
+            std::string chain = "\"x\"";
             for (size_t i = 1; i < operands; ++i) chain += " + d";
             return "import * from \"primitives/String.mt\";\n"
                    "class App {\n"
@@ -136,7 +137,7 @@ namespace tests::testSuite
                    "    int t = 0;\n"
                    "    for (int i = 0; i < n; i++) {\n"
                    "      string s = App::text(i);\n"
-                   "      if (s.length() == " + std::to_string(operands - 1) + " && s.endsWith(\"\" + i % 10)) { t = t + 1; }\n"
+                   "      if (s.length() == " + std::to_string(operands) + " && s.endsWith(\"\" + i % 10)) { t = t + 1; }\n"
                    "    }\n"
                    "    return t;\n  }\n}\n";
         }

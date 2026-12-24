@@ -386,6 +386,7 @@ namespace tests::testSuite
                         passPath + "waitKeepsTopLevelObjects.mt");
         addOutputVerificationTest("Compound Assignment Across An Await",
                         passPath + "compoundTargetAcrossAwait.mt");
+        addOutputVerificationTest("Value Field Store Across Await", passPath + "valueFieldAcrossAwait.mt");
         addTestFromFile("Wait That Would Never End",
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,
