@@ -303,13 +303,19 @@ class Kept {
                             "@COUNT", std::to_string(questions.size()));
         }
 
-        // Runs the script as an exe does, or as a .mtc is run: @FIRST and
-        // @SECOND are the versions of its library. What App.run returns.
-        std::string runApp(ScriptInterpreter& interp, TempProjects& projects, const std::string& script, Start start)
+        // @FIRST and @SECOND are the versions of the script's library.
+        std::string withVersions(TempProjects& projects, const std::string& script)
         {
             const Versions versions = buildVersions(projects);
-            const std::string source = replaced(replaced(script, "@FIRST", versions.first.generic_string()),
-                                                "@SECOND", versions.second.generic_string());
+            return replaced(replaced(script, "@FIRST", versions.first.generic_string()),
+                            "@SECOND", versions.second.generic_string());
+        }
+
+        // Runs the script as an exe does, or as a .mtc is run. What App.run
+        // returns.
+        std::string runApp(ScriptInterpreter& interp, TempProjects& projects, const std::string& script, Start start)
+        {
+            const std::string source = withVersions(projects, script);
             value::Value report;
             if (start == Start::Exe)
             {
@@ -368,6 +374,12 @@ class Kept {
         // that waits while the library is replaced.
         const std::string kOtherSource = kKeptSource + R"mt(class App {
   public static string report = "";
+  public static Kept? old = null;
+  public static function kept(): Kept {
+    Kept? k = App::old;
+    if (k == null) { throw new IllegalStateException("no object was kept"); }
+    return k;
+  }
   public static function add(string line): void { App::report = App::report + line + "\n"; }
   public static function reflect(int what, Kept k): string {
     Object[] none = new Object[0];
@@ -385,16 +397,19 @@ class Kept {
       App::add(s);
     }
   }
-  public static function async waits(Kept k): Promise<Int> {
+  public static function prepare(): void {
+    loadLibrary("@FIRST");
+    App::old = new Kept();
+  }
+  public static function async waits(): Promise<Int> {
+    Kept k = App::kept();
     App::add("waits: " + k.cell.tag());
     await delay(5);
     try { App::add("resumed: " + k.cell.tag()); } catch (IllegalStateException e) { App::add("resumed: " + e.getMessage()); }
     return new Int(0);
   }
   public static function run(): string {
-    loadLibrary("@FIRST");
-    Kept old = new Kept();
-    App::waits(old);
+    Kept old = App::kept();
     unloadLibrary("CellLib");
     loadLibrary("@SECOND");
     Kept now = new Kept();
@@ -415,7 +430,10 @@ class Kept {
         void checkOtherUses(ScriptInterpreter& interp)
         {
             TempProjects projects("old_objects_other");
-            runApp(interp, projects, kOtherSource, Start::Exe);
+            interp.loadFromProgram(projects.program(withVersions(projects, kOtherSource), "CellLib"), true);
+            interp.callStaticMethod("App", "prepare", {});
+            interp.getVM()->invokeStaticMethod("App", "waits", {});  // up to its await
+            interp.callStaticMethod("App", "run", {});
             interp.getVM()->ensureEventLoop()->run();
             const value::Value report = interp.getStaticField("App", "report");
             const std::string receiver = "IllegalArgumentException Receiver of type Cell is not an instance of Cell ";
@@ -535,7 +553,9 @@ class App {
                 if (intField(interp, cell, "n") != 9 + round || intField(interp, cell, "id") != 103)
                     throw std::runtime_error("the fields of an old object should stay usable");
                 requireText(std::string(value::asStringView(interp.callMethod(plain, "toString"))), text, "Object's toString");
-                if (round == 0) interp.loadLibraryWithDependencies(versions.second.string());
+                if (round > 0) break;
+                interp.loadLibraryWithDependencies(versions.second.string());
+                interp.runStaticInitializersForLoadedPrograms();
             }
             const value::Value fresh = interp.createObject("Cell", {value::Value(int64_t{3})});
             requireText(std::string(value::asStringView(interp.callMethod(fresh, "tag"))), "2:3", "the new version");
