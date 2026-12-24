@@ -33,8 +33,7 @@ namespace vm::compiler::visitors
     {
         VoidValueCheck::requireValue(ctx, value);  // MYT-612
         validateStore(receiverType, fieldName, value, location);
-        emitUnboxing(receiverType, fieldName, value);  // MYT-649
-        emitWidening(receiverType, fieldName, value);
+        emitConversion(receiverType, fieldName, value);
     }
 
     void FieldStoreCheck::checkFinal(const std::string& receiverType,
@@ -93,30 +92,18 @@ namespace vm::compiler::visitors
         return variable && variable->getName() == "this";
     }
 
-    void FieldStoreCheck::emitUnboxing(const std::string& receiverType,
-                                       const std::string& fieldName,
-                                       ast::ASTNode* value) const
+    void FieldStoreCheck::emitConversion(const std::string& receiverType,
+                                         const std::string& fieldName,
+                                         ast::ASTNode* value) const
     {
         if (!value || receiverType.empty())
         {
             return;
         }
-        if (auto target = resolveField(receiverType, fieldName))
+        const auto target = resolveField(receiverType, fieldName);
+        if (target && !BoxUnboxing::boxTo(ctx, target->typeName, value))
         {
             BoxUnboxing::unboxTo(ctx, target->type, value);
-        }
-    }
-
-    void FieldStoreCheck::emitWidening(const std::string& receiverType,
-                                       const std::string& fieldName,
-                                       ast::ASTNode* value) const
-    {
-        if (!value || receiverType.empty())
-        {
-            return;
-        }
-        if (auto target = resolveField(receiverType, fieldName))
-        {
             NumericWidening::widenTo(ctx, target->type, value);
         }
     }

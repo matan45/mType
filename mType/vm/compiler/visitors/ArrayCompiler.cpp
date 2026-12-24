@@ -164,8 +164,12 @@ namespace vm::compiler::visitors
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(ctx, elements[i].get(), elementType));
                 elements[i]->accept(ctx.visitor);
             }
+            // An `Int[]` holds boxes, also when it is written `[1, 2]`.
             // MYT-606: an int element of a float literal is stored as a float.
-            NumericWidening::widenTo(ctx, elementType, elements[i].get());
+            if (!BoxUnboxing::boxTo(ctx, elementType, elements[i].get()))
+            {
+                NumericWidening::widenTo(ctx, elementType, elements[i].get());
+            }
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);
         }
     }

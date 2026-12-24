@@ -373,8 +373,7 @@ namespace vm::compiler::visitors
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
                                              static_cast<uint64_t>(bound.parameterIndex + 1), node);
-                storeCheck.emitUnboxing(className, bound.fieldName, &paramRef);  // MYT-649
-                storeCheck.emitWidening(className, bound.fieldName, &paramRef);
+                storeCheck.emitConversion(className, bound.fieldName, &paramRef);
 
                 FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, bound.fieldName, className, node);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);

@@ -96,8 +96,8 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | From → To | How |
 |---|---|
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
-| `int` → `Int` | `new Int(n)`. |
-| `Int` → `int` | `boxed.getValue()`. |
+| `int` → `Int` | Implicit where an `Int` is wanted: a variable, field, array element, argument or result. Or `new Int(n)`. |
+| `Int` → `int` | Implicit where an `int` is wanted. Or `boxed.getValue()`. |
 | anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or a `String` object, whatever the other side is. |
 
 A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.

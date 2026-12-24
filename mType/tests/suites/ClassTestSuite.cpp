@@ -1217,5 +1217,10 @@ namespace tests::testSuite
         addTestFromFile("Result Of A Class Named With One Letter",
                         errorPath + "oneLetterClassResult.mt", TestType::ERROR_EXPECTED,
                         "cannot assign A to B");
+        // === A slot of type Int, Float, Bool or String holds the object ===
+        addOutputVerificationTest("Primitives Stored As Objects", passPath + "boxedSlots.mt");
+        addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
+        addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
+        addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
     }
 }
