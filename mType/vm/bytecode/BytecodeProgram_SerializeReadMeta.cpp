@@ -6,6 +6,16 @@
 
 namespace vm::bytecode
 {
+    namespace
+    {
+        // See writeFunctionNames.
+        void readFunctionNames(std::istream& in, const std::string& key, BytecodeProgram::FunctionMetadata& func) {
+            const uint8_t written = BytecodeIOHelper::readPrimitive<uint8_t>(in);
+            func.name = (written & 1) ? BytecodeIOHelper::readString(in) : key;
+            func.mangledName = (written & 2) ? BytecodeIOHelper::readString(in) : key;
+        }
+    }
+
     void BytecodeProgram::readFunctions(std::istream& in) {
         size_t count;
         in.read(reinterpret_cast<char*>(&count), sizeof(count));
@@ -18,8 +28,7 @@ namespace vm::bytecode
             in.read(&name[0], len);
 
             FunctionMetadata func;
-            func.name = name;
-            func.mangledName = name;
+            readFunctionNames(in, name, func);
             in.read(reinterpret_cast<char*>(&func.startOffset), sizeof(func.startOffset));
             in.read(reinterpret_cast<char*>(&func.instructionCount), sizeof(func.instructionCount));
             in.read(reinterpret_cast<char*>(&func.localCount), sizeof(func.localCount));
