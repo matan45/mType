@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // MYT-650: MethodResolver's prefix fallback (the first function named
@@ -44,6 +45,16 @@ namespace tests::testSuite
             {
                 addFunction(program, "Filler::m" + std::to_string(i) + "/int");
             }
+        }
+
+        std::string namesCalled(const BytecodeProgram& program, const std::string& callName)
+        {
+            std::string names;
+            for (const auto* function : program.findFunctionsCalled(callName))
+            {
+                names += (names.empty() ? "" : " ") + function->name;
+            }
+            return names;
         }
 
         // The resolution a scan of getFunctions() gave before MYT-650.
@@ -154,6 +165,50 @@ namespace tests::testSuite
                 const std::string actual = result.funcMetadata ? result.qualifiedName : "";
                 require(actual == expected, prefix + ": index gave '" + actual + "', the scan '" + expected + "'");
             }
+        });
+        setupCallNameTests();
+    }
+
+    // MYT-742: the functions a call can mean, which type inference looks up for
+    // every call. It looked at every function of the program.
+    void ExecutorIsolationTestSuite::setupCallNameTests()
+    {
+        addCallbackTest("MYT-742 Functions By Call Name", "", [](ScriptAPI&) {
+            BytecodeProgram program;
+            addFillers(program, 20);
+            for (const char* name : {"f/int", "f", "ff/int", "f/int,int", "Calc::f/int", "Calc::f$static", "f$1"})
+            {
+                addFunction(program, name);
+            }
+            require(namesCalled(program, "f") == "f/int f f/int,int", "f: " + namesCalled(program, "f"));
+            require(namesCalled(program, "Calc::f") == "Calc::f/int", "Calc::f: " + namesCalled(program, "Calc::f"));
+            require(namesCalled(program, "f/int") == "f/int", "a full name means itself");
+            require(namesCalled(program, "Filler::m1") == "Filler::m1/int", "one of many");
+            require(namesCalled(program, "g").empty() && namesCalled(program, "Calc").empty(), "unknown names");
+        });
+
+        addCallbackTest("MYT-742 Functions By Call Name: Registered Again", "", [](ScriptAPI&) {
+            BytecodeProgram program;
+            addFunction(program, "f/int");
+            BytecodeProgram::FunctionMetadata again;
+            again.name = "f/int";
+            again.returnType = "string";
+            program.registerFunction("f/int", again);
+            const auto called = program.findFunctionsCalled("f");
+            require(called.size() == 1, "listed once");
+            require(called[0] == program.getFunction("f/int") && called[0]->returnType == "string", "as registered last");
+        });
+
+        addCallbackTest("MYT-742 Functions By Call Name: Copied And Moved Programs", "", [](ScriptAPI&) {
+            BytecodeProgram program;
+            addFunction(program, "f/int");
+            BytecodeProgram copy = program.clone();
+            addFunction(copy, "f/string");
+            require(copy.findFunctionsCalled("f").at(0) == copy.getFunction("f/int"), "the copy finds its own functions");
+            require(namesCalled(copy, "f") == "f/int f/string" && namesCalled(program, "f") == "f/int",
+                    "a copy grows by itself");
+            const BytecodeProgram moved = std::move(copy);
+            require(namesCalled(moved, "f") == "f/int f/string", "a moved program keeps them");
         });
     }
 }

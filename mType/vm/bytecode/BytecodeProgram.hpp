@@ -460,6 +460,8 @@ namespace vm::bytecode
         size_t nextLambdaIndex = 0;
         std::vector<std::string> functionIndexToName;
         std::unordered_map<std::string, size_t> functionNameToIndex;
+        // The same indices by the name up to its signature ("f/int" -> "f").
+        std::unordered_map<std::string, std::vector<size_t>> functionIndicesByCallName;
 
         // A lookup table derived from this program's own containers: it holds
         // pointers or views into them. A copy of the program (clone()) must
@@ -821,6 +823,9 @@ namespace vm::bytecode
         // MYT-650: how many times that index has been built (a miss must not
         // rebuild it).
         size_t getMethodKeyIndexBuildCount() const { return methodKeyIndexBuilds; }
+        // The functions a call by `callName` can mean, in the order they were
+        // registered: those named "callName" or "callName/<signature>".
+        std::vector<const FunctionMetadata*> findFunctionsCalled(const std::string& callName) const;
         size_t getFunctionIndex(const std::string& name) const;
         const FunctionMetadata* getFunctionByIndex(size_t index) const;
         size_t getFunctionCount() const;

@@ -560,7 +560,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-594 Concrete Class With Only Abstract Provider Rejected",
                         errorPath + "implementsConcreteInheritsOnlyAbstract.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class 'Leaf' must implement method 'size' from interface 'Sized'");
+                        "Concrete class 'Leaf' must implement all abstract methods: size");
 
         // === MYT-595: the implements-check covers the parent-interface closure ===
         addOutputVerificationTest("MYT-595 Parent Interface With Concrete Type Args",
