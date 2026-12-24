@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include "SupertypeProjector.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -93,10 +94,6 @@ namespace vm::compiler::types
         }
         if ((varClass == "Array" || varClass.find("Array<") == 0) &&
             ::types::TypeConversionUtils::hasArraySuffix(valueClass))
-        {
-            return ObjectAssignability::Ok;
-        }
-        if (validatePromiseTypeAssignment(varClass, valueClass))
         {
             return ObjectAssignability::Ok;
         }
@@ -219,8 +216,8 @@ namespace vm::compiler::types
             const bool typeParameter =
                 isTypeParameterName(token) ||
                 (calleeTypeParameters && calleeTypeParameters->count(token) > 0);
-            const bool known = isPrimitiveTypeName(token) ||
-                environment->findClass(token) || environment->findInterface(token);
+            const bool known = isPrimitiveTypeName(token) || environment->findClass(token) ||
+                environment->findInterface(token) || ::types::BuiltinPromise::isNamedBy(token, environment.get());
             if (typeParameter || !known)
             {
                 return false;

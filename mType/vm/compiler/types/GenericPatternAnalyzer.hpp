@@ -90,15 +90,14 @@ namespace vm::compiler::types
         );
 
         /**
-         * Extract all type parameters used in a type expression
-         * Example: "Map<K, List<V>>" with params {"K","V"} -> {"K", "V"}
+         * The type parameters inside a type expression, as registration records
+         * them (FunctionMetadata::parameterTypeParameterUsage).
+         * Examples: "Map<K, List<V>>" -> {"K", "V"}, "T[]" -> {"T"}, "T" -> {}
          */
-        static std::unordered_set<std::string> extractUsedTypeParameters(
+        static std::unordered_set<std::string> nestedTypeParameters(
             const std::string& typeExpression,
             const std::unordered_set<std::string>& declaredTypeParams
         );
-
-        static constexpr int MAX_EXTRACT_DEPTH = 50;
 
     private:
         // Reusable service for type string parsing (avoids per-call construction)

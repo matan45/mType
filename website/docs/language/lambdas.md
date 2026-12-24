@@ -84,9 +84,23 @@ Int sum = numbers.stream()
 print(sum);
 ```
 
-## Object's Methods
+## Results
 
-The result of a lambda is checked and converted like the return value of the method it implements: a `String` is unboxed for a `string`, an `int` is boxed for an `Int` and widened for a `float`, and `null` is no result where a primitive is returned. A type parameter counts as the type it is bound to, so `Fn<Int, String> f = a -> a;` is a compile error. For a `void` method the value of the expression is dropped.
+The result of a lambda is checked and converted like the return value of the method it implements: a `String` is unboxed for a `string`, an `int` is boxed for an `Int` and widened for a `float`, and `null` is no result where a primitive is returned. A type parameter counts as the type it is bound to, so `Fn<Int, String> f = a -> a;` is a compile error. For a `void` method the value of the expression is dropped, and a block uses a bare `return;`.
+
+For a method that returns a `Promise`, either return a promise or make the lambda `async`:
+
+```mtype
+interface Loader { function load(int id): Promise<Message>; }
+
+Loader direct = id -> getMessage();                  // the promise getMessage() returns
+Loader waits = async id -> await getMessage();       // async: the value is wrapped
+Loader wrong = id -> new Message("Hello");           // compile error: expected Promise<Message> but got Message
+```
+
+An `async` lambda gives a promise, so it does not fit a method that returns, say, an `Int`. It fits a `void` method, where nobody waits for it, and one that returns `Object`.
+
+## Object's Methods
 
 `toString()`, `equals(other)` and `hashCode()` on a lambda answer for the lambda itself and never run its body: `toString()` gives `"<object>"`, and two lambdas are equal only when they are the same object. The exception is an interface whose single method is itself one of these, such as `interface Shown { function toString(): string; }`: calling it through that interface runs the lambda.
 
@@ -106,6 +120,34 @@ print(twice.equals(twice));   // true, the lambda did not run
 A lambda made in a generic function keeps that call's type arguments: `function <A> only(): Predicate<Object> { return o -> o isClassOf A; }` tests for `Text` when called as `only<Text>()`, wherever the lambda runs.
 
 ## Functional Interfaces
+
+Wherever a lambda stands (a declaration, an assignment, an argument, a field, an array element, a `return`), the type it is given to must be an interface with exactly one method, and the lambda must have as many parameters as that method. `Object` takes any lambda. Everything else is a compile error:
+
+```mtype
+function use(BiFunction f): void { }
+
+use(a -> a);                 // compile error: the method has two parameters
+Box box = a -> a;            // compile error: Box is a class
+```
+
+With several overloads the number of parameters chooses. When two interfaces fit, the call is ambiguous; a cast names the one you mean:
+
+```mtype
+interface Reader { function read(): string; }
+interface Printer { function show(int page): void; }
+interface Counter { function add(int n): void; }
+
+function use(Reader r): void { }
+function use(Printer p): void { }
+function use(Counter c): void { }
+
+use(() -> "text");             // Reader
+use((Printer) (n -> print(n))); // without the cast: ambiguous with Counter
+```
+
+A cast has to name the interface at the lambda itself. A lambda does not know it when the program runs, so `(Printer) object` fails for a lambda that an `Object` holds.
+
+A lambda whose expression is itself a lambda needs parentheses: `() -> (x -> x + 1)`.
 
 The standard library provides ready-made SAM interfaces:
 

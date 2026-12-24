@@ -20,7 +20,8 @@ namespace vm::compiler::validation
     {
     public:
         /**
-         * Validates that a method body has proper return statements
+         * Validates that a method body has proper return statements. Not for
+         * an async Promise<void> body, which returns at its end by itself.
          * @param body The method body AST node
          * @param returnType The declared return type of the method
          * @param returnTypeStr The full return type string (e.g., "Promise<void>")

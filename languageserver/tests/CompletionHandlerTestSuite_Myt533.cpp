@@ -124,6 +124,29 @@ void registerTypeParameterTests(LspTestHarness& harness) {
         require(hasItemWithLabel(items, "crunch") && !isGeneralList(items), "U extends Fruit: crunch() expected");
     });
 
+    harness.addTest("MYT-740 a T with several bounds lists the members of each once", []() {
+        const std::string before =
+            "interface Named { function name(): string; function id(): int; }\n"
+            "interface Sized { function size(): int; function id(): int; }\n"
+            "class Bag<T extends Named, T extends Sized> {\n"
+            "    public function m(T item): void {\n"
+            "        ";
+        const std::string after = "\n    }\n}\n";
+        const auto parsed = withCaret(before + "item.|name();" + after);
+        for (const auto& items : {
+                 completeAfterEdit("file:///test/tp_bounds.mt", before + "item.name();" + after,
+                                   before + "item.|" + after),
+                 completeAt("file:///test/tp_bounds_parsed.mt", parsed.text, parsed.caret)}) {
+            require(hasItemWithLabel(items, "name") && hasItemWithLabel(items, "size"), "both bounds' methods expected");
+            require(!isGeneralList(items), "a member list, not the general list");
+            for (const char* once : {"id", "toString"}) {
+                const auto count = std::count_if(items.begin(), items.end(),
+                                                 [once](const CompletionItem& item) { return item.label == once; });
+                require(count == 1, std::string(once) + " listed " + std::to_string(count) + " times");
+            }
+        }
+    });
+
     harness.addTest("MYT-533 a free function's bound erases a parameter", []() {
         auto with = [](const std::string& body) {
             return std::string(kFruitClasses) +

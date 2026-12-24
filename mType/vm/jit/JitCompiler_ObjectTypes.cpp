@@ -90,13 +90,13 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        uint32_t paramNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
+        uint32_t typeIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         SlotType srcType = popType(s);
         Gp srcAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, srcType);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
         Gp idx = cc.new_gp64();
-        cc.mov(idx, static_cast<int64_t>(paramNameIndex));
+        cc.mov(idx, static_cast<int64_t>(typeIndex));
         // MYT-601: the cast-site IP gives a failed cast the interpreter's
         // source location.
         Gp ipReg = cc.new_gp64();
@@ -113,6 +113,7 @@ namespace vm::jit
         // MYT-601: a failed cast is stashed on pendingException; leave the
         // compiled code instead of running on with the uncast value.
         emitPendingExceptionExit(s);
+        clearSlotHint(s, s.stackDepth - 1);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
     }

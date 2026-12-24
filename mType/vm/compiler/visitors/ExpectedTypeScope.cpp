@@ -1,4 +1,6 @@
 #include "ExpectedTypeScope.hpp"
+#include <algorithm>
+#include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -40,12 +42,32 @@ namespace vm::compiler::visitors
     types::ExpectedTypeContext ExpectedTypeScope::forLambda(const std::string& targetType)
     {
         const std::string type = ::types::TypeConversionUtils::stripNullable(targetType);
-        if (type.empty() || ::types::TypeConversionUtils::containsGenericTypeParameter(type) ||
-            ::types::TypeConversionUtils::stringToValueType(type) != value::ValueType::OBJECT)
+        if (::types::TypeConversionUtils::containsGenericTypeParameter(type) ||
+            ::types::TypeConversionUtils::hasArraySuffix(type))
         {
-            return types::ExpectedTypeContext::unknown();
+            return types::ExpectedTypeContext::openType(type);
         }
-        return types::ExpectedTypeContext(value::ValueType::OBJECT, type);
+        const value::ValueType valueType = ::types::TypeConversionUtils::stringToValueType(type);
+        return type.empty() || valueType == value::ValueType::VOID ? types::ExpectedTypeContext::unknown()
+                                                                   : types::ExpectedTypeContext(valueType, type);
+    }
+
+    types::ExpectedTypeContext ExpectedTypeScope::forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
+                                                               const std::string& targetType)
+    {
+        const auto expected = forLiteral(value, targetType);
+        if (expected.expectedClassName.empty() || expected.isActive ||
+            ::types::TypeConversionUtils::hasArraySuffix(expected.expectedClassName))
+        {
+            return expected;
+        }
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(expected.expectedClassName);
+        const bool allKnown = std::all_of(names.begin(), names.end(), [&context](const std::string& name) {
+            return isTypeParamInScope(context, name) || context.env->findClass(name) || context.env->findInterface(name) ||
+                name == "Promise" ||
+                ::types::TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT;
+        });
+        return allKnown ? types::ExpectedTypeContext(value::ValueType::OBJECT, expected.expectedClassName) : expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArgument(ast::ASTNode* argument, const std::string& parameterType)
@@ -66,8 +88,12 @@ namespace vm::compiler::visitors
         return types::ExpectedTypeContext(value::ValueType::OBJECT, parameterType);
     }
 
-    types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(const std::string& elementType)
+    types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(ast::ASTNode* element, const std::string& elementType)
     {
+        if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(element))
+        {
+            return forLambda(elementType);
+        }
         if (elementType.empty() || elementType == "Object")
         {
             return types::ExpectedTypeContext::none();

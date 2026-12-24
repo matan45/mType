@@ -392,11 +392,11 @@ namespace vm::jit
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
                      uint64_t ip);
     // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
-    // (TypeExecutor::castValueAt) with the error location at `ip`; a failed
+    // (TypeExecutor::castToBoundType) with the error location at `ip`; a failed
     // cast is stashed on ctx->pendingException.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex,
+                             uint32_t typeIndex,
                              uint64_t ip);
     // MYT-228: BIND_TYPE_ARGS JIT helper. Mirrors
     // TypeExecutor::handleBindTypeArgs — reads the operand vector inline

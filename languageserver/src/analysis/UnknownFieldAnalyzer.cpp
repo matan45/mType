@@ -27,6 +27,7 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/errors/FieldNotFoundException.hpp"
 #include "../../../mType/errors/TypeException.hpp"
+#include "../../../mType/types/TypeConversionUtils.hpp"
 #include "../../../mType/vm/compiler/validation/UnknownFieldText.hpp"
 
 #include <set>
@@ -34,6 +35,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace mtype::lsp {
 
@@ -127,13 +129,12 @@ private:
         auto declared = resolver.resolve(use.receiver);
         if (!declared) declared = analysis::literalTypeOf(use.receiver);  // "abc".length
         if (!declared) return;
-        const auto erased = resolver.eraseTypeParameter(declared);
-        const std::string type = analysis::typeNameOf(erased);
-        if (analysis::isArrayTypeName(type)) {
+        const std::string type = analysis::typeNameOf(declared);
+        const auto bounds = resolver.memberTypes(declared);
+        if (bounds.size() != 1 || bounds.front() != declared) {
+            checkTypeParameter(analysis::TypeHierarchy::baseName(type), bounds, use.field, location);
+        } else if (analysis::isArrayTypeName(type)) {
             if (use.field != "length") report(errors::FieldNotFoundException(use.field, type, location));
-        } else if (erased != declared) {
-            const std::string parameter = analysis::TypeHierarchy::baseName(analysis::typeNameOf(declared));
-            checkTypeParameter(parameter, type, use.field, location);
         } else {
             const std::string box = boxed(type);
             // A primitive has its box's fields, and none without the box.
@@ -145,12 +146,18 @@ private:
         }
     }
 
-    // The type parameter has the fields of its bound.
-    void checkTypeParameter(const std::string& parameter, const std::string& bound, const std::string& field,
-                            const errors::SourceLocation& location) {
+    // The type parameter has the fields of its bounds.
+    void checkTypeParameter(const std::string& parameter, const std::vector<types::UnifiedTypePtr>& bounds,
+                            const std::string& field, const errors::SourceLocation& location) {
         // `length` of a type parameter is an array's, read at run time.
-        if (field == "length" || !isComplete(bound) || declaresField(bound, field)) return;
-        report(errors::TypeException(UnknownFieldText::onTypeParameter(field, parameter, bound), location));
+        if (field == "length") return;
+        std::string names;
+        for (const auto& bound : bounds) {
+            const std::string name = types::TypeConversionUtils::stripNullable(analysis::typeNameOf(bound));
+            if (!isComplete(name) || declaresField(name, field)) return;
+            names += (names.empty() ? "" : " & ") + name;
+        }
+        report(errors::TypeException(UnknownFieldText::onTypeParameter(field, parameter, names), location));
     }
 
     void checkType(const std::string& type, const std::string& field, const errors::SourceLocation& location) {
@@ -221,7 +228,8 @@ private:
         }
         if (auto* call = dynamic_cast<const MethodCallNode*>(node)) {
             return !call->getIsStaticCall() && isCertain(call->getObject(), resolver, scope)
-                && meansOneMethod(resolver.resolveTypeName(call->getObject()), call->getMethodName());
+                && meansOneMethod(resolver.resolveTypeName(call->getObject(), call->getMethodName()),
+                                  call->getMethodName());
         }
         return dynamic_cast<const ast::nodes::classes::NewNode*>(node)
             || dynamic_cast<const ast::nodes::classes::SuperMemberAccessNode*>(node)
@@ -229,8 +237,9 @@ private:
             || dynamic_cast<const ast::nodes::expressions::StringNode*>(node);
     }
 
-    // The resolver picks an overload by its number of arguments alone, and
-    // does not infer the type arguments of a generic method.
+    // The resolver picks an overload by its number of arguments alone when it
+    // does not know their types, and does not infer the type arguments of a
+    // generic method.
     bool meansOneMethod(const std::string& type, const std::string& method) const {
         const auto hits = hierarchy_.methodsNamed(type, method, analysis::MemberScope::Instance);
         return hits.size() == 1 && hits.front().method

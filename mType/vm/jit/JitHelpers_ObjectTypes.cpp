@@ -231,13 +231,12 @@ namespace vm::jit
         }
     }
 
-    // MYT-601: mirrors TypeExecutor::handleCastTypeParam. An unresolvable T is
-    // a no-op; otherwise the interpreter's cast runs and a failure is stashed
-    // on ctx->pendingException (never thrown through generated code). `*dest`
-    // always receives a valid Value.
+    // MYT-601: the interpreter's cast (TypeExecutor::castToBoundType). A failure
+    // is stashed on ctx->pendingException (never thrown through generated code).
+    // `*dest` always receives a valid Value.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex,
+                             uint32_t typeIndex,
                              uint64_t ip)
     {
         auto* typeExecutor = ctx->vm ? ctx->vm->getTypeExecutor() : nullptr;
@@ -247,23 +246,11 @@ namespace vm::jit
             return;
         }
 
-        const std::string& paramName = ctx->program->getConstantPool().getString(paramNameIndex);
-        std::string storage;
-        const std::string* resolved = nullptr;
+        const std::string& typeText = ctx->program->getConstantPool().getString(typeIndex);
         try
         {
-            resolved = &typeExecutor->resolveTypeParameter(paramName, storage);
-        }
-        catch (const errors::RuntimeException&)
-        {
-            *dest = *src;
-            return;
-        }
-
-        try
-        {
-            value::Value cast = typeExecutor->castValueAt(
-                *src, *resolved, ctx->program, static_cast<size_t>(ip));
+            value::Value cast = typeExecutor->castToBoundType(
+                *src, typeText, ctx->program, static_cast<size_t>(ip));
             *dest = std::move(cast);
         }
         catch (...)

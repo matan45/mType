@@ -12,15 +12,15 @@ namespace vm::runtime
 {
     bool TypeExecutor::isInstanceOfBoundType(const value::Value& val, const std::string& typeText)
     {
-        if (utils::isBareTypeName(typeText)) {
-            std::string storage;
-            return checkInstanceOfByName(val, resolveTypeParameter(typeText, storage), environment);
+        std::string storage;
+        const auto* bound = boundTypeName(typeText, storage);
+        if (!bound) {
+            throw errors::RuntimeException(
+                "Type parameter '" + typeText + "' is not bound in this context");
         }
-        const std::string bound = context.callStack.empty()
-            ? typeText
-            : utils::resolveForwardedTypeArg(context.callStack.back(), typeText).value_or(typeText);
-        return checkInstanceOfByName(val, bound, environment) ||
-               (bound != typeText && checkInstanceOfByName(val, typeText, environment));
+        return checkInstanceOfByName(val, *bound, environment) ||
+               (!utils::isBareTypeName(typeText) && *bound != typeText &&
+                checkInstanceOfByName(val, typeText, environment));
     }
 
     bool TypeExecutor::checkInstanceofObject(

@@ -7,7 +7,8 @@
 
 // Generic library classes seen from a program compiled against the .mtcLib:
 // type arguments in overrides (MYT-732), nullable type arguments (MYT-727),
-// members Lombok generates (MYT-728), bounds (MYT-731).
+// members Lombok generates (MYT-728), bounds (MYT-731, MYT-740). Calls of the
+// library's functions (MYT-744).
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -61,5 +62,30 @@ namespace tests::testSuite
         add("MYT-731 Bound of a library class satisfied", "boundSatisfied.mt", "");
         add("MYT-731 Bound of a library class violated", "boundViolated.mt",
             "Type argument 'Apple' of 'LibBounded<Apple>' does not satisfy 'T extends LibNamed'");
+        add("MYT-740 Several bounds of a library type parameter", "severalBounds.mt", "");
+        add("MYT-740 Second bound of a library class violated", "severalBoundsViolated.mt",
+            "Type argument 'Label' of 'LibBoth<Label>' does not satisfy 'T extends LibSized'");
+        add("MYT-740 Wrong number of type arguments for a library class", "typeArgumentCount.mt",
+            "Class 'LibBounded' expects 1 type argument(s) but 2 provided");
+
+        add("MYT-744 Lambdas for a library interface that returns a Promise", "promiseLambda.mt", "");
+        add("MYT-744 Lambda without a Promise for a library interface", "promiseLambdaMismatch.mt",
+            "expected Promise<Apple> but got Apple");
+
+        add("MYT-744 Calls of library functions", "functionCalls.mt", "");
+        add("MYT-744 Wrong argument for a library function", "functionArgument.mt",
+            "Function 'libGrams' parameter 1 expects Apple but got Pear");
+        add("MYT-744 Wrong number of arguments for a library function", "functionArgumentCount.mt",
+            "no matching overload for call to 'libGrams'");
+        add("MYT-744 Null for a library function", "functionNullArgument.mt",
+            "Cannot pass nullable value to non-nullable parameter 1 of 'libGrams'");
+        add("MYT-744 Lambda with another parameter count for a library function", "functionLambdaCount.mt",
+            "Lambda parameter count mismatch for interface 'LibGrower'");
+        add("MYT-744 Lambda with a wrong result for a library function", "functionLambdaResult.mt",
+            "cannot assign Pear to Apple");
+        add("MYT-744 Result of a generic library function", "functionResult.mt",
+            "cannot assign Apple to Pear");
+        add("MYT-744 Type arguments of a library function", "functionTypeArguments.mt",
+            "expects LibHolder<Apple> but got LibHolder<Pear>");
     }
 }

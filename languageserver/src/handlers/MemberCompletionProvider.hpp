@@ -104,6 +104,16 @@ namespace mtype::lsp
             const std::string& enclosingClass,
             bool isStaticAccess,
             std::uint64_t overlayId = 0);
+        // MYT-740 — the members of several types (the bounds of a type
+        // parameter); a name several of them have is listed for the first.
+        std::vector<CompletionItem> completeMembersOfAll(
+            const Document& doc,
+            const std::string& uri,
+            const analysis::TypeHierarchy& hierarchy,
+            const std::vector<std::string>& varTypes,
+            const std::string& enclosingClass,
+            bool isStaticAccess,
+            std::uint64_t overlayId = 0);
         void evictStale(const std::string& uri, std::uint64_t currentGeneration);
 
         DocumentManager* documentManager_;

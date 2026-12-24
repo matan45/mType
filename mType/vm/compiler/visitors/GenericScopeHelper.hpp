@@ -2,9 +2,9 @@
 // MYT-228: shared compile-side utilities for detecting whether a type name
 // is a generic parameter declared by some enclosing scope (class / method /
 // free function). Used by:
-//   - emitInstanceOf / ExpressionCompiler::compileCast — to decide
-//     whether a bare RHS like `T` should emit *_TYPEPARAM (resolved at
-//     runtime) versus a plain class-name lookup.
+//   - emitInstanceOf / emitCast — to decide whether a type like `T` or
+//     `Box<T>` should emit *_TYPEPARAM (resolved at runtime) versus a plain
+//     class-name lookup.
 //   - FunctionCallHelper / ClassCompiler — to tag a BIND_TYPE_ARGS value
 //     as forward-from-caller (kind=1) when the value name itself is a
 //     type-param in scope at the call site.
@@ -63,6 +63,9 @@ namespace vm::compiler::visitors
     // A type that mentions a type parameter in scope ("T", "Pair<T>", "T[]")
     // is read through the parameter's binding at run time.
     void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node);
+
+    // MYT-741: emits the cast `(typeText) value` by the same rule.
+    void emitCast(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node);
 
     // MYT-228 / MYT-603: emits BIND_TYPE_ARGS staging `bindings` for the next
     // CALL_* (nothing when empty). A value that mentions an in-scope type

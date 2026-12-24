@@ -55,11 +55,6 @@ namespace environment::registry
             const std::string& name,
             const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
 
-        // Find function by type signature string
-        std::shared_ptr<FunctionDefinition> findFunctionByTypeSignature(
-            const std::string& name,
-            const std::string& typeSignature) const;
-
         // Find function by argument count
         std::shared_ptr<FunctionDefinition> findFunctionByArgCount(
             const std::string& name,

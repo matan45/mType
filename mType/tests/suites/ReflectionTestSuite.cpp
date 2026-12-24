@@ -304,6 +304,10 @@ namespace tests::testSuite
 
         // === MYT-544: type parameters ===
         addOutputVerificationTest("MYT-544 Type Parameter Bounds", passPath + "myt544TypeParameterBounds.mt");
+        addOutputVerificationTest("MYT-740 Several Bounds Of One Type Parameter",
+                                  passPath + "severalBoundsGetBounds.mt");
+        addMtcRoundTripTest("MYT-740 Several Bounds Of One Type Parameter (.mtc)",
+                            passPath + "severalBoundsGetBounds.mt");
 
         // === MYT-544: instantiation, errors ===
         addOutputVerificationTest("MYT-544 newInstance Rejected", passPath + "myt544NewInstanceRejected.mt");

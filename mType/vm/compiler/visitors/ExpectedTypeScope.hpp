@@ -27,9 +27,15 @@ namespace vm::compiler::visitors
         // is no array type, so those compile as before.
         static types::ExpectedTypeContext forLiteral(ast::ASTNode* value, const std::string& targetType);
 
+        // MYT-744: the same for a target declared in the code being compiled,
+        // whose type parameters are its own: `return v -> v;` as an `Fn<T>`.
+        // In an argument they may be the callee's.
+        static types::ExpectedTypeContext forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
+                                                       const std::string& targetType);
+
         // MYT-606: the context for one element of a literal built as
-        // `elementType`; inactive for `Object`.
-        static types::ExpectedTypeContext forArrayElement(const std::string& elementType);
+        // `elementType`; inactive for `Object`, unless it is a lambda.
+        static types::ExpectedTypeContext forArrayElement(ast::ASTNode* element, const std::string& elementType);
 
         // The context for an argument passed to a parameter declared
         // `parameterType`: an object type without type parameters, as call
@@ -39,8 +45,8 @@ namespace vm::compiler::visitors
         static types::ExpectedTypeContext forArgument(ast::ASTNode* argument, const std::string& parameterType);
 
     private:
-        // A target that does not say which method the lambda implements hides
-        // the outer context, which is not the lambda's.
+        // A target that does not say what the lambda's method takes and returns
+        // hides the outer context, which is not the lambda's.
         static types::ExpectedTypeContext forLambda(const std::string& targetType);
 
         CompilerContext& ctx;

@@ -71,15 +71,16 @@ namespace mtype::lsp::analysis
         return std::nullopt;
     }
 
-    std::string receiverTypeName(const CompletionReceiver& receiver, const ReceiverTypeResolver& resolver)
+    std::vector<std::string> receiverTypeNames(const CompletionReceiver& receiver,
+                                               const ReceiverTypeResolver& resolver)
     {
         switch (receiver.kind) {
         case CompletionReceiver::Kind::StaticClass:
-            return TypeHierarchy::baseName(receiver.className);
+            return {TypeHierarchy::baseName(receiver.className)};
         case CompletionReceiver::Kind::Super:
-            return typeNameOf(resolver.lookupVariableType("super"));
+            return {typeNameOf(resolver.lookupVariableType("super"))};
         case CompletionReceiver::Kind::Expression:
-            return resolver.resolveTypeName(receiver.expression);
+            return resolver.memberTypeNames(resolver.resolve(receiver.expression));
         }
         return {};
     }

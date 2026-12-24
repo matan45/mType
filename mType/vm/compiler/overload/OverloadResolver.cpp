@@ -4,12 +4,19 @@
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include <algorithm>
 #include <climits>
 
 namespace vm::compiler::overload
 {
+    namespace
+    {
+        constexpr int OBJECT_DISTANCE = 900;  // Object ranks behind every other supertype
+    }
+
     bool ParameterConversion::isBetterThan(const ParameterConversion& other) const
     {
         if (!isValid() || !other.isValid()) {
@@ -80,64 +87,22 @@ namespace vm::compiler::overload
         return true;
     }
 
-    // Parses type arguments from a parameterized type like "Mapper<Bool, String>".
-    std::vector<std::string> parseTypeArguments(const std::string& parameterizedType) {
-        std::vector<std::string> args;
-        size_t openAngle = parameterizedType.find('<');
-        size_t closeAngle = parameterizedType.rfind('>');
-
-        if (openAngle == std::string::npos || closeAngle == std::string::npos || closeAngle <= openAngle) {
-            return args;
-        }
-
-        std::string typeArgsStr = parameterizedType.substr(openAngle + 1, closeAngle - openAngle - 1);
-
-        std::string currentArg;
-        int depth = 0;  // Track nested angle brackets like "Box<Pair<Int, String>>".
-
-        for (char c : typeArgsStr) {
-            if (c == '<') {
-                depth++;
-                currentArg += c;
-            } else if (c == '>') {
-                depth--;
-                currentArg += c;
-            } else if (c == ',' && depth == 0) {
-                size_t start = currentArg.find_first_not_of(' ');
-                size_t end = currentArg.find_last_not_of(' ');
-                if (start != std::string::npos && end != std::string::npos) {
-                    args.push_back(currentArg.substr(start, end - start + 1));
-                }
-                currentArg.clear();
-            } else {
-                currentArg += c;
-            }
-        }
-
-        if (!currentArg.empty()) {
-            size_t start = currentArg.find_first_not_of(' ');
-            size_t end = currentArg.find_last_not_of(' ');
-            if (start != std::string::npos && end != std::string::npos) {
-                args.push_back(currentArg.substr(start, end - start + 1));
-            }
-        }
-
-        return args;
+    static std::vector<std::string> parseTypeArguments(const std::string& parameterizedType) {
+        return ::types::TypeSubstitutionService().extractTypeArguments(parameterizedType);
     }
 
     // MYT-608: a type parameter is a name the candidate or its scope declares
-    // (T, Item, T1). A registered class never is, even with a two-letter name:
+    // (T, Item, T1). A class or interface never is, even with a short name:
     // `Bx<Num>` used to match as a generic parameter (lowest priority) because
     // user classes are not in the catalog's type map, and a longer class name
     // then failed to resolve. An undeclared single uppercase letter that names
     // no class still counts, as before.
-    static bool isGenericParameter(const std::string& typeName,
-                                   const environment::registry::TypeCatalog& catalog,
-                                   const OverloadResolver::TypeParameterNames* typeParameters) {
+    bool OverloadResolver::isTypeParameter(const std::string& typeName, const environment::Environment& environment,
+                                           const TypeParameterNames* typeParameters) {
         if (typeParameters && typeParameters->count(typeName)) {
             return true;
         }
-        if (catalog.findClass(typeName)) {
+        if (environment.findClass(typeName) || environment.findInterface(typeName)) {
             return false;
         }
         return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
@@ -189,7 +154,7 @@ namespace vm::compiler::overload
                 baseClassName = className.substr(0, anglePos);
             }
 
-            if (isGenericParameter(baseClassName, catalog, typeParameters)) {
+            if (isTypeParameter(baseClassName, environment, typeParameters)) {
                 return ConversionType::GENERIC_PARAMETER;
             }
 
@@ -219,7 +184,7 @@ namespace vm::compiler::overload
                             const std::string& fromArg = fromArgs[i];
                             const std::string& toArg = toArgs[i];
 
-                            if (isGenericParameter(toArg, catalog, typeParameters)) {
+                            if (isTypeParameter(toArg, environment, typeParameters)) {
                                 allExact = false;
                             } else if (fromArg == toArg) {
                                 // Exact on this argument.
@@ -302,11 +267,14 @@ namespace vm::compiler::overload
         // Another array type (the same one is exact, above). It still fits a
         // literal, which is built as the parameter's type, and a `T[]`, but
         // the argument's own array type wins: `f(int[])` against `f(Apple[])`
-        // was ambiguous (MYT-721).
+        // was ambiguous (MYT-721). No literal of apples is a `string[]`.
         if (from.isArray() && to.isArray()) {
-            return ::types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
-                           ::types::TypeConversionUtils::stripNullable(to.getArrayTypeName())
-                ? ConversionType::EXACT_MATCH : ConversionType::GENERIC_PARAMETER;
+            if (::types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
+                ::types::TypeConversionUtils::stripNullable(to.getArrayTypeName())) {
+                return ConversionType::EXACT_MATCH;
+            }
+            const auto elements = getConversionType(elementType(from), elementType(to), environment, typeParameters);
+            return elements == ConversionType::INCOMPATIBLE ? elements : ConversionType::GENERIC_PARAMETER;
         }
 
         // Primitive-to-primitive compatibility. OBJECT was handled above.
@@ -319,13 +287,53 @@ namespace vm::compiler::overload
         return ConversionType::INCOMPATIBLE;
     }
 
+    value::ParameterType OverloadResolver::elementType(const value::ParameterType& array)
+    {
+        return boundParameter(typeNameToParameterType(
+            array.getArrayTypeName().substr(0, array.getArrayTypeName().rfind('['))), {});
+    }
+
+    value::ParameterType OverloadResolver::boundParameter(value::ParameterType parameter, const TypeBindings& bindings)
+    {
+        const ::types::TypeSubstitutionService substitution;
+        for (auto* name : {&parameter.className, &parameter.interfaceName, &parameter.arrayElementTypeName}) {
+            if (name->has_value() && !bindings.empty()) {
+                *name = substitution.resolveGenericType(**name, bindings);
+            }
+        }
+        if (parameter.className && ::types::TypeConversionUtils::hasArraySuffix(*parameter.className)) {
+            auto array = value::ParameterType::forArray(*parameter.className);
+            array.nullable = parameter.nullable;
+            return array;
+        }
+        return parameter;
+    }
+
+    ParameterConversion OverloadResolver::lambdaConversion(
+        size_t parameterCount,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const TypeParameterNames* typeParameters)
+    {
+        const std::string target = plainObjectName(parameterType);
+        if (target == "Object") {
+            return {ConversionType::INHERITANCE, OBJECT_DISTANCE};
+        }
+        if (isTypeParameter(target, environment, typeParameters)) {
+            return {ConversionType::GENERIC_PARAMETER, 1};
+        }
+        const auto interfaceDef = environment.findInterface(::types::TypeConversionUtils::extractBaseTypeName(target));
+        const auto* method = interfaceDef ? interfaceDef->getFunctionalMethod() : nullptr;
+        return method && method->parameters.size() == parameterCount
+            ? ParameterConversion(ConversionType::EXACT_MATCH) : ParameterConversion();
+    }
+
     ParameterConversion OverloadResolver::supertypeConversion(
         const value::ParameterType& argumentType,
         const value::ParameterType& parameterType,
         const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
-        constexpr int OBJECT_DISTANCE = 900;  // behind every other supertype
         const bool isArray = argumentType.basicType == value::ValueType::ARRAY;
         if ((argumentType.basicType != value::ValueType::OBJECT && !isArray) ||
             parameterType.basicType != value::ValueType::OBJECT) {
@@ -370,6 +378,10 @@ namespace vm::compiler::overload
         const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
+        if (argumentType.lambdaParameterCount) {
+            return lambdaConversion(*argumentType.lambdaParameterCount, parameterType, environment, typeParameters);
+        }
+
         ConversionType convType = getConversionType(argumentType, parameterType, environment, typeParameters);
 
         if (convType == ConversionType::INCOMPATIBLE) {
@@ -389,7 +401,7 @@ namespace vm::compiler::overload
                     auto typeArgs = parseTypeArguments(paramClassName);
 
                     for (const auto& arg : typeArgs) {
-                        if (isGenericParameter(arg, *environment.getTypeCatalog(), typeParameters)) {
+                        if (isTypeParameter(arg, environment, typeParameters)) {
                             distance++;
                         }
                     }
@@ -434,8 +446,9 @@ namespace vm::compiler::overload
     {
         const auto& allParams = method->getParametersWithTypes();
 
-        // Skip 'this' for instance methods.
-        if (!method->isStatic() && !allParams.empty())
+        // Without the 'this' of an instance method; the language server
+        // registers methods without one.
+        if (!method->isStatic() && !allParams.empty() && allParams.front().first == "this")
         {
             return std::vector<std::pair<std::string, value::ParameterType>>(
                 allParams.begin() + 1, allParams.end());

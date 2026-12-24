@@ -165,7 +165,7 @@ namespace tests::testSuite
         addError("Lambda Result: Nullable Variable", "myt735LambdaNullable.mt",
                  returned("Apple"));
         addError("Lambda Result: A Path Without A Return", "myt735LambdaNoReturn.mt",
-                 "Lambda returning 'Apple' must return a value");
+                 "Lambda for 'make' must return a value of type 'Apple'");
         addError("Lambda Result: Through A Type Argument", "myt735LambdaNullTypeArgument.mt",
                  returned("String"));
         addError("Lambda Result: As A Method Argument", "myt735LambdaNullArgument.mt",
