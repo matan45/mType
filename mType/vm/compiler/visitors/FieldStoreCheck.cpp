@@ -15,6 +15,7 @@
 #include "../../../errors/AccessViolationException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../types/SupertypeProjector.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -282,9 +283,7 @@ namespace vm::compiler::visitors
     {
         for (const auto& token : ::types::TypeConversionUtils::typeIdentifiers(typeName))
         {
-            const bool leaked = ::types::TypeConversionUtils::isGenericTypeParameter(token) &&
-                                !ctx.env->findClass(token) && !ctx.env->findInterface(token);
-            if (leaked || isTypeParamInScope(ctx, token))
+            if (types::TypeParameterSpelling::matches(*ctx.env, token) || isTypeParamInScope(ctx, token))
             {
                 return true;
             }

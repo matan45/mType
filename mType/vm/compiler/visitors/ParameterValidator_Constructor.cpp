@@ -100,8 +100,8 @@ namespace vm::compiler::visitors
                         service.resolveGenericType(expectedClass, genericTypeBindings));
                 }
 
-                // Skip generic type parameters (single uppercase letters) that weren't resolved
-                if (::types::TypeConversionUtils::isGenericTypeParameter(expectedClass))
+                // Skip generic type parameters that weren't resolved
+                if (isTypeParameterName(expectedClass, classTypeParameters))
                 {
                     continue;
                 }

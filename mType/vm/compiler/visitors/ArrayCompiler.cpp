@@ -161,7 +161,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(i))), node);
             {
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(elements[i].get(), elementType));
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(ctx, elements[i].get(), elementType));
                 elements[i]->accept(ctx.visitor);
             }
             // MYT-606: an int element of a float literal is stored as a float.

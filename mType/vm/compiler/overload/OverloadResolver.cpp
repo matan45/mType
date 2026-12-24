@@ -3,6 +3,7 @@
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../types/SupertypeProjector.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
@@ -99,13 +100,8 @@ namespace vm::compiler::overload
     // no class still counts, as before.
     bool OverloadResolver::isTypeParameter(const std::string& typeName, const environment::Environment& environment,
                                            const TypeParameterNames* typeParameters) {
-        if (typeParameters && typeParameters->count(typeName)) {
-            return true;
-        }
-        if (environment.findClass(typeName) || environment.findInterface(typeName)) {
-            return false;
-        }
-        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
+        return (typeParameters && typeParameters->count(typeName)) ||
+               vm::compiler::types::TypeParameterSpelling::matches(environment, typeName);
     }
 
     static std::string removeSpaces(std::string text) {

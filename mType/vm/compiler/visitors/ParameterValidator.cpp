@@ -3,6 +3,7 @@
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -100,12 +101,8 @@ namespace vm::compiler::visitors
     bool ParameterValidator::isTypeParameterName(const std::string& typeName,
                                                  const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        if (calleeTypeParameters && calleeTypeParameters->count(typeName))
-        {
-            return true;
-        }
-        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0])) &&
-               !ctx.env->findClass(typeName);
+        return (calleeTypeParameters && calleeTypeParameters->count(typeName)) ||
+               types::TypeParameterSpelling::matches(*ctx.env, typeName);
     }
 
     bool ParameterValidator::validateGenericParameter(const std::string& methodName, const std::string& expectedType,

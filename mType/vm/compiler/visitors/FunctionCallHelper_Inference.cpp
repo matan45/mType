@@ -1,6 +1,7 @@
 #include "FunctionCallHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "ParameterValidator.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
@@ -310,10 +311,7 @@ namespace vm::compiler::visitors
             expectedType = ::types::TypeConversionUtils::stripNullable(expectedType);
             if (!expectedIsNullable)
             {
-                // Not a class that is called `A`.
-                const bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType) &&
-                    !ctx.env->findClass(expectedType) && !ctx.env->findInterface(expectedType);
-                if (!isGenericParam && argIsNullable)
+                if (argIsNullable && !types::TypeParameterSpelling::matches(*ctx.env, expectedType))
                 {
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable parameter " + std::to_string(i + 1) +

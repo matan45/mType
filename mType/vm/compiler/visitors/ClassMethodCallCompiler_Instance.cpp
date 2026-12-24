@@ -513,7 +513,7 @@ namespace vm::compiler::visitors
                 {
                     {
                         ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(
-                            arguments[i].get(), hasExpectedType ? expectedType : ""));
+                            ctx, arguments[i].get(), hasExpectedType ? expectedType : ""));
                         arguments[i]->accept(ctx.visitor);
                     }
                     // MYT-649: a box argument to a primitive parameter arrives unboxed.

@@ -256,7 +256,7 @@ namespace vm::compiler::visitors
             // Lambdas need the target type to infer SAM parameter types when
             // passed directly as function arguments.
             ExpectedTypeScope scope(ctx, expectedType == value::ValueType::OBJECT
-                ? ExpectedTypeScope::forArgument(argument, expectedTypeName) : types::ExpectedTypeContext::none());
+                ? ExpectedTypeScope::forArgument(ctx, argument, expectedTypeName) : types::ExpectedTypeContext::none());
             argument->accept(ctx.visitor);
         }
         if (!BoxUnboxing::boxTo(ctx, expectedTypeName, argument))

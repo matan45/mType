@@ -1206,5 +1206,16 @@ namespace tests::testSuite
             addOutputVerificationTest(fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
         }
+        // === A class named with one letter is no type parameter ===
+        addOutputVerificationTest("Members Of A Class Named With One Letter",
+                        passPath + "oneLetterClassMembers.mt");
+        addMtcRoundTripTest("Members Of A Class Named With One Letter (.mtc)",
+                        passPath + "oneLetterClassMembers.mt");
+        addTestFromFile("Constructor Argument For A Class Named With One Letter",
+                        errorPath + "oneLetterClassArgument.mt", TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects A but got B");
+        addTestFromFile("Result Of A Class Named With One Letter",
+                        errorPath + "oneLetterClassResult.mt", TestType::ERROR_EXPECTED,
+                        "cannot assign A to B");
     }
 }

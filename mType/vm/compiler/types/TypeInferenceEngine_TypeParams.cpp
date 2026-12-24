@@ -1,4 +1,5 @@
 #include "TypeInferenceEngine.hpp"
+#include "TypeParameterSpelling.hpp"
 #include <algorithm>
 #include <cctype>
 #include <optional>
@@ -129,7 +130,7 @@ namespace vm::compiler::types
     {
         std::string normalized = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
 
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(normalized))
+        if (environment && TypeParameterSpelling::isIn(*environment, normalized))
         {
             return value::ValueType::VOID;
         }
@@ -150,7 +151,7 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isUnresolvedGenericReturnTypeName(const std::string& returnType) const
     {
         std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-        return ::types::TypeConversionUtils::containsGenericTypeParameter(resolved);
+        return environment && TypeParameterSpelling::isIn(*environment, resolved);
     }
 
     std::optional<std::string> TypeInferenceEngine::substituteMethodTypeParameter(
