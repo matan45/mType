@@ -23,7 +23,7 @@
 #include "executors/TypeExecutor.hpp"
 #include "executors/VariableExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../constants/ExecutionMode.hpp"
 #include "../../errors/FunctionNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -290,11 +290,12 @@ namespace vm::runtime
             restoreNestedEntry(entry);
             return result;
         }
-        catch (errors::UserException&)
+        catch (errors::UserException& e)
         {
             // MYT-643: the handler stopped at the boundary, so the frames
             // below it (the caller's) are still on the stack: decorating
             // would replace the trace the throw recorded with theirs.
+            if (entry.depth == 0) utils::FrameTrace::reportUncaught(e);
             escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
@@ -302,7 +303,7 @@ namespace vm::runtime
             // MYT-46: decorate using the LIVE callStack BEFORE restoring the
             // saved one — the live stack still contains any frame pushed by
             // interpretLoop. The decorator no-ops on empty stacks.
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             escaped.emplace(std::current_exception());
         }
         catch (...)

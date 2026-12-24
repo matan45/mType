@@ -8,9 +8,13 @@
 #include "../../diagnostics/ExceptionConverter.hpp"
 #include "../../diagnostics/SourceFileCache.hpp"
 
+#include "../testFramework/TestTempDir.hpp"
+
 #include "../../analysis/OverrideAnnotationChecker.hpp"
+#include "../../lexer/Lexer.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../analysis/UnusedVariableAnalyzer.hpp"
+#include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
@@ -41,11 +45,13 @@
 #include "../../errors/TypeResolutionException.hpp"
 #include "../../errors/UndefinedException.hpp"
 
-#include "../../vm/runtime/utils/InteropExceptionDecorator.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+#include "../../vm/runtime/utils/FrameTrace.hpp"
 
 #include "../../util/DidYouMean.hpp"
 #include "../../util/EditDistance.hpp"
 
+#include <fstream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -455,11 +461,11 @@ namespace tests::testSuite
                     "function name in headline");
             });
 
-        addCallbackTest("MYT-46: decorateFromCallStack no-ops on empty stack", "",
+        addCallbackTest("MYT-46: FrameTrace no-ops on empty stack", "",
             [](ScriptAPI&) {
                 errors::NullPointerException ex("oops");
-                std::vector<vm::runtime::CallFrame> emptyStack;
-                vm::runtime::utils::decorateFromCallStack(ex, emptyStack, nullptr);
+                const vm::runtime::VirtualMachine idle(environment::EnvironmentBuilder::createDefault());
+                vm::runtime::utils::FrameTrace(idle).describe(ex);
                 require(ex.getLocation().getFilename() == "<unknown>",
                     "loc unchanged");
                 require(ex.getStackTrace().empty(), "stack trace unchanged");
