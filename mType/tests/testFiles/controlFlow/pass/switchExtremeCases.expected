@@ -7,9 +7,8 @@ Only default case
 20
 Default in many cases
 First 5
-Duplicate 5 - should this work?
 Ten
-Default for duplicates
+Default after ten
 After switch without default
 After empty switch
 Negative five

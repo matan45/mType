@@ -624,12 +624,11 @@ namespace tests::testSuite
 
         // === MYT-572: a finally block's pending exception belongs to its frame ===
         // Found by MYT-572 (stream terminals close their source in a finally).
-        // The VM keeps one pending exception while a finally block runs and
+        // The VM kept one pending exception while a finally block runs and
         // consumed it frame-blind: a method called from the finally block
         // swallowed it with its RETURN (when its code sat above the finally),
         // cleared it with its own catch, or rethrew it at its own TRY_BEGIN.
-        // VirtualMachine::ownsPendingException() now ties it to the call depth
-        // of the finally block.
+        // Now the exception waits in a local of the frame (MYT-738).
         addOutputVerificationTest("MYT-572 Finally Calling A Method Keeps The Exception",
                         passPath + "finallyCalleeReturnKeepsException.mt");
         addOutputVerificationTest("MYT-572 Finally Calling A Method With Its Own Catch Keeps The Exception",
@@ -648,6 +647,19 @@ namespace tests::testSuite
         // through the pending-exception exit (loop OSR still refuses THROW).
         addOutputVerificationTest("MYT-625 Throw From A JIT-Compiled Method Is Caught Like The Interpreter",
                         passPath + "jitThrowFromCompiledMethod.mt");
+
+        // === MYT-738: the ways out of a try statement ===
+        for (const auto& [name, file] : {
+                 std::pair<const char*, const char*>{"Finally On Every Way Out", "myt738FinallyOnTheWayOut.mt"},
+                 {"An Exception Waits For A Finally Block", "myt738ExceptionWaitsForFinally.mt"},
+                 {"A Caught Exception Drops The Operands", "myt738CatchDropsOperands.mt"},
+                 {"A Return In A Lambda Inside A Try", "myt738LambdaInsideTry.mt"},
+                 {"Block Objects Around A Try", "myt738ObjectsAroundTry.mt"},
+                 {"The First Fitting Catch Clause", "myt738CatchClauseOrder.mt"}})
+        {
+            addOutputVerificationTest(std::string("MYT-738 ") + name, passPath + file);
+            addMtcRoundTripTest(std::string("MYT-738 ") + name + " (.mtc)", passPath + file);
+        }
 
         setupTraceTests();
     }

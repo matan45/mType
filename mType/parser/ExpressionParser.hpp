@@ -30,7 +30,7 @@ namespace parser
 
         // Public precedence-climbing entry points (called from other parsers)
         std::unique_ptr<ASTNode> parseExpression();
-        std::unique_ptr<ASTNode> parseTernary();  // LambdaParser uses this to skip the assignment level
+        std::unique_ptr<ASTNode> parseTernary();  // no assignment and no lambda: a match label
         std::unique_ptr<ASTNode> parseUnary();
         std::unique_ptr<ASTNode> parsePostfix();
         std::unique_ptr<ASTNode> parsePrimary();

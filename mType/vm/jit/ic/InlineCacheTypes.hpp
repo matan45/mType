@@ -51,34 +51,9 @@ namespace vm::jit::ic
             return nullptr;
         }
 
+        // False when the cache is full or the class is unloaded.
         bool addEntry(const runtimeTypes::klass::ClassDefinition* shape, size_t fieldIndex,
-                      bool isFinal = false)
-        {
-            // Check for duplicate — shape already cached
-            if (lookup(shape) != nullptr)
-            {
-                return true;  // Already present, no-op
-            }
-
-            if (entryCount >= IC_MAX_POLYMORPHIC_ENTRIES)
-            {
-                state = ICState::MEGAMORPHIC;
-                return false;
-            }
-
-            entries[entryCount] = {shape, fieldIndex, isFinal};
-            ++entryCount;
-
-            if (entryCount == 1)
-            {
-                state = ICState::MONOMORPHIC;
-            }
-            else
-            {
-                state = ICState::POLYMORPHIC;
-            }
-            return true;
-        }
+                      bool isFinal = false);
     };
 
     // ---- Method IC ----
@@ -251,38 +226,12 @@ namespace vm::jit::ic
             return nullptr;
         }
 
-        bool addEntry(const MethodICEntry& entry)
-        {
-            // Check for duplicate — shape already cached
-            if (lookup(entry.shape) != nullptr)
-            {
-                return true;  // Already present, no-op
-            }
+        // False when both tiers are full or the class is unloaded.
+        bool addEntry(const MethodICEntry& entry);
 
-            if (entryCount >= IC_MAX_POLYMORPHIC_ENTRIES)
-            {
-                // Phase 2c: route to the wide tier instead of capitulating.
-                // State remains MEGAMORPHIC so the dispatcher knows to take
-                // the wide-probe path, but the entry is preserved and future
-                // calls of the same shape still hit a fast cached dispatch.
-                state = ICState::MEGAMORPHIC;
-                if (!wide) wide = std::make_unique<WideMethodICTable>();
-                return wide->addEntry(entry);
-            }
-
-            entries[entryCount] = entry;
-            ++entryCount;
-
-            if (entryCount == 1)
-            {
-                state = ICState::MONOMORPHIC;
-            }
-            else
-            {
-                state = ICState::POLYMORPHIC;
-            }
-            return true;
-        }
+        // Drops the entries whose class was unloaded: their methods have no
+        // code any more (vm::runtime::utils::UnloadedClass).
+        void forgetUnloaded();
     };
 
     // ---- Type Feedback for Arithmetic ----

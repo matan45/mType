@@ -2,6 +2,7 @@
 
 #include "../../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
 #include "../../../mType/ast/nodes/expressions/FloatNode.hpp"
@@ -72,10 +73,21 @@ namespace mtype::lsp::analysis
                 isOneOf<nodes::IntegerNode, nodes::FloatNode, nodes::BoolNode, nodes::StringNode>(operation.getRight());
             if (leftHeld != ValueType::VOID && rightLiteral && right->basicType == leftHeld) return left;
             const bool simple = isOneOf<nodes::VariableNode, nodes::IndexAccessNode, nodes::BinaryExpNode,
-                                        ast::nodes::classes::NewNode, ast::nodes::classes::MemberAccessNode>(
-                operation.getRight());
+                                        ast::nodes::classes::NewNode, ast::nodes::classes::MemberAccessNode,
+                                        ast::nodes::classes::SuperMemberAccessNode>(operation.getRight());
             if (rightHeld == ValueType::VOID || !simple) return std::nullopt;
             return leftHeld == rightHeld || (leftLiteral && left->basicType == rightHeld) ? right : std::nullopt;
+        }
+
+        // Whether `operand + other`, no box call, puts two texts together
+        // because of this operand.
+        bool makesText(const Type& operand, const Type& other)
+        {
+            if (!operand) return false;
+            if (operand->basicType == ValueType::STRING) return true;
+            const ValueType held = heldBy(operand);
+            if (held == ValueType::STRING || held == ValueType::BOOL) return other.has_value();
+            return operand->basicType == ValueType::BOOL && other && other->basicType == ValueType::OBJECT;
         }
 
         ValueType numberIn(const Type& type)
@@ -99,9 +111,12 @@ namespace mtype::lsp::analysis
 
             const ValueType first = numberIn(left);
             const ValueType second = numberIn(right);
-            const auto either = [&](ValueType type) { return first == type || second == type; };
-            if (op == Op::PLUS && either(ValueType::STRING)) return ParameterType(ValueType::STRING);
-            if (isArithmetic(op) && either(ValueType::FLOAT)) return ParameterType(ValueType::FLOAT);
+            if (op == Op::PLUS && (makesText(left, right) || makesText(right, left))) {
+                return ParameterType(ValueType::STRING);
+            }
+            if (isArithmetic(op) && (first == ValueType::FLOAT || second == ValueType::FLOAT)) {
+                return ParameterType(ValueType::FLOAT);
+            }
             const bool integers = first == ValueType::INT && second == ValueType::INT;
             return integers && (isArithmetic(op) || isInteger(op)) ? Type(ParameterType(ValueType::INT)) : std::nullopt;
         }

@@ -288,6 +288,14 @@ namespace runtimeTypes::klass
 
         std::shared_ptr<ClassDefinition> getParentClass() const { return parentClass.lock(); }
 
+        // MYT-745: the library (after a rebuild, the program) that declared
+        // the class is no longer loaded. Its objects may live on; what they can
+        // still do: vm::runtime::utils::UnloadedClass.
+        bool isUnloaded() const noexcept { return unloaded; }
+        // From now on the class owns its parent, as no registry does: call it
+        // while that is registered.
+        void markUnloaded();
+
         void setParentClass(std::shared_ptr<ClassDefinition> parent)
         {
             parentClass = parent;
@@ -475,6 +483,9 @@ namespace runtimeTypes::klass
         void buildFieldIndexMap() const;
         size_t getFieldIndex(const std::string& fieldName) const;
         size_t getIndexedFieldCount() const;
+        // Whether objects of the two classes hold the same fields in the same
+        // slots. Two versions of a reloaded class need not.
+        bool hasFieldsOf(const ClassDefinition& other) const;
         const std::unordered_map<std::string, size_t>& getFieldIndexMap() const;
 
         // Phase 4 (allocation perf): reverse of getFieldIndex — O(1) index-to-name
@@ -547,6 +558,8 @@ namespace runtimeTypes::klass
 
         // MYT-556: last, so the hot fields above keep their offsets.
         DefinitionOrigin origin;
+        bool unloaded = false;
+        std::shared_ptr<ClassDefinition> parentOfUnloaded;
 
         // Bounds the walks up the ancestors.
         static constexpr size_t MAX_INHERITANCE_DEPTH = constants::security::MAX_INHERITANCE_DEPTH;

@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "ExitIsolation.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "LambdaTarget.hpp"
 #include "LambdaTargetCheck.hpp"
@@ -20,36 +21,6 @@
 
 namespace vm::compiler::visitors
 {
-    namespace
-    {
-        // MYT-612: `break` and `continue` in a lambda body bind to the loops
-        // and switches of that body only. The enclosing function's loops
-        // stayed open while the body compiled, so a `break` in a lambda
-        // written inside a loop jumped out of that loop.
-        class BreakTargetIsolation
-        {
-        public:
-            explicit BreakTargetIsolation(CompilerContext& context)
-                : ctx(context), loops(std::move(context.loopManager)), switches(std::move(context.switchManager))
-            {
-                ctx.loopManager = control::LoopContextManager{};
-                ctx.switchManager = control::SwitchContextManager{};
-            }
-            ~BreakTargetIsolation()
-            {
-                ctx.loopManager = std::move(loops);
-                ctx.switchManager = std::move(switches);
-            }
-            BreakTargetIsolation(const BreakTargetIsolation&) = delete;
-            BreakTargetIsolation& operator=(const BreakTargetIsolation&) = delete;
-
-        private:
-            CompilerContext& ctx;
-            control::LoopContextManager loops;
-            control::SwitchContextManager switches;
-        };
-    }
-
     std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::visibleScopeVariables() const
     {
         std::vector<variables::VariableTracker::LocalVariable> visibleVars;
@@ -307,7 +278,7 @@ namespace vm::compiler::visitors
         size_t localCount = 0;
         std::vector<std::string> localVarNames;
         {
-            BreakTargetIsolation isolation(ctx);
+            ExitIsolation isolation(ctx);
             compileLambdaBody(node, target, std::move(stability));
             localVarNames = lambdaLocalNames(localCount);
         }

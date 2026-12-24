@@ -11,12 +11,31 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
 namespace vm::compiler::visitors
 {
     using types::TypeInferenceEngine;
+
+    namespace
+    {
+        // MYT-606: a mixed int/float operation had its int operand widened, so
+        // it is a float one.
+        emission::ArithmeticSpecialization specializationOf(token::TokenType op, value::ValueType left,
+                                                            value::ValueType right)
+        {
+            if (left == value::ValueType::INT && right == value::ValueType::INT)
+            {
+                return emission::ArithmeticSpecialization::INT;
+            }
+            const bool isFloat = (left == value::ValueType::FLOAT && right == value::ValueType::FLOAT) ||
+                                 (NumericWidening::widensMixedOperands(op) &&
+                                  NumericWidening::isMixedIntFloat(left, right));
+            return isFloat ? emission::ArithmeticSpecialization::FLOAT : emission::ArithmeticSpecialization::NONE;
+        }
+    }
 
     void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
     {
@@ -98,16 +117,12 @@ namespace vm::compiler::visitors
         node->getRight()->accept(ctx.visitor);
         convertBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
-        // Emit appropriate opcode with type specialization. MYT-606: a mixed
-        // int/float operation had its int operand widened, so it is a float one.
-        auto spec = emission::ArithmeticSpecialization::NONE;
-        if (leftOperand == value::ValueType::INT && rightOperand == value::ValueType::INT)
-            spec = emission::ArithmeticSpecialization::INT;
-        else if ((leftOperand == value::ValueType::FLOAT && rightOperand == value::ValueType::FLOAT) ||
-                 (NumericWidening::widensMixedOperands(op) && NumericWidening::isMixedIntFloat(leftOperand, rightOperand)))
-            spec = emission::ArithmeticSpecialization::FLOAT;
-        bytecode::OpCode opcode = ctx.emitter.getBinaryOpCode(op, spec);
-        ctx.emitter.emitWithLocation(opcode, node);
+        // A null box stays null in `==` and `!=`: no typed opcode there.
+        const bool mayBeNull = types::BoxOperatorPlan::isEquality(op) &&
+                               (leftOperand != leftType || rightOperand != rightType);
+        const auto spec = mayBeNull ? emission::ArithmeticSpecialization::NONE
+                                    : specializationOf(op, leftOperand, rightOperand);
+        ctx.emitter.emitWithLocation(ctx.emitter.getBinaryOpCode(op, spec), node);
 
         return std::monostate{};
     }
@@ -185,11 +200,13 @@ namespace vm::compiler::visitors
         // a + b -> a.add(b): the receiver, then the argument, each boxed when
         // it is a primitive literal.
         compileLeftOperand(left);
+        NullableValueCheck::requireNonNullOperand(ctx, left, op);
         if (plan->boxLeft)
         {
             emitBoxLiteral(plan->boxClass, left);
         }
         right->accept(ctx.visitor);
+        NullableValueCheck::requireNonNullOperand(ctx, right, op);
         if (plan->boxRight)
         {
             emitBoxLiteral(plan->boxClass, right);
@@ -200,12 +217,6 @@ namespace vm::compiler::visitors
                                      static_cast<uint64_t>(methodNameIndex),
                                      1u,
                                      node);
-
-        // a != b -> !(a.equals(b))
-        if (op == token::TokenType::NOT_EQUALS)
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NOT, node);
-        }
         return true;
     }
 

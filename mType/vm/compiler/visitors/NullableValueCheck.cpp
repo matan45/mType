@@ -29,6 +29,17 @@ namespace vm::compiler::visitors
         }
     }
 
+    void NullableValueCheck::requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, token::TokenType op)
+    {
+        if (ctx.typeInference.inferExpressionNullable(operand))
+        {
+            throw errors::TypeException(
+                "Cannot apply '" + types::TypeValidator::binaryOperatorText(op) + "' to a nullable operand. " +
+                    "Add a null check (if (x != null) { ... }) or change the operand's declared type to non-nullable.",
+                operand->getLocation());
+        }
+    }
+
     void NullableValueCheck::requireNonNullType(CompilerContext& ctx, const std::string& valueTypeName,
                                                 const std::string& targetTypeName,
                                                 const ast::SourceLocation& location)

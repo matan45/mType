@@ -188,6 +188,12 @@ namespace project::mtclib
         auto isOwn = [&](const auto& definition) {
             return definition && definition->getOrigin().library == libraryName;
         };
+        // MYT-745: all are marked before the first is removed, as a class
+        // takes hold of its parent then.
+        for (const auto& exp : target.exports) {
+            const auto classDef = exp.kind == SymbolKind::CLASS ? env->findClass(exp.name) : nullptr;
+            if (isOwn(classDef)) classDef->markUnloaded();
+        }
         for (const auto& exp : target.exports) {
             switch (exp.kind) {
                 case SymbolKind::CLASS:

@@ -2,6 +2,8 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 #include "../../errors/AccessViolationException.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
@@ -1178,6 +1180,24 @@ namespace tests::testSuite
             const std::string file = errorPath + fixture + ".mt";
             addInterpreterCallbackTest("Access Error Location: " + fixture, "",
                 [file](services::ScriptInterpreter& interpreter) { requireAccessErrorAtMark(interpreter, file); });
+        }
+
+        // === `super.field` has a type ===
+        addOutputVerificationTest("Super Field Types", passPath + "superFieldTypes.mt");
+        addMtcRoundTripTest("Super Field Types (.mtc)", passPath + "superFieldTypes.mt");
+        const std::string nullableReceiver = "Cannot call method 'm' on nullable receiver";
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"superFieldWrongVariable", "cannot assign int to bool"},
+                 {"superFieldWrongReturn", "expected string but got int"},
+                 {"superFieldWrongArgument", "parameter 1 expects int but got object"},
+                 {"superFieldWrongTypeArgument", "cannot assign Part to Tool"},
+                 {"superFieldAssignmentWrongType", "cannot assign int to string"},
+                 {"superFieldCompoundWrongType", "cannot apply '+' to bool and int"},
+                 {"superFieldNullAfterStore", nullableReceiver},
+                 {"superFieldNullAfterLoopStore", nullableReceiver}})
+        {
+            addTestFromFile("Super Field: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
         }
     }
 }

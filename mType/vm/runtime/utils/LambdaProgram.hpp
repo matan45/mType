@@ -11,10 +11,11 @@
 // the rest of the lambda ran the main program's instructions.
 
 #include <cstddef>
+#include <memory>
 #include <vector>
+#include "ErrorLocationHelper.hpp"
 #include "../context/ExecutionContext.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
-#include "../../../errors/RuntimeException.hpp"
 
 namespace vm::runtime::utils
 {
@@ -34,7 +35,8 @@ namespace vm::runtime::utils
     inline LambdaProgram resolveLambdaProgram(BytecodeLambda& lambda,
                                               const std::vector<const bytecode::BytecodeProgram*>& loaded,
                                               const bytecode::BytecodeProgram* callerProgram,
-                                              size_t callerIndex)
+                                              size_t callerIndex,
+                                              const std::shared_ptr<environment::Environment>& env)
     {
         const bytecode::BytecodeProgram* defining = lambda.definingProgram;
         const auto isDefining = [&](const bytecode::BytecodeProgram* candidate) {
@@ -60,7 +62,8 @@ namespace vm::runtime::utils
         {
             return {callerProgram, callerIndex};  // a VM that keeps no program list
         }
-        throw errors::RuntimeException(
-            "Cannot call this lambda: the program or library that created it is no longer loaded");
+        // As a method of an unloaded class: an exception the script can catch.
+        ErrorLocationHelper::throwUserException(
+            env, "IllegalStateException", "Cannot call this lambda: the program or library that created it is no longer loaded");
     }
 }

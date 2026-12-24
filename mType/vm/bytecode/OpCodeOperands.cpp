@@ -141,9 +141,12 @@ namespace vm::bytecode
         case OpCode::GET_ITERATOR:
         case OpCode::LINE:
             return lastOptional(1, Kind::NUMBER);
-        case OpCode::CATCH:
         case OpCode::SOURCE_FILE:
             return lastOptional(1, Kind::STRING_CONSTANT);
+        case OpCode::CATCH:  // with the open scopes of stack objects, as FINALLY
+            return exactly(2, Kind::STRING_CONSTANT, Kind::NUMBER);
+        case OpCode::FINALLY:
+            return exactly(1, Kind::NUMBER);
 
         default:
             return ofCallsAndObjects(opcode);

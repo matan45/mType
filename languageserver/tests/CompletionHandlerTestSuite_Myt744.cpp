@@ -87,6 +87,8 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
     harness.addTest("MYT-744 the type of an operation chooses the overload", []() {
         const std::string head = "class Int {\n    public constructor(int v) {}\n"
                                  "    public function add(Int o): Int { return o; }\n}\n"
+                                 "class String {\n    public constructor(string v) {}\n}\n"
+                                 "class Bool {\n    public constructor(bool v) {}\n}\n"
                                  "class Scale {\n"
                                  "    public static function of(string s): Pear { return new Pear(); }\n"
                                  "    public static function of(int n): Apple { return new Apple(); }\n"
@@ -94,8 +96,10 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
                                  "    public static function of(Int i): Pear { return new Pear(); }\n"
                                  "    public static function of(bool b): Apple { return new Apple(); }\n"
                                  "    public static function of(Apple? a): Apple { return new Apple(); }\n"
+                                 "    public static function of(String s): Apple { return new Apple(); }\n"
                                  "}\n"
                                  "int n = 1;\nfloat f = 1.5;\nstring s = \"x\";\nInt boxed = new Int(1);\n"
+                                 "String text = new String(\"t\");\nBool flag = new Bool(true);\n"
                                  "function box(): Int { return new Int(1); }\n";
         const auto takes = [&head](const std::string& argument, bool apple) {
             requireResult(head, "Scale::of(" + argument + ")", apple);
@@ -114,6 +118,9 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         takes("boxed + 1", false);
         takes("boxed + box()", true);
         takes("n + boxed", true);
+        takes("text + text", true);
+        takes("text + 1.5", false);
+        takes("n + flag", false);
         takes("n > 0 ? s : \"y\"", false);
         takes("n > 0 ? n : 2", true);
         takes("n > 0 ? n : 2.5", false);
