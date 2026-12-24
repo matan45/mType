@@ -1,4 +1,5 @@
 #include "ObjectInstanceHelper.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../utils/NativeStoreAttacher.hpp"
 #include "../VirtualMachine.hpp"
@@ -158,18 +159,9 @@ namespace vm::runtime
         for (size_t i = 0; i < argCount; ++i) {
             context.stackManager->push(args[i]);
         }
-        reserveLocals(*funcMetadata, argCount);
+        utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
         context.instructionPointer = funcMetadata->startOffset - 1;
-    }
-
-    void ObjectInstanceHelper::reserveLocals(const bytecode::BytecodeProgram::FunctionMetadata& callee,
-                                             size_t argCount) const
-    {
-        for (size_t i = 1 + argCount; i < callee.localCount; ++i)
-        {
-            context.stackManager->push(std::monostate{});
-        }
     }
 
     void ObjectInstanceHelper::handleNewObject(const bytecode::BytecodeProgram::Instruction& instr) {

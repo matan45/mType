@@ -10,6 +10,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../utils/EqualsOverload.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../utils/NativeObjectMethods.hpp"
 
 namespace vm::runtime
@@ -143,7 +144,7 @@ namespace vm::runtime
         for (const value::Value& arg : args) {
             context.stackManager->push(arg);
         }
-        reserveLocals(*body.function, args.size());
+        utils::reserveLocals(*context.stackManager, *body.function, 1 + args.size());
 
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;

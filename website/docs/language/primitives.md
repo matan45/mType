@@ -98,7 +98,7 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
 | `int` → `Int` | `new Int(n)`. |
 | `Int` → `int` | `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
+| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or a `String` object, whatever the other side is. |
 
 The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
 

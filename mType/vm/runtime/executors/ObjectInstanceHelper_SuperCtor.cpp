@@ -1,5 +1,6 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -101,7 +102,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
-            reserveLocals(*funcMetadata, argCount);
+            utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;
@@ -220,7 +221,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
-            reserveLocals(*funcMetadata, argCount);
+            utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;

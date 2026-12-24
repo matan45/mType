@@ -58,7 +58,7 @@ namespace vm::compiler::visitors
         // Capture the entry offset before the switch expression so compileBreak
         // can resolve break targets by nesting order (MYT-382). This is the
         // smallest possible offset for the switch, which is strictly safe.
-        ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset());
+        ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset(), ctx.loopManager.getCurrentStackScopeDepth());
 
         // Compile switch expression
         node->getExpression()->accept(ctx.visitor);

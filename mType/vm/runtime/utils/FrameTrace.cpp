@@ -1,6 +1,8 @@
 #include "FrameTrace.hpp"
 
+#include <charconv>
 #include <sstream>
+#include <string_view>
 #include <utility>
 
 #include "../VirtualMachine.hpp"
@@ -19,6 +21,20 @@ namespace vm::runtime::utils
         constexpr std::size_t MAX_REPORTED_CALLS = 20;
 
         constexpr const char* TRACE_FIELD = "stackTrace";
+        constexpr std::string_view PLACE_PREFIX = "  at ";
+
+        // Takes ":<number>" off the end of `text`.
+        std::optional<int> takeLastNumber(std::string_view& text)
+        {
+            const std::size_t colon = text.rfind(':');
+            if (colon == std::string_view::npos) return std::nullopt;
+            const char* const end = text.data() + text.size();
+            int number = 0;
+            const auto [stop, error] = std::from_chars(text.data() + colon + 1, end, number);
+            if (error != std::errc() || stop != end) return std::nullopt;
+            text = text.substr(0, colon);
+            return number;
+        }
 
         std::optional<errors::SourceLocation> placeOf(const bytecode::BytecodeProgram* program, std::size_t instruction)
         {
@@ -108,6 +124,23 @@ namespace vm::runtime::utils
             trace += line + "\n";
         }
         return trace;
+    }
+
+    std::optional<errors::SourceLocation> FrameTrace::thrownAt(const value::Value& exception)
+    {
+        if (!value::isObject(exception)) return std::nullopt;
+        const auto trace = value::asObject(exception)->getFieldValue(TRACE_FIELD);
+        if (!value::isAnyString(trace)) return std::nullopt;
+
+        // "  at <file>:<line>:<column>"; a file name may have colons too.
+        std::string_view line = value::asStringView(trace);
+        line = line.substr(0, line.find('\n'));
+        if (!line.starts_with(PLACE_PREFIX)) return std::nullopt;
+        line.remove_prefix(PLACE_PREFIX.size());
+        const auto column = takeLastNumber(line);
+        const auto lineNumber = takeLastNumber(line);
+        if (!column || !lineNumber) return std::nullopt;
+        return errors::SourceLocation(std::string(line), *lineNumber, *column);
     }
 
     void FrameTrace::describe(errors::ScriptException& error) const

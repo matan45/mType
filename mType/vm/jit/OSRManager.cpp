@@ -6,6 +6,7 @@
 #include "JitHelpers.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/FrameLayout.hpp"
 #include "../../value/NativeArray.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/StringPool.hpp"
@@ -294,19 +295,8 @@ namespace vm::jit
         {
             const auto& frame = context.callStack.back();
             functionName = program.getFrameName(frame.functionName);
-            auto funcMeta = program.getFunctionMeta(frame.functionName);
-            if (funcMeta)
-            {
-                localCount = funcMeta->localCount;
-            }
-            else if (functionName == "__script_main__")
-            {
-                // Top-level script body isn't registered as a function; the
-                // compiler publishes the local count out-of-band so OSR can
-                // still tier up script-scope loops.
-                localCount = program.getTopLevelLocalCount();
-                scriptFrame = true;
-            }
+            localCount = vm::runtime::utils::localSlotCount(program, frame).value_or(0);
+            scriptFrame = !program.getFunctionMeta(frame.functionName);
         }
 
         if (localCount == 0)
