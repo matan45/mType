@@ -62,6 +62,17 @@ function useUtf8CodePage()
 end
 
 
+-- For every executable that compiles mType source. Unoptimized code takes up to
+-- eight times the native stack for one level of a syntax tree: the tallest tree
+-- the parser accepts (constants::security::MAX_SYNTAX_TREE_HEIGHT) needs up to
+-- 6 MB, and Windows gives a program 1 MB.
+function reserveDebugStack()
+   filter { "system:windows", "configurations:Debug" }
+      linkoptions { "/STACK:16777216" }
+   filter {}
+end
+
+
 --------------------------------------------------------------------------------
 -- Library: mtype-common
 -- Foundation types: tokens, constants, circular dependency detection,
@@ -373,6 +384,7 @@ project "mType"
    location "mType"
    commonConfig()
    useUtf8CodePage()
+   reserveDebugStack()
 
    includedirs { "vendor/asmjit" }
    defines { "ASMJIT_STATIC" }
@@ -730,6 +742,7 @@ project "mtype-language-server"
    location "languageserver"
    lspCommonConfig()
    useUtf8CodePage()
+   reserveDebugStack()
 
    files { "languageserver/main.cpp" }
 
@@ -744,6 +757,7 @@ project "mtype-language-server-tests"
    location "languageserver"
    lspCommonConfig()
    useUtf8CodePage()
+   reserveDebugStack()
 
    includedirs { "languageserver/tests" }
 
