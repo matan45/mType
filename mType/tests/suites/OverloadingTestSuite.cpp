@@ -101,6 +101,14 @@ namespace tests::testSuite
                     errorPath + "duplicateStaticMethodSignature.mt",
                     TestType::ERROR_EXPECTED,
                     "Duplicate static method declaration");
+        addTestFromFile("Function Declared Twice",
+                    errorPath + "functionDeclaredTwice.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Duplicate function signature: 'size(int)'");
+        addTestFromFile("Function With Another Number Of Type Parameters",
+                    errorPath + "functionTypeParameterCount.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Duplicate function signature: 'show(A)'");
         addTestFromFile("Return Type Only Overload",
                     errorPath + "returnTypeOnlyOverload.mt",
                     TestType::ERROR_EXPECTED,
