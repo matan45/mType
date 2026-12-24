@@ -29,6 +29,9 @@ namespace parser
         void add(const std::string& name, const std::string& symbol, const std::string& library,
                  const errors::SourceLocation& location);
 
+        /// Whether no symbol was imported by name.
+        [[nodiscard]] bool empty() const noexcept { return symbolOf.empty(); }
+
         /// The imported symbol `name` is an alias of, or `name` itself.
         [[nodiscard]] std::string resolve(std::string_view name) const;
 

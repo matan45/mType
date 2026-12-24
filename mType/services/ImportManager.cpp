@@ -128,7 +128,7 @@ namespace services
         // A resolved import had the imports of its file resolved with it.
         if (import.getImportedAST()) return std::nullopt;
 
-        const std::string resolvedPath = resolvePath(import.getFilePath());
+        const std::string resolvedPath = resolveImportPath(import);
         const bool circular = isBeingEvaluated(resolvedPath);
         if (circular && !circularImportsKept)
         {

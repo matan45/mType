@@ -1507,5 +1507,15 @@ namespace tests::testSuite
                         errorPath + "valueClassBoundStoreType.mt",
                         TestType::ERROR_EXPECTED,
                         "Type mismatch: cannot assign string to int");
+
+        // MYT-743: arguments that disagree on T are reported at the call.
+        addTestFromFile("MYT-743 Place Of A Conflict Between Arguments",
+                        errorPath + "myt743InferConflictPlace.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743InferConflictPlace.mt:7:42: Type parameter 'T' cannot be both 'Int' and 'String'");
+        addTestFromFile("MYT-743 Place Of A Conflict Between Type Arguments",
+                        errorPath + "myt743InferNestedConflictPlace.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743InferNestedConflictPlace.mt:11:67: Type inference conflict for parameter 'T'");
     }
 }

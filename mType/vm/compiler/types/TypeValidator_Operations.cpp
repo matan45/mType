@@ -143,6 +143,17 @@ namespace vm::compiler::types
         return false;
     }
 
+    bool TypeValidator::isEqualityComparable(value::ValueType leftType, const std::string& leftClassName,
+                                             value::ValueType rightType, const std::string& rightClassName) const
+    {
+        const auto comparesWithAnything = [](value::ValueType type) {
+            return type == value::ValueType::VOID || type == value::ValueType::NULL_TYPE;
+        };
+        return comparesWithAnything(leftType) || comparesWithAnything(rightType) ||
+               isComparisonOperationValid(leftType, leftClassName, rightType, rightClassName,
+                                          token::TokenType::EQUALS, /*leftIsNull*/ false, /*rightIsNull*/ false);
+    }
+
     bool TypeValidator::isLogicalOperationValid(value::ValueType leftType, value::ValueType rightType) const
     {
         // PHASE 4: Allow Bool objects (which will be auto-unboxed) or primitive bools.

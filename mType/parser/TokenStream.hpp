@@ -3,8 +3,11 @@
 #include "../token/TokenType.hpp"
 #include "../lexer/Lexer.hpp"
 #include "ImportAliases.hpp"
+#include "TokenFingerprint.hpp"
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 
 namespace parser
 {
@@ -31,6 +34,9 @@ namespace parser
         mutable std::size_t lookaheadHead = 0;
         mutable std::size_t lookaheadCount = 0;
         bool hasRightShiftPending = false;  // Track if we have a pending > from splitting >>
+        std::optional<TokenFingerprint> fingerprint;
+
+        void recordCurrentToken();
 
     public:
         explicit TokenStream(Lexer& lex, ImportAliasMode aliasMode = ImportAliasMode::Resolve);
@@ -51,6 +57,12 @@ namespace parser
 
         /// @brief Advance to next token
         void advance();
+
+        /// @brief Starts the fingerprint of the text from the current token on
+        void beginFingerprint() { fingerprint.emplace(); }
+
+        /// @brief The fingerprint of the text before the current token
+        [[nodiscard]] uint64_t endFingerprint();
 
         /// @brief Check if current token matches type without advancing
         [[nodiscard]] bool check(TokenType type) const noexcept;

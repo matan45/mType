@@ -2,7 +2,7 @@
 
 namespace ast::nodes::expressions
 {
-    IndexAccessNode::IndexAccessNode(std::unique_ptr<ASTNode> collection, std::unique_ptr<ASTNode> index, const SourceLocation& loc)
+    IndexAccessNode::IndexAccessNode(std::shared_ptr<ASTNode> collection, std::shared_ptr<ASTNode> index, const SourceLocation& loc)
         : ASTNode(loc), collection(std::move(collection)), index(std::move(index)) {}
 
     ASTNode* IndexAccessNode::getCollection() const
@@ -15,24 +15,14 @@ namespace ast::nodes::expressions
         return index.get();
     }
 
-    void IndexAccessNode::setCollection(std::unique_ptr<ASTNode> newCollection)
+    std::shared_ptr<ASTNode> IndexAccessNode::getCollectionShared() const
     {
-        collection = std::move(newCollection);
+        return collection;
     }
 
-    void IndexAccessNode::setIndex(std::unique_ptr<ASTNode> newIndex)
+    std::shared_ptr<ASTNode> IndexAccessNode::getIndexShared() const
     {
-        index = std::move(newIndex);
-    }
-
-    std::unique_ptr<ASTNode> IndexAccessNode::transferCollectionOwnership()
-    {
-        return std::move(collection);
-    }
-
-    std::unique_ptr<ASTNode> IndexAccessNode::transferIndexOwnership()
-    {
-        return std::move(index);
+        return index;
     }
 
     Value IndexAccessNode::accept(ASTVisitor<Value>& visitor)

@@ -161,10 +161,10 @@ void CallWalker::walk(::ast::ASTNode* n) {
         walk(a->getValue()); return;
     }
     if (auto* ma = dynamic_cast<ns::MemberAssignmentNode*>(n)) {
-        walk(ma->getObject()); walk(ma->getValue()); return;
+        walk(ma->getObject()); walk(ma->getWrittenValue()); return;
     }
     if (auto* ia = dynamic_cast<ns::IndexAssignmentNode*>(n)) {
-        walk(ia->getObject()); walk(ia->getIndex()); walk(ia->getValue()); return;
+        walk(ia->getObject()); walk(ia->getIndex()); walk(ia->getWrittenValue()); return;
     }
     if (auto* be = dynamic_cast<ne::BinaryExpNode*>(n)) {
         walk(be->getLeft()); walk(be->getRight()); return;

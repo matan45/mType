@@ -94,7 +94,7 @@ namespace vm::compiler
         if (import->isLibraryImport()) return;
 
         auto importManager = environment->getImportManager();
-        const std::string resolvedPath = importManager->resolvePath(import->getFilePath());
+        const std::string resolvedPath = importManager->resolveImportPath(*import);
         auto* importedAST = importManager->parseAndCacheAST(resolvedPath);
 
         // Skip re-compilation if already compiled. Its symbol list is checked

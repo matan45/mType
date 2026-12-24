@@ -1,6 +1,7 @@
 #pragma once
 #include "ProjectConfig.hpp"
 #include <cstddef>
+#include "../diagnostics/Diagnostic.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 #include <functional>
 #include <chrono>
@@ -22,12 +23,15 @@ namespace services
 
 namespace project
 {
+    struct ParsedProject;
+
     struct BuildResult
     {
         bool success = true;
         size_t filesCompiled = 0;
         size_t filesFailed = 0;
         std::vector<std::string> errors;
+        std::vector<diagnostics::Diagnostic> warnings;  // each one once
         std::chrono::milliseconds duration{0};
     };
 
@@ -69,8 +73,8 @@ namespace project
 
         void clean(const ProjectConfig& config);
 
-        // Shared compilation pipeline: virtual source -> parse -> optimize -> bytecode.
-        // Extracts the common logic from buildLibrary and buildExecutable.
+        // Shared compilation pipeline: virtual source -> parse -> optimize -> bytecode,
+        // as buildLibrary and buildExecutable compile the project.
         // The returned program is ready for serialization or direct execution
         // (MYT-636: tests run a .mtcLib consumer in-process with it, as the
         // exe launcher runs its embedded program).
@@ -84,9 +88,15 @@ namespace project
         std::vector<std::string> workspaceAdditionalRoots;
         std::shared_ptr<services::ParsedFiles> parsedFiles;  // while build() runs
 
+        // The two halves of compileToProgram. `warnings` of the parsed project
+        // has those of both.
+        ParsedProject parse(const ProjectConfig& config, std::shared_ptr<environment::Environment> environment);
+        static vm::bytecode::BytecodeProgram compile(ParsedProject& parsed);
+
         bool compileFile(const std::string& sourcePath,
                          const std::string& outputPath,
-                         const ProjectConfig& config);
+                         const ProjectConfig& config,
+                         std::vector<diagnostics::Diagnostic>& warnings);
 
         void ensureOutputDirectories(const ProjectConfig& config,
                                      const std::vector<std::string>& sourceFiles);

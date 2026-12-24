@@ -435,6 +435,6 @@ namespace vm::compiler::types
             return false;
         }
 
-        return false;
+        return inferAssignmentNullable(node);
     }
 }

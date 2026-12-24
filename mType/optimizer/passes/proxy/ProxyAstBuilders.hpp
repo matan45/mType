@@ -26,13 +26,13 @@ namespace optimizer::passes::proxy::detail
     using errors::SourceLocation;
     using Nodes = std::vector<std::unique_ptr<ast::ASTNode>>;
 
-    inline std::unique_ptr<ast::ASTNode> makeInt(int64_t value)
+    inline std::unique_ptr<ast::ASTNode> makeInt(int64_t value, const SourceLocation& loc)
     {
-        return std::make_unique<ast::nodes::expressions::IntegerNode>(value);
+        return std::make_unique<ast::nodes::expressions::IntegerNode>(value, loc);
     }
 
     // `[e0, e1, ...]`
-    inline std::unique_ptr<ast::ASTNode> makeArray(Nodes elements, const SourceLocation& loc = SourceLocation())
+    inline std::unique_ptr<ast::ASTNode> makeArray(Nodes elements, const SourceLocation& loc)
     {
         auto literal = std::make_unique<ast::nodes::expressions::ArrayLiteralNode>(std::move(elements), loc);
         literal->setTakesPrimitives(true);
@@ -49,7 +49,7 @@ namespace optimizer::passes::proxy::detail
 
     // `Owner::method(args)` (the parser makes a non-generic one a function call)
     inline std::unique_ptr<ast::ASTNode> makeStaticCall(const std::string& owner, const std::string& method,
-                                                        Nodes args, const SourceLocation& loc = SourceLocation())
+                                                        Nodes args, const SourceLocation& loc)
     {
         return std::make_unique<ast::nodes::functions::FunctionCallNode>(owner + "::" + method, std::move(args), loc);
     }

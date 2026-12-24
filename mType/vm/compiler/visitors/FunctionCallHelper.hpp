@@ -53,7 +53,8 @@ namespace vm::compiler::visitors
         void inferFromArguments(
             const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-            std::unordered_map<std::string, std::string>& typeBindings
+            std::unordered_map<std::string, std::string>& typeBindings,
+            const ast::SourceLocation& location
         );
 
         void inferFromReturnType(

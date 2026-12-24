@@ -416,7 +416,7 @@ namespace vm::compiler::types
             }
         }
 
-        return value::ValueType::VOID;
+        return inferAssignmentType(node);
     }
 
     void TypeInferenceEngine::setGenericTypeBindingsStack(

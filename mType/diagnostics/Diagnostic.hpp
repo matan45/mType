@@ -102,7 +102,7 @@ namespace diagnostics
         std::vector<std::string> notes;       // "= note: ..." lines under the snippet
         std::vector<Suggestion> suggestions;  // "= help: ..." lines + LSP quick fixes
 
-        // Runtime call stack (UserException only — empty otherwise)
+        // Calls that led to a run-time error, the innermost first.
         std::vector<std::string> stackTrace;
 
         // LSP-style diagnostic tags. Mirrors LSP's DiagnosticTag enum:

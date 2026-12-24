@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "shared/GeneratedCodePlace.hpp"
 #include "structural_equality/ObjectEqualityDelegate.hpp"
 #include "structural_equality/StructuralEqualityCodegen.hpp"
 #include "structural_equality/StructuralEqualityPolicy.hpp"
@@ -85,17 +86,18 @@ namespace optimizer::passes
         // MYT-726: a class that gets no methods of its own would inherit an
         // ancestor's synthetic pair, which ignores its fields: B(1, "a") equalled
         // B(1, "b"). It gets Object's defaults instead.
-        bool replaceInheritedPair(ClassNode* classNode, const ClassLookup& classes)
+        bool replaceInheritedPair(ClassNode* classNode, const ClassLookup& classes, const errors::SourceLocation& at)
         {
             if (!StructuralEqualityPolicy::inheritsSyntheticPair(classNode, classes)) return false;
-            classNode->addMethod(ObjectEqualityDelegate::buildHashCodeMethod());
-            classNode->addMethod(ObjectEqualityDelegate::buildEqualsMethod());
+            classNode->addMethod(ObjectEqualityDelegate::buildHashCodeMethod(at));
+            classNode->addMethod(ObjectEqualityDelegate::buildEqualsMethod(at));
             return true;
         }
 
         // Mutates the class node in place by appending synthesized methods.
         // Returns counts via the (hash, eq) pair.
-        std::pair<bool, bool> synthesizeForClass(ClassNode* classNode, const ClassLookup& classes)
+        std::pair<bool, bool> synthesizeForClass(ClassNode* classNode, const ClassLookup& classes,
+                                                 const shared::GeneratedCodePlace& place)
         {
             // Idempotency: the OptimizationPassManager runs passes in a
             // fixed-point loop. If we already added synthesized methods on
@@ -128,20 +130,22 @@ namespace optimizer::passes
             const bool composeHash = StructuralEqualityPolicy::parentHasHashCodeMethod(classNode, classes);
             const bool composeEq = StructuralEqualityPolicy::parentHasEqualsMethod(classNode, classes);
 
+            const auto at = place.of(*classNode, {"EqualsAndHashCode", "Data"});
+
             if (!isSynthesizable(classNode, ownFields, composeHash, composeEq, classes))
             {
                 const bool delegated = needsHash && needsEq && !ownFields.empty() &&
-                                       replaceInheritedPair(classNode, classes);
+                                       replaceInheritedPair(classNode, classes, at);
                 return {delegated, delegated};
             }
 
             if (needsHash)
             {
-                classNode->addMethod(StructuralEqualityCodegen::buildHashCodeMethod(classNode, ownFields, composeHash));
+                classNode->addMethod(StructuralEqualityCodegen::buildHashCodeMethod(classNode, ownFields, composeHash, at));
             }
             if (needsEq)
             {
-                classNode->addMethod(StructuralEqualityCodegen::buildEqualsMethod(classNode, ownFields, composeEq));
+                classNode->addMethod(StructuralEqualityCodegen::buildEqualsMethod(classNode, ownFields, composeEq, at));
             }
             return {needsHash, needsEq};
         }
@@ -207,9 +211,10 @@ namespace optimizer::passes
         const auto programs = ast::utils::collectProgramClosure(program);
         const ClassLookup classes{buildClassRegistry(programs), context.getEnvironment()};
 
+        const shared::GeneratedCodePlace place(context.getConfig().isGeneratedCodePositioned());
         for (auto* classNode : classesParentsFirst(programs, classes.program))
         {
-            auto [synthHash, synthEq] = synthesizeForClass(classNode, classes);
+            auto [synthHash, synthEq] = synthesizeForClass(classNode, classes, place);
             if (synthHash) ++hashCodeSynthesized;
             if (synthEq) ++equalsSynthesized;
             if (synthHash || synthEq) ++classesSynthesized;

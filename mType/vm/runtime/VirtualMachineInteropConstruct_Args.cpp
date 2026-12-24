@@ -6,7 +6,7 @@
 #include "context/SharedStackFramePool.hpp"
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/FrameTrace.hpp"
 #include "utils/LambdaProgram.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -69,8 +69,9 @@ namespace vm::runtime
                 *lambda, loadedPrograms, entry.executionProgram,
                 callStack.empty() ? 0 : callStack.back().programIndex);
 
+            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             CallFrame frame;
-            frame.returnAddress = program->getInstructionCount();
+            frame.returnAddress = interopReturnAddress(entry, lambdaMetadata && lambdaMetadata->isAsync);
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             // MYT-197: copy the lambda's 4-byte handle; fall back to an
@@ -118,7 +119,6 @@ namespace vm::runtime
                 }
             }
 
-            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             if (lambdaMetadata)
             {
                 size_t pushedSlots = argCount + lambda->capturedSlots.size();
@@ -166,17 +166,18 @@ namespace vm::runtime
             restoreNestedEntry(entry);
             return result;
         }
-        catch (errors::UserException&)
+        catch (errors::UserException& e)
         {
             // MYT-643: the handler stopped at the boundary, so the frames
             // below it (the caller's) are still on the stack: decorating
             // would replace the trace the throw recorded with theirs.
+            if (entry.depth == 0) utils::FrameTrace::reportUncaught(e);
             escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
+            utils::FrameTrace(*this).describe(e);
             escaped.emplace(std::current_exception());
         }
         catch (...)

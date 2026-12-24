@@ -305,11 +305,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-612 Break In A Lambda Written Inside A Loop",
                         errorPath + "myt612BreakInsideLambdaInLoop.mt",
                         TestType::ERROR_EXPECTED,
-                        "Break outside of loop or switch");
+                        "myt612BreakInsideLambdaInLoop.mt:9:23: Break outside of loop or switch");
         addTestFromFile("MYT-612 Continue In A Lambda Written Inside A Loop",
                         errorPath + "myt612ContinueInsideLambdaInLoop.mt",
                         TestType::ERROR_EXPECTED,
-                        "Continue outside of loop");
+                        "myt612ContinueInsideLambdaInLoop.mt:7:23: Continue outside of loop");
         addTestFromFile("MYT-612 Field Store On A Captured Loop Value Object",
                         errorPath + "myt612PerIterationValueFieldWrite.mt",
                         TestType::ERROR_EXPECTED,

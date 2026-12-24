@@ -45,5 +45,8 @@ namespace vm::bytecode
     //         SUPER_CONSTRUCTOR and THIS_CONSTRUCTOR may name the constructor
     //         they run (a third operand, its type signature), when the class
     //         has several with that many parameters.
-    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 21;
+    //   22: MYT-743 a function's own name and overload name, where they are not
+    //       its key (a stack trace of a loaded program named the bare entry);
+    //       MYT-737 the fingerprint of each class's source.
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 22;
 }

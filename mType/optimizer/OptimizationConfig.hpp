@@ -17,6 +17,7 @@ namespace optimizer {
 		bool enableStructuralEqualitySynthesis;  // MYT-274: auto-synthesize hashCode/equals
 		bool enableLombokSynthesis;  // Lombok: auto-synthesize getters/setters/ctors/builder/toString
 		bool enableProxySynthesis;  // MYT-561: proxy classes for @Proxyable interfaces
+		bool positionGeneratedCode;  // MYT-743: generated members carry the place that asked for them
 
 		// Performance limits
 		size_t maxPassIterations;
@@ -36,6 +37,7 @@ namespace optimizer {
 		bool isStructuralEqualitySynthesisEnabled() const { return enableStructuralEqualitySynthesis; }
 		bool isLombokSynthesisEnabled() const { return enableLombokSynthesis; }
 		bool isProxySynthesisEnabled() const { return enableProxySynthesis; }
+		bool isGeneratedCodePositioned() const { return positionGeneratedCode; }
 
 		// Pass-specific configuration
 		OptimizationConfig& setDeadCodeElimination(bool enable);
@@ -44,6 +46,7 @@ namespace optimizer {
 		OptimizationConfig& setStructuralEqualitySynthesis(bool enable);
 		OptimizationConfig& setLombokSynthesis(bool enable);
 		OptimizationConfig& setProxySynthesis(bool enable);
+		OptimizationConfig& setPositionGeneratedCode(bool enable);
 
 		// Performance limits
 		OptimizationConfig& setMaxPassIterations(size_t iterations);

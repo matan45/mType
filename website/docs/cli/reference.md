@@ -11,7 +11,7 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 
 | Flag | Description |
 |---|---|
-| `mType <script.mt>` | Run a script file. |
+| `mType <script.mt>` | Run a script file. A compiled `.mtc` file runs the same way. |
 | `--debug <script.mt>` | Run with the debugger (breakpoints, stepping). |
 | `--gc-stats <script.mt>` | Run and print GC statistics after execution. |
 | `--jit-stats <script.mt>` | Run and print JIT statistics after execution. |
@@ -25,7 +25,7 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | Flag | Description |
 |---|---|
 | `--compile <script.mt>` | Compile to a `.mtc` bytecode file. Uses the search paths and aliases of the `.mtproj` above the script, as a direct run does. |
-| `--run-cached <file.mtc>` | Run pre-compiled bytecode. |
+| `--run-cached <file.mtc>` | Run a compiled file. The flag may be left out: `mType <file.mtc>` does the same, and takes every option above. |
 
 ## Build
 
@@ -38,6 +38,10 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | `--clean [project.mtproj]` | Remove compiled bytecode files. |
 
 `--build` refuses an option it does not know: `Error: --build has no option '--mtcLib'; it takes --lib, --exe and --gui.`
+
+`--build` and `--compile` print the compiler's warnings, as a run of the script does; a warning does not fail the build. One in a file that several source files import is printed once.
+
+`--build --lib` leaves an up-to-date library alone ("Compiled: 0 files"). It builds it again when a source file, any file these import, the project's name or version, a package it uses or the version of mType has changed.
 
 ## Project
 
@@ -106,9 +110,9 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 # One-shot
 mType hello.mt
 
-# Compile + run cached
+# Compile, then run the compiled file
 mType --compile hello.mt
-mType --run-cached hello.mtc
+mType hello.mtc
 # A .mtc / .mtcLib file is tied to the bytecode format of the compiler that
 # wrote it; after upgrading mType, recompile (the loader reports the mismatch).
 

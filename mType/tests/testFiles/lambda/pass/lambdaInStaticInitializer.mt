@@ -4,8 +4,6 @@ interface Function {
 }
 
 class StaticLambdaExample {
-    static Function staticFunc;
-
     public static int staticValue = 1000;
           
     static Function staticFunc = x -> staticValue + x;

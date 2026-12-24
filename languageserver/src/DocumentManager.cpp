@@ -310,6 +310,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 // consumes. A failed parse's retained AST already went
                 // through it, so it runs on a new AST only.
                 optimizer::OptimizationConfig lombokCfg;
+                lombokCfg.setPositionGeneratedCode(false);  // no place marks a node as generated here
                 optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
                 optimizer::passes::LombokSynthesisPass lombokPass;
                 for (auto& node : doc->ast) {

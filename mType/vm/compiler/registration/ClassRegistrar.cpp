@@ -25,6 +25,13 @@ namespace vm::compiler::registration
     void ClassRegistrar::beginProgram()
     {
         methodsChangingThis.clear();
+        libraryCodeDifferences = {};
+    }
+
+    void ClassRegistrar::reportLibraryCodeDifferences()
+    {
+        if (!compiler_) return;
+        for (auto& warning : libraryCodeDifferences.takeWarnings()) compiler_->addWarning(std::move(warning));
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)

@@ -3,6 +3,7 @@
 #include "../value/ValueType.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <deque>
 #include <mutex>
@@ -80,6 +81,8 @@ namespace runtime {
 
         // Error information if failed
         std::string errorMessage;
+        // What the function threw, with its type, place and stack trace.
+        std::exception_ptr failure;
 
         Task(size_t id)
             : taskId(id)

@@ -30,6 +30,19 @@ match (s) {
 - Arms are checked top-to-bottom; the first compatible match runs.
 - A `default ->` arm catches anything not matched above.
 
+## Value and null patterns
+
+An arm can also name a value or `null`. Values compare as the labels of a [`switch`](control-flow.md#switch--case--default) do: a box matches the primitive that it holds, and a value that could never match is a compile error.
+
+```mtype
+match (count) {              // Int? count
+    case null  -> print("nothing");
+    case 0     -> print("zero");
+    case limit -> print("at the limit");   // a variable
+    case Int n -> print("some: " + n);
+}
+```
+
 ## When to Use `match` vs `switch`
 
 | Need | Use |

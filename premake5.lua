@@ -601,6 +601,7 @@ project "mtype-language-server-lib"
       "mType/parser/ParseContext.cpp",
       "mType/parser/ParserValidator.cpp",
       "mType/parser/TokenStream.cpp",
+      "mType/parser/TokenFingerprint.cpp",
       "mType/parser/ImportAliases.cpp",
       "mType/parser/TypeRegistry.cpp",
       "mType/parser/core/BaseParser.cpp",
@@ -637,6 +638,7 @@ project "mtype-language-server-lib"
       "mType/services/ImportManager.cpp",
       "mType/services/ImportManager_Resolution.cpp",
       "mType/services/ParsedFiles.cpp",
+      "mType/services/ScriptFileKind.cpp",
 
       -- MYT-309: pulled in so the LSP can resolve `@pkg/...` imports
       -- via mt_modules/ — same scan the runtime uses through
@@ -686,6 +688,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
       "mType/environment/registry/OverrideSignature.cpp",
+      "mType/environment/registry/TypeDeclarationClash.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",

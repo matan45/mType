@@ -10,6 +10,7 @@ namespace optimizer
         , enableStructuralEqualitySynthesis(true)
         , enableLombokSynthesis(true)
         , enableProxySynthesis(true)
+        , positionGeneratedCode(true)
         , maxPassIterations(50)
         , timeoutPerPass(std::chrono::milliseconds(5000))
     {
@@ -65,6 +66,12 @@ namespace optimizer
     OptimizationConfig& OptimizationConfig::setProxySynthesis(bool enable)
     {
         enableProxySynthesis = enable;
+        return *this;
+    }
+
+    OptimizationConfig& OptimizationConfig::setPositionGeneratedCode(bool enable)
+    {
+        positionGeneratedCode = enable;
         return *this;
     }
 

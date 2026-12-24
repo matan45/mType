@@ -9,7 +9,8 @@ namespace services
     LoadedOrigins::DefinitionOrigin LoadedOrigins::ofClass(const std::string& library, const BytecodeProgram& program,
                                                            const BytecodeProgram::ClassMetadata& metadata)
     {
-        return DefinitionOrigin{library, LoadedSourceFiles::ofClass(program, metadata), DeclarationShape::of(metadata)};
+        return DefinitionOrigin{library, LoadedSourceFiles::ofClass(program, metadata), DeclarationShape::of(metadata),
+                                metadata.codeFingerprint};
     }
 
     LoadedOrigins::DefinitionOrigin LoadedOrigins::ofInterface(const std::string& library,

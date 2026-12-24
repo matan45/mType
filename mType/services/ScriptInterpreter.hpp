@@ -34,6 +34,7 @@ namespace services
     class ImportResolver;
     class ParsedFiles;
     class BytecodeService;
+    struct ImportConfig;
     class ScriptAPI;
     class ExecutionStrategy;
 }
@@ -80,6 +81,7 @@ namespace services
         std::string pendingProjectRoot_;
 
         void runCachedStaticInitializers();
+        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
 
     public:
         ScriptInterpreter();

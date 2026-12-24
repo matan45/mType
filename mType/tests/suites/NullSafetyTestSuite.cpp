@@ -339,6 +339,9 @@ namespace tests::testSuite
                         passPath + "nullDereferenceCaught.mt");
         addOutputVerificationTest("Null Dereferences In Compiled Functions",
                         passPath + "nullDereferenceHotFunctions.mt");
+        addTestFromFile("Value Of An Assignment Of Null",
+                        errorPath + "assignmentValueNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign nullable value to non-nullable type 'Note'");
         addOutputVerificationTest("Awaiting Null Is Caught",
                         passPath + "nullAwaitCaught.mt");
         addTestFromFile("Uncaught Null Element Field Has A Location",

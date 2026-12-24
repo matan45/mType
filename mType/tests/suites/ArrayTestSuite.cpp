@@ -756,6 +756,26 @@ namespace tests::testSuite
         addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
                         passPath + "lengthOfChosenArray.mt");
 
+        // === `target op= value` evaluates its target once ===
+        addOutputVerificationTest("Compound Assignment Evaluates An Element Once",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates An Element Once (.mtc)",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addOutputVerificationTest("Compound Assignment Evaluates And Unboxes An Int Index Once",
+                        passPath + "compoundBoxedIndex.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates And Unboxes An Int Index Once (.mtc)",
+                        passPath + "compoundBoxedIndex.mt");
+        addTestFromFile("Compound Assignment With A String Index",
+                        errorPath + "compoundStringIndex.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addOutputVerificationTest("Compound Assignment In Hot Loops",
+                        passPath + "compoundTargetHotLoops.mt");
+        addOutputVerificationTest("Assignment To An Element As A Value",
+                        passPath + "assignmentAsValue.mt");
+        addMtcRoundTripTest("Assignment To An Element As A Value (.mtc)",
+                        passPath + "assignmentAsValue.mt");
+
         // === MYT-738: an index and a size are an int, or an Int that is unboxed ===
         addOutputVerificationTest("MYT-738 An Int As Index And Size Is Unboxed",
                         passPath + "arrayIndexUnboxesInt.mt");

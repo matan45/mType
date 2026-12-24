@@ -59,6 +59,18 @@ namespace environment::registry
         return registered ? compare("class", name, registered->getOrigin(), candidate) : std::nullopt;
     }
 
+    std::optional<Origin> TypeDeclarationClash::otherCode(const Environment& environment, const std::string& name,
+                                                          const Origin& candidate)
+    {
+        const auto registry = environment.getClassRegistry();
+        const auto registered = registry ? registry->findClass(name) : nullptr;
+        if (!registered) return std::nullopt;
+        const Origin& origin = registered->getOrigin();
+        const bool known = origin.code != 0 && candidate.code != 0;
+        const bool differs = known && origin.code != candidate.code && origin.library != candidate.library;
+        return differs && sameDeclaration(origin, candidate) ? std::optional(origin) : std::nullopt;
+    }
+
     std::optional<std::string> TypeDeclarationClash::ofInterface(const Environment& environment,
                                                                  const std::string& name, const Origin& candidate)
     {
