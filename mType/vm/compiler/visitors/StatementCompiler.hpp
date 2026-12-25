@@ -55,7 +55,7 @@ namespace vm::compiler::visitors
         // current class, a global, else a new type-inferred local (inside a
         // function) or an error.
         AssignmentTarget resolveAssignmentTarget(const std::string& name) const;
-        void validateClassOrInterfaceType(ast::AssignmentNode* node);
+        void validateNotRawGeneric(ast::AssignmentNode* node);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitDefaultValue(ast::AssignmentNode* node);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,

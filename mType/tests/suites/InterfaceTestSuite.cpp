@@ -717,5 +717,10 @@ namespace tests::testSuite
                         errorPath + "myt723ToStringResultType.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign string to int");
+        for (const std::string fixture : {"undefinedInterfaceSignature", "undefinedParentInterfaceArgument"})
+        {
+            addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        }
     }
 }

@@ -649,11 +649,11 @@ namespace tests::testSuite
         addTestFromFile("Multi-Letter Undeclared Receiver Type Rejected",
                     errorPath + "typeParamMultiLetterUndeclaredReceiver.mt",
                     TestType::ERROR_EXPECTED,
-                    "Class or interface 'Widget' not found");
+                    "Undefined type 'Widget'");
         addTestFromFile("Method Type Param Scope Does Not Leak",
                     errorPath + "typeParamMethodScopeDoesNotLeak.mt",
                     TestType::ERROR_EXPECTED,
-                    "Class or interface 'Elem' not found");
+                    "Undefined type 'Elem'");
 
         // === MYT-565: capability probes for the collections/Stream design (spike) ===
         // Verdicts are recorded on MYT-565. "tripwire" fixtures pin TODAY's
@@ -970,11 +970,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-610 Three-Part Generic Static Call Names The Qualifier",
                         errorPath + "myt610ThreePartGenericStaticCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'A::b' not found");
+                        "Undefined type 'A::b'");
         addTestFromFile("MYT-610 Three-Part Static Call Names The Qualifier",
                         errorPath + "myt610ThreePartStaticCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'A::b' not found");
+                        "Undefined type 'A::b'");
 
         // === MYT-608: declared two-letter type parameters stay generic ===
         addOutputVerificationTest("MYT-608 Two-Letter Type Parameters Stay Generic",
@@ -1382,23 +1382,23 @@ namespace tests::testSuite
         addTestFromFile("Unknown Name In A Bound: Class",
                         errorPath + "unknownBoundClass.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'");
         addTestFromFile("Unknown Name In A Bound: Interface",
                         errorPath + "unknownBoundInterface.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'");
         addTestFromFile("Unknown Name In A Bound: Function",
                         errorPath + "unknownBoundFunction.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'");
         addTestFromFile("Unknown Name In A Bound: Method",
                         errorPath + "unknownBoundMethod.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'");
         addTestFromFile("Unknown Name In A Bound: Nested",
                         errorPath + "unknownBoundNested.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'");
 
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",

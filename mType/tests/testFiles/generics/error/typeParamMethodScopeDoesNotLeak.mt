@@ -27,4 +27,4 @@ function main(): void {
 
 main();
 
-// Expected error: Class or interface 'Elem' not found
+// Expected error: Undefined type 'Elem'

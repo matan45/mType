@@ -46,8 +46,7 @@ namespace vm::compiler::validation
                                                const ast::SourceLocation& location) {
             throw errors::TypeException(violation.message, location);
         }, [](const std::string& name, const ast::SourceLocation& location) {
-            throw errors::TypeException("Class or interface '" + name +
-                                        "' not found. Did you forget to import it?", location);
+            throw errors::TypeException("Undefined type '" + name + "'. Did you forget to import it?", location);
         });
         for (auto* program : ast::utils::collectProgramClosure(dynamic_cast<statements::ProgramNode*>(root)))
         {
@@ -279,25 +278,26 @@ namespace vm::compiler::validation
         {
             for (const auto& bound : parameter.constraints)
             {
-                checkBound(bound, location);
+                check(bound, location);
             }
         }
     }
 
-    void TypeUseBoundsPass::checkBound(const std::string& bound, const ast::SourceLocation& location)
+    void TypeUseBoundsPass::requireKnownNames(const std::string& type, const ast::SourceLocation& location)
     {
-        if (reportUnknown)
+        if (!reportUnknown)
         {
-            if (const auto name = checker.unknownName(bound, scope))
-            {
-                reportUnknown(*name, location);
-            }
+            return;
         }
-        check(bound, location);
+        if (const auto name = checker.unknownName(type, scope))
+        {
+            reportUnknown(*name, location);
+        }
     }
 
     void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)
     {
+        requireKnownNames(type, location);
         checkBoundInStaticMember(type, location);
         // Most types take no arguments.
         if (type.find('<') == std::string::npos)
@@ -339,6 +339,7 @@ namespace vm::compiler::validation
     {
         for (const auto& type : types)
         {
+            requireKnownNames(type, location);
             if (const auto violation = checker.checkParent(type, scope))
             {
                 report(*violation, location);

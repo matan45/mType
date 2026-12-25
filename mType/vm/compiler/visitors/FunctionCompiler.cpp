@@ -6,12 +6,10 @@
 #include "FunctionCallHelper.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
-#include "../types/TypeNameValidator.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 
 namespace vm::compiler::visitors
@@ -44,15 +42,6 @@ namespace vm::compiler::visitors
         size_t functionStart = ctx.program.getCurrentOffset();
         ctx.program.emit(bytecode::OpCode::PROFILE_ENTER);
 
-        std::vector<std::string> validGenericParams;
-        if (node->isGeneric())
-        {
-            for (const auto& param : node->getGenericTypeParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
-
         auto paramTypesVec = node->getParameterTypes();
         std::vector<std::string> paramNames;
         std::vector<std::string> paramTypes;
@@ -70,15 +59,6 @@ namespace vm::compiler::visitors
                 paramTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(paramType.basicType);
             }
             paramTypes.push_back(paramTypeStr);
-
-            if (!vm::compiler::types::isValidTypeName(paramTypeStr, validGenericParams, *ctx.env))
-            {
-                throw errors::TypeException(
-                    "Undefined type '" + paramTypeStr + "' in parameter '" + param.first + "'. " +
-                    "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                    node->getLocation()
-                );
-            }
         }
 
         std::string returnTypeStr;
@@ -90,15 +70,6 @@ namespace vm::compiler::visitors
         else
         {
             returnTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(node->getReturnType());
-        }
-
-        if (!vm::compiler::types::isValidTypeName(returnTypeStr, validGenericParams, *ctx.env))
-        {
-            throw errors::TypeException(
-                "Undefined type '" + returnTypeStr + "' in return type. " +
-                "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                node->getLocation()
-            );
         }
 
         ctx.functionFrameManager.enterFunctionFrame(funcName,

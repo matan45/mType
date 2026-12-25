@@ -1284,8 +1284,8 @@ namespace tests::testSuite
         // === A slot of type Int, Float, Bool or String holds the object ===
         addOutputVerificationTest("Primitives Stored As Objects", passPath + "boxedSlots.mt");
         addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
-        addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
-        addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        addTestFromFile("MYT-748 Int And Bool Fields Without The Import", errorPath + "boxFieldWithoutImport.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Int'. Did you forget to import it?");
         addOutputVerificationTest("Print Of A Null Int Float And Bool", passPath + "printNullBoxes.mt");
         addMtcRoundTripTest("Print Of A Null Int Float And Bool (.mtc)", passPath + "printNullBoxes.mt");
         // === ++, -- and - take an Int or a Float ===
@@ -1300,5 +1300,17 @@ namespace tests::testSuite
         addTestFromFile("Minus Of A String",
                         errorPath + "minusOnString.mt", TestType::ERROR_EXPECTED,
                         "The operand of '-' must be a number, not string");
+
+        // === MYT-748: every name in a type exists ===
+        for (const std::string fixture : {"undefinedFieldType", "undefinedStaticFieldType", "undefinedFieldArrayType",
+                                          "undefinedFieldTypeArgument", "undefinedParentTypeArgument",
+                                          "undefinedConstructorParameter", "undefinedCastType", "undefinedIsClassOf",
+                                          "undefinedArrayCreation"})
+        {
+            addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        }
+        addOutputVerificationTest("MYT-748 Field Types Declared Later", passPath + "fieldTypeDeclaredLater.mt");
+        addMtcRoundTripTest("MYT-748 Field Types Declared Later (.mtc)", passPath + "fieldTypeDeclaredLater.mt");
     }
 }

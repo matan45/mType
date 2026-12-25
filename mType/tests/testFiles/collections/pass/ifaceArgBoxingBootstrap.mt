@@ -6,6 +6,7 @@
 // runtime re-boxes a raw int wherever it is used.
 // Declarations only: a callback bootstrap's top-level code does not run.
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/primitives/String.mt";
 
 interface Sink<T> {
     function accept(T item): void;

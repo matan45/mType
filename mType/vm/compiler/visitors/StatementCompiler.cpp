@@ -5,7 +5,6 @@
 #include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../errors/UndefinedException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../types/DeclaredParent.hpp"
@@ -96,54 +95,21 @@ namespace vm::compiler::visitors
         return found;
     }
 
-    void StatementCompiler::validateClassOrInterfaceType(ast::AssignmentNode* node)
+    // TypeUseBoundsPass has found the names of the type already.
+    void StatementCompiler::validateNotRawGeneric(ast::AssignmentNode* node)
     {
-        value::ValueType varType = node->getVariableType();
-
-        if (varType == value::ValueType::OBJECT && !node->getClassName().empty())
+        const std::string& className = node->getClassName();
+        if (!ctx.compileTimeValidator || node->getVariableType() != value::ValueType::OBJECT || className.empty() ||
+            ::types::TypeConversionUtils::hasArraySuffix(className))
         {
-            std::string className = node->getClassName();
-            bool isArrayType = ::types::TypeConversionUtils::hasArraySuffix(className);
-            // MYT-534: a type parameter declared in scope (any spelling: Item,
-            // Elem, T1) is not a class to look up; the single-letter shape
-            // stays as the fallback for names that leak out of their scope.
-            const bool isGenericParam = isTypeParamInScope(ctx, className) ||
-                types::TypeParameterSpelling::matches(*ctx.env, className);
-
-            if (!isArrayType && !isGenericParam)
-            {
-                std::string baseClassName = ctx.typeSubstitutionService.extractBaseTypeName(className);
-
-                if (ctx.compileTimeValidator)
-                {
-                    ctx.compileTimeValidator->validateTypeIsNotRawGeneric(className, node->getLocation());
-                }
-
-                // Promise is native async/await support — not a user-declarable class.
-                if (baseClassName != "Promise")
-                {
-                    if (!ctx.env->findClass(baseClassName))
-                    {
-                        const auto& classes = ctx.program.getClasses();
-                        bool found = false;
-                        for (const auto& classMeta : classes)
-                        {
-                            if (classMeta.name == baseClassName)
-                            {
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found && !ctx.env->findInterface(baseClassName))
-                        {
-                            throw errors::UndefinedException(
-                                "Undefined class or interface: '" + baseClassName + "'",
-                                node->getLocation()
-                            );
-                        }
-                    }
-                }
-            }
+            return;
+        }
+        // MYT-534: a type parameter declared in scope (any spelling: Item,
+        // Elem, T1) is not a class to look up; the single-letter shape
+        // stays as the fallback for names that leak out of their scope.
+        if (!isTypeParamInScope(ctx, className) && !types::TypeParameterSpelling::matches(*ctx.env, className))
+        {
+            ctx.compileTimeValidator->validateTypeIsNotRawGeneric(className, node->getLocation());
         }
     }
 

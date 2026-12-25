@@ -1,6 +1,8 @@
 // Test: Transaction rollback on exception
 // Expected: Should rollback all changes when transaction fails
 import * from "../../lib/exceptions/Exception.mt";
+import * from "../../lib/primitives/Bool.mt";
+import * from "../../lib/primitives/Int.mt";
 
 class TransactionException extends Exception {
     constructor(string message): super(message) {

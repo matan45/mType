@@ -1,6 +1,7 @@
 // Test: Resource leak tracking and detection
 // Expected: Should track and report resource leaks
 import * from "../../lib/exceptions/Exception.mt";
+import * from "../../lib/primitives/Bool.mt";
 
 class ResourceTracker {
     public static int totalAllocated = 0;

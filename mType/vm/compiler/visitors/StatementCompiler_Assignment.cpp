@@ -27,7 +27,7 @@ namespace vm::compiler::visitors
         const bool isReassignment = target.isVariable();
         const std::string existingClassName = isReassignment ? target.className : "";
 
-        validateClassOrInterfaceType(node);
+        validateNotRawGeneric(node);
 
         // PHASE 3: reassignment type validation runs AFTER value compilation so the
         // generic-function return-type cache is populated.
