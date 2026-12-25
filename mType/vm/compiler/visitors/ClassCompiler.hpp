@@ -76,10 +76,17 @@ namespace vm::compiler::visitors
         // Selects and checks the constructor of `target` that `super(...)` or
         // `this(...)` calls and emits the arguments and the call.
         // `targetType` is the class as written ("Crate<Int>").
-        void emitConstructorDelegation(bytecode::OpCode opcode, ast::ASTNode* node,
-                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-                                       const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target,
-                                       const std::string& targetType);
+        // Returns the constructor, nullptr when `target` declares none.
+        const runtimeTypes::klass::ConstructorDefinition* emitConstructorDelegation(
+            bytecode::OpCode opcode, ast::ASTNode* node,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType);
+        // `this(...)` calls that come back to the constructor they started in
+        // never end. The link name of each constructor that calls another one,
+        // and of the one it calls.
+        std::unordered_map<std::string, std::string> thisCallTargets;
+        void requireThisCallEnds(const runtimeTypes::klass::ConstructorDefinition& target,
+                                 const std::string& className, const ast::SourceLocation& location);
         void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
                                   const std::unordered_map<std::string, std::string>& genericTypeBindings);

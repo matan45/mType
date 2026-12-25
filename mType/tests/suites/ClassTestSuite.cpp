@@ -1324,5 +1324,13 @@ namespace tests::testSuite
             addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt751ThisCallsItself", "'this(...)' never ends"},
+                 {"myt751ThisCallCircle", "'this(...)' never ends"}})
+        {
+            addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }
