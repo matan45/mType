@@ -90,12 +90,14 @@ bool declaresScriptVariable(const Document& doc, const std::string& name) {
     return false;
 }
 
-RenameScope::RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target)
+RenameScope::RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target,
+                         const CancellationToken& cancellation)
     : documents_(documents)
     , graph_(index ? &index->typeGraph() : nullptr)
     , target_(std::move(target))
+    , cancellation_(cancellation)
     , targetPath_(analysis::canonicalPath(target_.declaringFile))
-    , candidates_(documents, index)
+    , candidates_(documents, index, cancellation)
 {
 }
 
@@ -109,6 +111,7 @@ bool RenameScope::collect(const std::string& origin, std::vector<std::string>& u
     if (target_.kind == Kind::Member && !collectFamily(error)) return false;
 
     for (const auto& uri : candidates_.uris()) {
+        cancellation_.throwIfCancelled();
         const Document& doc = *documents_.getDocument(uri);
         if (uri != origin && !isEdited(doc)) continue;
         // MYT-535 — occurrences come from the tokens, which stop at a lexer

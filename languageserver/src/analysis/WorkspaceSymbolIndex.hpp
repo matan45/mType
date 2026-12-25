@@ -2,6 +2,7 @@
 
 #include "WorkspaceSymbol.hpp"
 #include "WorkspaceTypeGraph.hpp"
+#include "../protocol/CancellationToken.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -172,9 +173,10 @@ namespace mtype::lsp::analysis
          * MYT-756 — the URIs of all files of the workspace, sorted, whether
          * or not they declare a symbol, parse, or are indexed yet. Waits
          * while the initial scan walks over the directories; it knows the
-         * files before it reads the first one.
+         * files before it reads the first one. `cancellation` ends the wait.
          */
-        std::vector<std::string> workspaceFiles() const;
+        std::vector<std::string> workspaceFiles(
+            const CancellationToken& cancellation = CancellationToken::none()) const;
 
         /**
          * MYT-432 — supertype/subtype edges and member locations for every

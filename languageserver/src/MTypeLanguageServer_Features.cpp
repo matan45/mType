@@ -40,7 +40,7 @@ namespace mtype::lsp
             return params.contains("context") && params.at("context").value("includeDeclaration", false);
         });
         return toJsonArray(referencesHandler_->handleReferences(
-            documentUri(params), position(params), includeDeclaration));
+            documentUri(params), position(params), includeDeclaration, cancellation()));
     }
 
     json MTypeLanguageServer::handleCodeLens(const json& params)

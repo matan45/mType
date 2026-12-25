@@ -291,7 +291,8 @@ RenameHandler::PrepareResult RenameHandler::prepareRename(
 RenameHandler::RenameResult RenameHandler::rename(
     const std::string& uri,
     const Position& position,
-    const std::string& newName)
+    const std::string& newName,
+    const CancellationToken& cancellation)
 {
     RenameResult res;
     RenameTarget target;
@@ -310,7 +311,7 @@ RenameHandler::RenameResult RenameHandler::rename(
         return res;
     }
 
-    RenameScope scope(*documentManager_, workspaceIndex_.get(), target);
+    RenameScope scope(*documentManager_, workspaceIndex_.get(), target, cancellation);
     std::vector<std::string> uris;
     if (!scope.collect(uri, uris, res.error)) return res;
     for (const auto& edited : uris) {

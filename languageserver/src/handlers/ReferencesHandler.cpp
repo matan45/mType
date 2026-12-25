@@ -186,8 +186,8 @@ std::vector<Location> variableReferences(const std::string& uri, const Document&
     return refs;
 }
 
-// By document and position. The `Foo` of `new Foo()` is found as a call and in
-// the text: once is enough.
+// By document and position. The `Foo` of `new Foo()` is found as a call and as
+// a type name: once is enough.
 void sortAndDeduplicate(std::vector<Location>& locations) {
     const auto key = [](const Location& l) {
         return std::tie(l.uri, l.range.start.line, l.range.start.character, l.range.end.line, l.range.end.character);
@@ -212,7 +212,8 @@ ReferencesHandler::ReferencesHandler(
 std::vector<Location> ReferencesHandler::handleReferences(
     const std::string& uri,
     const Position& position,
-    bool includeDeclaration)
+    bool includeDeclaration,
+    const CancellationToken& cancellation)
 {
     const Document* doc = documentManager_->getDocument(uri);
     if (!doc) return {};
@@ -222,7 +223,7 @@ std::vector<Location> ReferencesHandler::handleReferences(
     const SymbolAtCursor symbol = symbolAt(*doc, word, position);
     if (!symbol.isSearchable()) return variableReferences(uri, *doc, word, includeDeclaration);
 
-    analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get());
+    analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get(), cancellation);
     candidates.addFilesWith(symbol.name);
     const CallResolver resolver(*documentManager_, candidates.uris(),
                                 workspaceIndex_ ? &workspaceIndex_->typeGraph() : nullptr);
@@ -232,6 +233,7 @@ std::vector<Location> ReferencesHandler::handleReferences(
 
     std::vector<Location> results;
     for (const auto& candidateUri : candidates.uris()) {
+        cancellation.throwIfCancelled();
         const Document* candidate = documentManager_->getDocument(candidateUri);
         if (!candidate) continue;
         appendCalls(candidateUri, *candidate, symbol.name, targets, resolver, results);

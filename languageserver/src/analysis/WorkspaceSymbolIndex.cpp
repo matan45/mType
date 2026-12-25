@@ -240,10 +240,10 @@ namespace mtype::lsp::analysis
         if (keep) indexContent(key, content, version); // a disk parse error keeps the last good entries
     }
 
-    std::vector<std::string> WorkspaceSymbolIndex::workspaceFiles() const
+    std::vector<std::string> WorkspaceSymbolIndex::workspaceFiles(const CancellationToken& cancellation) const
     {
         // Ready without a list: no scan was scheduled, or it was cancelled.
-        while (!filesListed_ && !waitForReady(std::chrono::milliseconds(10))) {}
+        while (!filesListed_ && !waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
 
         std::vector<std::string> files;
         {

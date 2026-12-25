@@ -1,5 +1,6 @@
 #include "src/MTypeLanguageServer.hpp"
 #include "version/Version.hpp"
+#include <cstdlib>
 #include <iostream>
 #include <string>
 
@@ -7,6 +8,17 @@
 #include <io.h>
 #include <fcntl.h>
 #endif
+
+namespace {
+
+// Ends the process at once: the server's reading thread may still wait for
+// stdin, and the cleanup of a normal exit would wait for that.
+[[noreturn]] void fail(const char* reason) {
+    std::cerr << "Fatal error: " << reason << std::endl;
+    std::_Exit(1);
+}
+
+} // namespace
 
 int main(int argc, char* argv[]) {
     if (argc >= 2) {
@@ -30,17 +42,15 @@ int main(int argc, char* argv[]) {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
     #endif
+    // Input is read on another thread, which must not flush cout.
+    std::cin.tie(nullptr);
 
     try {
         mtype::lsp::MTypeLanguageServer server(std::cin, std::cout);
         return server.run();
     } catch (const std::exception& e) {
-        std::cerr << "Fatal error: " << e.what() << std::endl;
-        return 1;
+        fail(e.what());
     } catch (...) {
-        std::cerr << "Fatal error: unknown exception" << std::endl;
-        return 1;
+        fail("unknown exception");
     }
-
-    return 0;
 }

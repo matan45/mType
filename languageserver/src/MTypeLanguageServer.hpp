@@ -28,6 +28,8 @@
 #include "handlers/ImplementationHandler.hpp"
 #include "handlers/TypeHierarchyHandler.hpp"
 #include "analysis/WorkspaceSymbolIndex.hpp"
+#include "protocol/CancellationToken.hpp"
+#include "protocol/MessageQueue.hpp"
 #include "protocol/MessageReader.hpp"
 #include "utils/JsonRpc.hpp"
 #include "utils/LSPTypes.hpp"
@@ -53,7 +55,13 @@ public:
 
     // Serves messages until `exit` or the end of the input. The process exit
     // code: 0 after a `shutdown` request, else 1, as LSP asks.
+    // Handles one message at a time, in the order they came; only cancelling a
+    // request does not wait for the ones before it (MYT-756).
     int run();
+
+    // That of the request being handled. A handler that may take long passes it
+    // on to its loops.
+    const CancellationToken& cancellation() const { return request_ ? *request_ : CancellationToken::none(); }
 
 private:
     enum class State { Uninitialized, Running, ShutDown };
@@ -65,7 +73,8 @@ private:
 
     // MYT-667 — every request gets exactly one reply: its handler's result, or
     // an error when the handler throws. A notification that throws is logged.
-    void handleMessage(const std::string& content);
+    void handleMessages();
+    void handleMessage(const json& message);
     void dispatchRequest(const json& id, const std::string& method, const json& params);
     void dispatchNotification(const std::string& method, const json& params);
     json callRequestHandler(const std::string& method, const json& params);
@@ -123,7 +132,8 @@ private:
     void logMessage(LogLevel level, const std::string& message);
     void send(const std::string& message);
 
-    MessageReader reader_;
+    std::shared_ptr<MessageReader> reader_;
+    std::shared_ptr<const CancellationToken> request_;  // null outside of a request
     std::ostream& out_;
     State state_ = State::Uninitialized;
     std::unordered_map<std::string, RequestHandler> requestHandlers_;

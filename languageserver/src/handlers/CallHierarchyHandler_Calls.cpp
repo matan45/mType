@@ -137,18 +137,19 @@ std::vector<CallHierarchyOutgoingCall> callhier::calledItems(
 }
 
 std::vector<CallHierarchyIncomingCall> CallHierarchyHandler::handleIncoming(
-    const CallHierarchyItem& item)
+    const CallHierarchyItem& item, const CancellationToken& cancellation)
 {
     const ItemId id = extractId(item);
     if (id.kind.empty()) return {};
     const std::string& name = id.kind == kKindConstructor ? id.className : id.name;
-    analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get());
+    analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get(), cancellation);
     candidates.addFilesWith(name);
     candidates.addFile(item.uri);  // it may be outside of the workspace
     const CallResolver resolver(*documentManager_, candidates.uris(), typeGraphOf(workspaceIndex_.get()));
 
     CallGroups<CallHierarchyItem> callers;
     for (const auto& uri : candidates.uris()) {
+        cancellation.throwIfCancelled();
         const Document* doc = documentManager_->getDocument(uri);
         if (!doc) continue;
         forEachCall(*doc, [&](const AstPath& call) {

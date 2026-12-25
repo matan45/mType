@@ -6,6 +6,7 @@
 #include "../utils/LSPTypes.hpp"
 #include "../DocumentManager.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
+#include "../protocol/CancellationToken.hpp"
 
 namespace mtype::lsp {
 
@@ -13,10 +14,10 @@ namespace mtype::lsp {
 //
 // Methods, functions and constructors are matched against the parsed AST, so
 // that a search for `Foo.bar` only returns `Foo.bar` (and what overrides or
-// implements it), not every `bar` token. Classes and interfaces use a textual
-// whole-word scan besides, which their type annotations and extends /
-// implements clauses need. For a variable it is a textual scan of its own
-// file; its scope is not looked at (rename owns that).
+// implements it), not every `bar` token. For a class or interface every
+// identifier with its name counts besides: type annotations, extends /
+// implements clauses and imports. For a variable it is a textual scan of its
+// own file; its scope is not looked at (rename owns that).
 //
 // Searched are the open documents and the workspace files that have the name
 // in their text (analysis::ReferenceCandidates).
@@ -28,7 +29,8 @@ public:
     std::vector<Location> handleReferences(
         const std::string& uri,
         const Position& position,
-        bool includeDeclaration
+        bool includeDeclaration,
+        const CancellationToken& cancellation = CancellationToken::none()
     );
 
 private:

@@ -46,7 +46,8 @@ public:
 
     RenameResult rename(const std::string& uri,
                         const Position& position,
-                        const std::string& newName);
+                        const std::string& newName,
+                        const CancellationToken& cancellation = CancellationToken::none());
 
 private:
     // Identifier rules — ASCII-only per MYT-294 v1 scope.

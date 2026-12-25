@@ -52,8 +52,9 @@ namespace mtype::lsp::analysis
         return utils::normalizeImportPath(UriUtils::uriToFilePath(file));
     }
 
-    ReferenceCandidates::ReferenceCandidates(DocumentManager& documents, const WorkspaceSymbolIndex* index)
-        : documents_(documents), index_(index), uris_(documents.getAllOpenUris())
+    ReferenceCandidates::ReferenceCandidates(DocumentManager& documents, const WorkspaceSymbolIndex* index,
+                                             const CancellationToken& cancellation)
+        : documents_(documents), index_(index), cancellation_(cancellation), uris_(documents.getAllOpenUris())
     {
         std::sort(uris_.begin(), uris_.end());
         openCount_ = uris_.size();
@@ -68,13 +69,14 @@ namespace mtype::lsp::analysis
 
     void ReferenceCandidates::addFilesWith(const std::string& name)
     {
-        if (index_) addFilesWith(name, index_->workspaceFiles());
+        if (index_) addFilesWith(name, index_->workspaceFiles(cancellation_));
     }
 
     void ReferenceCandidates::addFilesWith(const std::string& name, const std::vector<std::string>& files)
     {
         for (const auto& file : files)
         {
+            cancellation_.throwIfCancelled();
             std::string text;
             if (readFile(UriUtils::uriToFilePath(file), text) && mentions(text, name)) load(file, text);
         }

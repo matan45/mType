@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../protocol/CancellationToken.hpp"
+
 #include <cstddef>
 #include <string>
 #include <unordered_map>
@@ -20,7 +22,9 @@ namespace mtype::lsp::analysis
     {
     public:
         // Without an index there are no closed files of the workspace.
-        ReferenceCandidates(DocumentManager& documents, const WorkspaceSymbolIndex* index);
+        // `cancellation` is asked before each file that is read.
+        ReferenceCandidates(DocumentManager& documents, const WorkspaceSymbolIndex* index,
+                            const CancellationToken& cancellation = CancellationToken::none());
         ~ReferenceCandidates();
         ReferenceCandidates(const ReferenceCandidates&) = delete;
         ReferenceCandidates& operator=(const ReferenceCandidates&) = delete;
@@ -46,6 +50,7 @@ namespace mtype::lsp::analysis
 
         DocumentManager& documents_;
         const WorkspaceSymbolIndex* index_;
+        const CancellationToken& cancellation_;
         std::vector<std::string> uris_;
         std::size_t openCount_ = 0;  // uris_ from here on are loaded files
         std::unordered_map<std::string, std::string> uriOf_;  // canonical path → its URI in uris_

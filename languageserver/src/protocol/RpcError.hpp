@@ -13,6 +13,7 @@ namespace ErrorCode {
     constexpr int InvalidParams = -32602;
     constexpr int InternalError = -32603;
     constexpr int ServerNotInitialized = -32002;
+    constexpr int RequestCancelled = -32800;
 }
 
 // Thrown while a request is handled: its reply is this error (MYT-667).

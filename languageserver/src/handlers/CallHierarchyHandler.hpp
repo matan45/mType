@@ -2,6 +2,7 @@
 
 #include "../DocumentManager.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
+#include "../protocol/CancellationToken.hpp"
 #include "../utils/LSPTypes.hpp"
 #include <memory>
 #include <string>
@@ -32,7 +33,8 @@ public:
                                                  const Position& position);
 
     // callHierarchy/incomingCalls
-    std::vector<CallHierarchyIncomingCall> handleIncoming(const CallHierarchyItem& item);
+    std::vector<CallHierarchyIncomingCall> handleIncoming(
+        const CallHierarchyItem& item, const CancellationToken& cancellation = CancellationToken::none());
 
     // callHierarchy/outgoingCalls
     std::vector<CallHierarchyOutgoingCall> handleOutgoing(const CallHierarchyItem& item);

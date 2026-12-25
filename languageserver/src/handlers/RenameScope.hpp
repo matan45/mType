@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../analysis/ReferenceCandidates.hpp"
+#include "../protocol/CancellationToken.hpp"
 
 #include <string>
 #include <unordered_map>
@@ -41,7 +42,8 @@ bool declaresScriptVariable(const Document& doc, const std::string& name);
 class RenameScope {
 public:
     // Closed files stay loaded as long as this object lives.
-    RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target);
+    RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target,
+                const CancellationToken& cancellation);
 
     // Fills `uris` for a rename asked for in the open document `origin`.
     // False, with `error` for the user, when it can't be done.
@@ -60,6 +62,7 @@ private:
     DocumentManager& documents_;
     const analysis::WorkspaceTypeGraph* graph_;
     RenameTarget target_;
+    const CancellationToken& cancellation_;
     std::string targetPath_;  // canonical path of the declaring file
     analysis::ReferenceCandidates candidates_;
     // For Member: the types whose member is the same one, because one
