@@ -779,6 +779,7 @@ namespace parser
     std::unique_ptr<ASTNode> ClassParser::parseField()
     {
         auto [accessModifier, isStatic, isFinal] = parseFieldModifiers();
+        AsyncValidator::refuseAsyncBeforeFunction(tokenStream);
 
         if (tokenStream.current().type == TokenType::FUNCTION)
         {

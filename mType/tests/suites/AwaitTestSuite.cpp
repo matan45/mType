@@ -441,5 +441,16 @@ namespace tests::testSuite
                         passPath + "myt738AwaitInTryCatchFinally.mt");
         addMtcRoundTripTest("MYT-738 Await In Try, Catch And Finally (.mtc)",
                         passPath + "myt738AwaitInTryCatchFinally.mt");
+
+        // === MYT-753: 'async' of a member comes after 'function' ===
+        const std::pair<std::string, std::string> asyncFirst[] = {{"asyncBeforeFunctionInClass", "3:12"},
+                                                                  {"asyncBeforeAbstractFunction", "3:21"},
+                                                                  {"asyncBeforeFunctionInInterface", "2:5"}};
+        for (const auto& [file, place] : asyncFirst)
+        {
+            addTestFromFile("MYT-753 " + file, errorPath + file + ".mt", TestType::ERROR_EXPECTED,
+                            file + ".mt:" + place +
+                                ": 'async' of a function comes after 'function': 'function async f()'");
+        }
     }
 }
