@@ -26,9 +26,6 @@ namespace vm::compiler::visitors
      * Safety rules:
      *  - A primitive element type needs every element statically of that type
      *    (the GC only scans object-typed arrays).
-     *  - A generic element type (`Box<Int>`) needs every element to be a
-     *    `new` of exactly that type: the runtime compares generic element
-     *    names exactly on store.
      *  - An element type that names a type parameter (`T`, `Box<T>`) is looked
      *    up when the literal is built. Rows of a `T[][]` must be written in
      *    place: a `T[]` value may be an `Object[]`, which it does not take.
@@ -96,8 +93,6 @@ namespace vm::compiler::visitors
         bool namesTypes(const std::string& typeName, bool allowTypeParameters) const;
         bool typeParameterRowsMatch(const std::string& elementType,
                                     ast::nodes::expressions::ArrayLiteralNode* literal) const;
-        bool genericElementsMatch(const std::string& elementType,
-                                  ast::nodes::expressions::ArrayLiteralNode* literal) const;
         bool isUsable(const std::string& elementType,
                       ast::nodes::expressions::ArrayLiteralNode* literal) const;
         std::string staticClassName(ast::ASTNode* element) const;

@@ -115,7 +115,7 @@ namespace vm::compiler::visitors
     {
         if (isLambda(element))
         {
-            return forLambda(context, elementType);
+            return forOwnTarget(context, element, elementType);
         }
         if (elementType.empty() || elementType == "Object")
         {

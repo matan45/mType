@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
-#include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -248,10 +247,9 @@ namespace vm::compiler::visitors
 
     bool ArrayLiteralElementType::isUsable(const std::string& elementType, ArrayLiteralNode* literal) const
     {
-        const bool named = mentionsTypeParamInScope(ctx, elementType)
+        return mentionsTypeParamInScope(ctx, elementType)
             ? namesTypes(elementType, true) && typeParameterRowsMatch(elementType, literal)
             : isConcrete(elementType);
-        return named && genericElementsMatch(elementType, literal);
     }
 
     bool ArrayLiteralElementType::typeParameterRowsMatch(const std::string& elementType,
@@ -292,30 +290,6 @@ namespace vm::compiler::visitors
             }
             if (!isPrimitiveElement(identifier) && !ctx.env->findClass(identifier) &&
                 !ctx.env->findInterface(identifier))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    bool ArrayLiteralElementType::genericElementsMatch(const std::string& elementType,
-                                                       ArrayLiteralNode* literal) const
-    {
-        // Storing into a `Box<Int>` array compares the stored object's full
-        // type name exactly, so only `new Box<Int>(...)` elements qualify.
-        if (elementType.find('<') == std::string::npos || TypeConversionUtils::hasArraySuffix(elementType))
-        {
-            return true;
-        }
-        for (const auto& element : literal->getElements())
-        {
-            if (isNullLiteral(element.get()))
-            {
-                continue;
-            }
-            auto* newNode = dynamic_cast<ast::NewNode*>(element.get());
-            if (!newNode || TypeConversionUtils::canonicalTypeName(newNode->getClassName()) != elementType)
             {
                 return false;
             }
