@@ -53,7 +53,6 @@ private:
     // Identifier rules — ASCII-only per MYT-294 v1 scope.
     static bool isValidIdentifier(const std::string& s);
     static bool isReservedKeyword(const std::string& s);
-    static bool isAsciiLine(const std::string& line);
 
     // Classify the symbol the cursor points at. Fills `target` and `range`
     // (the identifier at the cursor) and returns true on success; on failure

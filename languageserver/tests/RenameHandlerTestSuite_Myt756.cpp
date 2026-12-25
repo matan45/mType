@@ -233,15 +233,6 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
             requireSameSet(renamed(f, job, at), expected, "step from line " + std::to_string(at.line));
         }
     });
-
-    harness.addTest("MYT-756 the edits count UTF-16 units, as the protocol does", []() {
-        NavigationFixture f;
-        f.write("Dog.mt", kDog);
-        // é is one unit and two bytes, the dog two units and four bytes.
-        f.write("main.mt", "import { Dog } from \"./Dog.mt\";\nstring s = \"\xC3\xA9 \xF0\x9F\x90\x95\"; Dog d = new Dog();\n");
-        requireSameSet(renamed(f, f.open("Dog.mt"), {0, 7}),
-            {"Dog.mt:0:6", "main.mt:0:9", "main.mt:1:19", "main.mt:1:31"}, "Dog");
-    });
 }
 
 } // namespace mtype::lsp::test

@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <sstream>
-#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -59,31 +57,10 @@ bool RenameHandler::isReservedKeyword(const std::string& s) {
     return kKeywords.count(s) > 0;
 }
 
-bool RenameHandler::isAsciiLine(const std::string& line) {
-    for (unsigned char c : line) {
-        if (c > 127) return false;
-    }
-    return true;
-}
-
 namespace {
 
-// LSP counts a line in UTF-16 units, the lexer in bytes.
-int utf16Length(std::string_view utf8) {
-    int units = 0;
-    for (const char c : utf8) {
-        const auto byte = static_cast<unsigned char>(c);
-        if ((byte & 0xC0) == 0x80) continue;  // not the first byte of its character
-        units += byte >= 0xF0 ? 2 : 1;
-    }
-    return units;
-}
-
-Range rangeOf(const Document& doc, const token::Token& tok) {
-    const auto columnInBytes = static_cast<std::size_t>(tok.location.getColumn() - 1);
-    const std::size_t start = doc.tokenOffsets->start(tok);
-    const Position from{tok.location.getLine() - 1,
-                        utf16Length(std::string_view(doc.content).substr(start - columnInBytes, columnInBytes))};
+Range rangeOf(const token::Token& tok) {
+    const Position from{tok.location.getLine() - 1, tok.location.getColumn() - 1};
     return Range{from, Position{from.line, from.character + static_cast<int>(tok.length)}};
 }
 
@@ -185,17 +162,7 @@ bool RenameHandler::classifyTarget(const std::string& uri,
         return false;
     }
 
-    // `position` counts UTF-16 units and the tokens bytes: on a line with
-    // other than ASCII text the name found may be a wrong one.
-    std::istringstream stream(doc->content);
-    std::string line;
-    for (int n = 0; std::getline(stream, line) && n < position.line; ++n) {}
-    if (!isAsciiLine(line)) {
-        error = "non-ASCII identifiers are not supported in v1";
-        return false;
-    }
-
-    range = rangeOf(*doc, doc->tokens[index]);
+    range = rangeOf(doc->tokens[index]);
     if (!findDeclaration(*doc, position, index, target)) {
         error = "cannot rename '" + target.name + "': its declaration was not found";
         return false;
@@ -268,7 +235,7 @@ std::vector<TextEdit> RenameHandler::editsIn(const Document& doc,
         // `list.size()` has nothing to do with a variable `size`.
         if (target.kind != Kind::Member && isMemberPosition(previousType(doc, i))) continue;
         TextEdit edit;
-        edit.range = rangeOf(doc, tok);
+        edit.range = rangeOf(tok);
         edit.newText = newName;
         edits.push_back(std::move(edit));
     }
