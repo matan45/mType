@@ -246,6 +246,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // Clear diagnostics but preserve AST and environment if parse fails
         doc->diagnostics.clear();
         doc->tokens.clear();
+        doc->tokenOffsets.reset();
 
         // Save previous AST and environment in case parse fails
         std::vector<std::unique_ptr<ast::ASTNode>> previousAst;
@@ -391,6 +392,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // speculative peek swallowed it.
         auto lexed = analysis::lexBestEffort(uri, doc->content);
         doc->tokens = std::move(lexed.tokens);
+        doc->tokenOffsets.emplace(doc->content);
         if (lexed.error) {
             analysis::appendUnlessReported(doc->diagnostics, std::move(*lexed.error));
         }

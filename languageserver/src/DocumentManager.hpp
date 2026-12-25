@@ -17,6 +17,7 @@
 #include "../../mType/ast/ASTNode.hpp"
 #include "../../mType/diagnostics/Diagnostic.hpp"
 #include "analysis/ImportSummary.hpp"
+#include "utils/TokenOffsets.hpp"
 
 namespace mtype::lsp {
 
@@ -34,9 +35,14 @@ struct SymbolLocationInfo {
 };
 
 struct Document {
+    // `tokenOffsets` borrows `content`, so a document stays where it is.
+    Document() = default;
+    Document(const Document&) = delete;
+    Document& operator=(const Document&) = delete;
+
     std::string uri;
     std::string content;
-    int version;
+    int version = 0;
 
     // Parsed representation
     std::unique_ptr<lexer::Lexer> lexer;
@@ -65,6 +71,8 @@ struct Document {
     // The current `content`'s tokens. After a lexer error, only those before
     // it, with no trailing END (MYT-535): see tokensCoverContent().
     std::vector<token::Token> tokens;
+    // MYT-756 — where those tokens are in `content`, set along with them.
+    std::optional<utils::TokenOffsets> tokenOffsets;
 
     // MYT-535 — whether `tokens` lexed all of `content`. A feature that must
     // see every occurrence of a name (rename) can't trust a partial list.

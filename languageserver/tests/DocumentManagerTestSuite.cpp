@@ -419,6 +419,9 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
 
     // MYT-594 — inherited methods satisfy the implements-check.
     registerMyt594DocumentManagerTests(harness);
+
+    // MYT-756 — token texts.
+    registerMyt756DocumentManagerTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -4,6 +4,7 @@
 #include "../../../mType/token/Token.hpp"
 #include "../../../mType/token/TokenType.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -77,8 +78,8 @@ namespace mtype::lsp::utils
         Position positionOf(std::size_t offset) const
         {
             if (offset > text_.size()) offset = text_.size();
-            std::size_t line = 0;
-            while (line + 1 < lineStarts_.size() && lineStarts_[line + 1] <= offset) ++line;
+            const auto next = std::upper_bound(lineStarts_.begin(), lineStarts_.end(), offset);
+            const auto line = static_cast<std::size_t>(next - lineStarts_.begin()) - 1;
             Position p;
             p.line = static_cast<int>(line);
             p.character = static_cast<int>(offset - lineStarts_[line]);

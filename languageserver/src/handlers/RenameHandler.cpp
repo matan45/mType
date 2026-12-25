@@ -129,9 +129,6 @@ bool RenameHandler::classifyTarget(const std::string& uri,
         return false;
     }
 
-    // Extract the lexeme from doc->content — tok->stringValue.data()
-    // is a dangling pointer after parseDocument's temporary lexer is
-    // destroyed. See utils::tokenText (LSPUtils.hpp) for the rationale.
     std::string name = tokenText(doc, *tok);
     if (name.empty()) {
         error = "cursor is not on a renameable identifier";

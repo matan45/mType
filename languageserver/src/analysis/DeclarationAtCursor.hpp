@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../mType/token/Token.hpp"
+#include "../utils/TokenOffsets.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -25,8 +26,9 @@ namespace mtype::lsp::analysis
     std::size_t functionKeywordBefore(const std::vector<token::Token>& tokens, std::size_t nameIdx);
 
     // The innermost class or interface whose body holds token `index`; "" at
-    // top level (or inside a function's body outside any type).
-    std::string enclosingTypeName(const std::vector<token::Token>& tokens, const std::string& content,
+    // top level (or inside a function's body outside any type). `offsets` are
+    // those of the text the tokens were lexed from.
+    std::string enclosingTypeName(const std::vector<token::Token>& tokens, const utils::TokenOffsets& offsets,
                                   std::size_t index);
 
     // `[modifiers] function name(params)` declared in a class or interface
@@ -41,5 +43,5 @@ namespace mtype::lsp::analysis
     };
 
     std::optional<MethodDeclaration> methodDeclarationAt(const std::vector<token::Token>& tokens,
-                                                         const std::string& content, int line, int character);
+                                                         const utils::TokenOffsets& offsets, int line, int character);
 }

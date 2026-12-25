@@ -64,8 +64,11 @@ std::vector<Location> ImplementationHandler::handleImplementation(const std::str
     const std::string word = documentManager_->getWordAtPosition(uri, position.line, position.character);
     if (word.empty()) return {};
 
-    if (auto decl = analysis::methodDeclarationAt(doc->tokens, doc->content, position.line, position.character)) {
-        return declarationImplementations(*decl, uri);
+    if (doc->tokenOffsets) {
+        if (auto decl = analysis::methodDeclarationAt(doc->tokens, *doc->tokenOffsets,
+                                                      position.line, position.character)) {
+            return declarationImplementations(*decl, uri);
+        }
     }
     bool handled = false;
     auto calls = callImplementations(*doc, position, word, handled);
