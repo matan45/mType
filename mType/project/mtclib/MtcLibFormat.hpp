@@ -26,7 +26,9 @@ namespace project::mtclib
     {
         char magic[6] = {'M', 'T', 'C', 'L', 'I', 'B'};
         // 2: the tables are a SealedBlock, which starts with the flags (MYT-739).
-        static constexpr uint16_t CURRENT_VERSION = 2;
+        // 3: a dependency has no hash; the program lists the builds of the
+        //    libraries it was compiled with (MYT-757).
+        static constexpr uint16_t CURRENT_VERSION = 3;
 
         uint16_t version = CURRENT_VERSION;
         uint32_t flags = 0;   // bit 0: has_debug_info, bit 1: has_native_deps
@@ -47,7 +49,6 @@ namespace project::mtclib
     {
         std::string name;
         std::string versionConstraint;
-        uint64_t contentHash = 0;
     };
 
     struct MtcLibExport

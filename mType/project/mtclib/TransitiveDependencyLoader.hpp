@@ -144,5 +144,9 @@ namespace project::mtclib
             std::unordered_map<std::string, MtcLibProgram>& collected,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
+
+        // Says which of the loaded libraries was compiled with another build
+        // of one it uses.
+        void warnOfRebuilt(const std::vector<std::string>& loaded) const;
     };
 }

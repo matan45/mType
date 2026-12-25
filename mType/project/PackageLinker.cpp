@@ -5,12 +5,15 @@
 #include <unordered_map>
 #include <utility>
 #include "../analysis/LibraryCodeDifferences.hpp"
+#include "../diagnostics/DiagnosticBuilder.hpp"
 #include "../diagnostics/DiagnosticList.hpp"
+#include "../diagnostics/ErrorCodeRegistry.hpp"
 #include "../services/LoadedOrigins.hpp"
 #include "Lockfile.hpp"
 #include "MtModulesManager.hpp"
 #include "mtclib/LibraryLinker.hpp"
 #include "mtclib/LibrarySymbolProvider.hpp"
+#include "mtclib/ProgramLibraries.hpp"
 
 namespace project
 {
@@ -52,6 +55,27 @@ namespace project
         {
             return packagemanager::MtModulesManager(config.projectRoot).isInstalled(package.name);
         }
+
+        // A package may have been built again since another was compiled with it.
+        void addRebuilt(const std::vector<mtclib::MtcLibProgram>& libraries, std::vector<diagnostics::Diagnostic>& warnings)
+        {
+            std::unordered_map<std::string, const mtclib::MtcLibProgram*> found;
+            for (const auto& library : libraries) found.emplace(library.metadata.name, &library);
+            for (const auto& library : libraries)
+            {
+                for (const auto& used : library.bytecodeProgram.getLibraries())
+                {
+                    const auto known = found.find(used.name);
+                    if (known == found.end()) continue;
+                    const std::string note = mtclib::ProgramLibraries::changedSince(
+                        used, *known->second, "library '" + library.metadata.name + "'");
+                    if (note.empty()) continue;
+                    diagnostics::addNew(
+                        warnings,
+                        {diagnostics::DiagnosticBuilder(diagnostics::codes::RebuiltLibrary).withMessage(note).build()});
+                }
+            }
+        }
     }
 
     std::vector<mtclib::MtcLibProgram> PackageLinker::find(const ProjectConfig& config)
@@ -82,6 +106,7 @@ namespace project
             }
         }
         diagnostics::addNew(warnings, differences.takeWarnings());
+        addRebuilt(libraries, warnings);
     }
 
     std::vector<vm::bytecode::LibraryReference> PackageLinker::references(

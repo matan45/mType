@@ -123,7 +123,7 @@ An executable looks into the `libs` folder beside it, then into 3, 4 and 5. The 
 
 [`Library::load`](../stdlib/reflect.md) looks for the libraries that a library needs in the registry first, then in the folder of that library, then in the folders of the list above, also for a script that is run directly.
 
-The version must be the very one the program was compiled with. A library of another version is passed over, and the error for a missing one lists what was found and where. Another build of the same version is used, with a warning: `library 'Cells' (...) has changed since the program was compiled with it: build the program again`.
+The version must be the very one the program was compiled with. A library of another version is passed over, and the error for a missing one lists what was found and where. Another build of the same version is used, with a warning: `library 'Cells' (...) has changed since the program was compiled with it: build the program again`. The build of a project warns too, with `MT-W2004`, when one of its libraries was compiled with another build of a library that it uses.
 
 To hand on a compiled program, copy the `.mtc` and a `libs` folder with the libraries it needs.
 

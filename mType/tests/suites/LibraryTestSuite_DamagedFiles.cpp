@@ -131,7 +131,7 @@ print(text);
         {
             MtcLibProgram library;
             library.metadata = {"shapes", "1.2.0", "0.2.0", 77};
-            library.dependencies.push_back({"base", "^1.0.0", 99});
+            library.dependencies.push_back({"base", "^1.0.0"});
             library.exports.push_back({});
             library.exports.back().name = "Rect";
             library.imports.push_back({});

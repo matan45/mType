@@ -161,6 +161,32 @@ namespace tests::testSuite
             requireText(projects.runBuilt("app/build/App"), "cart 1.0.0\n", "the program");
         }
 
+        // Cells was compiled with the Basis that was there before.
+        void checkRebuiltPackage()
+        {
+            PackagedApp app("packages_rebuilt");
+            app.projects.add("app/src/Second.mt", "import lib \"Cells\";\nprint(cellSum(1, 2));\n");
+            app.projects.add("basis/src/Basis.mt", kBase + "class Added { }\n");
+            app.install("basis/Basis.mtproj", "basis/build/Basis.mtcLib", {"cells/libs", "app/libs"});
+            const std::string note = "has changed since library 'Cells' was compiled with it: build library 'Cells' again";
+
+            const std::string built = app.projects.mType("--build", "app/App.mtproj");
+            requireText(built, "Build succeeded", "mType --build");
+            requireText(built, note, "mType --build");
+            requireNoText(built.substr(built.find(note) + note.size()), note, "mType --build, a second time");
+            const std::string run = app.projects.mType("", "app/src/Main.mt");
+            requireText(run, note, "mType Main.mt");
+            requireText(run, kPrinted, "mType Main.mt");
+            const std::string cells = app.projects.path("app/libs/Cells.mtcLib").generic_string();
+            app.projects.add("alone/Load.mt", "loadLibrary(\"" + cells + "\");\nprint(\"loaded\");\n");
+            const std::string loaded = app.projects.mType("", "alone/Load.mt");
+            requireText(loaded, note, "loadLibrary()");
+            requireText(loaded, "loaded\n", "loadLibrary()");
+
+            app.install("cells/Cells.mtproj", "cells/build/Cells.mtcLib", {"app/libs"});
+            requireNoText(app.projects.mType("--build", "app/App.mtproj"), "has changed", "mType --build, Cells built again");
+        }
+
         // Whoever fills the folder a program is started in must not choose its
         // code.
         void checkCurrentFolder()
@@ -306,6 +332,7 @@ namespace tests::testSuite
         add("A .mtc names the libraries it needs", checkMovedProgram);
         add("An executable has the libraries its packages need", checkExecutable);
         add("An executable has the pinned version of a scoped package", checkPinnedExecutable);
+        add("A library compiled with another build of its package is reported", checkRebuiltPackage);
         add("No library is taken from the current folder", checkCurrentFolder);
         add("import lib names a package of the project", checkImportNames);
         add("A package has the version the project asks for", checkVersions);

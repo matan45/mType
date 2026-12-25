@@ -33,7 +33,8 @@ namespace project
         static std::vector<mtclib::MtcLibProgram> find(const ProjectConfig& config);
 
         // Makes their types and functions known to a compiler, and adds a
-        // warning for each two that hold a class in different versions.
+        // warning for each two that hold a class in different versions, or of
+        // which one was compiled with another build of the other.
         static void registerSymbols(const std::vector<mtclib::MtcLibProgram>& libraries,
                                     const std::shared_ptr<environment::Environment>& environment,
                                     std::vector<diagnostics::Diagnostic>& warnings);

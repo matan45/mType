@@ -8,7 +8,9 @@
 #include "../../services/ParentRelinker.hpp"
 #include <cstddef>
 #include <filesystem>
+#include <iostream>
 #include "MtcLibSerializer.hpp"
+#include "ProgramLibraries.hpp"
 #include "SharedDefinitions.hpp"
 #include <stdexcept>
 
@@ -325,7 +327,21 @@ namespace project::mtclib
         }
 
         // Load everything in topological order
-        return {libName, loadInOrder(collected, vm, env)};
+        LoadResult result{libName, loadInOrder(collected, vm, env)};
+        warnOfRebuilt(result.loaded);
+        return result;
+    }
+
+    void TransitiveDependencyLoader::warnOfRebuilt(const std::vector<std::string>& loaded) const
+    {
+        for (const auto& name : loaded) {
+            for (const auto& used : ownedPrograms[*findOwned(name)]->bytecodeProgram.getLibraries()) {
+                const auto dependency = findOwned(used.name);
+                const std::string note = !dependency ? std::string() :
+                    ProgramLibraries::changedSince(used, *ownedPrograms[*dependency], "library '" + name + "'");
+                if (!note.empty()) std::cerr << "[mType] Warning: " << note << "\n";
+            }
+        }
     }
 
     void TransitiveDependencyLoader::loadLibrariesWithDependencies(
@@ -352,7 +368,7 @@ namespace project::mtclib
         }
 
         if (!collected.empty()) {
-            (void)loadInOrder(collected, vm, env);
+            warnOfRebuilt(loadInOrder(collected, vm, env));
         }
     }
 
