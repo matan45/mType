@@ -69,6 +69,17 @@ class AppleHolder extends LibHolder<Apple> {
     }
 }
 
+class MainCells extends LibCells {
+    public constructor() : super() { }
+
+    public function go(): string {
+        super.cell.x = 3;
+        string cells = "" + cell.bump(cell.y = 4) + " " + super.cell.bump(1);
+        Object apple = new Apple(1);
+        return cells + " " + super.holds<Apple>(apple) + " " + super.holds<Square>(apple) + " " + (apple isClassOf LibCell);
+    }
+}
+
 class MainError extends LibError {
     public constructor(string message) : super(message) { }
 }
@@ -137,6 +148,7 @@ class App {
         App::libraryOnLibrary();
         App::openCasts();
         App::abstractOverloads();
+        App::cells();
         App::hotLoop();
     }
 
@@ -144,6 +156,10 @@ class App {
         LibBag<Apple> bag = new AppleBag();
         print("overloads: " + bag.put(new Apple(3)) + ", " + bag.put(4) + ", " + bag.put(new Apple[1], 0) + ", "
             + bag.put(null, "none"));
+    }
+
+    public static function cells(): void {
+        print("cells: " + new MainCells().go());
     }
 
     public static function openCasts(): void {

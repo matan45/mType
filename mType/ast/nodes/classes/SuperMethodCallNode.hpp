@@ -14,13 +14,15 @@ namespace ast::nodes::classes
     private:
         std::string methodName;
         std::vector<std::unique_ptr<ASTNode>> arguments;
+        std::vector<std::string> genericTypeArguments; // `super.m<Int>(...)`
         std::unique_ptr<MethodCallNode> callOnSuper; // see asCallOnSuper()
 
     public:
         explicit SuperMethodCallNode(
             const std::string& method,
             std::vector<std::unique_ptr<ASTNode>> args,
-            const SourceLocation& loc = SourceLocation());
+            const SourceLocation& loc = SourceLocation(),
+            std::vector<std::string> typeArgs = {});
 
         ~SuperMethodCallNode() override;
 
@@ -29,6 +31,7 @@ namespace ast::nodes::classes
 
         const std::vector<std::unique_ptr<ASTNode>>& getArguments() const;
         size_t getArgumentCount() const;
+        const std::vector<std::string>& getGenericTypeArguments() const { return genericTypeArguments; }
 
         // This call as a method call on the variable `super`, whose type is the
         // parent class, for type inference. Built once and owned by this node;

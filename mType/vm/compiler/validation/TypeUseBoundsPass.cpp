@@ -12,6 +12,7 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/SuperConstructorCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
 #include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
@@ -256,6 +257,10 @@ namespace vm::compiler::validation
         else if (auto* methodCall = dynamic_cast<classes::MethodCallNode*>(node))
         {
             checkAll(methodCall->getGenericTypeArguments(), node->getLocation());
+        }
+        else if (auto* superCall = dynamic_cast<classes::SuperMethodCallNode*>(node))
+        {
+            checkAll(superCall->getGenericTypeArguments(), node->getLocation());
         }
         else
         {

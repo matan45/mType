@@ -832,13 +832,7 @@ namespace parser
         SourceLocation location = tokenStream.current().location;
         tokenStream.advance();
 
-        std::vector<std::string> genericTypeArguments;
-        if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-        {
-            tokenStream.advance();
-            genericTypeArguments = parseGenericTypeArguments();
-            tokenStream.expectGreaterForGeneric();
-        }
+        std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
         if (tokenStream.check(TokenType::LPAREN))
         {
@@ -897,13 +891,7 @@ namespace parser
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
             // the same lookahead the free-function and `.m<` paths use.
-            std::vector<std::string> genericTypeArguments;
-            if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-            {
-                tokenStream.advance();
-                genericTypeArguments = parseGenericTypeArguments();
-                tokenStream.expectGreaterForGeneric();
-            }
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
             if (tokenStream.check(TokenType::LPAREN))
             {
@@ -976,6 +964,18 @@ namespace parser
         default:
             return false;
         }
+    }
+
+    std::vector<std::string> ExpressionParser::parseCallTypeArguments()
+    {
+        if (!isGenericFunctionCall())
+        {
+            return {};
+        }
+        tokenStream.advance();
+        std::vector<std::string> typeArguments = parseGenericTypeArguments();
+        tokenStream.expectGreaterForGeneric();
+        return typeArguments;
     }
 
     bool ExpressionParser::isGenericFunctionCall()
@@ -1163,16 +1163,19 @@ namespace parser
             std::string memberName = std::string(tokenStream.current().stringValue);
             tokenStream.advance();
 
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
+
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
-                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty())
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() &&
+                    genericTypeArguments.empty())
                 {
                     context.noteGetClassCall(superLocation);
                 }
 
                 return std::make_unique<SuperMethodCallNode>(
-                    memberName, std::move(arguments), superLocation);
+                    memberName, std::move(arguments), superLocation, std::move(genericTypeArguments));
             }
             else
             {

@@ -12,6 +12,7 @@
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../mType/ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
@@ -164,6 +165,10 @@ bool visitExpression(const ast::ASTNode* node, TypeReferences& out) {
         // `Foo::m<T>()` parses as a static call on a VariableNode receiver.
         const auto* receiver = dynamic_cast<const expressions::VariableNode*>(call->getObject());
         if (call->getIsStaticCall() && receiver) out.referenced.insert(receiver->getName());
+        for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
+        return true;
+    }
+    if (const auto* call = dynamic_cast<const classes::SuperMethodCallNode*>(node)) {
         for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
         return true;
     }

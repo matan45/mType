@@ -80,6 +80,8 @@ namespace parser
                                                         const std::string& methodName,
                                                         const std::vector<std::string>& typeArgs);
         bool isPostfixOperator(token::TokenType type) const noexcept;
+        // `<Int, T[]>` in front of the `(` of a call; none for anything else.
+        std::vector<std::string> parseCallTypeArguments();
         bool isGenericFunctionCall();
 
         // Literal / primary (absorbed from LiteralParser)
