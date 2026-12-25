@@ -21,6 +21,8 @@ namespace tests::testSuite
         void registerMyt498Tests();
         // MYT-744: raw parents and class type parameters in static members.
         void registerUnboundParameterTests();
+        // MYT-752: a type parameter of the code being compiled is a type of its own.
+        void registerTypeParameterTests();
     public:
         explicit GenericsTestSuite() : TestSuite("Generics Test Suite") {}
         void setupTests() override;

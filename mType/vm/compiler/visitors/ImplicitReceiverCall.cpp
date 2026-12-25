@@ -1,10 +1,12 @@
 #include "ImplicitReceiverCall.hpp"
 #include <unordered_map>
+#include "GenericScopeHelper.hpp"
 #include "ObjectEqualsArgument.hpp"
 #include "ParameterValidator.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include "../types/ObjectEqualsFallback.hpp"
 #include "../types/SupertypeProjector.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -24,8 +26,13 @@ namespace vm::compiler::visitors
             ? overloads.resolveInstanceMethodOverload(receiverType, name, arguments, location) : name;
         if (!runtimeTypes::klass::SignatureUtils::hasSignature(resolved))
         {
-            TypedArgumentCompiler::compile(ctx, arguments,
-                                           TypedArgumentCompiler::methodParameters(receiver, name, arguments.size()));
+            std::vector<types::ExpectedParameter> parameters;
+            for (auto& type : TypedArgumentCompiler::methodParameters(receiver, name, arguments.size()))
+            {
+                const bool isOpen = types::TypeParameterSpelling::isIn(*ctx.env, type);
+                parameters.push_back({std::move(type), isOpen});
+            }
+            TypedArgumentCompiler::compile(ctx, arguments, parameters);
             return name;
         }
 
@@ -41,17 +48,23 @@ namespace vm::compiler::visitors
         // An inherited method's class type parameters, as the receiver binds
         // them. Pushed when there are none too: the bindings of a call this
         // one is an argument of are not this method's.
-        const auto bindings = types::SupertypeProjector(*ctx.env).ownerBindings(
-            ctx.typeInference.withOwnTypeArguments(receiverType), declared.definingClassName);
-        ctx.pushGenericTypeBindings(bindings.value_or(std::unordered_map<std::string, std::string>{}));
+        const auto bindings = types::SupertypeProjector(*ctx.env)
+                                  .ownerBindings(ctx.typeInference.withOwnTypeArguments(receiverType),
+                                                 declared.definingClassName)
+                                  .value_or(std::unordered_map<std::string, std::string>{});
+        ctx.pushGenericTypeBindings(bindings);
         ParameterValidator(ctx).validateMethodParameters(name, declared.qualifiedName, arguments, location);
-        std::vector<std::string> parameterTypes;
+        ctx.popGenericTypeBindings();
+
+        const auto typeParameters = calleeTypeParameters(
+            ctx, types::TypeInferenceEngine::namesOf(declared.method->getGenericTypeParameters()), false,
+            declared.definingClassName);
+        std::vector<types::ExpectedParameter> parameters;
         for (const auto& [parameterName, type] : declared.method->getUnifiedParameters())
         {
-            parameterTypes.push_back(type ? ctx.resolveGenericType(type->toString()) : "");
+            parameters.push_back(expectedParameter(type ? type->toString() : "", typeParameters, bindings));
         }
-        ctx.popGenericTypeBindings();
-        TypedArgumentCompiler::compile(ctx, arguments, parameterTypes);
+        TypedArgumentCompiler::compile(ctx, arguments, parameters);
         return resolved;
     }
 }

@@ -2,8 +2,8 @@
 #include <utility>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
-#include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -45,8 +45,9 @@ namespace vm::compiler::visitors
 
     void FunctionArgumentCheck::requireNonNull(ast::ASTNode* value, const ast::SourceLocation& location) const
     {
-        if (!parameter.nullable && !types::TypeParameterSpelling::matches(*ctx.env, parameter.type) &&
-            ctx.typeInference.inferExpressionNullable(value))
+        // A type parameter of the code being compiled can stand for a nullable type.
+        const bool mayBeNull = parameter.nullable || typeParamInScopeMayBeNullable(ctx, parameter.type);
+        if (!mayBeNull && ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(
                 "Cannot pass nullable value to non-nullable parameter " + std::to_string(parameter.position) +
@@ -64,7 +65,7 @@ namespace vm::compiler::visitors
         if (type == value::ValueType::ARRAY && expectsArray)
         {
             // MYT-602: same rule as an assignment (it used to accept any array).
-            if (auto mismatch = mismatchedArrayArgument(ctx, value, parameter.type, &parameter.typeParameters, location))
+            if (auto mismatch = mismatchedArrayArgument(ctx, value, parameter.type, nullptr, location))
             {
                 reject(*mismatch, location);
             }
@@ -91,7 +92,7 @@ namespace vm::compiler::visitors
     {
         const std::string className = ctx.typeInference.inferExpressionClassName(value);
         if (parameter.type != "object" && !className.empty() && !dynamic_cast<ast::NullNode*>(value) &&
-            ctx.typeValidator.classifyObjectAssignment(parameter.type, className, &parameter.typeParameters) !=
+            ctx.typeValidator.classifyObjectAssignment(parameter.type, className) !=
                 types::TypeValidator::ObjectAssignability::Ok)
         {
             reject(className, location);
@@ -116,7 +117,8 @@ namespace vm::compiler::visitors
     {
         throw errors::TypeException("Function '" + parameter.functionName + "' parameter " +
                                         std::to_string(parameter.position) + " expects " + parameter.type +
-                                        " but got " + actualType,
+                                        " but got " + actualType +
+                                        ctx.typeValidator.typeParameterNote(parameter.type, actualType),
                                     location);
     }
 }

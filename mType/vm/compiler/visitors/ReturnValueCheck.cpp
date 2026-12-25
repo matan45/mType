@@ -49,7 +49,8 @@ namespace vm::compiler::visitors
         else if (!isConverted(value, actual))
         {
             throw errors::TypeException("Return type mismatch: expected " + target.declared + " but got " +
-                                            TypeConversionUtils::getTypeDisplayName(actual),
+                                            TypeConversionUtils::getTypeDisplayName(actual) +
+                                            ctx.typeValidator.typeParameterNote(target.value, ""),
                                         location);
         }
     }

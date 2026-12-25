@@ -49,29 +49,30 @@ namespace vm::compiler::visitors
     }
 
     void TypedArgumentCompiler::compile(CompilerContext& ctx, const Arguments& arguments,
-                                        const std::vector<std::string>& parameterTypes, bool widens)
+                                        const std::vector<types::ExpectedParameter>& parameters, bool widens)
     {
         for (size_t i = 0; i < arguments.size(); ++i)
         {
-            compileOne(ctx, arguments[i].get(), i < parameterTypes.size() ? parameterTypes[i] : "", widens);
+            compileOne(ctx, arguments[i].get(), i < parameters.size() ? parameters[i] : types::ExpectedParameter{},
+                       widens);
         }
     }
 
     void TypedArgumentCompiler::compileOne(CompilerContext& ctx, ast::ASTNode* argument,
-                                           const std::string& parameterType, bool widens)
+                                           const types::ExpectedParameter& parameter, bool widens)
     {
         {
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, argument, parameterType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, argument, parameter));
             argument->accept(ctx.visitor);
         }
-        if (parameterType.empty() || BoxUnboxing::boxTo(ctx, parameterType, argument))
+        if (parameter.type.empty() || BoxUnboxing::boxTo(ctx, parameter.type, argument))
         {
             return;
         }
-        BoxUnboxing::unboxTo(ctx, parameterType, argument);  // MYT-649
+        BoxUnboxing::unboxTo(ctx, parameter.type, argument);  // MYT-649
         if (widens)
         {
-            NumericWidening::widenTo(ctx, parameterType, argument);
+            NumericWidening::widenTo(ctx, parameter.type, argument);
         }
     }
 

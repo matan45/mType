@@ -1,7 +1,6 @@
 #pragma once
 #include <cstddef>
 #include <string>
-#include <unordered_set>
 #include "CompilerContext.hpp"
 #include "../../../ast/ASTNode.hpp"
 
@@ -20,8 +19,6 @@ namespace vm::compiler::visitors
             size_t position;  // the first one is 1
             std::string type; // as this call binds it, without `?`
             bool nullable;
-            // The function's own type parameters: one that is left in `type` is not bound.
-            const std::unordered_set<std::string>& typeParameters;
         };
 
         FunctionArgumentCheck(CompilerContext& context, Parameter parameter);

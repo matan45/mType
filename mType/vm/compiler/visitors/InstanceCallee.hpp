@@ -44,7 +44,7 @@ namespace vm::compiler::visitors
 
         // What the method takes, seen through the bindings, without `?`. "" or
         // no entry for a parameter that is not known.
-        std::vector<std::string> parameterTypes() const;
+        std::vector<types::ExpectedParameter> parameters() const;
 
     private:
         const CompilerContext& ctx;
@@ -61,6 +61,8 @@ namespace vm::compiler::visitors
         void findDeclaration();
         void bindTypeArguments();
         void requireTypeArgumentCount(size_t declared) const;
+        // Of a class's method.
         std::vector<std::string> declaredParameterTypes() const;
+        std::vector<std::string> ownTypeParameters() const;
     };
 }

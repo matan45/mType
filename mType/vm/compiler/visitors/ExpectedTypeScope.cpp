@@ -92,18 +92,21 @@ namespace vm::compiler::visitors
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArgument(const CompilerContext& context, ast::ASTNode* argument,
-                                                              const std::string& parameterType)
+                                                              const types::ExpectedParameter& parameter)
     {
+        const std::string& parameterType = parameter.type;
         if (isLambda(argument))
         {
-            return forLambda(context, parameterType);
+            return parameter.isOpen ? types::ExpectedTypeContext::openType(
+                                          ::types::TypeConversionUtils::stripNullable(parameterType))
+                                    : forOwnTarget(context, argument, parameterType);
         }
         if (parameterType.empty() ||
             ::types::TypeConversionUtils::stringToValueType(parameterType) != value::ValueType::OBJECT)
         {
             return types::ExpectedTypeContext::none();
         }
-        if (types::TypeParameterSpelling::isIn(*context.env, parameterType))
+        if (parameter.isOpen || !namesKnownTypes(context, parameterType))
         {
             return forLiteral(context, argument, parameterType);
         }

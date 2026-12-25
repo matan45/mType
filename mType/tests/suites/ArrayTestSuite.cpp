@@ -833,5 +833,10 @@ namespace tests::testSuite
                         errorPath + "myt752LiteralOtherArgument.mt",
                         TestType::ERROR_EXPECTED,
                         "expected 'List<Int>' but got 'ArrayList<String>' at index 0");
+        addTestFromFile("MYT-752 Array Of A Type Parameter As Object[]",
+                        errorPath + "myt752TypeParameterArrayArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'sizeOf' parameter 1 expects Object[] but got U[] "
+                        "(U is a type parameter of 'countAll' and may be any type)");
     }
 }

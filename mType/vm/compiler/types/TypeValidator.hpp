@@ -50,10 +50,10 @@ namespace vm::compiler::types
 
         // Can a value of class `source` be stored where `target` is declared?
         // Generic arguments are compared after viewing `source` as `target`'s
-        // class (SupertypeProjector). An argument that is not concrete (an
-        // unbound type parameter, an unknown name) never causes a mismatch;
-        // `calleeTypeParameters` adds the callee's own parameter names, which
-        // can survive substitution at a call site.
+        // class (SupertypeProjector). A type parameter in scope is a type of its
+        // own. An argument that is not concrete never causes a mismatch: an
+        // unknown name, or one of `calleeTypeParameters`, those a call leaves
+        // open.
         ObjectAssignability classifyObjectAssignment(
             const std::string& target,
             const std::string& source,
@@ -66,8 +66,15 @@ namespace vm::compiler::types
         // The bounds of a type parameter in scope ("Named" for `T extends
         // Named`). Set by BytecodeCompiler.
         void setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds);
+        // The function, method or class that declares a type parameter in scope,
+        // for messages. Set by BytecodeCompiler.
+        void setTypeParameterOwner(std::function<std::string(const std::string&)> owner);
         bool isTypeParameterInScope(const std::string& name) const;
         std::vector<std::string> boundsOfTypeParameter(const std::string& name) const;
+        // The end of a message that refuses a `source` for a `target`: what the
+        // type parameter in scope that sets them apart stands for (" (T is a
+        // type parameter of 'wrap' and may be any type)"), else "".
+        std::string typeParameterNote(const std::string& target, const std::string& source) const;
 
         // Binary operation validation
         void validateBinaryOperation(
@@ -119,6 +126,7 @@ namespace vm::compiler::types
         std::shared_ptr<environment::Environment> environment;
         std::function<bool(const std::string&)> typeParameterOracle;
         std::function<std::vector<std::string>(const std::string&)> typeParameterBounds;
+        std::function<std::string(const std::string&)> typeParameterOwner;
 
         // MYT-600 (TypeValidator_Generics.cpp)
         bool typeArgumentsConflict(

@@ -82,7 +82,7 @@ namespace vm::compiler::visitors
             receiverIsNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
 
-        TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameterTypes(), !callee.isNative());
+        TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();
         emitInstanceCall(node, callee, callName);
 
@@ -117,7 +117,7 @@ namespace vm::compiler::visitors
             }
             // MYT-611: an interface receiver is checked against its signature.
             paramValidator->validateInterfaceMethodParameters(methodName, receiverType, arguments,
-                                                              node->getLocation());
+                                                              node->getGenericTypeArguments(), node->getLocation());
         }
 
         // `obj?.method()` permits a nullable receiver.

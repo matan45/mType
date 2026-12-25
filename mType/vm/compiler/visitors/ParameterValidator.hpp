@@ -41,6 +41,7 @@ namespace vm::compiler::visitors
             const std::string& methodName,
             const std::string& receiverType,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::vector<std::string>& typeArguments,
             const ast::SourceLocation& location);
 
         void validateConstructorParameters(
@@ -85,6 +86,9 @@ namespace vm::compiler::visitors
         };
         void validateConstructorArgument(const ConstructorParameter& parameter, ast::ASTNode* argument,
                                          const ast::SourceLocation& location);
+        [[noreturn]] void rejectConstructorArgument(size_t position, const std::string& expected,
+                                                    const std::string& actual,
+                                                    const ast::SourceLocation& location) const;
         void validateConstructorArray(const ConstructorParameter& parameter, ast::ASTNode* argument,
                                       const ast::SourceLocation& location);
         void validateConstructorObject(const ConstructorParameter& parameter, ast::ASTNode* argument,
@@ -102,7 +106,11 @@ namespace vm::compiler::visitors
             bool isNullable,
             const std::unordered_set<std::string>* calleeTypeParameters);
 
-        std::unordered_set<std::string> collectCalleeTypeParameters(
+        [[noreturn]] void reject(const std::string& methodName, size_t paramIndex, const std::string& expected,
+                                 const std::string& actual, const ast::SourceLocation& location) const;
+
+        // The type parameters of the method and its class that the call does not bind.
+        std::unordered_set<std::string> collectOpenTypeParameters(
             const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
             const std::string& qualifiedName) const;
 
@@ -116,8 +124,8 @@ namespace vm::compiler::visitors
             const std::unordered_set<std::string>* calleeTypeParameters);
 
         // MYT-608: `typeName` is a type parameter: declared by the callee or
-        // its class, or an undeclared single uppercase letter that names no
-        // class. A two-letter class (`Bx`) is a class.
+        // its class and not bound by the call, or a single uppercase letter that
+        // names nothing. A two-letter class (`Bx`) is a class.
         bool isTypeParameterName(const std::string& typeName,
                                  const std::unordered_set<std::string>* calleeTypeParameters) const;
     };

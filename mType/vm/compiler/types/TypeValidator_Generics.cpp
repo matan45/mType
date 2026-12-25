@@ -51,6 +51,45 @@ namespace vm::compiler::types
                                                                    : std::vector<std::string>{};
     }
 
+    void TypeValidator::setTypeParameterOwner(std::function<std::string(const std::string&)> owner)
+    {
+        typeParameterOwner = std::move(owner);
+    }
+
+    std::string TypeValidator::typeParameterNote(const std::string& target, const std::string& source) const
+    {
+        using ::types::TypeConversionUtils;
+        const auto targetNames = TypeConversionUtils::typeIdentifiers(target);
+        const auto sourceNames = TypeConversionUtils::typeIdentifiers(source);
+        const auto names = [](const auto& identifiers, const std::string& name) {
+            return std::find(identifiers.begin(), identifiers.end(), name) != identifiers.end();
+        };
+        // `Box<T>` is no Dog whatever T is, but Box<T> and Box<Dog> differ in it.
+        const bool comparesInside = (target.find('<') != std::string::npos && source.find('<') != std::string::npos) ||
+            (TypeConversionUtils::hasArraySuffix(target) && TypeConversionUtils::hasArraySuffix(source));
+        for (const auto* side : {&targetNames, &sourceNames})
+        {
+            for (const std::string& name : *side)
+            {
+                const bool decides = comparesInside || TypeConversionUtils::stripNullable(target) == name ||
+                    TypeConversionUtils::stripNullable(source) == name;
+                if (!decides || !typeParameterOwner || !isTypeParameterInScope(name) ||
+                    (names(targetNames, name) && names(sourceNames, name)))
+                {
+                    continue;
+                }
+                std::string bounds;
+                for (const std::string& bound : boundsOfTypeParameter(name))
+                {
+                    bounds += (bounds.empty() ? "" : " & ") + bound;
+                }
+                return " (" + name + " is a type parameter of '" + typeParameterOwner(name) + "' and may be any " +
+                    (bounds.empty() ? "type" : bounds) + ")";
+            }
+        }
+        return "";
+    }
+
     bool TypeValidator::typeParameterWidensTo(
         const std::string& target,
         const std::string& source,
@@ -225,12 +264,14 @@ namespace vm::compiler::types
         const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeArgument);
         for (const auto& token : identifiers)
         {
-            const bool typeParameter =
-                isTypeParameterName(token) ||
-                (calleeTypeParameters && calleeTypeParameters->count(token) > 0);
-            const bool known = isPrimitiveTypeName(token) || environment->findClass(token) ||
-                environment->findInterface(token) || ::types::BuiltinPromise::isNamedBy(token, environment.get());
-            if (typeParameter || !known)
+            if (calleeTypeParameters && calleeTypeParameters->count(token) > 0)
+            {
+                return false;
+            }
+            const bool known = isTypeParameterInScope(token) || isPrimitiveTypeName(token) ||
+                environment->findClass(token) || environment->findInterface(token) ||
+                ::types::BuiltinPromise::isNamedBy(token, environment.get());
+            if (!known)
             {
                 return false;
             }

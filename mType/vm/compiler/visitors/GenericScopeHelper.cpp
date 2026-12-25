@@ -77,6 +77,58 @@ namespace vm::compiler::visitors
         return false;
     }
 
+    std::unordered_set<std::string> openTypeParameters(std::unordered_set<std::string> declared,
+                                                       const std::unordered_map<std::string, std::string>& bindings)
+    {
+        std::erase_if(declared, [&bindings](const std::string& name) { return bindings.contains(name); });
+        return declared;
+    }
+
+    std::unordered_set<std::string> calleeTypeParameters(const CompilerContext& ctx,
+                                                         const std::vector<std::string>& ownTypeParameters,
+                                                         bool isStatic, const std::string& declaringClass)
+    {
+        std::unordered_set<std::string> names(ownTypeParameters.begin(), ownTypeParameters.end());
+        const auto declaring = isStatic ? nullptr : ctx.env->findClass(declaringClass);
+        if (declaring)
+        {
+            for (const auto& parameter : declaring->getGenericParameters())
+            {
+                names.insert(parameter.name);
+            }
+        }
+        return names;
+    }
+
+    types::ExpectedParameter expectedParameter(const std::string& declaredType,
+                                               const std::unordered_set<std::string>& calleeTypeParameters,
+                                               const std::unordered_map<std::string, std::string>& bindings)
+    {
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(declaredType);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+            return calleeTypeParameters.contains(name) && !bindings.contains(name);
+        });
+        return {::types::TypeSubstitutionService().resolveGenericType(declaredType, bindings), isOpen};
+    }
+
+    std::string typeParamOwnerInScope(const CompilerContext& ctx, const std::string& name)
+    {
+        const auto declares = [&name](const std::vector<ast::GenericTypeParameter>& parameters) {
+            return std::any_of(parameters.begin(), parameters.end(),
+                               [&name](const ast::GenericTypeParameter& parameter) { return parameter.name == name; });
+        };
+        if (ctx.currentFunctionNode && declares(ctx.currentFunctionNode->getGenericTypeParameters()))
+        {
+            return ctx.currentFunctionNode->getName();
+        }
+        if (ctx.currentMethodNode && declares(ctx.currentMethodNode->getGenericTypeParameters()))
+        {
+            return ctx.currentMethodNode->getName();
+        }
+        return ctx.currentClassNode && declares(ctx.currentClassNode->getGenericParameters())
+            ? ctx.currentClassNode->getClassName() : "";
+    }
+
     bool typeParamInScopeMayBeNullable(const CompilerContext& ctx, const std::string& name)
     {
         // Innermost scope first. project_method_compiler_no_self_mapping:

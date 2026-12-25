@@ -45,7 +45,7 @@ namespace vm::compiler::visitors
         // `T[]`, an array literal still gets the context, so it is never given
         // primitive storage the generic callee could store objects into.
         static types::ExpectedTypeContext forArgument(const CompilerContext& context, ast::ASTNode* argument,
-                                                      const std::string& parameterType);
+                                                      const types::ExpectedParameter& parameter);
 
     private:
         // A target that does not say what the lambda's method takes and returns

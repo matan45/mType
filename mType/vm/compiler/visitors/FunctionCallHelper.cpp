@@ -9,7 +9,7 @@
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include <optional>
+#include <utility>
 
 namespace vm::compiler::visitors
 {
@@ -40,26 +40,37 @@ namespace vm::compiler::visitors
         return !function || function->isNative;
     }
 
-    bool FunctionCallHelper::setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName)
+    types::TypeArgumentInference::Bindings FunctionCallHelper::typeArgumentsOf(const ast::FunctionCallNode& node,
+                                                                               const std::string& functionName) const
     {
-        const auto* funcMetadata = ctx.typeInference.calledFunction(functionName, node->getArgumentCount());
-        if (!funcMetadata)
+        const auto* function = ctx.typeInference.calledFunction(functionName, node.getArgumentCount());
+        if (!function)
         {
-            return false;
+            return {};
         }
-        if (funcMetadata->genericTypeParameters.empty())
+        if (function->genericTypeParameters.empty())
         {
-            if (node->hasGenericTypeArguments())
+            if (node.hasGenericTypeArguments())
             {
                 throw errors::TypeException(
-                    "Function '" + node->getFunctionName() + "' is not generic but generic type arguments were provided",
-                    node->getLocation());
+                    "Function '" + node.getFunctionName() + "' is not generic but generic type arguments were provided",
+                    node.getLocation());
             }
-            return false;
+            return {};
         }
-        ctx.pushGenericTypeBindings(node->hasGenericTypeArguments() ? explicitTypeArguments(*node, *funcMetadata)
-                                                                    : inferredTypeArguments(*node, *funcMetadata));
-        return true;
+        return node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
+                                              : inferredTypeArguments(node, *function);
+    }
+
+    void FunctionCallHelper::cacheReturnType(ast::FunctionCallNode* node, const std::string& resolvedFunctionName)
+    {
+        const auto* function = ctx.typeInference.calledFunction(resolvedFunctionName, node->getArgumentCount());
+        if (function && function->returnType != "int" && function->returnType != "float" &&
+            function->returnType != "string" && function->returnType != "bool" &&
+            function->returnType != "void" && function->returnType != "object")
+        {
+            ctx.resolvedTypes[node] = ctx.resolveGenericType(function->returnType);
+        }
     }
 
     value::Value FunctionCallHelper::compileFunctionCall(ast::FunctionCallNode* node)
@@ -113,42 +124,17 @@ namespace vm::compiler::visitors
                 functionName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
-        bool hasGenericBindings = setupGenericTypeBindings(node, resolvedFunctionName);
-
-        // PHASE 3: cache resolved return type for generic functions while bindings are active.
-        if (hasGenericBindings)
+        // Pushed when there are none too: the bindings of a call this one is an
+        // argument of are not this function's.
+        const auto bindings = typeArgumentsOf(*node, resolvedFunctionName);
+        ctx.pushGenericTypeBindings(bindings);
+        if (!bindings.empty())
         {
-            const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
-            if (funcMetadata && !funcMetadata->genericTypeParameters.empty())
-            {
-                std::string returnType = funcMetadata->returnType;
-
-                if (returnType != "int" && returnType != "float" &&
-                    returnType != "string" && returnType != "bool" &&
-                    returnType != "void" && returnType != "object")
-                {
-                    std::string resolvedReturnType = ctx.resolveGenericType(returnType);
-                    ctx.resolvedTypes[node] = resolvedReturnType;
-                }
-            }
+            cacheReturnType(node, resolvedFunctionName);
         }
-
         validateFunctionParameters(node, functionName, resolvedFunctionName, arguments);
 
-        // MYT-228: stash bindings for THIS call so the terminal CALL emit can
-        // prepend BIND_TYPE_ARGS. Save/restore the previous slot so a nested
-        // generic call (when args themselves contain generic calls) doesn't
-        // clobber our bindings.
-        std::optional<std::unordered_map<std::string, std::string>> savedBindings = std::move(pendingBindings_);
-        if (hasGenericBindings)
-        {
-            pendingBindings_ = ctx.getCurrentGenericTypeBindings();
-        }
-        else
-        {
-            pendingBindings_.reset();
-        }
-
+        auto outerBindings = std::exchange(pendingBindings_, bindings);
         if (functionName.find("::") != std::string::npos)
         {
             emitStaticMethodCall(node, functionName, arguments);
@@ -158,25 +144,16 @@ namespace vm::compiler::visitors
             // Use pre-resolved name to avoid double resolution.
             emitRegularFunctionCall(node, resolvedFunctionName, arguments);
         }
-
-        pendingBindings_ = std::move(savedBindings);
-
-        if (hasGenericBindings)
-        {
-            ctx.popGenericTypeBindings();
-        }
+        pendingBindings_ = std::move(outerBindings);
+        ctx.popGenericTypeBindings();
 
         return std::monostate{};
     }
 
     void FunctionCallHelper::emitBindTypeArgsIfNeeded(ast::ASTNode* node)
     {
-        // MYT-228: if the current call has generic bindings, emit BIND_TYPE_ARGS
-        // that stages them onto ExecutionContext::pendingTypeArgs. The next
+        // MYT-228: stages them onto ExecutionContext::pendingTypeArgs. The next
         // pushCallFrame (triggered by the terminal CALL_*) consumes them.
-        if (pendingBindings_)
-        {
-            emitBindTypeArgs(ctx, node, *pendingBindings_);
-        }
+        emitBindTypeArgs(ctx, node, pendingBindings_);
     }
 }

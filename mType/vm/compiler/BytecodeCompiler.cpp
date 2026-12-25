@@ -109,13 +109,16 @@ namespace vm::compiler
                 if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
                 return visitors::typeParamBoundsInScope(context, name);
             });
-        // MYT-600: generic-argument invariance treats type parameters in scope
-        // (class, method, function) as non-concrete, whatever their spelling.
+        // MYT-600, MYT-752: a type parameter in scope (class, method, function),
+        // whatever its spelling, is a type of its own.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {
             return visitors::isTypeParamInScope(context, name);
         });
         typeValidator.setTypeParameterBounds([this](const std::string& name) {
             return visitors::typeParamConstraintsInScope(context, name);
+        });
+        typeValidator.setTypeParameterOwner([this](const std::string& name) {
+            return visitors::typeParamOwnerInScope(context, name);
         });
 
         context.compileTimeValidator = compileTimeValidator.get();

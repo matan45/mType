@@ -39,24 +39,13 @@ namespace vm::compiler::visitors
                 ctx.compileTimeValidator->validateConstructorExists(target->getName(), arguments.size(),
                                                                     node->getLocation());
             }
-            bindings = types::SupertypeProjector(*ctx.env).ownerBindings(targetType, target->getName())
+            // `this(...)` names the class without its type arguments.
+            bindings = types::SupertypeProjector(*ctx.env)
+                           .ownerBindings(ctx.typeInference.withOwnTypeArguments(targetType), target->getName())
                            .value_or(std::unordered_map<std::string, std::string>{});
-            // The class's own type parameters can be the parent's arguments
-            // (`extends Crate<Item>`).
-            std::unordered_set<std::string> typeParameters;
-            for (const auto& parameter : target->getGenericParameters()) typeParameters.insert(parameter.name);
-            if (ctx.currentClassNode)
-            {
-                for (const auto& parameter : ctx.currentClassNode->getGenericParameters())
-                    typeParameters.insert(parameter.name);
-            }
-            constructor = overload::ConstructorSelector(ctx, *paramValidator).select(
-                *target, arguments, bindings, typeParameters, node->getLocation());
+            constructor = selectConstructor(*target, arguments, bindings, node->getLocation());
         }
-        for (size_t i = 0; i < arguments.size(); ++i)
-        {
-            emitConstructorArgument(arguments[i].get(), i, constructor, bindings);
-        }
+        emitConstructorArguments(arguments, target.get(), constructor, bindings);
         if (target)
         {
             overload::ConstructorSelector::appendSignature(ctx, operands, *target, constructor);

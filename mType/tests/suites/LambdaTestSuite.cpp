@@ -474,7 +474,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Promise Of A Type Parameter",
                         errorPath + "lambdaPromiseInGenericCode.mt",
                         TestType::ERROR_EXPECTED,
-                        "expected Promise but got V");
+                        "expected Promise<V> but got V");
         addTestFromFile("MYT-744 Async Lambda For A Method Without Promise",
                         errorPath + "asyncLambdaForPlainMethod.mt",
                         TestType::ERROR_EXPECTED,
@@ -580,6 +580,16 @@ namespace tests::testSuite
 
     void LambdaTestSuite::addInterfaceTests()
     {
+        // === MYT-752: a lambda for a parameter whose type parameter is bound ===
+        addOutputVerificationTest("MYT-752 Lambda For A Bound Parameter",
+                        passPath + "myt752LambdaForBoundParameter.mt");
+        addMtcRoundTripTest("MYT-752 Lambda For A Bound Parameter (.mtc)",
+                        passPath + "myt752LambdaForBoundParameter.mt");
+        addTestFromFile("MYT-752 Lambda Parameter Is A Type Parameter",
+                        errorPath + "myt752LambdaParameterIsT.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign T to Int (T is a type parameter of 'run' and may be any type)");
+
         // === MYT-744: a lambda knows its interface at run time ===
         addOutputVerificationTest("MYT-744 The Interface Of A Lambda",
                         passPath + "myt744LambdaInterface.mt");

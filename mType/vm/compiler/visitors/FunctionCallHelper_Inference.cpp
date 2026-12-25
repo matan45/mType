@@ -35,7 +35,7 @@ namespace vm::compiler::visitors
 
     // The arguments bind a type parameter first, then what the call is used for.
     types::TypeArgumentInference::Bindings FunctionCallHelper::inferredTypeArguments(
-        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function)
+        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const
     {
         std::vector<std::string> argumentTypes;
         for (const auto& argument : node.getArguments())
@@ -144,19 +144,14 @@ namespace vm::compiler::visitors
             return;
         }
 
-        // The callee's own type parameters can survive substitution; they are
-        // never concrete type arguments.
-        const std::unordered_set<std::string> calleeTypeParameters(
-            funcMetadata->genericTypeParameters.begin(), funcMetadata->genericTypeParameters.end());
-
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             // The `T x` of a call `id<Apple?>(null)` is an `Apple?`.
             const std::string type = ctx.resolveGenericType(funcMetadata->parameterTypes[i]);
             const bool nullable = (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]) ||
                 ::types::TypeConversionUtils::isNullableType(type);
-            const FunctionArgumentCheck check(ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type),
-                                                    nullable, calleeTypeParameters});
+            const FunctionArgumentCheck check(
+                ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type), nullable});
             check.require(arguments[i].get(), node->getLocation());
         }
     }

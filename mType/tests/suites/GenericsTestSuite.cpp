@@ -1712,5 +1712,43 @@ namespace tests::testSuite
                         errorPath + "myt752InferTargetDoesNotWiden.mt",
                         TestType::ERROR_EXPECTED,
                         "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'");
+        registerTypeParameterTests();
+    }
+
+    void GenericsTestSuite::registerTypeParameterTests()
+    {
+        addOutputVerificationTest("MYT-752 A Type Parameter Is A Type",
+                        passPath + "myt752TypeParameterIsAType.mt");
+        addMtcRoundTripTest("MYT-752 A Type Parameter Is A Type (.mtc)",
+                        passPath + "myt752TypeParameterIsAType.mt");
+        addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
+                        passPath + "myt752NestedCallBindings.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
+                 {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},
+                 {"myt752ParamPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'five' and may be any type)"},
+                 {"myt752ParamFieldPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'Cell' and may be any type)"},
+                 {"myt752ParamField", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'chain' and may be any type)"},
+                 {"myt752ParamMethodArg", "Method 'chain' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'chain' and may be any type)"},
+                 {"myt752ParamMethodValue", "Method 'put' parameter 1 expects T but got Num (T is a type parameter of 'fill' and may be any type)"},
+                 {"myt752ParamInterfaceArg", "Method 'take' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'pass' and may be any type)"},
+                 {"myt752ParamOwnCall", "Method 'place' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Shelf' and may be any type)"},
+                 {"myt752ParamImplicitOwnCall", "Method 'place' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Shelf' and may be any type)"},
+                 {"myt752ParamSuperCall", "Method 'chain' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Crate' and may be any type)"},
+                 {"myt752ParamSuperConstructor", "Constructor parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Crate' and may be any type)"},
+                 {"myt752ParamConstructor", "Constructor parameter 1 expects T but got Num (T is a type parameter of 'box' and may be any type)"},
+                 {"myt752ParamFunctionArg", "Function 'same' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'wrap' and may be any type)"},
+                 {"myt752ParamArrayArg", "Function 'sizeOf' parameter 1 expects T[] but got Num[] (T is a type parameter of 'count' and may be any type)"},
+                 {"myt752ParamLambdaResult", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'maker' and may be any type)"},
+                 {"myt752ParamConditional", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'pick' and may be any type)"},
+                 {"myt752ParamSupertype", "Type mismatch: cannot assign Box<Num> to Source<T> (T is a type parameter of 'source' and may be any type)"},
+                 {"myt752ParamBound", "Type mismatch: cannot assign Box<Animal> to Box<T> (T is a type parameter of 'wrap' and may be any Animal)"},
+                 {"myt752ParamNarrowed", "Type mismatch: cannot assign T to Num (T is a type parameter of 'toNum' and may be any type)"},
+                 {"myt752ParamPromise", "Type mismatch: cannot assign Promise<T> to Promise<Num> (T is a type parameter of 'loadNum' and may be any type)"},
+                 {"myt752ParamBoundNull", "Cannot pass nullable value to non-nullable parameter 1 of 'same'"}})
+        {
+            addTestFromFile("MYT-752 Type Parameter: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

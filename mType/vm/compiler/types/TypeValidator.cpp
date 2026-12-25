@@ -187,7 +187,7 @@ namespace vm::compiler::types
                 ::types::TypeConversionUtils::arrayElementTypeName(valueClassName) + "[] to " +
                 ::types::TypeConversionUtils::arrayElementTypeName(varClassName) +
                 "[] (array element types are invariant; covariance must be "
-                "explicit via array literal or runtime cast)",
+                "explicit via array literal or runtime cast)" + typeParameterNote(varClassName, valueClassName),
                 location
             );
         case ObjectAssignability::BaseMismatch:
@@ -195,7 +195,8 @@ namespace vm::compiler::types
             break;
         }
         throw errors::TypeException(
-            "Type mismatch: cannot assign " + valueClassName + " to " + varClassName,
+            "Type mismatch: cannot assign " + valueClassName + " to " + varClassName +
+                typeParameterNote(varClassName, valueClassName),
             location
         );
     }
@@ -227,14 +228,20 @@ namespace vm::compiler::types
         // when concrete bindings are available. Do not reject primitive values
         // here based only on the placeholder name. MYT-734: a declared class or
         // interface named with one letter is no placeholder.
-        if (TypeParameterSpelling::isIn(*environment, varClassName)) {
+        // One of the code being compiled is known: it takes no primitive.
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(varClassName);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [this](const std::string& name) {
+            return !isTypeParameterInScope(name) && TypeParameterSpelling::matches(*environment, name);
+        });
+        if (isOpen) {
             return;
         }
 
         if (!varClassName.empty()) {
             std::string valueTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(valueType);
             throw errors::TypeException(
-                "Type mismatch: cannot assign primitive " + valueTypeStr + " to object type " + varClassName,
+                "Type mismatch: cannot assign primitive " + valueTypeStr + " to object type " + varClassName +
+                    typeParameterNote(varClassName, valueTypeStr),
                 location
             );
         }

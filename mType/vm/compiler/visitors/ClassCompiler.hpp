@@ -66,11 +66,19 @@ namespace vm::compiler::visitors
         // Helper methods for compileNew
         std::vector<std::string> parseAndValidateGenericTypeArguments(const std::string& fullClassName,
                                                                        const ast::SourceLocation& location);
-        // MYT-721: one constructor argument, converted to its parameter's type
-        // (boxed, unboxed, widened); shared by `new`, `super(...)` and `this(...)`.
-        void emitConstructorArgument(ast::ASTNode* argument, size_t index,
-                                     const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                     const std::unordered_map<std::string, std::string>& genericTypeBindings);
+        // The constructor of `classDef` that a call with these arguments runs,
+        // checked against them; `bindings` are the class's type arguments.
+        const runtimeTypes::klass::ConstructorDefinition* selectConstructor(
+            const runtimeTypes::klass::ClassDefinition& classDef,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::unordered_map<std::string, std::string>& bindings, const ast::SourceLocation& location);
+        // MYT-721: the arguments of a constructor, converted to its parameters'
+        // types (boxed, unboxed, widened); shared by `new`, `super(...)` and
+        // `this(...)`. Class and constructor are null when they are not known.
+        void emitConstructorArguments(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                      const runtimeTypes::klass::ClassDefinition* classDef,
+                                      const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                      const std::unordered_map<std::string, std::string>& bindings);
         // Selects and checks the constructor of `target` that `super(...)` or
         // `this(...)` calls and emits the arguments and the call.
         // `targetType` is the class as written ("Crate<Int>").
