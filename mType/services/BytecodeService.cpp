@@ -119,44 +119,30 @@ namespace services
         return warnings;
     }
 
-    std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runCompiledBytecode(
-        const std::string& bytecodeFile)
+    BytecodeProgram BytecodeService::readCompiled(const std::string& bytecodeFile)
     {
-        return runFromProgram(readProgram(bytecodeFile, &BytecodeProgram::deserialize));
+        return readProgram(bytecodeFile, &BytecodeProgram::deserialize);
     }
 
-    std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadCompiledBytecodeWithoutExecuting(
-        const std::string& bytecodeFile)
+    BytecodeProgram BytecodeService::readCompiledOrLibrary(const std::string& bytecodeFile)
     {
-        auto program = std::make_unique<BytecodeProgram>(readProgram(bytecodeFile, &readProgramOrLibrary));
-        registerDefinitions(*program);
-        completeDefinitions(*program, MissingParent::ACCEPT);
-
-        if (vm)
-        {
-            vm->setProgram(program.get());
-        }
-
-        if (scriptAPI)
-        {
-            scriptAPI->setBytecodeProgram(program.get());
-        }
-
-        return program;
+        return readProgram(bytecodeFile, &readProgramOrLibrary);
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runFromProgram(
-        vm::bytecode::BytecodeProgram program)
+        vm::bytecode::BytecodeProgram program, const std::function<void()>& loadLibraries)
     {
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
+        // In the order of a built executable: the program is loadedPrograms[0],
+        // a class both have is the program's, a parent may be a library's.
         registerDefinitions(*result);
-        completeDefinitions(*result, MissingParent::ACCEPT);
-
         if (vm)
         {
             vm->setProgram(result.get());
         }
+        if (loadLibraries) loadLibraries();
+        completeDefinitions(*result, MissingParent::ACCEPT);
         if (scriptAPI)
         {
             scriptAPI->setBytecodeProgram(result.get());
@@ -165,6 +151,7 @@ namespace services
         // Execute the bytecode (registers functions and runs top-level code).
         try
         {
+            if (loadLibraries && vm) vm->runStaticInitializersOfLibraries();
             BytecodeExecutor::executeProgram(vm, *result);
         }
         catch (...)

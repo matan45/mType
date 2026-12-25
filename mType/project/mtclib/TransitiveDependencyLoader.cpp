@@ -7,6 +7,7 @@
 #include "../../errors/UserException.hpp"
 #include "../../services/ParentRelinker.hpp"
 #include <cstddef>
+#include <filesystem>
 #include "MtcLibSerializer.hpp"
 #include "SharedDefinitions.hpp"
 #include <stdexcept>
@@ -64,11 +65,6 @@ namespace project::mtclib
             const auto& location = error->getLocation();
             return location.getFilename() == "<unknown>" ? message : message + " (at " + location.toString() + ")";
         }
-    }
-
-    TransitiveDependencyLoader::TransitiveDependencyLoader(const std::string& projectRoot)
-        : pathResolver(projectRoot)
-    {
     }
 
     void TransitiveDependencyLoader::addSearchPath(const std::string& path)
@@ -314,12 +310,18 @@ namespace project::mtclib
             return {libName, {}};
         }
 
+        // What it needs may stand beside it, or with the libraries of the
+        // program (MYT-757).
+        MtcPathResolver places = pathResolver;
+        if (programFolders && !lib.dependencies.empty()) places.addFirstSearchPaths(programFolders());
+        places.addFirstSearchPaths({std::filesystem::absolute(path).parent_path().string()});
+
         // Collect this library and all transitive dependencies
         std::unordered_map<std::string, MtcLibProgram> collected;
         collected[libName] = std::move(lib);
 
         for (const auto& dep : collected[libName].dependencies) {
-            collectDependencies(dep.name, dep.versionConstraint, collected, env);
+            collectDependencies(places, dep.name, dep.versionConstraint, collected, env);
         }
 
         // Load everything in topological order
@@ -345,7 +347,7 @@ namespace project::mtclib
             collected[libName] = std::move(lib);
 
             for (const auto& dep : collected[libName].dependencies) {
-                collectDependencies(dep.name, dep.versionConstraint, collected, env);
+                collectDependencies(pathResolver, dep.name, dep.versionConstraint, collected, env);
             }
         }
 
@@ -354,7 +356,20 @@ namespace project::mtclib
         }
     }
 
+    void TransitiveDependencyLoader::loadPrograms(std::vector<MtcLibProgram> libraries,
+                                                  vm::runtime::VirtualMachine& vm,
+                                                  const std::shared_ptr<environment::Environment>& env)
+    {
+        std::unordered_map<std::string, MtcLibProgram> collected;
+        for (auto& library : libraries) {
+            const std::string name = library.metadata.name;
+            if (!env->isLibraryLoaded(name)) collected.emplace(name, std::move(library));
+        }
+        if (!collected.empty()) (void)loadInOrder(collected, vm, env);
+    }
+
     void TransitiveDependencyLoader::collectDependencies(
+        const MtcPathResolver& places,
         const std::string& libraryName,
         const std::string& versionConstraint,
         std::unordered_map<std::string, MtcLibProgram>& collected,
@@ -367,17 +382,12 @@ namespace project::mtclib
 
         // Resolve path via MtcPathResolver
         auto libPath = versionConstraint.empty()
-            ? pathResolver.resolve(libraryName)
-            : pathResolver.resolve(libraryName, versionConstraint);
+            ? places.resolve(libraryName)
+            : places.resolve(libraryName, versionConstraint);
 
         if (!libPath) {
-            std::string searchedPaths;
-            for (const auto& sp : pathResolver.getSearchPaths()) {
-                if (!searchedPaths.empty()) searchedPaths += ", ";
-                searchedPaths += "'" + sp + "'";
-            }
             throw std::runtime_error(
-                "Transitive dependency '" + libraryName + "' not found. Searched: " + searchedPaths);
+                "Transitive dependency '" + libraryName + "' not found. Searched: " + places.describePlaces());
         }
 
         MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);
@@ -387,7 +397,7 @@ namespace project::mtclib
 
         // Recurse into transitive dependencies
         for (const auto& dep : collected[libraryName].dependencies) {
-            collectDependencies(dep.name, dep.versionConstraint, collected, env);
+            collectDependencies(places, dep.name, dep.versionConstraint, collected, env);
         }
     }
 

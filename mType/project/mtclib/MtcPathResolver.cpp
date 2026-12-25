@@ -7,18 +7,19 @@
 
 namespace project::mtclib
 {
-    MtcPathResolver::MtcPathResolver(const std::string& projectRoot)
+    MtcPathResolver::MtcPathResolver()
     {
-        initializeDefaultPaths(projectRoot);
+        addInstalledLibraries();
         loadMtcPathEnv();
     }
 
-    void MtcPathResolver::initializeDefaultPaths(const std::string& projectRoot)
+    MtcPathResolver::MtcPathResolver(const std::string& projectRoot) : MtcPathResolver()
     {
-        // Project-local libs directory
-        auto projectLibs = std::filesystem::path(projectRoot) / "libs";
-        searchPaths.push_back(projectLibs.string());
+        addFirstSearchPaths({(std::filesystem::path(projectRoot) / "libs").string()});
+    }
 
+    void MtcPathResolver::addInstalledLibraries()
+    {
         // User-level libs directory
 #ifdef _WIN32
         const char* home = std::getenv("USERPROFILE");
@@ -66,6 +67,40 @@ namespace project::mtclib
     void MtcPathResolver::addRegistryRoot(const std::string& path)
     {
         registryRoots.push_back(path);
+    }
+
+    void MtcPathResolver::addFirstSearchPaths(const std::vector<std::string>& paths)
+    {
+        searchPaths.insert(searchPaths.begin(), paths.begin(), paths.end());
+        cache.clear();
+    }
+
+    std::vector<std::string> MtcPathResolver::candidates(
+        const std::string& libraryName, const std::string& version) const
+    {
+        namespace fs = std::filesystem;
+        std::vector<fs::path> places;
+        for (const auto& folder : searchPaths) {
+            places.push_back(fs::path(folder) / (libraryName + "-" + version + ".mtcLib"));
+            places.push_back(fs::path(folder) / (libraryName + ".mtcLib"));
+        }
+        for (const auto& root : registryRoots) {
+            places.push_back(fs::path(root) / libraryName / version / (libraryName + ".mtcLib"));
+        }
+        std::vector<std::string> found;
+        for (const auto& place : places) {
+            std::error_code ignored;
+            if (fs::is_regular_file(place, ignored)) found.push_back(place.string());
+        }
+        return found;
+    }
+
+    std::string MtcPathResolver::describePlaces() const
+    {
+        std::string places;
+        for (const auto& folder : searchPaths) places += (places.empty() ? "'" : ", '") + folder + "'";
+        for (const auto& root : registryRoots) places += (places.empty() ? "'" : ", '") + root + "/<name>/<version>'";
+        return places;
     }
 
     std::optional<std::string> MtcPathResolver::resolve(const std::string& libraryName) const

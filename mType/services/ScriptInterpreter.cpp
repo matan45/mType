@@ -130,6 +130,7 @@ namespace services
             applyImportConfig(config->imports.searchPaths,
                               project::mergedAliases(*config),
                               config->projectRoot);
+            ambientProject = std::move(config);
             return true;
         }
         catch (const std::exception& e)
@@ -154,6 +155,15 @@ namespace services
         {
             throw errors::FileException("'" + filename + "' is a library, not a program: add it to a project with " +
                                         "<Package>, or load it with Library::load");
+        }
+
+        lookForLibrariesOf(filename);
+        if (Libraries packages = findPackages(); !packages.empty())
+        {
+            auto program = compileWithPackages(filename, packages);
+            runWithLibraries(std::move(program), std::move(packages));
+            cleanupUnusedInterfaces();
+            return;
         }
 
         try
@@ -215,7 +225,7 @@ namespace services
             importManager->allowDeclaredDirectories();
         }
 
-        importManager->setLibraryImports(LibraryImports{});
+        importManager->setLibraryImports(ambientProject ? libraryImports() : LibraryImports{});
 
         // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(filename).string();
@@ -329,6 +339,13 @@ namespace services
             if (scriptFileKindOf(filename) != ScriptFileKind::Source)
             {
                 loadCompiledBytecode(filename);
+                return;
+            }
+            lookForLibrariesOf(filename);
+            if (Libraries packages = findPackages(); !packages.empty())
+            {
+                auto program = compileWithPackages(filename, packages);
+                loadWithLibraries(std::move(program), std::move(packages));
                 return;
             }
 

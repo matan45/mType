@@ -92,6 +92,28 @@ A `<Package>` of a project is there as source or as a compiled library.
 
 In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the range in the project file. A library found must have a version the project asks for; the error names the file and both versions.
 
+### Running with packages
+
+Every way to run a program has its packages: a direct run, `--debug`, `--profile`, `--benchmark=<script.mt>` and a `.mtc`.
+
+A script that is run directly may use none of them. When one is missing, the run goes on without the project's packages after a warning on stderr; an `import lib` in the script is then an error.
+
+A `.mtc` lists the libraries it was compiled with by name and version, never by path. Running it looks for them in this order:
+
+1. the `libs` folder beside the `.mtc`
+2. when there is a `.mtproj` above the `.mtc`: the `libs` folder beside that project file, then its `<SearchPath>`s
+3. `~/.mtype/libs`
+4. the folders in `MTCPATH`
+5. `~/.mtype/registry/<name>/<version>/`
+
+The current folder is never searched.
+
+[`Library::load`](../stdlib/reflect.md) looks for the libraries that a library needs in the registry first, then in the folder of that library, then in the folders of the list above, also for a script that is run directly.
+
+The version must be the very one the program was compiled with. A library of another version is passed over, and the error for a missing one lists what was found and where. Another build of the same version is used, with a warning: `library 'Cells' (...) has changed since the program was compiled with it: build the program again`.
+
+To hand on a compiled program, copy the `.mtc` and a `libs` folder with the libraries it needs.
+
 ## Native Executables
 
 `--build --exe` embeds compiled bytecode into a launcher binary (`mtype-launcher`) and emits a single self-contained executable. End users run it without a separate mType install — the launcher is included in release archives.

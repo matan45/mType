@@ -198,15 +198,20 @@ namespace vm::runtime
         return next == loadedPrograms.end() ? nullptr : *next;
     }
 
-    void VirtualMachine::runStaticInitializersForLoadedPrograms()
+    void VirtualMachine::runStaticInitializersOfLibraries()
     {
-        // The libraries first, in the order they were loaded: dependencies
-        // before what needs them. Looked up again each time, as an initializer
-        // may load or unload libraries.
+        // In the order they were loaded: dependencies before what needs them.
+        // Looked up again each time, as an initializer may load or unload
+        // libraries.
         while (const auto* library = nextUninitializedLibrary())
         {
             runStaticInitializers(*library);
         }
+    }
+
+    void VirtualMachine::runStaticInitializersForLoadedPrograms()
+    {
+        runStaticInitializersOfLibraries();
         if (program)
         {
             runStaticInitializers(*program);

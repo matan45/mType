@@ -72,6 +72,71 @@ namespace tests::testSuite
             CommandLineProject projects;
         };
 
+        void checkEveryWayToRun()
+        {
+            const PackagedApp app("packages_run");
+            for (const std::string tier : {"", "--no-jit", "--jit-threshold=2 --osr-threshold=3"})
+            {
+                requireText(app.projects.mType(tier, "app/src/Main.mt"), kPrinted, "mType " + tier + " Main.mt");
+            }
+            requireText(app.projects.mType("--compile", "app/src/Main.mt"), "Successfully compiled", "mType --compile");
+            requireText(app.projects.mType("--build", "app/App.mtproj"), "Build succeeded", "mType --build");
+            for (const std::string file : {"app/src/Main.mtc", "app/build/src/Main.mtc"})
+            {
+                for (const std::string options : {"", "--no-jit", "--run-cached", "--jit-threshold=2 --osr-threshold=3"})
+                {
+                    requireText(app.projects.mType(options, file), kPrinted, "mType " + options + " " + file);
+                }
+            }
+        }
+
+        // The folder of the .mtc, with a libs beside it, is all a program needs.
+        void checkMovedProgram()
+        {
+            const PackagedApp app("packages_moved");
+            requireText(app.projects.mType("--build", "app/App.mtproj"), "Build succeeded", "mType --build");
+            fs::create_directories(app.projects.path("moved"));
+            fs::copy_file(app.projects.path("app/build/src/Main.mtc"), app.projects.path("moved/Main.mtc"));
+            const std::string missing = app.projects.mType("", "moved/Main.mtc");
+            requireText(missing, "Library 'Basis' 1.0.0, which the program was compiled with, was not found", "mType Main.mtc");
+            requireText(missing, "Put Basis.mtcLib into a 'libs' folder beside the program", "mType Main.mtc");
+            requireNoText(missing, "sum", "mType Main.mtc");
+
+            fs::copy(app.projects.path("app/libs"), app.projects.path("moved/libs"));
+            requireText(app.projects.mType("", "moved/Main.mtc"), kPrinted, "mType Main.mtc with libs");
+
+            app.projects.add("cells/src/Cells.mt", kCells + "class Added { }\n");
+            requireText(app.projects.mType("--build --lib", "cells/Cells.mtproj"), "Build succeeded", "mType --build --lib");
+            const auto replaceCells = [&app] {
+                fs::copy(app.projects.path("cells/build/Cells.mtcLib"), app.projects.path("moved/libs"),
+                         fs::copy_options::overwrite_existing);
+            };
+            replaceCells();
+            const std::string rebuilt = app.projects.mType("", "moved/Main.mtc");
+            requireText(rebuilt, "has changed since the program was compiled with it", "mType Main.mtc, another build");
+            requireText(rebuilt, kPrinted, "mType Main.mtc, another build");
+
+            app.projects.add("cells/Cells.mtproj", projectText("Cells", "2.0.0", package("Basis", "1.0.0")));
+            requireText(app.projects.mType("--build --lib", "cells/Cells.mtproj"), "Build succeeded", "mType --build --lib");
+            replaceCells();
+            const std::string other = app.projects.mType("", "moved/Main.mtc");
+            requireText(other, "Library 'Cells' 1.0.0, which the program was compiled with, was not found", "mType, 2.0.0");
+            requireText(other, "2.0.0", "mType Main.mtc, version 2.0.0");
+        }
+
+        void checkImportNames()
+        {
+            const PackagedApp app("packages_names");
+            app.projects.add("app/src/Main.mt", "\n  import lib \"Cell\";\nprint(1);\n");
+            for (const std::string options : {"", "--compile"})
+            {
+                const std::string output = app.projects.mType(options, "app/src/Main.mt");
+                requireText(output, "Cannot import library 'Cell'", "mType " + options);
+                requireText(output, "Main.mt:2:", "mType " + options);
+            }
+            requireText(app.projects.mType("--build", "app/App.mtproj"), "Cannot import library 'Cell'", "mType --build");
+        }
+
         void checkVersions()
         {
             const PackagedApp app("packages_versions", "2.0.0");
@@ -154,6 +219,9 @@ namespace tests::testSuite
         const auto add = [this](const std::string& name, void (*check)()) {
             addCallbackTest("MYT-757 " + name, "", [check](services::ScriptAPI&) { check(); });
         };
+        add("A script and its .mtc run with the packages of the project", checkEveryWayToRun);
+        add("A .mtc names the libraries it needs", checkMovedProgram);
+        add("import lib names a package of the project", checkImportNames);
         add("A package has the version the project asks for", checkVersions);
         add("The name of a project is a file name", checkProjectNames);
         add("A reflection object of an unloaded library raises IllegalStateException", checkKeptHandles);

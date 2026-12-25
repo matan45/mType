@@ -8,15 +8,21 @@ namespace project::mtclib
 {
     /**
      * Resolves library names to .mtcLib file paths.
-     * Search order: project libs dir, user libs dir, registry root, MTCPATH env var paths.
+     * Search order: the registry when a version is asked for, then the project
+     * libs dir, user libs dir, MTCPATH env var paths and the added paths.
+     * MYT-757: never the current folder, unless it is given.
      */
     class MtcPathResolver
     {
     public:
-        explicit MtcPathResolver(const std::string& projectRoot = ".");
+        // The places where libraries are installed, for every program.
+        MtcPathResolver();
+        // First the libs folder of a project.
+        explicit MtcPathResolver(const std::string& projectRoot);
 
         // Add a flat search path: <dir>/<name>.mtcLib or <dir>/<name>-<version>.mtcLib
         void addSearchPath(const std::string& path);
+        void addFirstSearchPaths(const std::vector<std::string>& paths);
 
         // Add a registry-style root: <root>/<name>/<version>/<name>.mtcLib
         void addRegistryRoot(const std::string& path);
@@ -26,6 +32,13 @@ namespace project::mtclib
 
         // Resolve with version constraint
         std::optional<std::string> resolve(const std::string& libraryName, const std::string& version) const;
+
+        // Every file that may be this version of the library, in the order of
+        // the search. A flat file can hold another version: read it.
+        std::vector<std::string> candidates(const std::string& libraryName, const std::string& version) const;
+
+        // Every place it looks in, for an error message.
+        std::string describePlaces() const;
 
         // Get all configured flat search paths
         const std::vector<std::string>& getSearchPaths() const { return searchPaths; }
@@ -38,7 +51,7 @@ namespace project::mtclib
         std::vector<std::string> registryRoots;
         mutable std::unordered_map<std::string, std::string> cache;
 
-        void initializeDefaultPaths(const std::string& projectRoot);
+        void addInstalledLibraries();
         void loadMtcPathEnv();
 
         std::optional<std::string> resolveInRegistry(
