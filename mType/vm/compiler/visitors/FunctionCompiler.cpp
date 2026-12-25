@@ -5,6 +5,7 @@
 #include "ExitIsolation.hpp"
 #include "FunctionCallHelper.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -227,11 +228,8 @@ namespace vm::compiler::visitors
 
         if (node->isGeneric())
         {
-            const auto& genericParams = node->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
+            registration::recordTypeParameters(node->getGenericTypeParameters(), metadata.genericTypeParameters,
+                                               metadata.genericTypeParameterBounds);
         }
 
         if (existingMetadata)

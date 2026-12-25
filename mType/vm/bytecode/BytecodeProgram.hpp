@@ -275,6 +275,9 @@ namespace vm::bytecode
             bool isNative = false;
             bool isAsync = false;
             std::vector<std::string> genericTypeParameters;
+            // MYT-752 (.mtc v23): bound strings of each type parameter, parallel
+            // to genericTypeParameters.
+            std::vector<std::vector<std::string>> genericTypeParameterBounds;
             std::vector<std::string> localVariableNames;
             ExceptionTable exceptionTable;
             std::vector<AnnotationData> annotations;

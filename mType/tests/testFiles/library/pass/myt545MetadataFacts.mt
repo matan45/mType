@@ -52,6 +52,9 @@ class Pair {
     public constructor(int a, int b) : super() { this.a = a; this.b = b; }
 }
 
+// MYT-752: a function's bounds.
+function <U extends Base, V> chosen(U item, V other): U { return item; }
+
 function probe(): int {
     Job job = new Job(3);
     Base chosen = job.pick<Base>(new Base(4));

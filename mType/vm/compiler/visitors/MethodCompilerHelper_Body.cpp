@@ -8,6 +8,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 #include "../registration/FunctionRegistrar.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include "../types/TypeNameValidator.hpp"
 
@@ -239,10 +240,8 @@ namespace vm::compiler::visitors
         if (node->isGeneric())
         {
             const auto& genericParams = node->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
+            registration::recordTypeParameters(genericParams, metadata.genericTypeParameters,
+                                               metadata.genericTypeParameterBounds);
             // MYT-602: same as the ClassRegistrar pre-registration this
             // overwrites. Statics only: an instance method's parameterTypes
             // start with `this`, and only FunctionCallNode calls (free and
