@@ -52,7 +52,11 @@ namespace vm::compiler::visitors
         // Null safety, with the class's type parameters bound: `T x` of a
         // `Holder<Apple?>` takes null (MYT-727).
         const std::string boundType = parameter.bind(parameter.type.toString());
-        if (!TypeConversionUtils::isNullableType(boundType) && ctx.typeInference.inferExpressionNullable(argument))
+        // MYT-749: an open `T` may stand for a type that takes null, so it is
+        // not judged here, as for a method parameter.
+        const bool takesNull = TypeConversionUtils::isNullableType(boundType) ||
+            isTypeParameterName(boundType, parameter.classTypeParameters);
+        if (!takesNull && ctx.typeInference.inferExpressionNullable(argument))
         {
             throw errors::TypeException(
                 "Cannot pass nullable value to non-nullable constructor parameter " +

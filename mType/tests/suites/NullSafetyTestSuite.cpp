@@ -382,7 +382,7 @@ namespace tests::testSuite
         for (const std::string fixture : {"narrowAfterAssignInIf", "narrowBothBranches", "narrowElseReturns",
                                           "narrowLoopExit", "narrowBreak", "narrowSwitch", "narrowMatch",
                                           "narrowTryCatchFinally", "narrowFieldPath", "narrowAssignInCondition",
-                                          "narrowShadowed", "narrowHotLoop"})
+                                          "narrowShadowed", "narrowHotLoop", "nullToTypeParameterConstructor"})
         {
             addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
         }
@@ -395,5 +395,7 @@ namespace tests::testSuite
             addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, "Cannot access field 'v' on nullable receiver");
         }
+        addTestFromFile("Null Flow Error: nullToBoundConstructor", errorPath + "nullToBoundConstructor.mt",
+                        TestType::ERROR_EXPECTED, "Cannot pass nullable value to non-nullable constructor parameter 1");
     }
 }
