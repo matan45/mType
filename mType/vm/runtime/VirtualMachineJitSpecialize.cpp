@@ -231,6 +231,7 @@ namespace vm::runtime
             pushCallFrame(std::move(frame));  // adopts pendingTypeArgs
             frameScope.pushed = true;
         }
+        if (!callStack.empty()) jitCtx.stackScopeBase = callStack.back().stackObjectScopeDepth;
 
         const size_t waitsBefore = waitsInPlace;
         ++jitNativeDepth;

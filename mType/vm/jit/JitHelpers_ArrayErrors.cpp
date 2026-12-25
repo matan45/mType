@@ -218,6 +218,11 @@ namespace vm::jit
         return storePending(ctx, [&] { vm::runtime::utils::throwUserValue(*ctx->vm, *exception); });
     }
 
+    int64_t jit_rethrow_value(JitContext* ctx, const value::Value* exception)
+    {
+        return storePending(ctx, [&] { vm::runtime::utils::rethrowUserValue(*ctx->vm, *exception); });
+    }
+
     void jit_reject_async(JitContext* ctx)
     {
         if (!ctx->pendingException) return;

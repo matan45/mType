@@ -218,16 +218,15 @@ namespace vm::jit
         bool endsPath(OpCode opcode)
         {
             return opcode == OpCode::JUMP || opcode == OpCode::JUMP_BACK || opcode == OpCode::RETURN ||
-                   opcode == OpCode::RETURN_VALUE || opcode == OpCode::THROW;
+                   opcode == OpCode::RETURN_VALUE || opcode == OpCode::THROW || opcode == OpCode::RETHROW;
         }
 
         // Which instructions of [startOffset, endOffset) a path from `entry`
         // leads to; the emitters emit exactly these.
-        std::vector<bool> reachableFrom(const bytecode::BytecodeProgram& program, size_t entry,
+        std::vector<bool> reachableFrom(const bytecode::BytecodeProgram& program, std::vector<size_t> open,
                                         size_t startOffset, size_t endOffset)
         {
             std::vector<bool> reached(endOffset - startOffset, false);
-            std::vector<size_t> open{entry};
             while (!open.empty())
             {
                 size_t ip = open.back();
@@ -324,10 +323,37 @@ namespace vm::jit
             refuseInconsistentJoin(s);
     }
 
-    std::unordered_set<size_t> collectBackwardTargets(
-        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset)
+    void noteHandlerEntry(JitEmissionState& s, size_t handler)
     {
-        const auto reached = reachableFrom(program, entry, startOffset, endOffset);
+        if (s.compileFailed) return;
+        std::unordered_map<size_t, SlotType> locals;
+        for (const auto& [slot, type] : s.localTypes)
+        {
+            if (slot < s.localCount) locals.emplace(slot, type);
+        }
+        const auto [it, first] = s.pendingJoins.try_emplace(JoinKey{0, handler});
+        if (first)
+            it->second = {1, {SlotType::BOXED}, std::move(locals), false};
+        else
+            mergeLocals(s, it->second.localTypes, locals);
+        if (s.joinFacts) s.joinFacts->enteredHandlers.insert(handler);
+    }
+
+    void finishHandlers(JitEmissionState& s, size_t entry, size_t startOffset, size_t endOffset)
+    {
+        if (!s.joinFacts || s.joinFacts->enteredHandlers.empty()) return;
+        if (collectBackwardTargets(s.program, entry, startOffset, endOffset, s.joinFacts->enteredHandlers)
+            != s.backwardTargets)
+            s.joinFacts->changed = true;
+    }
+
+    std::unordered_set<size_t> collectBackwardTargets(
+        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset,
+        const std::set<size_t>& handlers)
+    {
+        std::vector<size_t> entries(handlers.begin(), handlers.end());
+        entries.push_back(entry);
+        const auto reached = reachableFrom(program, std::move(entries), startOffset, endOffset);
         std::unordered_set<size_t> targets;
         for (size_t ip = startOffset; ip < endOffset; ++ip)
         {

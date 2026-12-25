@@ -1,0 +1,11 @@
+:14:13
+  at Tank::drain/int (:23:24)
+  at pour/Tank,int (:31:23)
+  at traceOf/int (:81:29)
+  at __script_main__ ()
+:14:13
+  at Tank::drain/int (:23:24)
+  at pour/Tank,int (:44:35)
+  at rethrown/int (:82:31)
+  at __script_main__ ()
+400

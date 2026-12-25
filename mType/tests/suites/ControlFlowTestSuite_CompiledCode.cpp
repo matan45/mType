@@ -59,11 +59,16 @@ namespace tests::testSuite
         // MYT-754: exceptions in compiled code.
         const std::vector<ShapeProgram> kExceptions = {
             {"A Call That Throws", "jitThrowFromCalledCode", {"step/Counter,int", "half/int", "descend/int"}, 0},
+            {"Try Statements", "jitTryCatchFinally",
+             {"whichCatch/int", "operandsBefore/int,int", "firstAndLast/int", "throwInFinally/int", "returnInFinally/int",
+              "breakInFinally/int", "emptyFinally/int", "throwInCatch/int", "objects/int,int", "methods/int", "deep/int"}, 0},
+            {"Loops Around And Inside A Try", "jitTryInLoops", {}, 5},
+            {"Stack Traces Of Caught Exceptions", "jitTryStackTraces", {"traceOf/int", "rethrown/int"}, 0},
         };
 
         // Fixtures other suites compare the output of, with the code each is
-        // about. Their other loops hold a `try`, or share a frame with lambdas,
-        // and stay in the interpreter.
+        // about. Their other loops share a frame with lambdas and stay in the
+        // interpreter.
         const std::string kFixtures = "mType/tests/testFiles/";
         const std::vector<ShapeProgram> kOfOtherSuites = {
             {"Lambda Calls By Name", "lambda/pass/myt745LambdaCallByName", {"run/Op,Op,Named,int"}, 1},
@@ -189,6 +194,42 @@ namespace tests::testSuite
         }
     }
 
+    namespace
+    {
+        // A runtime error is not an exception: it passes `catch` and `finally`,
+        // in compiled code too.
+        void checkRuntimeErrorInTry(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jittry");
+            loadWithLibraries(interp, projects.program(
+                "import * from \"exceptions/Exception.mt\";\n"
+                "class App {\n"
+                "  public static int handled = 0;\n"
+                "  public static function divide(int a, int b): int {\n"
+                "    try { return a / b; }\n"
+                "    catch (Exception e) { App::handled = App::handled + 1000000; return 0; }\n"
+                "    finally { App::handled = App::handled + 1; }\n  }\n"
+                "  public static function run(int n): int {\n"
+                "    for (int i = App::handled; i < n; i++) { divide(i, 1); }\n"
+                "    return App::handled;\n  }\n}\n"), {});
+            requireCall(interp, "App", 2000);
+            bool failed = false;
+            try
+            {
+                interp.callStaticMethod("App", "divide", {value::Value(int64_t{1}), value::Value(int64_t{0})});
+            }
+            catch (const std::exception& e)
+            {
+                failed = std::string(e.what()).find("ivision by zero") != std::string::npos;
+            }
+            require(failed, "a division by zero should leave the try statement");
+            requireCall(interp, "App", 2000);
+            const auto vm = interp.getVM();
+            require(!vm->isJitEnabled() || vm->getJitCodeCache()->contains(vm->getProgram()->id(), "App::divide/int,int$static"),
+                    "App::divide should be compiled");
+        }
+    }
+
     void ControlFlowTestSuite::addCompiledCodeTests()
     {
         addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
@@ -219,6 +260,7 @@ namespace tests::testSuite
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
         }
         addOutputVerificationTest("MYT-754 Objects On The Frame Over A Compiled Call", passPath + "jitStackScopesOverCall.mt");
+        addInterpreterCallbackTest("MYT-754 A Runtime Error Passes A Compiled Try", "", checkRuntimeErrorInTry);
         for (const auto& shape : kOfOtherSuites)
         {
             const std::string path = kFixtures + shape.file + ".mt";

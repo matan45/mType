@@ -163,6 +163,11 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::VALUE_TO_OBJECT),  // MYT-631
             static_cast<uint8_t>(OpCode::CREATE_PROMISE),
             static_cast<uint8_t>(OpCode::THROW),
+            static_cast<uint8_t>(OpCode::RETHROW),
+            static_cast<uint8_t>(OpCode::TRY_BEGIN),
+            static_cast<uint8_t>(OpCode::TRY_END),
+            static_cast<uint8_t>(OpCode::CATCH),
+            static_cast<uint8_t>(OpCode::FINALLY),
             static_cast<uint8_t>(OpCode::OBJECT_TO_VALUE_CREATE_PROMISE),
             static_cast<uint8_t>(OpCode::CREATE_PROMISE_RETURN_VALUE),
             static_cast<uint8_t>(OpCode::AWAIT),

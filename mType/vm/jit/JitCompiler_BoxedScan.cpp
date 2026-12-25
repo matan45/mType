@@ -190,6 +190,8 @@ namespace vm::jit
                 case OpCode::INVOKE_STRING_EQUALS: case OpCode::INVOKE_STRING_IS_EMPTY:
                 // Its operand is an object or null.
                 case OpCode::JUMP_IF_NULL:
+                // An exception is an operand and a local.
+                case OpCode::TRY_BEGIN: case OpCode::CATCH: case OpCode::FINALLY: case OpCode::RETHROW:
                     return true;
                 default: break;
             }

@@ -20,7 +20,7 @@ namespace vm::jit
     // after the codegen loop with a state-independent cleanup epilogue, so
     // the caller (or OSRManager, which rethrows before any write-back) sees
     // the pending exception on return.
-    asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)
+    asmjit::Label exceptionLeaveLabel(JitEmissionState& s)
     {
         if (!s.hasAwaitDeoptExit)
         {
@@ -28,6 +28,12 @@ namespace vm::jit
             s.hasAwaitDeoptExit = true;
         }
         return s.functionDeoptExitLabel;
+    }
+
+    asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)
+    {
+        if (const auto pad = s.handlerPads.padFor(s)) return *pad;
+        return exceptionLeaveLabel(s);
     }
 
     void emitStatusExit(JitEmissionState& s, Gp status)
@@ -79,6 +85,30 @@ namespace vm::jit
         cc.jmp(pendingExceptionExitLabel(s));
         // The interpreter pops the exception; keep the emitter's model in step
         // for the (unreachable from here) code that follows.
+        popType(s);
+        s.stackDepth--;
+        s.unreachable = true;
+        return true;
+    }
+
+    bool emitRethrowOp(JitEmissionState& s)
+    {
+        if (!s.usesBoxedTypes || !isBoxedSlotType(topType(s)))
+        {
+            s.compileFailed = true;
+            return true;
+        }
+        auto& cc = s.cc;
+        flushAllHints(s);
+        Gp addr = cc.new_gp64();
+        cc.lea(addr, Mem(s.boxedBase,
+                         static_cast<int32_t>((s.stackDepth - 1) * JitEmissionState::VALUE_SIZE)));
+        InvokeNode* inv = nullptr;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_rethrow_value),
+                  FuncSignature::build<int64_t, JitContext*, const value::Value*>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, addr);
+        cc.jmp(pendingExceptionExitLabel(s));
         popType(s);
         s.stackDepth--;
         s.unreachable = true;
