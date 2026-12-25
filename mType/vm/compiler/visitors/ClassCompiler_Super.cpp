@@ -52,6 +52,10 @@ namespace vm::compiler::visitors
             }
             constructor = overload::ConstructorSelector(ctx, *paramValidator).select(
                 *target, arguments, bindings, typeParameters, node->getLocation());
+            if (constructor)
+            {
+                validateConstructorAccess(target->getName(), *constructor, node->getLocation());
+            }
         }
         for (size_t i = 0; i < arguments.size(); ++i)
         {

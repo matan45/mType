@@ -178,8 +178,9 @@ namespace vm::compiler::visitors
         }
     }
 
-    void ClassCompiler::validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
-                                                  const runtimeTypes::klass::ConstructorDefinition& constructor)
+    void ClassCompiler::validateConstructorAccess(const std::string& baseClassName,
+                                                  const runtimeTypes::klass::ConstructorDefinition& constructor,
+                                                  const ast::SourceLocation& location)
     {
         const ast::AccessModifier access = constructor.getAccessModifier();
         if (access == ast::AccessModifier::PUBLIC)
@@ -197,7 +198,7 @@ namespace vm::compiler::visitors
             subclass = callerDef && callerDef->isSubclassOf(baseClassName);
         }
         vm::runtime::validation::AccessContext accessContext(caller, baseClassName, sameClass, subclass,
-                                                             false, node->getLocation());
+                                                             false, location);
         vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, accessContext);
     }
 
@@ -249,7 +250,7 @@ namespace vm::compiler::visitors
             matchingConstructor = overload::ConstructorSelector(ctx, *paramValidator).select(
                 *classDef, arguments, genericTypeBindings, classTypeParameters, node->getLocation());
             if (matchingConstructor) {
-                validateConstructorAccess(node, baseClassName, *matchingConstructor);
+                validateConstructorAccess(baseClassName, *matchingConstructor, node->getLocation());
             }
         }
 

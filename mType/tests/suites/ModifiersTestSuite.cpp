@@ -1,4 +1,7 @@
 #include "ModifiersTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -127,5 +130,20 @@ namespace tests::testSuite
                         errorPath + "myt623ProtectedOverrideFromSibling.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access protected method 'secret' of class 'Left' from class 'Right'");
+
+        // === MYT-751: the constructor of the parent that a class cannot use ===
+        addOutputVerificationTest("MYT-751 Constructors Of The Parent",
+                        passPath + "myt751ParentConstructorAccess.mt");
+        addMtcRoundTripTest("MYT-751 Constructors Of The Parent (.mtc)",
+                        passPath + "myt751ParentConstructorAccess.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt751PrivateParentConstructor", "every constructor of 'Base' is private"},
+                 {"myt751PrivateParentNoConstructor", "every constructor of 'Base' is private"},
+                 {"myt751PrivateParentWithoutArguments", "the constructor of 'Base' without parameters is private"},
+                 {"myt751PrivateParentOverload", "Cannot access private constructor"}})
+        {
+            addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

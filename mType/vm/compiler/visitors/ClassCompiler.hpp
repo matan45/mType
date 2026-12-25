@@ -95,8 +95,9 @@ namespace vm::compiler::visitors
         // same rule the runtime applies (ObjectInstanceHelper_New), checked
         // at compile time so an inaccessible `new` fails even when it never
         // runs. Throws AccessViolationException.
-        void validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
-                                       const runtimeTypes::klass::ConstructorDefinition& constructor);
+        void validateConstructorAccess(const std::string& baseClassName,
+                                       const runtimeTypes::klass::ConstructorDefinition& constructor,
+                                       const ast::SourceLocation& location);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
