@@ -73,7 +73,7 @@ namespace vm::runtime
                 return;
             }
 
-            throwNotAnArray(arrayVal, "ARRAY_GET");
+            throwNotAnArray(arrayVal);
         }
 
         // MYT-749: ARRAY_GET with an operand, the element type: the element must have been set.
@@ -98,7 +98,7 @@ namespace vm::runtime
                 return;
             }
 
-            throwNotAnArray(arrayVal, "ARRAY_SET");
+            throwNotAnArray(arrayVal);
         }
 
         inline void handleArrayLength() {
@@ -123,7 +123,7 @@ namespace vm::runtime
                 return;
             }
 
-            throwNotAnArray(arrayVal, "ARRAY_LENGTH");
+            throwNotAnArray(arrayVal);
         }
 
         // MYT-146: shared multi-dim factory usable from the interpreter executor
@@ -145,7 +145,7 @@ namespace vm::runtime
 
             // Pop array from stack
             value::Value arrayVal = context.stackManager->pop();
-            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal, bytecode::getOpCodeName(instr.opcode));
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal);
             const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
@@ -174,7 +174,7 @@ namespace vm::runtime
             value::Value indexVal = context.stackManager->pop();
             int64_t index = value::asInt(indexVal);
             value::Value arrayVal = context.stackManager->pop();
-            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal, bytecode::getOpCodeName(instr.opcode));
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal);
             const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
@@ -218,7 +218,7 @@ namespace vm::runtime
                 context.stackManager->push(static_cast<int64_t>(array->size()));
                 return;
             }
-            throwNotAnArray(arrayVal, "ARRAY_LENGTH_LOCAL");
+            throwNotAnArray(arrayVal);
         }
 
     private:
@@ -231,10 +231,12 @@ namespace vm::runtime
         void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const;
 
         // The errors of an instruction whose array, or whose element, is null
-        // (NullPointerException) or something else that has no such member.
-        [[noreturn]] void throwNotAnArray(const value::Value& receiver, const std::string& opName) const;
+        // (NullPointerException) or something else that has no such member (a
+        // ClassCastException for the array).
+        [[noreturn]] void throwNotAnArray(const value::Value& receiver) const;
         [[noreturn]] void throwNoElementField(const value::Value& element, const std::string& fieldName,
                                               bool isSet) const;
+        [[noreturn]] void throwRowStore() const;
 
         // Inlined helpers for the hot GET/SET dispatch paths.
         inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index) {
@@ -277,9 +279,7 @@ namespace vm::runtime
             if (flatArray->getRank() == 1) {
                 flatArray->set(static_cast<size_t>(index), valueToSet);
             } else {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set element in multi-dimensional FlatMultiArray with single index");
+                throwRowStore();
             }
         }
 
@@ -290,9 +290,7 @@ namespace vm::runtime
                 std::vector<size_t> indices = {static_cast<size_t>(index)};
                 sparseArray->set(indices, valueToSet);
             } else {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set element in multi-dimensional SparseMultiArray with single index");
+                throwRowStore();
             }
         }
     };
