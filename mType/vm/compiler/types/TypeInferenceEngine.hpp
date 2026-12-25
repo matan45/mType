@@ -10,6 +10,7 @@
 #include "../variables/GlobalVariableRegistry.hpp"
 #include "../../../token/TokenType.hpp"
 #include "ConditionalType.hpp"
+#include "ExpectedTypeContext.hpp"
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
 #include <functional>
@@ -125,12 +126,13 @@ namespace vm::compiler::types
 
         // MYT-611: the parameter types of the interface method a call on
         // `receiverType` names (declared by that interface or one it
-        // extends), seen through the receiver's type arguments: `T` of
-        // Consumer<T>.accept is `Num` on a Consumer<Num>. An entry is ""
-        // when the type still names a type parameter. nullopt when the
-        // receiver is not an interface or has no such method.
+        // extends), seen through the type arguments of the receiver and of
+        // the call: `T` of Consumer<T>.accept is `Num` on a Consumer<Num>. An
+        // entry is "" when they leave a type parameter of it open. nullopt
+        // when the receiver is not an interface or has no such method.
         std::optional<std::vector<std::string>> interfaceMethodParameterTypeNames(
-            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+            const std::string& receiverType, const std::string& methodName, size_t argCount,
+            const std::vector<std::string>& typeArguments = {}) const;
 
         // MYT-613: the signature of the class method a resolved call name
         // stands for ("Holder::put/Box", "Holder::make$static"), as function
@@ -167,19 +169,16 @@ namespace vm::compiler::types
         // binds to a nullable type (`T item` of a `Sink<Apple?>`). Empty when
         // the receiver is not an interface or has no such method.
         std::vector<bool> interfaceMethodParametersTakeNull(
-            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+            const std::string& receiverType, const std::string& methodName, size_t argCount,
+            const std::vector<std::string>& typeArguments = {}) const;
 
-        // MYT-614: the type each argument of that same call is expected to
-        // have, for the call site (boxing, widening, lambda and array-literal
-        // target types). A method the receiver's own interface declares keeps
-        // its declared type; the call site resolves it with the receiver's
-        // bindings, as it always did. A method of an extended interface is
-        // seen through the receiver (`T` of Collection<T>.add is `Int` on a
-        // List<Int>), or is "" when that leaves a type parameter: the name
-        // belongs to the parent interface and must not meet the receiver's
-        // own bindings. nullopt as above.
-        std::optional<std::vector<std::string>> interfaceMethodExpectedParameterTypes(
-            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+        // MYT-614: what that same call expects of each argument, for the call
+        // site (boxing, widening, lambda and array-literal target types), seen
+        // through the receiver: `T` of Collection<T>.add is `Int` on a
+        // List<Int>. nullopt as above.
+        std::optional<std::vector<ExpectedParameter>> interfaceMethodExpectedParameterTypes(
+            const std::string& receiverType, const std::string& methodName, size_t argCount,
+            const std::vector<std::string>& typeArguments) const;
 
         // MYT-614: the parameter counts `methodName` is declared with by the
         // interface `receiverType` names or one it extends, ascending. Empty
@@ -210,6 +209,7 @@ namespace vm::compiler::types
         // Knows what is assignable, and the type parameters where the code
         // being compiled stands.
         void setTypeValidator(const TypeValidator* validator);
+        const TypeValidator* getTypeValidator() const { return typeValidator; }
 
         // The types found while an expression was compiled (CompilerContext::resolvedTypes).
         void setResolvedTypes(const std::unordered_map<const ast::ASTNode*, std::string>* types);
@@ -241,6 +241,8 @@ namespace vm::compiler::types
             std::string type;
             std::string ownerType;
             std::vector<std::string> typeParameters;
+            // Of a method with type parameters, without `this`.
+            std::vector<std::string> parameterTypes = {};
         };
         // The type of a member in the names of the code that uses it: "T" on a
         // Bx<Num> is "Num", also for a member inherited from Bx<Num> (MYT-603),
@@ -252,6 +254,14 @@ namespace vm::compiler::types
                                                     const std::vector<std::string>& typeArguments) const;
         // `this` in a generic class is a "Bx<T>", although it is spelled "Bx".
         std::string withOwnTypeArguments(const std::string& receiverType) const;
+
+        // MYT-752: the generic method of a class that the call names, in the
+        // names of the caller, to infer its type arguments from. nullopt for
+        // any other method, and for one of several with its name: which of them
+        // runs may depend on the type arguments. A type parameter with the name
+        // of one of the caller's in the receiver's type gets another name.
+        std::optional<bytecode::BytecodeProgram::FunctionMetadata> genericMethodSignature(
+            ast::MethodCallNode* methodCall, const std::string& receiver) const;
 
     private:
         // The same as a value type, and as a class or array name ("" for a primitive).
@@ -333,7 +343,11 @@ namespace vm::compiler::types
                                        const bytecode::BytecodeProgram::FunctionMetadata& function) const;
         // In the order of its type parameters; none when one is not known.
         std::vector<std::string> inferredTypeArguments(
-            ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location) const;
+        // The written ones, or the inferred ones.
+        std::vector<std::string> typeArgumentsOf(ast::MethodCallNode* methodCall, const DeclaredMember& method,
+                                                 const std::string& receiver) const;
 
         // Resolves a "Class::FIELD" scope-qualified name to its static field
         // definition. Returns nullptr when varName is not qualified, names an
@@ -463,7 +477,8 @@ namespace vm::compiler::types
         // A parameter of that method seen through the receiver; "" when it is
         // not known.
         std::string interfaceParameterType(const InterfaceMethod& method, const std::string& receiver,
-                                           const ::types::UnifiedTypePtr& declared) const;
+                                           const ::types::UnifiedTypePtr& declared,
+                                           const std::vector<std::string>& typeArguments) const;
         // The interface `receiver` names, then every interface it extends
         // (each once), in the order a method is looked up. Empty when
         // `receiver` is not an interface.

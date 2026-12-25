@@ -1,7 +1,7 @@
 import * from "../../lib/primitives/String.mt";
 
-// Test: Error - Missing type arguments for generic method
-// Expected error: Generic method requires explicit type arguments (Phase 1)
+// MYT-752: a generic method takes its type arguments from the arguments, as a
+// function does. This was an error ("requires explicit type arguments").
 
 class Container {
     public function <T> identity(T value): T {
@@ -12,10 +12,8 @@ class Container {
 function main(): void {
     Container container = new Container();
 
-    // ERROR: Missing type arguments - should be identity<String>(...)
     String result = container.identity(new String("hello"));
-
-    print("This should not execute");
+    print(result.getValue());
 }
 
 main();

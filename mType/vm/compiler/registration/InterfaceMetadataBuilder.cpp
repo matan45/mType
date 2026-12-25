@@ -1,5 +1,6 @@
 #include "InterfaceMetadataBuilder.hpp"
 #include "AnnotationRetention.hpp"
+#include "TypeParameterFacts.hpp"
 #include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
 #include "../../../types/RecordedType.hpp"
@@ -37,10 +38,8 @@ namespace vm::compiler::registration
             }
 
             // MYT-545 (.mtc v19): bounds beside the type-parameter names.
-            for (const auto& param : funcNode.getGenericTypeParameters()) {
-                sig.genericTypeParameters.push_back(param.name);
-                sig.genericTypeParameterBounds.push_back(param.constraints);
-            }
+            recordTypeParameters(funcNode.getGenericTypeParameters(), sig.genericTypeParameters,
+                                 sig.genericTypeParameterBounds);
 
             // MYT-651 (.mtc v20): async, the retained method annotations and
             // each parameter's (SOURCE retention dropped, as for class methods).

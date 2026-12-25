@@ -1,9 +1,8 @@
 // MYT-602 (1): array arguments that fit keep compiling: the exact element
 // type, a primitive array, an array literal of `new` elements for a
 // supertype parameter (MYT-137 target-typed literal), a `T[]` parameter of
-// a generic function, a T[] to T[][]-shaped parameter, an array passed
-// to a plain Object parameter (MYT-281), and a `U[]` whose element is a type
-// parameter (lenient, like a MYT-600 generic argument).
+// a generic function, a T[] to T[][]-shaped parameter, and an array passed
+// to a plain Object parameter (MYT-281).
 
 class Animal {
     public constructor() {}
@@ -22,8 +21,6 @@ function sumInts(int[] xs): int {
 function <T> firstOf(T[] xs): T { return xs[0]; }
 function <T> rows(T[] xs): int { return xs.length; }
 function anything(Object o): bool { return o != null; }
-function sizeOf(Object[] xs): int { return xs.length; }
-function <U> countAll(U[] xs): int { return sizeOf(xs); }
 
 class Sink {
     public constructor() {}
@@ -43,8 +40,6 @@ print(firstOf<Dog>(dogs) isClassOf Dog);
 print(rows<Dog[]>(grid));
 print(anything(nums));
 print(new Sink().take(animals));
-Object[] objects = new Object[4];
-print(countAll<Object>(objects));
 
 // Expected output:
 // 2
@@ -54,4 +49,3 @@ print(countAll<Object>(objects));
 // 3
 // true
 // 2
-// 4

@@ -165,7 +165,7 @@ namespace tests::testSuite
         addTestFromFile("Stream Null Mapper Function",
                        errorPath + "streamNullMapper.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.map: mapper cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'map'");
 
         addTestFromFile("Stream Null Consumer",
                        errorPath + "streamNullConsumer.mt",

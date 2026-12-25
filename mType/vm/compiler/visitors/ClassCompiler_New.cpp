@@ -12,24 +12,19 @@
 #include "../../../errors/AccessViolationException.hpp"
 #include "../../runtime/validation/AccessValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
     namespace
     {
-        // MYT-606: the declared type of constructor parameter `i` ("Animal[]"),
-        // with the class's type arguments substituted; "" when unknown.
-        std::string declaredParameterType(const runtimeTypes::klass::ConstructorDefinition* constructor, size_t i,
-                                          const std::unordered_map<std::string, std::string>& bindings)
+        std::unordered_set<std::string> typeParametersOf(const runtimeTypes::klass::ClassDefinition& classDef)
         {
-            if (!constructor || i >= constructor->getParameterCount())
+            std::unordered_set<std::string> names;
+            for (const auto& parameter : classDef.getGenericParameters())
             {
-                return "";
+                names.insert(parameter.name);
             }
-            const std::string declared = ::types::TypeConversionUtils::getTypeDisplayName(
-                constructor->getParametersWithTypes()[i].second);
-            return bindings.empty() ? declared : ::types::TypeSubstitutionService().resolveGenericType(declared, bindings);
+            return names;
         }
     }
 
@@ -128,28 +123,37 @@ namespace vm::compiler::visitors
         return typeArguments;
     }
 
-    void ClassCompiler::emitConstructorArgument(ast::ASTNode* argument, size_t index,
-                                                const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                                const std::unordered_map<std::string, std::string>& genericTypeBindings)
+    const runtimeTypes::klass::ConstructorDefinition* ClassCompiler::selectConstructor(
+        const runtimeTypes::klass::ClassDefinition& classDef,
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::unordered_map<std::string, std::string>& bindings, const ast::SourceLocation& location)
     {
-        TypedArgumentCompiler::compileOne(ctx, argument, declaredParameterType(constructor, index, genericTypeBindings));
+        return overload::ConstructorSelector(ctx, *paramValidator).select(
+            classDef, arguments, bindings, openTypeParameters(typeParametersOf(classDef), bindings), location);
+    }
+
+    void ClassCompiler::emitConstructorArguments(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                                 const runtimeTypes::klass::ClassDefinition* classDef,
+                                                 const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                                 const std::unordered_map<std::string, std::string>& bindings)
+    {
+        std::vector<types::ExpectedParameter> parameters;
+        if (classDef && constructor)
+        {
+            const auto typeParameters = typeParametersOf(*classDef);
+            for (const auto& [name, type] : constructor->getParametersWithTypes())
+            {
+                parameters.push_back(expectedParameter(::types::TypeConversionUtils::getTypeDisplayName(type),
+                                                       typeParameters, bindings));
+            }
+        }
+        TypedArgumentCompiler::compile(ctx, arguments, parameters);
     }
 
     void ClassCompiler::emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                               const runtimeTypes::klass::ConstructorDefinition* constructor,
                                               const std::unordered_map<std::string, std::string>& genericTypeBindings)
     {
-        const auto& arguments = node->getArguments();
-        for (size_t i = 0; i < arguments.size(); ++i)
-        {
-            emitConstructorArgument(arguments[i].get(), i, constructor, genericTypeBindings);
-        }
-
-        // Store the FULL class name including generics (e.g., "Box<Int>"),
-        // without a nested `?`: `Box<Int?>` is no other type at run time.
-        size_t classNameIndex = ctx.program.getConstantPool().addString(
-            ::types::TypeConversionUtils::eraseNullableArguments(fullClassName));
-
         std::string baseClassName = fullClassName;
         size_t genStart = fullClassName.find('<');
         if (genStart != std::string::npos) {
@@ -157,6 +161,14 @@ namespace vm::compiler::visitors
         }
         auto classDef = ctx.env->findClass(baseClassName);
         bool isValueClass = classDef && classDef->isValueClass();
+
+        const auto& arguments = node->getArguments();
+        emitConstructorArguments(arguments, classDef.get(), constructor, genericTypeBindings);
+
+        // Store the FULL class name including generics (e.g., "Box<Int>"),
+        // without a nested `?`: `Box<Int?>` is no other type at run time.
+        size_t classNameIndex = ctx.program.getConstantPool().addString(
+            markTypeParameters(ctx, ::types::TypeConversionUtils::eraseNullableArguments(fullClassName)));
 
         std::vector<uint64_t> operands{classNameIndex, arguments.size()};
         if (classDef)
@@ -237,18 +249,12 @@ namespace vm::compiler::visitors
 
             // Build generic type bindings map (e.g., {T -> Int}) for parameter validation.
             const auto& genericParams = classDef->getGenericParameters();
-            std::unordered_set<std::string> classTypeParameters;
-            for (size_t i = 0; i < genericParams.size(); ++i)
+            for (size_t i = 0; i < genericParams.size() && i < typeArguments.size(); ++i)
             {
-                classTypeParameters.insert(genericParams[i].name);
-                if (i < typeArguments.size())
-                {
-                    genericTypeBindings[genericParams[i].name] = typeArguments[i];
-                }
+                genericTypeBindings[genericParams[i].name] = typeArguments[i];
             }
 
-            matchingConstructor = overload::ConstructorSelector(ctx, *paramValidator).select(
-                *classDef, arguments, genericTypeBindings, classTypeParameters, node->getLocation());
+            matchingConstructor = selectConstructor(*classDef, arguments, genericTypeBindings, node->getLocation());
             if (matchingConstructor) {
                 validateConstructorAccess(baseClassName, *matchingConstructor, node->getLocation());
             }

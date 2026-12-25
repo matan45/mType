@@ -7,11 +7,14 @@
 #include "../../constants/StdlibContract.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../types/TypeConversionUtils.hpp"
+#include "../../types/TypeDescriptors.hpp"
 #include "../../value/NativeArray.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/executors/TypeExecutor.hpp"
+#include "../../vm/runtime/utils/UnknownTypeArgument.hpp"
 #include "../../vm/runtime/utils/UnloadedClass.hpp"
 
 namespace reflection
@@ -25,12 +28,12 @@ namespace reflection
 
         // A closed generic instance resolves by its full name, as
         // Class::forName("Box<Int>") does, so both give the same mirror;
-        // anything else by its own definition (no name lookup: a class of
-        // the same name in another program is another class).
+        // anything else, a "Box<*>" too, by its own definition (no name lookup:
+        // a class of the same name in another program is another class).
         int64_t classHandleOf(ReflectionContext& context, const EnvPtr& env, const ClassDefPtr& classDef,
                               const std::string& fullName)
         {
-            if (fullName.find('<') != std::string::npos)
+            if (fullName.find('<') != std::string::npos && !vm::runtime::utils::namesUnknownArgument(fullName))
             {
                 return TypeMirrorFactory::forName(context, env, fullName);
             }
@@ -87,6 +90,24 @@ namespace reflection
             return TypeMirrorFactory::forName(context, env, primitiveName);
         }
 
+        // What is known of an array type: an Object[] for "*[]", a Box[] for
+        // "Box<*>[]".
+        std::string knownArrayName(const std::string& arrayType)
+        {
+            if (!vm::runtime::utils::namesUnknownArgument(arrayType))
+            {
+                return arrayType;
+            }
+            const auto [element, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(arrayType);
+            std::string name = element == vm::runtime::utils::UNKNOWN_TYPE_ARGUMENT
+                                   ? "Object" : ::types::TypeConversionUtils::extractBaseTypeName(element);
+            for (int i = 0; i < dimensions; ++i)
+            {
+                name += "[]";
+            }
+            return name;
+        }
+
         const char* elementName(value::ValueType elementType)
         {
             switch (elementType)
@@ -106,7 +127,7 @@ namespace reflection
         {
             const auto& native = value::asNativeArray(array);
             const std::string& element = native->getElementTypeName();
-            return (element.empty() ? std::string(elementName(native->getElementType())) : element) + "[]";
+            return knownArrayName((element.empty() ? std::string(elementName(native->getElementType())) : element) + "[]");
         }
         return vm::runtime::TypeExecutor::reconstructMultiArrayTypeName(array);  // int[][] and alike
     }

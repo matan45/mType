@@ -31,6 +31,18 @@ namespace vm::compiler::types
             return false;
         }
 
+        // The class being compiled declares a generic instance method `name`
+        // with this arity.
+        bool declaresGenericMethod(const ast::ClassNode& classNode, const std::string& name, size_t argCount)
+        {
+            const auto& methods = classNode.getMethods();
+            return std::any_of(methods.begin(), methods.end(), [&](const auto& method) {
+                const auto* methodNode = dynamic_cast<const ast::MethodNode*>(method.get());
+                return methodNode && methodNode->isGeneric() && methodNode->getName() == name &&
+                       methodNode->getParameterCount() == argCount && !methodNode->getIsStatic();
+            });
+        }
+
         // The declared parameters, without `this`. The built-in Object's methods
         // have no unified parameters; their others include `this`.
         size_t parameterCount(const runtimeTypes::klass::MethodDefinition& method)
@@ -150,16 +162,23 @@ namespace vm::compiler::types
         return nullptr;
     }
 
-    ast::MethodCallNode* UnqualifiedCallTarget::inheritedCall(const ast::ClassNode* classNode,
-                                                              bool inInstanceMethod,
-                                                              const environment::Environment& env,
-                                                              ast::FunctionCallNode& call)
+    ast::MethodCallNode* UnqualifiedCallTarget::callOnThis(const ast::ClassNode* classNode,
+                                                           bool inInstanceMethod,
+                                                           const environment::Environment& env,
+                                                           ast::FunctionCallNode& call)
     {
         const std::string& name = call.getFunctionName();
         const size_t argCount = call.getArgumentCount();
-        if (!classNode || !inInstanceMethod || name.find("::") != std::string::npos ||
-            instanceMethod(classNode, inInstanceMethod, name, argCount) ||
-            staticCall(classNode, inInstanceMethod, false, env, name, argCount))
+        if (!classNode || !inInstanceMethod || name.find("::") != std::string::npos)
+        {
+            return nullptr;
+        }
+        if (instanceMethod(classNode, inInstanceMethod, name, argCount))
+        {
+            const bool isGeneric = call.hasGenericTypeArguments() || declaresGenericMethod(*classNode, name, argCount);
+            return isGeneric ? &call.asCallOnThis() : nullptr;
+        }
+        if (staticCall(classNode, inInstanceMethod, false, env, name, argCount))
         {
             return nullptr;
         }

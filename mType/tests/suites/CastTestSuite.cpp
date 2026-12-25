@@ -591,6 +591,10 @@ namespace tests::testSuite
                         passPath + "castPromiseArgument.mt");
         addOutputVerificationTest("MYT-741 Cast To An Unbound Parameter",
                         passPath + "castUnboundParameter.mt");
+        addOutputVerificationTest("MYT-752 Cast To An Unbound Parameter Named Like A Class",
+                        passPath + "castUnboundNamedLikeClass.mt");
+        addMtcRoundTripTest("MYT-752 Cast To An Unbound Parameter Named Like A Class (.mtc)",
+                        passPath + "castUnboundNamedLikeClass.mt");
         addOutputVerificationTest("MYT-741 Cast To The Parameter Of The Running Code",
                         passPath + "castParameterOfRunningCode.mt");
         addOutputVerificationTest("MYT-741 Cast To An Array Is An Array",

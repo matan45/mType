@@ -279,17 +279,20 @@ namespace vm::compiler::visitors
             // Validate parameter count and types
             paramValidator->validateMethodParameters(qualifiedName, metadataName, arguments, node->getLocation());
 
-            std::vector<std::string> parameterTypes;
+            std::vector<types::ExpectedParameter> parameters;
             if (methodMetadata && !methodMetadata->isNative)
             {
+                const auto typeParameters =
+                    calleeTypeParameters(ctx, methodMetadata->genericTypeParameters, true, className);
                 // An instance method's first one is `this`.
                 const size_t offset = methodMetadata->isStatic || methodMetadata->parameterTypes.empty() ? 0 : 1;
                 for (size_t i = offset; i < methodMetadata->parameterTypes.size(); ++i)
                 {
-                    parameterTypes.push_back(ctx.resolveGenericType(methodMetadata->parameterTypes[i]));
+                    parameters.push_back(
+                        expectedParameter(methodMetadata->parameterTypes[i], typeParameters, bindings));
                 }
             }
-            TypedArgumentCompiler::compile(ctx, arguments, parameterTypes);
+            TypedArgumentCompiler::compile(ctx, arguments, parameters);
 
             ctx.popGenericTypeBindings();
 

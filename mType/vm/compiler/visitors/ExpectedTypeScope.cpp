@@ -1,9 +1,13 @@
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../types/TypeParameterSpelling.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -28,6 +32,17 @@ namespace vm::compiler::visitors
         bool isLambda(ast::ASTNode* value)
         {
             return dynamic_cast<LambdaNode*>(literalIn(value)) != nullptr;
+        }
+
+        // A call, or a conditional expression with one in a branch.
+        bool isCall(ast::ASTNode* value)
+        {
+            if (auto* conditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(value))
+            {
+                return isCall(conditional->getTrueExpression()) || isCall(conditional->getFalseExpression());
+            }
+            return dynamic_cast<ast::nodes::functions::FunctionCallNode*>(value) ||
+                   ast::nodes::classes::methodCallOf(value);
         }
     }
 
@@ -78,9 +93,22 @@ namespace vm::compiler::visitors
                                                                    : types::ExpectedTypeContext(valueType, type);
     }
 
+    types::ExpectedTypeContext ExpectedTypeScope::forCall(const CompilerContext& context,
+                                                          const std::string& targetType)
+    {
+        const std::string type = ::types::TypeConversionUtils::stripNullable(targetType);
+        return type.empty() || types::NullableSpelling::isPrimitive(type) || !namesKnownTypes(context, type)
+            ? types::ExpectedTypeContext::unknown()
+            : types::ExpectedTypeContext(value::ValueType::OBJECT, type);
+    }
+
     types::ExpectedTypeContext ExpectedTypeScope::forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
                                                                const std::string& targetType)
     {
+        if (!literalIn(value) && isCall(value))
+        {
+            return forCall(context, targetType);
+        }
         const auto expected = forLiteral(context, value, targetType);
         if (expected.expectedClassName.empty() || expected.isActive ||
             ::types::TypeConversionUtils::hasArraySuffix(expected.expectedClassName))
@@ -92,18 +120,27 @@ namespace vm::compiler::visitors
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArgument(const CompilerContext& context, ast::ASTNode* argument,
-                                                              const std::string& parameterType)
+                                                              const types::ExpectedParameter& parameter)
     {
+        const std::string& parameterType = parameter.type;
         if (isLambda(argument))
         {
-            return forLambda(context, parameterType);
+            return parameter.isOpen ? types::ExpectedTypeContext::openType(
+                                          ::types::TypeConversionUtils::stripNullable(parameterType))
+                                    : forOwnTarget(context, argument, parameterType);
+        }
+        const bool saysNothing = parameterType.empty() || parameter.isOpen || !namesKnownTypes(context, parameterType);
+        if (saysNothing && !literalIn(argument) && isCall(argument))
+        {
+            // What the call around it is expected to be is not what this one is.
+            return types::ExpectedTypeContext::unknown();
         }
         if (parameterType.empty() ||
             ::types::TypeConversionUtils::stringToValueType(parameterType) != value::ValueType::OBJECT)
         {
             return types::ExpectedTypeContext::none();
         }
-        if (types::TypeParameterSpelling::isIn(*context.env, parameterType))
+        if (saysNothing)
         {
             return forLiteral(context, argument, parameterType);
         }
@@ -115,7 +152,7 @@ namespace vm::compiler::visitors
     {
         if (isLambda(element))
         {
-            return forLambda(context, elementType);
+            return forOwnTarget(context, element, elementType);
         }
         if (elementType.empty() || elementType == "Object")
         {

@@ -26,7 +26,7 @@ namespace vm::compiler::types
                                                   funcCall->getArgumentCount())) {
             return &funcCall->asCallOnThis();
         }
-        return UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall);
+        return UnqualifiedCallTarget::callOnThis(currentClassNode, inInstanceMethod, *environment, *funcCall);
     }
 
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
@@ -68,21 +68,27 @@ namespace vm::compiler::types
     {
         const bool isInferred = !function.genericTypeParameters.empty() && !funcCall->hasGenericTypeArguments();
         const std::vector<std::string> typeArguments =
-            isInferred ? inferredTypeArguments(funcCall, function) : funcCall->getGenericTypeArguments();
+            isInferred ? inferredTypeArguments(funcCall->getArguments(), function, funcCall->getLocation())
+                       : funcCall->getGenericTypeArguments();
         return typeSeenByCaller({function.returnType, "", function.genericTypeParameters}, "", typeArguments)
             .value_or("");
     }
 
     std::vector<std::string> TypeInferenceEngine::inferredTypeArguments(
-        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location) const
     {
+        if (!typeValidator) {
+            return {};
+        }
         std::vector<std::string> argumentTypes;
-        for (const auto& argument : funcCall->getArguments()) {
+        for (const auto& argument : arguments) {
             argumentTypes.push_back(argumentTypeName(argument.get()));
         }
         TypeArgumentInference::Bindings bindings;
         try {
-            bindings = TypeArgumentInference::fromArguments(function, argumentTypes, funcCall->getLocation());
+            bindings = TypeArgumentInference(*environment, *typeValidator)
+                           .fromArguments(function, argumentTypes, location);
         } catch (const errors::TypeException&) {
             return {};  // Reported when the call itself is compiled.
         }
@@ -140,8 +146,12 @@ namespace vm::compiler::types
             (!methodCall->hasGenericTypeArguments() ||
              metadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
         if (typeArgumentsFit && !metadata->returnType.empty()) {
-            return DeclaredMember{metadata->returnType, metadataOwnerClassName(metadata),
+            DeclaredMember member{metadata->returnType, metadataOwnerClassName(metadata),
                                   metadata->genericTypeParameters};
+            if (!member.typeParameters.empty() && !metadata->parameterTypes.empty()) {
+                member.parameterTypes.assign(metadata->parameterTypes.begin() + 1, metadata->parameterTypes.end());
+            }
+            return member;
         }
         const auto method = resolveEnvironmentMethodCall(methodCall);
         if (!method) {
@@ -154,8 +164,14 @@ namespace vm::compiler::types
         if (method->isReturnNullable() && !::types::TypeConversionUtils::isNullableType(type)) {
             type += "?";
         }
-        return DeclaredMember{std::move(type), methodOwnerClassName(receiver, method),
+        DeclaredMember member{std::move(type), methodOwnerClassName(receiver, method),
                               namesOf(method->getGenericTypeParameters())};
+        if (!member.typeParameters.empty()) {
+            for (const auto& [name, parameterType] : method->getUnifiedParameters()) {
+                member.parameterTypes.push_back(parameterType ? parameterType->toString() : "");
+            }
+        }
+        return member;
     }
 
     std::string TypeInferenceEngine::methodCallReturnType(ast::MethodCallNode* methodCall) const
@@ -163,9 +179,15 @@ namespace vm::compiler::types
         if (GetClassIntrinsic::isGetClassCall(*methodCall)) {
             return GetClassIntrinsic::RESULT_CLASS;  // MYT-547: for every receiver, with or without lib/Object.mt
         }
+        if (resolvedTypes) {
+            // As inferFunctionCallClassName: what the call was compiled with.
+            if (const auto compiled = resolvedTypes->find(methodCall); compiled != resolvedTypes->end()) {
+                return compiled->second;
+            }
+        }
         const std::string receiver = resolveMethodCallReceiverClassName(methodCall);
         if (const auto member = calledMethod(methodCall, receiver)) {
-            return typeSeenByCaller(*member, receiver, methodCall->getGenericTypeArguments()).value_or("");
+            return typeSeenByCaller(*member, receiver, typeArgumentsOf(methodCall, *member, receiver)).value_or("");
         }
         // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
         return receiver.empty() ? "" : interfaceMethodReturnTypeName(receiver, methodCall).value_or("");

@@ -14,15 +14,13 @@ namespace vm::compiler::visitors
 {
     using ::types::TypeConversionUtils;
 
-    namespace
+    void ParameterValidator::rejectConstructorArgument(size_t position, const std::string& expected,
+                                                       const std::string& actual,
+                                                       const ast::SourceLocation& location) const
     {
-        [[noreturn]] void rejectArgument(size_t position, const std::string& expected, const std::string& actual,
-                                         const ast::SourceLocation& location)
-        {
-            throw errors::TypeException("Constructor parameter " + std::to_string(position) + " expects " + expected +
-                                            " but got " + actual,
-                                        location);
-        }
+        throw errors::TypeException("Constructor parameter " + std::to_string(position) + " expects " + expected +
+                                        " but got " + actual + ctx.typeValidator.typeParameterNote(expected, actual),
+                                    location);
     }
 
     void ParameterValidator::validateConstructorParameters(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
@@ -93,7 +91,7 @@ namespace vm::compiler::visitors
         const std::string expected = parameter.bind(parameter.type.getArrayTypeName());
         if (auto mismatch = mismatchedArrayArgument(ctx, argument, expected, parameter.classTypeParameters, location))
         {
-            rejectArgument(parameter.position, expected, *mismatch, location);
+            rejectConstructorArgument(parameter.position, expected, *mismatch, location);
         }
     }
 
@@ -116,7 +114,8 @@ namespace vm::compiler::visitors
             // PHASE 4: only a box class takes a primitive (auto-boxing).
             if (!TypeConversionUtils::isBoxClassFor(argType, expected))
             {
-                rejectArgument(parameter.position, expected, TypeConversionUtils::getTypeDisplayName(argType), location);
+                rejectConstructorArgument(parameter.position, expected,
+                                          TypeConversionUtils::getTypeDisplayName(argType), location);
             }
             return;
         }
@@ -127,7 +126,7 @@ namespace vm::compiler::visitors
             ctx.typeValidator.classifyObjectAssignment(expected, className, parameter.classTypeParameters) !=
                 types::TypeValidator::ObjectAssignability::Ok)
         {
-            rejectArgument(parameter.position, expected, className, location);
+            rejectConstructorArgument(parameter.position, expected, className, location);
         }
     }
 
@@ -141,7 +140,7 @@ namespace vm::compiler::visitors
         // MYT-610: the shared rule (int -> float widening).
         if (!unboxes && !TypeConversionUtils::canImplicitlyConvert(argType, expected))
         {
-            rejectArgument(parameter.position, TypeConversionUtils::getTypeDisplayName(expected),
+            rejectConstructorArgument(parameter.position, TypeConversionUtils::getTypeDisplayName(expected),
                            TypeConversionUtils::getTypeDisplayName(argType), location);
         }
     }

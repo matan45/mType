@@ -92,6 +92,10 @@ namespace vm::compiler::visitors
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
         const InstanceCallee callee(ctx, *node, receiverType, callName);
+        if (!callee.inferredResult().empty())
+        {
+            ctx.resolvedTypes[node] = callee.inferredResult();
+        }
         // Also when there are none: the bindings of a call this one is an
         // argument of are not this method's.
         ctx.pushGenericTypeBindings(callee.bindings());
@@ -112,7 +116,7 @@ namespace vm::compiler::visitors
             receiverIsNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
 
-        TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameterTypes(), !callee.isNative());
+        TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();
         if (lateReceiver)
         {
@@ -151,7 +155,7 @@ namespace vm::compiler::visitors
             }
             // MYT-611: an interface receiver is checked against its signature.
             paramValidator->validateInterfaceMethodParameters(methodName, receiverType, arguments,
-                                                              node->getLocation());
+                                                              node->getGenericTypeArguments(), node->getLocation());
         }
 
         // `obj?.method()` permits a nullable receiver.

@@ -8,8 +8,8 @@
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/utils/LambdaInterface.hpp"
 
-// MYT-744: calls of a library's functions and overloaded methods, run in the
-// test's process and as an exe. The calls that must not compile are in
+// MYT-744: calls of a library's functions and overloaded methods, MYT-752: of
+// its generic ones, run in the test's process and as an exe. The calls that must not compile are in
 // LibraryTestSuite_GenericArguments.cpp.
 namespace tests::testSuite
 {
@@ -30,7 +30,7 @@ namespace tests::testSuite
         const std::string kProjects = "mType/tests/testFiles/library/projects/";
 
         const CallProject kFunctions{
-            "Calls of library functions",
+            "MYT-744 Calls of library functions",
             kProjects + "function-lib/FunctionLib.mtproj",
             kProjects + "function-consumer/",
             "FunctionCalls.mtproj",
@@ -38,13 +38,20 @@ namespace tests::testSuite
             "true false crate 1.5 true\ntrue true 6 true false\n750\n1.5\n"};
 
         const CallProject kMethods{
-            "Calls of overloaded library methods",
+            "MYT-744 Calls of overloaded library methods",
             kProjects + "method-lib/MethodLib.mtproj",
             kProjects + "method-consumer/",
             "MethodCalls.mtproj",
             "float 1.5, string a, object\nnum 6, sup 8\nfloats 1.5, floats 1.5, strings 2\n21\n"
             "1.5float 2.5, null true\nfloat 1.5, string b, float 2.5\nfloat 1.5, string c, num 4, sup 9\n"
             "float 3.5, string own, num 4, float 4.5\nsquare 1.5, square s\n3000\n"};
+
+        const CallProject kGenerics{
+            "MYT-752 Type parameters of a library",
+            kProjects + "generic-lib/GenericLib.mtproj",
+            kProjects + "generic-consumer/",
+            "GenericCalls.mtproj",
+            "true true\nfalse false true\nfalse true\ntrue\na b\ncd e\n"};
 
         void requireExpected(const CallProject& project, const std::string& output)
         {
@@ -57,15 +64,15 @@ namespace tests::testSuite
 
     void LibraryTestSuite::setupFunctionCallTests()
     {
-        for (const CallProject& project : {kFunctions, kMethods})
+        for (const CallProject& project : {kFunctions, kMethods, kGenerics})
         {
-            addInterpreterCallbackTest("MYT-744 " + project.name, "", [project](ScriptInterpreter& interp) {
+            addInterpreterCallbackTest(project.name, "", [project](ScriptInterpreter& interp) {
                 RemoveOnExit cleanup;
                 const std::filesystem::path library = installLibrary(project.library, project.consumerRoot, cleanup);
                 requireExpected(project, runConsumerInProcess(interp, project.consumerRoot + project.consumer, library,
                                                               "App", "main", {value::Value{}}));
             });
-            addCallbackTest("MYT-744 " + project.name + " (exe)", "", [project](ScriptAPI&) {
+            addCallbackTest(project.name + " (exe)", "", [project](ScriptAPI&) {
                 RemoveOnExit cleanup;
                 installLibrary(project.library, project.consumerRoot, cleanup);
                 requireExpected(project, runConsumerExe(project.consumerRoot + project.consumer, cleanup));

@@ -8,6 +8,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 #include "../registration/FunctionRegistrar.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include "../types/TypeNameValidator.hpp"
 
@@ -198,6 +199,39 @@ namespace vm::compiler::visitors
         return MethodBodyInfo{ localCount, localVarNames };
     }
 
+    bytecode::BytecodeProgram::FunctionMetadata MethodCompilerHelper::declaredMetadata(
+        const ast::MethodNode& node, const MethodParameters& params, bool isStatic,
+        const std::string& qualifiedMethodName, size_t methodStart)
+    {
+        bytecode::BytecodeProgram::FunctionMetadata metadata;
+        metadata.name = qualifiedMethodName;
+        metadata.startOffset = methodStart;
+        metadata.parameterCount = params.paramNames.size();
+        metadata.parameterNames = params.paramNames;
+        metadata.parameterTypes = params.paramTypes;
+        metadata.parameterNullable = params.paramNullable;
+        metadata.returnType = params.returnTypeStr;
+        metadata.isStatic = isStatic;
+        metadata.isNative = false;
+        metadata.isAsync = node.getIsAsync();
+        if (node.isGeneric())
+        {
+            const auto& genericParams = node.getGenericTypeParameters();
+            registration::recordTypeParameters(genericParams, metadata.genericTypeParameters,
+                                               metadata.genericTypeParameterBounds);
+            // MYT-602: same as the ClassRegistrar pre-registration this
+            // overwrites. Statics only: an instance method's parameterTypes
+            // start with `this`, and only FunctionCallNode calls (free and
+            // static) consult the usage.
+            if (isStatic)
+            {
+                metadata.parameterTypeParameterUsage =
+                    registration::computeParameterTypeParameterUsage(node.getGenericParameters(), genericParams);
+            }
+        }
+        return metadata;
+    }
+
     void MethodCompilerHelper::finalizeMethodCompilation(ast::MethodNode* node, const MethodParameters& params,
                                                           size_t methodStart, size_t skipJump, const MethodBodyInfo& bodyInfo, bool isStatic)
     {
@@ -221,39 +255,10 @@ namespace vm::compiler::visitors
             ctx.program.getFunction(qualifiedMethodName)
         );
 
-        bytecode::BytecodeProgram::FunctionMetadata metadata;
-        metadata.name = qualifiedMethodName;
-        metadata.startOffset = methodStart;
+        auto metadata = declaredMetadata(*node, params, isStatic, qualifiedMethodName, methodStart);
         metadata.instructionCount = ctx.program.getCurrentOffset() - methodStart;
         metadata.localCount = bodyInfo.localCount;
-        metadata.parameterCount = params.paramNames.size();
-        metadata.parameterNames = params.paramNames;
-        metadata.parameterTypes = params.paramTypes;
-        metadata.parameterNullable = params.paramNullable;
-        metadata.returnType = params.returnTypeStr;
-        metadata.isStatic = isStatic;
-        metadata.isNative = false;
-        metadata.isAsync = node->getIsAsync();
         metadata.localVariableNames = bodyInfo.localVarNames;
-
-        if (node->isGeneric())
-        {
-            const auto& genericParams = node->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
-            // MYT-602: same as the ClassRegistrar pre-registration this
-            // overwrites. Statics only: an instance method's parameterTypes
-            // start with `this`, and only FunctionCallNode calls (free and
-            // static) consult the usage.
-            if (isStatic)
-            {
-                metadata.parameterTypeParameterUsage =
-                    registration::computeParameterTypeParameterUsage(node->getGenericParameters(), genericParams);
-            }
-        }
-
         if (existingMetadata) {
             metadata.exceptionTable = existingMetadata->exceptionTable;
         }

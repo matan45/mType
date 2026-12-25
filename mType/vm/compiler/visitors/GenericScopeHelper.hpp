@@ -16,6 +16,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "CompilerContext.hpp"
 #include "../types/TypeParameterNullability.hpp"
@@ -36,6 +37,29 @@ namespace vm::compiler::visitors
     // generic functions), so callers that need to detect method-level T
     // MUST consult this helper rather than the binding stack alone.
     bool isTypeParamInScope(const CompilerContext& ctx, const std::string& name);
+
+    // The names of `declared`, a callee's type parameters, that `bindings` leaves
+    // open: only those stand for a type that is not known at the call. A bound one
+    // is gone from the types of the call, so a name that is left there is one of
+    // the code being compiled, also when both are called `T`.
+    std::unordered_set<std::string> openTypeParameters(std::unordered_set<std::string> declared,
+                                                       const std::unordered_map<std::string, std::string>& bindings);
+
+    // The type parameters of a method and, unless it is static, of the class
+    // `declaringClass` that declares it.
+    std::unordered_set<std::string> calleeTypeParameters(const CompilerContext& ctx,
+                                                         const std::vector<std::string>& ownTypeParameters,
+                                                         bool isStatic, const std::string& declaringClass);
+
+    // What a call that binds `bindings` of `calleeTypeParameters` expects of an
+    // argument for a parameter declared `declaredType`.
+    types::ExpectedParameter expectedParameter(const std::string& declaredType,
+                                               const std::unordered_set<std::string>& calleeTypeParameters,
+                                               const std::unordered_map<std::string, std::string>& bindings);
+
+    // The function, method or class being compiled that declares the type
+    // parameter `name`; "" when none does.
+    std::string typeParamOwnerInScope(const CompilerContext& ctx, const std::string& name);
 
     using types::typeParamNullability;
 
@@ -58,6 +82,10 @@ namespace vm::compiler::visitors
     // MYT-603: true if any identifier of `typeText` ("T", "T[]", "Bx<T>",
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);
+
+    // MYT-752: `typeText` as it is written to the bytecode, with every type
+    // parameter in scope marked: "Box<#T>" (see TYPE_PARAMETER_MARK).
+    std::string markTypeParameters(const CompilerContext& ctx, const std::string& typeText);
 
     // Whether every name in `typeText` means something in the code being
     // compiled: a class, an interface, a built-in type or a type parameter in

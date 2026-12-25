@@ -2,25 +2,51 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "TypeValidator.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
+#include "../../../environment/Environment.hpp"
 #include "../../../errors/SourceLocation.hpp"
 
 namespace vm::compiler::types
 {
     /**
      * The type arguments that a call without explicit ones gets from its
-     * arguments: `id(new Int(5))` of `function <T> id(T v): T` is `id<Int>`.
+     * arguments, then from what its result is used for:
+     * `id(new Int(5))` of `function <T> id(T v): T` is `id<Int>`.
+     *
+     * An argument for a `List<T>` or a `T[]` says exactly what T is. Without
+     * one, an argument for a plain `T` says that T is its type or a supertype:
+     * two of them give their nearest common supertype, unless that is only
+     * Object.
      */
     class TypeArgumentInference
     {
     public:
         using Bindings = std::unordered_map<std::string, std::string>;
 
+        TypeArgumentInference(const environment::Environment& environment, const TypeValidator& validator);
+
         // `argumentTypes` as the caller sees them, "" for one that is not
         // known. A type parameter that no argument binds is left out. Throws a
-        // TypeException when two arguments give one type parameter two types.
-        static Bindings fromArguments(const bytecode::BytecodeProgram::FunctionMetadata& function,
-                                      const std::vector<std::string>& argumentTypes,
-                                      const errors::SourceLocation& location);
+        // TypeException when the arguments give one type parameter two types.
+        Bindings fromArguments(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                             const std::vector<std::string>& argumentTypes,
+                             const errors::SourceLocation& location) const;
+
+        // Binds what the arguments left open to what `expectedType` says. Throws
+        // a TypeException when it says something else and the result does not fit.
+        void applyExpectedType(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                               const std::string& expectedType, Bindings& bindings,
+                               const errors::SourceLocation& location) const;
+
+    private:
+        const environment::Environment& environment;
+        const TypeValidator& validator;
+
+        // `type` seen as the class or interface that `pattern` names.
+        std::string projectedTo(const std::string& pattern, const std::string& type) const;
+        std::string commonType(const std::string& left, const std::string& right) const;
+        bool fits(const std::string& target, const std::string& source) const;
+        bool isBoxOf(const std::string& box, const std::string& primitive) const;
     };
 }

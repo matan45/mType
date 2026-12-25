@@ -6,6 +6,16 @@
 namespace vm::compiler::types
 {
     /**
+     * What a call expects of an argument, in the words of the caller. It is open
+     * when it names a type parameter of the callee that the call does not bind.
+     */
+    struct ExpectedParameter
+    {
+        std::string type;
+        bool isOpen = false;
+    };
+
+    /**
      * Represents expected type information that can be propagated
      * during expression compilation for bidirectional type checking.
      *

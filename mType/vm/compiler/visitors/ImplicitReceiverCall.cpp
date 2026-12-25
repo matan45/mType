@@ -22,6 +22,10 @@ namespace vm::compiler::visitors
         const std::string resolved = overloads.resolveInstanceMethodOverload(receiverType, name, arguments, location,
                                                                              call.getGenericTypeArguments());
         const InstanceCallee callee(ctx, call, receiverType, resolved);
+        if (!callee.inferredResult().empty())
+        {
+            ctx.resolvedTypes[&call] = callee.inferredResult();
+        }
 
         // Pushed when there are none too: the bindings of a call this one is
         // an argument of are not this method's.
@@ -31,7 +35,7 @@ namespace vm::compiler::visitors
             ParameterValidator(ctx).validateMethodParameters(name, callee.declaringName(), arguments, location);
         }
         ctx.popGenericTypeBindings();
-        TypedArgumentCompiler::compile(ctx, arguments, callee.parameterTypes(), !callee.isNative());
+        TypedArgumentCompiler::compile(ctx, arguments, callee.parameters(), !callee.isNative());
         emitBindTypeArgs(ctx, &call, callee.positionalTypeArguments());
         return runtimeTypes::klass::SignatureUtils::hasSignature(resolved) ? resolved : name;
     }

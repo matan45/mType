@@ -1,14 +1,12 @@
 #include "FunctionCallHelper.hpp"
 #include "FunctionArgumentCheck.hpp"
 #include "ParameterValidator.hpp"
-#include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../types/GenericPatternAnalyzer.hpp"
 #include <optional>
 
 namespace vm::compiler::visitors
@@ -33,121 +31,6 @@ namespace vm::compiler::visitors
             bindings[typeParameters[i]] = typeArguments[i];
         }
         return bindings;
-    }
-
-    // The arguments bind a type parameter first, then what the call is used for.
-    types::TypeArgumentInference::Bindings FunctionCallHelper::inferredTypeArguments(
-        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function)
-    {
-        std::vector<std::string> argumentTypes;
-        for (const auto& argument : node.getArguments())
-        {
-            argumentTypes.push_back(ctx.typeInference.argumentTypeName(argument.get()));
-        }
-        auto bindings = types::TypeArgumentInference::fromArguments(function, argumentTypes, node.getLocation());
-        inferFromReturnType(&function, bindings, node.getLocation());
-
-        std::string unbound;
-        for (const auto& typeParameter : function.genericTypeParameters)
-        {
-            if (!bindings.contains(typeParameter))
-            {
-                unbound += (unbound.empty() ? "'" : ", '") + typeParameter + "'";
-            }
-        }
-        if (!unbound.empty())
-        {
-            throw errors::TypeException("Cannot infer type parameter(s) " + unbound + " for function '" +
-                                            node.getFunctionName() + "'. Provide explicit type arguments like '" +
-                                            node.getFunctionName() + "<Type>(...)'",
-                                        node.getLocation());
-        }
-        return bindings;
-    }
-
-    void FunctionCallHelper::inferFromReturnType(
-        const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        std::unordered_map<std::string, std::string>& typeBindings,
-        const ast::SourceLocation& location
-    )
-    {
-        if (!ctx.hasExpectedTypeContext())
-        {
-            return;
-        }
-
-        if (!funcMetadata || funcMetadata->genericTypeParameters.empty())
-        {
-            return;
-        }
-
-        types::ExpectedTypeContext expectedCtx = ctx.getCurrentExpectedTypeContext();
-
-        if (expectedCtx.expectedType != value::ValueType::OBJECT ||
-            expectedCtx.expectedClassName.empty())
-        {
-            return;
-        }
-
-        const std::string& returnType = funcMetadata->returnType;
-
-        std::unordered_set<std::string> declaredTypeParams;
-        for (const auto& param : funcMetadata->genericTypeParameters)
-        {
-            declaredTypeParams.insert(param);
-        }
-
-        types::GenericPatternAnalyzer analyzer;
-        std::vector<types::TypeBinding> returnBindings =
-            analyzer.matchPattern(returnType, expectedCtx.expectedClassName, declaredTypeParams);
-
-        for (const auto& binding : returnBindings)
-        {
-            auto it = typeBindings.find(binding.parameterName);
-            if (it == typeBindings.end())
-            {
-                typeBindings[binding.parameterName] = binding.concreteType;
-            }
-            else if (it->second != binding.concreteType)
-            {
-                // MYT-282: arrays widen to Object (MYT-281). When the argument-side
-                // binding is an array form ("int[]") and the return-context
-                // binding is "Object", keep the more specific argument binding
-                // instead of throwing a conflict — the array satisfies the Object
-                // expectation by subtyping. Suffix-check (not substring): array
-                // forms always end in "[]".
-                auto endsWithArrayBrackets = [](const std::string& s) {
-                    return s.size() >= 2 &&
-                           s.compare(s.size() - 2, 2, "[]") == 0;
-                };
-                const bool argIsArray = endsWithArrayBrackets(it->second);
-                const bool ctxIsArray = endsWithArrayBrackets(binding.concreteType);
-                if (binding.concreteType == "Object" && argIsArray)
-                {
-                    continue;
-                }
-                if (it->second == "Object" && ctxIsArray)
-                {
-                    typeBindings[binding.parameterName] = binding.concreteType;
-                    continue;
-                }
-                // MYT-602: a primitive argument is auto-boxed into its Box
-                // class: `Box::create(true)` for a `Box<Bool>` binds T = Bool.
-                const auto catalog = ctx.env->getTypeCatalog();
-                if (catalog && !it->second.empty() && catalog->getBoxClassName(it->second) == binding.concreteType)
-                {
-                    typeBindings[binding.parameterName] = binding.concreteType;
-                    continue;
-                }
-
-                throw errors::TypeException(
-                    "Type parameter '" + binding.parameterName +
-                    "' inferred as '" + it->second + "' from arguments " +
-                    "but expected type suggests '" + binding.concreteType + "'",
-                    location
-                );
-            }
-        }
     }
 
     std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
@@ -225,19 +108,14 @@ namespace vm::compiler::visitors
             return;
         }
 
-        // The callee's own type parameters can survive substitution; they are
-        // never concrete type arguments.
-        const std::unordered_set<std::string> calleeTypeParameters(
-            funcMetadata->genericTypeParameters.begin(), funcMetadata->genericTypeParameters.end());
-
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             // The `T x` of a call `id<Apple?>(null)` is an `Apple?`.
             const std::string type = ctx.resolveGenericType(funcMetadata->parameterTypes[i]);
             const bool nullable = (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]) ||
                 ::types::TypeConversionUtils::isNullableType(type);
-            const FunctionArgumentCheck check(ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type),
-                                                    nullable, calleeTypeParameters});
+            const FunctionArgumentCheck check(
+                ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type), nullable});
             check.require(arguments[i].get(), node->getLocation());
         }
     }

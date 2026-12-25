@@ -1,5 +1,6 @@
 #include "InstanceCallee.hpp"
 #include <optional>
+#include "CallTypeArguments.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -10,7 +11,7 @@ namespace vm::compiler::visitors
 {
     using ::types::TypeConversionUtils;
 
-    InstanceCallee::InstanceCallee(const CompilerContext& context, const ast::MethodCallNode& call,
+    InstanceCallee::InstanceCallee(const CompilerContext& context, ast::MethodCallNode& call,
                                    const std::string& receiverType, const std::string& callName)
         : ctx(context)
         , node(call)
@@ -35,7 +36,9 @@ namespace vm::compiler::visitors
     void InstanceCallee::findDeclaration()
     {
         const types::SupertypeProjector projector(*ctx.env);
-        typeBindings = projector.ownerBindings(receiver, className).value_or(Bindings{});
+        // `this` of a class with type parameters is typed without them.
+        const std::string ownType = ctx.typeInference.withOwnTypeArguments(receiver);
+        typeBindings = projector.ownerBindings(ownType, className).value_or(Bindings{});
         // MYT-620: an inherited method's metadata is registered under the class
         // that declares it ("ArrayList::add/T"), and its type parameters are
         // bound through the receiver's supertype: `m.add(3)` on a
@@ -47,8 +50,7 @@ namespace vm::compiler::visitors
             if (declared.method && declared.definingClassName != receiverClass->getName())
             {
                 declaredName = declared.qualifiedName;
-                if (auto ownerBindings = projector.ownerBindings(ctx.typeInference.withOwnTypeArguments(receiver),
-                                                                 declared.definingClassName))
+                if (auto ownerBindings = projector.ownerBindings(ownType, declared.definingClassName))
                 {
                     // Only the declaring class's: a type parameter of the
                     // receiver's class may have the same name.
@@ -70,26 +72,23 @@ namespace vm::compiler::visitors
         // MYT-597: an interface receiver's method is the interface's signature,
         // its own or an inherited one.
         std::optional<std::vector<std::string>> declared;
-        if (metadata)
+        if (metadata || definition)
         {
-            declared = metadata->genericTypeParameters;
-        }
-        else if (definition)
-        {
-            declared = types::TypeInferenceEngine::namesOf(definition->getGenericTypeParameters());
+            declared = ownTypeParameters();
         }
         else if (onInterface && node.hasGenericTypeArguments())
         {
             declared = ctx.typeInference.interfaceMethodTypeParameters(receiver, node.getMethodName(),
                                                                        node.getArgumentCount());
         }
-        if (declared)
+        const bool isInferred = declared && !declared->empty() && !node.hasGenericTypeArguments();
+        if (declared && !isInferred)
         {
             requireTypeArgumentCount(declared->size());
         }
 
-        const auto& typeArguments = node.getGenericTypeArguments();
-        requireObjectTypeArguments(typeArguments, node.getLocation());
+        requireObjectTypeArguments(node.getGenericTypeArguments(), node.getLocation());
+        const auto typeArguments = isInferred ? inferTypeArguments() : node.getGenericTypeArguments();
         for (size_t i = 0; declared && i < declared->size() && i < typeArguments.size(); ++i)
         {
             // A method's type parameter cannot hide one of the class
@@ -115,29 +114,75 @@ namespace vm::compiler::visitors
                                             "' is not generic but used with type arguments",
                                         node.getLocation());
         }
-        if (written == 0)
-        {
-            throw errors::TypeException("Generic method '" + node.getMethodName() +
-                                            "' requires explicit type arguments. " +
-                                            "Phase 1 does not support type inference for method calls.",
-                                        node.getLocation());
-        }
         throw errors::TypeException("Method '" + node.getMethodName() + "' expects " + std::to_string(declared) +
                                         " type argument(s), but got " + std::to_string(written),
                                     node.getLocation());
     }
 
-    std::vector<std::string> InstanceCallee::parameterTypes() const
+    // MYT-752: as for a function, where it is certain what the method's type
+    // parameters are.
+    std::vector<std::string> InstanceCallee::inferTypeArguments()
     {
-        const ::types::TypeSubstitutionService substitution;
-        std::vector<std::string> types = declaredParameterTypes();
-        for (std::string& type : types)
+        const std::string& name = node.getMethodName();
+        const auto signature = ctx.typeInference.genericMethodSignature(&node, receiver);
+        if (!signature)
+        {
+            throw errors::TypeException("Generic method '" + name + "' requires explicit type arguments here, like '" +
+                                            name + "<Type>(...)'",
+                                        node.getLocation());
+        }
+        const Bindings inferred =
+            CallTypeArguments::infer(ctx, {"method", name, node.getArguments(), node.getLocation()}, *signature);
+        resultType = ::types::TypeSubstitutionService().resolveGenericType(signature->returnType, inferred);
+        std::vector<std::string> typeArguments;
+        for (const std::string& typeParameter : signature->genericTypeParameters)
+        {
+            typeArguments.push_back(inferred.at(typeParameter));
+        }
+        return typeArguments;
+    }
+
+    std::vector<types::ExpectedParameter> InstanceCallee::parameters() const
+    {
+        std::vector<types::ExpectedParameter> parameters;
+        if (onInterface)
+        {
+            // MYT-614: of the interface that declares the method, the
+            // receiver's own or one it extends: `add` of List<Int> is declared
+            // on Collection.
+            parameters = ctx.typeInference
+                             .interfaceMethodExpectedParameterTypes(receiver, node.getMethodName(),
+                                                                    node.getArgumentCount(),
+                                                                    node.getGenericTypeArguments())
+                             .value_or(std::vector<types::ExpectedParameter>{});
+        }
+        else
+        {
+            const auto typeParameters = calleeTypeParameters(
+                ctx, ownTypeParameters(), false,
+                TypeConversionUtils::extractBaseTypeName(declaredName.substr(0, declaredName.find("::"))));
+            for (const std::string& type : declaredParameterTypes())
+            {
+                parameters.push_back(expectedParameter(type, typeParameters, typeBindings));
+            }
+        }
+        for (auto& parameter : parameters)
         {
             // Without the `?` of a `Holder<Int?>`: its `T` takes a boxed int
             // like `Int` does (MYT-727).
-            type = TypeConversionUtils::stripNullable(substitution.resolveGenericType(type, typeBindings));
+            parameter.type = TypeConversionUtils::stripNullable(parameter.type);
         }
-        return types;
+        return parameters;
+    }
+
+    std::vector<std::string> InstanceCallee::ownTypeParameters() const
+    {
+        if (metadata)
+        {
+            return metadata->genericTypeParameters;
+        }
+        return definition ? types::TypeInferenceEngine::namesOf(definition->getGenericTypeParameters())
+                          : std::vector<std::string>{};
     }
 
     std::vector<std::string> InstanceCallee::declaredParameterTypes() const
@@ -155,15 +200,6 @@ namespace vm::compiler::visitors
             {
                 types.push_back(type ? type->toString() : "void");
             }
-        }
-        else if (onInterface)
-        {
-            // MYT-614: of the interface that declares the method, the
-            // receiver's own or one it extends: `add` of List<Int> is declared
-            // on Collection.
-            types = ctx.typeInference
-                        .interfaceMethodExpectedParameterTypes(receiver, node.getMethodName(), node.getArgumentCount())
-                        .value_or(std::vector<std::string>{});
         }
         return types;
     }

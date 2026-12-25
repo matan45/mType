@@ -52,9 +52,12 @@ namespace vm::compiler::visitors
         // MYT-610: compiled against the resolved overload's parameters, so an
         // int argument to a float parameter is widened (INT_TO_FLOAT) as on
         // every other call path; it used to be compiled untyped.
-        TypedArgumentCompiler::compile(ctx, arguments,
-                                       staticCallParameterTypes(className, methodName, resolvedMethodName,
-                                                                arguments.size()));
+        std::vector<types::ExpectedParameter> parameters;
+        for (const auto& type : staticCallParameterTypes(className, methodName, resolvedMethodName, arguments.size()))
+        {
+            parameters.push_back({ctx.resolveGenericType(type)});  // the call binds every type parameter
+        }
+        TypedArgumentCompiler::compile(ctx, arguments, parameters);
 
         emitBindTypeArgsIfNeeded(node);
 
@@ -150,7 +153,7 @@ namespace vm::compiler::visitors
             {
                 // Natives convert their own int arguments.
                 TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
-                                                  ctx.resolveGenericType(funcMetadata->parameterTypes[i]),
+                                                  {ctx.resolveGenericType(funcMetadata->parameterTypes[i])},
                                                   !funcMetadata->isNative);
             }
             else

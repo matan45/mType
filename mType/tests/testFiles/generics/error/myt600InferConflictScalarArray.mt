@@ -1,5 +1,5 @@
-// MYT-600: T inferred as Tag from the scalar argument and as Num from the
-// `T[]` argument is a conflict.
+// MYT-600, MYT-752: the `T[]` argument says that T is Num, so the Tag does not
+// fit.
 
 class Num {
     public int v;

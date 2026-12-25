@@ -184,8 +184,6 @@ Counter other = (Counter) object;   // ClassCastException: Cannot cast a lambda 
 
 A lambda that is made where only an `Object` is asked for implements no interface, so every such cast of it fails. Name the interface there: `Object object = (Printer) (n -> print(n));`. `getClass()` gives the one `lambda` class for all of them.
 
-In generic code, a lambda passed as an argument for a parameter type such as `Fn<T, T>` keeps only `Fn`: `isClassOf Fn<Int, Int>` is false for it, and a cast compares only the interface.
-
 The standard library provides ready-made SAM interfaces:
 
 - `Function<T, R>` — `apply(T): R`

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "CompilerContext.hpp"
+#include "../types/ExpectedTypeContext.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -24,11 +25,11 @@ namespace vm::compiler::visitors
         using Arguments = std::vector<std::unique_ptr<ast::ASTNode>>;
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
 
-        // `parameterTypes` may be empty (unknown callee). A native converts an
-        // int for a float itself: `widens` is false for it.
+        // `parameters` may be empty (unknown callee). A native converts an int
+        // for a float itself: `widens` is false for it.
         static void compile(CompilerContext& ctx, const Arguments& arguments,
-                            const std::vector<std::string>& parameterTypes, bool widens = true);
-        static void compileOne(CompilerContext& ctx, ast::ASTNode* argument, const std::string& parameterType,
+                            const std::vector<types::ExpectedParameter>& parameters, bool widens = true);
+        static void compileOne(CompilerContext& ctx, ast::ASTNode* argument, const types::ExpectedParameter& parameter,
                                bool widens = true);
 
         // The single method `name` (instance or static) taking `argCount`

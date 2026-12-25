@@ -836,5 +836,26 @@ namespace tests::testSuite
             addTestFromFile("Index On No Array: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        // === MYT-752: literals of a generic element type ===
+        addOutputVerificationTest("MYT-752 Literal Of Lambdas",
+                        passPath + "myt752LiteralOfLambdas.mt");
+        addMtcRoundTripTest("MYT-752 Literal Of Lambdas (.mtc)",
+                        passPath + "myt752LiteralOfLambdas.mt");
+        addOutputVerificationTest("MYT-752 Literal Of Subclasses",
+                        passPath + "myt752LiteralOfSubclasses.mt");
+        addTestFromFile("MYT-752 Lambda In A Literal With Another Result",
+                        errorPath + "myt752LiteralLambdaResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to String");
+        addTestFromFile("MYT-752 Literal Element With Another Type Argument",
+                        errorPath + "myt752LiteralOtherArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected 'List<Int>' but got 'ArrayList<String>' at index 0");
+        addTestFromFile("MYT-752 Array Of A Type Parameter As Object[]",
+                        errorPath + "myt752TypeParameterArrayArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'sizeOf' parameter 1 expects Object[] but got U[] "
+                        "(U is a type parameter of 'countAll' and may be any type)");
     }
 }

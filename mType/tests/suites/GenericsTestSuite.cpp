@@ -352,9 +352,8 @@ namespace tests::testSuite
         addTestFromFile("Instance Generic Wrong Type Arg Count",
                     errorPath + "instanceGenericWrongTypeArgCount.mt",
                     TestType::ERROR_EXPECTED);
-        addTestFromFile("Instance Generic Missing Type Args",
-                    errorPath + "instanceGenericMissingTypeArgs.mt",
-                    TestType::ERROR_EXPECTED);
+        addOutputVerificationTest("Instance Generic Inferred Type Args",
+                    passPath + "instanceGenericInferredTypeArgs.mt");
         addTestFromFile("Instance Generic Undeclared Type Parameter",
                     errorPath + "instanceGenericUndeclaredTypeParam.mt",
                     TestType::ERROR_EXPECTED);
@@ -675,11 +674,9 @@ namespace tests::testSuite
                     passPath + "probeTypeParamExplicitArgument.mt");
         addOutputVerificationTest("MYT-565 Probe 8 Type Arg Omitted Via Interface",
                     passPath + "probeTypeParamInferredFromArgument.mt");
-        // tripwire: flips when method type-argument inference lands
-        addTestFromFile("MYT-565 Probe 8c Type Arg Omitted Via Class Rejected",
-                    errorPath + "probeTypeParamInferredClassReceiver.mt",
-                    TestType::ERROR_EXPECTED,
-                    "Generic method 'drainTo' requires explicit type arguments");
+        // tripwire flipped by MYT-752: method type arguments are inferred
+        addOutputVerificationTest("MYT-565 Probe 8c Type Arg Omitted Via Class",
+                    passPath + "probeTypeParamInferredClassReceiver.mt");
         // tripwires flipped by MYT-597: interface-receiver type args are validated and bound
         addTestFromFile("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Rejected",
                     errorPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt",
@@ -803,7 +800,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-600 Infer Conflict Between T And T[]",
                     errorPath + "myt600InferConflictScalarArray.mt",
                     TestType::ERROR_EXPECTED,
-                    "Type inference conflict for parameter 'T'");
+                    "Function 'pick' parameter 1 expects Num but got Tag");
         addTestFromFile("MYT-600 Bx<T>[] Does Not Match A Single Bx<Num>",
                     errorPath + "myt600InferBoxArrayFromBox.mt",
                     TestType::ERROR_EXPECTED,
@@ -1692,11 +1689,110 @@ namespace tests::testSuite
                         passPath + "myt753SuperTypeArguments.mt");
         addMtcRoundTripTest("MYT-753 Type Arguments Of A Super Call (.mtc)",
                         passPath + "myt753SuperTypeArguments.mt");
-        addTestFromFile("MYT-753 Super Call Without Type Arguments",
-                        errorPath + "myt753SuperWithoutTypeArguments.mt",
-                        TestType::ERROR_EXPECTED, "requires explicit type arguments");
+        addOutputVerificationTest("MYT-753 Type Arguments Of A Super Call Are Inferred",
+                        passPath + "myt753SuperInferred.mt");
+        addMtcRoundTripTest("MYT-753 Type Arguments Of A Super Call Are Inferred (.mtc)",
+                        passPath + "myt753SuperInferred.mt");
+        addTestFromFile("MYT-753 Super Call That Says No Type Argument",
+                        errorPath + "myt753SuperNothingSaysIt.mt", TestType::ERROR_EXPECTED,
+                        "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'");
+        addTestFromFile("MYT-753 Super Call Of An Overloaded Generic Method",
+                        errorPath + "myt753SuperOverloaded.mt", TestType::ERROR_EXPECTED,
+                        "Generic method 'id' requires explicit type arguments here, like 'id<Type>(...)'");
+        addTestFromFile("MYT-753 Inferred Super Call With Another Result",
+                        errorPath + "myt753SuperInferredResult.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Box<Int> to Box<String>");
         addTestFromFile("MYT-753 Super Call With Too Few Type Arguments",
                         errorPath + "myt753SuperTypeArgumentCount.mt",
                         TestType::ERROR_EXPECTED, "expects 2 type argument(s), but got 1");
+
+        // === MYT-752: the arguments of a call decide its type arguments ===
+        addOutputVerificationTest("MYT-752 Infer Through A Supertype",
+                        passPath + "myt752InferThroughSupertype.mt");
+        addMtcRoundTripTest("MYT-752 Infer Through A Supertype (.mtc)",
+                        passPath + "myt752InferThroughSupertype.mt");
+        addOutputVerificationTest("MYT-752 Infer A Common Supertype",
+                        passPath + "myt752InferCommonSupertype.mt");
+        addMtcRoundTripTest("MYT-752 Infer A Common Supertype (.mtc)",
+                        passPath + "myt752InferCommonSupertype.mt");
+        addTestFromFile("MYT-752 Inferred Result Does Not Fit",
+                        errorPath + "myt752InferResultDoesNotFit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Pear'");
+        addTestFromFile("MYT-752 No Common Type But Object",
+                        errorPath + "myt752InferNoCommonType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' cannot be both 'Dog' and 'Pear'");
+        addTestFromFile("MYT-752 The List Argument Decides",
+                        errorPath + "myt752InferListDecides.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'addTo' parameter 2 expects Dog but got Cat");
+        addTestFromFile("MYT-752 The Target Does Not Widen A Type Argument",
+                        errorPath + "myt752InferTargetDoesNotWiden.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'");
+        registerTypeParameterTests();
+    }
+
+    void GenericsTestSuite::registerTypeParameterTests()
+    {
+        addOutputVerificationTest("MYT-752 A Type Parameter Is A Type",
+                        passPath + "myt752TypeParameterIsAType.mt");
+        addMtcRoundTripTest("MYT-752 A Type Parameter Is A Type (.mtc)",
+                        passPath + "myt752TypeParameterIsAType.mt");
+        addOutputVerificationTest("MYT-752 Equals With An Argument Of Another Type",
+                        passPath + "myt752EqualsOfAnotherType.mt");
+        addMtcRoundTripTest("MYT-752 Equals With An Argument Of Another Type (.mtc)",
+                        passPath + "myt752EqualsOfAnotherType.mt");
+        addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
+                        passPath + "myt752NestedCallBindings.mt");
+        addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
+        addMtcRoundTripTest("MYT-752 An Object Of An Unknown Type Argument (.mtc)",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
+        addOutputVerificationTest("MYT-752 A Target Binds An Open Parameter",
+                        passPath + "myt752TargetBindsParameter.mt");
+        addMtcRoundTripTest("MYT-752 A Target Binds An Open Parameter (.mtc)",
+                        passPath + "myt752TargetBindsParameter.mt");
+        addOutputVerificationTest("MYT-752 Type Arguments Of A Method Are Inferred",
+                        passPath + "myt752MethodInference.mt");
+        addMtcRoundTripTest("MYT-752 Type Arguments Of A Method Are Inferred (.mtc)",
+                        passPath + "myt752MethodInference.mt");
+        addOutputVerificationTest("MYT-752 A Generic Method Calls Itself",
+                        passPath + "myt752RecursiveMethod.mt");
+        addMtcRoundTripTest("MYT-752 A Generic Method Calls Itself (.mtc)",
+                        passPath + "myt752RecursiveMethod.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
+                 {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt752MethodOverloaded", "Generic method 'same' requires explicit type arguments here, like 'same<Type>(...)'"},
+                 {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752TargetOfNoUse", "Cannot infer type parameter(s) 'T' for function 'empty'"},
+                 {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
+                 {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},
+                 {"myt752ParamPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'five' and may be any type)"},
+                 {"myt752ParamFieldPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'Cell' and may be any type)"},
+                 {"myt752ParamField", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'chain' and may be any type)"},
+                 {"myt752ParamMethodArg", "Method 'chain' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'chain' and may be any type)"},
+                 {"myt752ParamMethodValue", "Method 'put' parameter 1 expects T but got Num (T is a type parameter of 'fill' and may be any type)"},
+                 {"myt752ParamInterfaceArg", "Method 'take' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'pass' and may be any type)"},
+                 {"myt752ParamOwnCall", "Method 'place' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Shelf' and may be any type)"},
+                 {"myt752ParamImplicitOwnCall", "Method 'place' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Shelf' and may be any type)"},
+                 {"myt752ParamSuperCall", "Method 'chain' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Crate' and may be any type)"},
+                 {"myt752ParamSuperConstructor", "Constructor parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'Crate' and may be any type)"},
+                 {"myt752ParamConstructor", "Constructor parameter 1 expects T but got Num (T is a type parameter of 'box' and may be any type)"},
+                 {"myt752ParamFunctionArg", "Function 'same' parameter 1 expects Box<T> but got Box<Num> (T is a type parameter of 'wrap' and may be any type)"},
+                 {"myt752ParamArrayArg", "Function 'sizeOf' parameter 1 expects T[] but got Num[] (T is a type parameter of 'count' and may be any type)"},
+                 {"myt752ParamLambdaResult", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'maker' and may be any type)"},
+                 {"myt752ParamConditional", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'pick' and may be any type)"},
+                 {"myt752ParamSupertype", "Type mismatch: cannot assign Box<Num> to Source<T> (T is a type parameter of 'source' and may be any type)"},
+                 {"myt752ParamBound", "Type mismatch: cannot assign Box<Animal> to Box<T> (T is a type parameter of 'wrap' and may be any Animal)"},
+                 {"myt752ParamNarrowed", "Type mismatch: cannot assign T to Num (T is a type parameter of 'toNum' and may be any type)"},
+                 {"myt752ParamPromise", "Type mismatch: cannot assign Promise<T> to Promise<Num> (T is a type parameter of 'loadNum' and may be any type)"},
+                 {"myt752ParamBoundNull", "Cannot pass nullable value to non-nullable parameter 1 of 'same'"}})
+        {
+            addTestFromFile("MYT-752 Type Parameter: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

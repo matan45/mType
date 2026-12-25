@@ -10,6 +10,7 @@
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../vm/runtime/utils/NativeArrayAccess.hpp"
+#include "../vm/runtime/utils/UnknownTypeArgument.hpp"
 #include <stdexcept>
 #include "../constants/StdlibContract.hpp"
 
@@ -226,6 +227,10 @@ namespace json
         auto genJson = JsonValue::object();
         for (const auto& [param, type] : bindings)
         {
+            if (vm::runtime::utils::namesUnknownArgument(type))
+            {
+                return;  // nobody could read it back
+            }
             genJson->setProperty(param, JsonValue::string(type));
         }
         jsonObj->setProperty("__generics", std::move(genJson));

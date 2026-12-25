@@ -345,6 +345,12 @@ print(text);
                                 [](BytecodeProgram& p) { p.setLibraries(std::vector<vm::bytecode::LibraryReference>(2000)); });
                 requireRejected("the start", "starts after its last instruction",
                                 [](BytecodeProgram& p) { p.setEntryPoint(9); });
+                requireRejected("a function's bounds", "declaration of 'g' does not fit", [](BytecodeProgram& p) {
+                    auto g = function("g", 0, 1);
+                    g.genericTypeParameters = {"T", "U"};
+                    g.genericTypeParameterBounds = {{"A"}};
+                    p.registerFunction("g", g);
+                });
                 requireRejected("a constructor", "declaration of 'A::<init>' does not fit", [](BytecodeProgram& p) {
                     BytecodeProgram::ClassMetadata data{};
                     data.name = "A";

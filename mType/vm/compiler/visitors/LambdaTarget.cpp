@@ -62,7 +62,7 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        return expected.isActive && namesKnownTypes(ctx, type) ? type : baseName;
+        return expected.isActive && namesKnownTypes(ctx, type) ? markTypeParameters(ctx, type) : baseName;
     }
 
     std::string LambdaTarget::resolve(const ::types::UnifiedTypePtr& type) const
@@ -140,9 +140,9 @@ namespace vm::compiler::visitors
     bool LambdaTarget::isKnownType(const CompilerContext& ctx, const std::string& typeText) const
     {
         const auto identifiers = TypeConversionUtils::typeIdentifiers(typeText);
-        return !mentionsTypeParamInScope(ctx, typeText) && !namesOwnParameter(typeText) &&
+        return !namesOwnParameter(typeText) &&
             std::all_of(identifiers.begin(), identifiers.end(), [&](const std::string& name) {
-                return name == "Promise" || name == "void" || name == "Array" ||
+                return name == "Promise" || name == "void" || name == "Array" || isTypeParamInScope(ctx, name) ||
                     TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT ||
                     ctx.env->findClass(name) || ctx.env->findInterface(name);
             });

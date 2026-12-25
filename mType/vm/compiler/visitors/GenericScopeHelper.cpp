@@ -1,11 +1,13 @@
 #include "GenericScopeHelper.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
 #include <vector>
 #include "../../bytecode/OpCode.hpp"
+#include "../../bytecode/TypeParameterMark.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -41,12 +43,21 @@ namespace vm::compiler::visitors
             return out;
         }
 
+        // A type as an operand that its instruction says to be open or not: a
+        // type parameter that stands alone needs no mark there.
+        uint64_t typeOperand(CompilerContext& ctx, const std::string& typeText)
+        {
+            const std::string text = runtimeTypeSpelling(typeText);
+            return ctx.program.getConstantPool().addString(
+                isTypeParamInScope(ctx, text) ? text : markTypeParameters(ctx, text));
+        }
+
         // Emits `open` for a type that names a type parameter in scope, which
         // the VM reads through its binding, else `closed`.
         void emitTypeOp(CompilerContext& ctx, bytecode::OpCode closed, bytecode::OpCode open,
                         const std::string& typeText, ast::ASTNode* node)
         {
-            const uint64_t typeIndex = ctx.program.getConstantPool().addString(runtimeTypeSpelling(typeText));
+            const uint64_t typeIndex = typeOperand(ctx, typeText);
             ctx.emitter.emitWithLocation(mentionsTypeParamInScope(ctx, typeText) ? open : closed, typeIndex, node);
         }
     }
@@ -75,6 +86,58 @@ namespace vm::compiler::visitors
             }
         }
         return false;
+    }
+
+    std::unordered_set<std::string> openTypeParameters(std::unordered_set<std::string> declared,
+                                                       const std::unordered_map<std::string, std::string>& bindings)
+    {
+        std::erase_if(declared, [&bindings](const std::string& name) { return bindings.contains(name); });
+        return declared;
+    }
+
+    std::unordered_set<std::string> calleeTypeParameters(const CompilerContext& ctx,
+                                                         const std::vector<std::string>& ownTypeParameters,
+                                                         bool isStatic, const std::string& declaringClass)
+    {
+        std::unordered_set<std::string> names(ownTypeParameters.begin(), ownTypeParameters.end());
+        const auto declaring = isStatic ? nullptr : ctx.env->findClass(declaringClass);
+        if (declaring)
+        {
+            for (const auto& parameter : declaring->getGenericParameters())
+            {
+                names.insert(parameter.name);
+            }
+        }
+        return names;
+    }
+
+    types::ExpectedParameter expectedParameter(const std::string& declaredType,
+                                               const std::unordered_set<std::string>& calleeTypeParameters,
+                                               const std::unordered_map<std::string, std::string>& bindings)
+    {
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(declaredType);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+            return calleeTypeParameters.contains(name) && !bindings.contains(name);
+        });
+        return {::types::TypeSubstitutionService().resolveGenericType(declaredType, bindings), isOpen};
+    }
+
+    std::string typeParamOwnerInScope(const CompilerContext& ctx, const std::string& name)
+    {
+        const auto declares = [&name](const std::vector<ast::GenericTypeParameter>& parameters) {
+            return std::any_of(parameters.begin(), parameters.end(),
+                               [&name](const ast::GenericTypeParameter& parameter) { return parameter.name == name; });
+        };
+        if (ctx.currentFunctionNode && declares(ctx.currentFunctionNode->getGenericTypeParameters()))
+        {
+            return ctx.currentFunctionNode->getName();
+        }
+        if (ctx.currentMethodNode && declares(ctx.currentMethodNode->getGenericTypeParameters()))
+        {
+            return ctx.currentMethodNode->getName();
+        }
+        return ctx.currentClassNode && declares(ctx.currentClassNode->getGenericParameters())
+            ? ctx.currentClassNode->getClassName() : "";
     }
 
     bool typeParamInScopeMayBeNullable(const CompilerContext& ctx, const std::string& name)
@@ -172,6 +235,33 @@ namespace vm::compiler::visitors
         return false;
     }
 
+    std::string markTypeParameters(const CompilerContext& ctx, const std::string& typeText)
+    {
+        std::string marked;
+        for (size_t at = 0; at < typeText.size();)
+        {
+            size_t end = at;
+            while (end < typeText.size() &&
+                   (std::isalnum(static_cast<unsigned char>(typeText[end])) || typeText[end] == '_'))
+            {
+                ++end;
+            }
+            if (end == at)
+            {
+                marked += typeText[at++];
+                continue;
+            }
+            const std::string name = typeText.substr(at, end - at);
+            if (isTypeParamInScope(ctx, name))
+            {
+                marked += bytecode::TYPE_PARAMETER_MARK;
+            }
+            marked += name;
+            at = end;
+        }
+        return marked;
+    }
+
     bool namesKnownTypes(const CompilerContext& ctx, const std::string& typeText)
     {
         const auto names = ::types::TypeConversionUtils::typeIdentifiers(typeText);
@@ -229,11 +319,10 @@ namespace vm::compiler::visitors
                 ? bytecode::TypeArgValueKind::ForwardFromCaller
                 : bytecode::TypeArgValueKind::Concrete;
             size_t paramNameIdx = ctx.program.getConstantPool().addString(paramName);
-            size_t valueIdx = ctx.program.getConstantPool().addString(runtimeTypeSpelling(value));
 
             operands.push_back(static_cast<uint64_t>(paramNameIdx));
             operands.push_back(static_cast<uint64_t>(kind));
-            operands.push_back(static_cast<uint64_t>(valueIdx));
+            operands.push_back(typeOperand(ctx, value));
         }
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::BIND_TYPE_ARGS, operands, node);

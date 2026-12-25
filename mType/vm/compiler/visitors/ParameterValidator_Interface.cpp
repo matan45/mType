@@ -30,10 +30,11 @@ namespace vm::compiler::visitors
         const std::string& methodName,
         const std::string& receiverType,
         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::vector<std::string>& typeArguments,
         const ast::SourceLocation& location)
     {
-        const auto expectedTypes =
-            ctx.typeInference.interfaceMethodParameterTypeNames(receiverType, methodName, arguments.size());
+        const auto expectedTypes = ctx.typeInference.interfaceMethodParameterTypeNames(
+            receiverType, methodName, arguments.size(), typeArguments);
         if (!expectedTypes)
         {
             // Not an interface receiver, or no signature with this many
@@ -50,7 +51,8 @@ namespace vm::compiler::visitors
         // `?` is rejected, as on a class receiver (the signature now records
         // the `?`; every parameter used to count as nullable).
         const std::vector<bool> takesNull =
-            ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size());
+            ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size(),
+                                                                typeArguments);
         for (size_t i = 0; i < arguments.size() && i < expectedTypes->size(); ++i)
         {
             const std::string& expectedType = (*expectedTypes)[i];

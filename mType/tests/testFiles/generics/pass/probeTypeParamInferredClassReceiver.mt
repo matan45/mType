@@ -1,11 +1,6 @@
-// MYT-565 probe 8c (tripwire, accepted limit): the same `drainTo(Sink<T, R>): R`
+// MYT-565 probe 8c, flipped by MYT-752: the same `drainTo(Sink<T, R>): R`
 // call without an explicit type argument, but through the CLASS-typed
-// receiver (ArraySrc<Int>). Method type-argument inference is not supported
-// for method calls ("Phase 1"), so the call is rejected. Through the
-// interface receiver it compiles (probeTypeParamInferredFromArgument.mt).
-// Design element: calls on StreamImpl or a concrete collection must spell
-// `collect<R>` explicitly (MYT-578 AC7).
-// Tripwire: flips when method type-argument inference lands.
+// receiver (ArraySrc<Int>): the argument says that R is Bag<Int>.
 
 import * from "../../lib/primitives/Int.mt";
 
@@ -55,5 +50,3 @@ a.push(new Int(3));
 a.push(new Int(4));
 Bag<Int> b = a.drainTo(new BagSink());
 print(b.getCount());
-
-// Expected error: Generic method 'drainTo' requires explicit type arguments

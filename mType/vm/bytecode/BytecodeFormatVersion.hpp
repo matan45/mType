@@ -52,8 +52,9 @@ namespace vm::bytecode
     //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
     //       names in the operand that was the count of an unused list.
     //   23: MYT-757 the libraries the program was compiled with;
-    //       MYT-752 type parameters are marked in the type operands that name
-    //       them, and a library's functions keep the bounds of theirs;
+    //       MYT-752 a type that names type parameters marks them ("Box<#T>",
+    //       TYPE_PARAMETER_MARK), and a function keeps the bounds of its type
+    //       parameters;
     //       MYT-749 ARRAY_GET may name the element type (its first operand),
     //       where an element that was never set must not be read.
     inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 23;

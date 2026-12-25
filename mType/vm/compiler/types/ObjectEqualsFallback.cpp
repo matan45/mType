@@ -1,6 +1,7 @@
 #include "ObjectEqualsFallback.hpp"
 #include "SupertypeProjector.hpp"
 #include "TypeInferenceEngine.hpp"
+#include "TypeValidator.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -12,6 +13,13 @@ namespace vm::compiler::types
         using ::types::TypeConversionUtils;
         constexpr const char* OBJECT = "Object";
 
+        // Whether `type` is a type parameter of the code being compiled.
+        bool isTypeParameter(const TypeInferenceEngine& inference, const std::string& type)
+        {
+            const auto* validator = inference.getTypeValidator();
+            return validator && validator->isTypeParameterInScope(type);
+        }
+
         bool isKnown(const environment::Environment& env, const std::string& type)
         {
             const std::string base = TypeConversionUtils::extractBaseTypeName(type);
@@ -20,8 +28,14 @@ namespace vm::compiler::types
 
         // Whether a value of class `argument` may go into `parameter`, type
         // arguments aside. True when a type is not known.
-        bool mayTake(const environment::Environment& env, const std::string& parameter, const std::string& argument)
+        bool mayTake(const environment::Environment& env, const TypeInferenceEngine& inference,
+                     const std::string& parameter, const std::string& argument)
         {
+            if (parameter != OBJECT && (isTypeParameter(inference, parameter) || isTypeParameter(inference, argument)))
+            {
+                return inference.getTypeValidator()->classifyObjectAssignment(parameter, argument) ==
+                       TypeValidator::ObjectAssignability::Ok;
+            }
             if (parameter == OBJECT || !isKnown(env, parameter))
             {
                 return true;
@@ -58,8 +72,8 @@ namespace vm::compiler::types
             return declared;
         }
 
-        bool ownEqualsMayTake(const environment::Environment& env, const std::string& receiver,
-                              const std::string& argument)
+        bool ownEqualsMayTake(const environment::Environment& env, const TypeInferenceEngine& inference,
+                              const std::string& receiver, const std::string& argument)
         {
             auto classDef = env.findClass(TypeConversionUtils::extractBaseTypeName(receiver));
             for (; classDef && classDef->getName() != OBJECT; classDef = classDef->getParentClass())
@@ -67,7 +81,7 @@ namespace vm::compiler::types
                 for (const auto& method : classDef->getAllInstanceMethodOverloads("equals"))
                 {
                     const std::string parameter = parameterType(env, receiver, classDef->getName(), *method);
-                    if (!parameter.empty() && mayTake(env, parameter, argument))
+                    if (!parameter.empty() && mayTake(env, inference, parameter, argument))
                     {
                         return true;
                     }
@@ -94,7 +108,8 @@ namespace vm::compiler::types
         }
         const std::string argument =
             TypeConversionUtils::stripNullable(inference.inferExpressionClassName(arguments[0].get()));
-        if (argument.empty() || !isKnown(env, argument) || ownEqualsMayTake(env, receiver, argument))
+        const bool isKnownArgument = isTypeParameter(inference, argument) || isKnown(env, argument);
+        if (argument.empty() || !isKnownArgument || ownEqualsMayTake(env, inference, receiver, argument))
         {
             return receiverType;
         }

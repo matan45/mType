@@ -203,6 +203,7 @@ namespace vm::bytecode
             BytecodeIOHelper::writePrimitiveVector(out, func.parameterNullable);
             BytecodeIOHelper::writePrimitive(out, func.isAsync);
             BytecodeIOHelper::writeStringVector(out, func.genericTypeParameters);
+            BytecodeIOHelper::writeStringVectorList(out, func.genericTypeParameterBounds);  // MYT-752 (v23)
 
             const auto& exceptionTable = func.exceptionTable;
             size_t entryCount = exceptionTable.size();

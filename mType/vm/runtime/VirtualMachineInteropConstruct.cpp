@@ -188,7 +188,7 @@ namespace vm::runtime
             auto classDef = environment->findClass(baseClassName);
             if (!classDef)
             {
-                throw errors::ClassNotFoundException(className);
+                throw errors::ClassNotFoundException(baseClassName);
             }
 
             // Default ctor: no params + no explicit constructor declared.
@@ -196,7 +196,7 @@ namespace vm::runtime
             if (!constructor && !(args.empty() && classDef->getConstructors().empty()))
             {
                 // MYT-46: typed throw → MT-E1009 NameConstructorNotFound.
-                throw errors::ConstructorNotFoundException(className, args.size());
+                throw errors::ConstructorNotFoundException(baseClassName, args.size());
             }
             return constructNew(entry, classDef, baseClassName, genericTypeBindings, constructor, args, escaped);
         });
@@ -273,7 +273,7 @@ namespace vm::runtime
         auto classDef = environment->findClass(baseClassName);
         if (!classDef)
         {
-            throw errors::ClassNotFoundException(className);
+            throw errors::ClassNotFoundException(baseClassName);
         }
 
         auto constructor = classDef->selectConstructor(args, constructorSignature);
