@@ -15,9 +15,9 @@ namespace vm::compiler::visitors
     class ConditionCompiler
     {
     public:
-        // Compiles a condition and leaves a bool on the stack. `place` names
-        // it in an error: "The condition of 'if'".
-        static void compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& place);
+        // Compiles the condition of `statement` ("if", "?:") and leaves a bool
+        // on the stack.
+        static void compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& statement);
 
         // Makes an operand of `symbol` ("&&"), which has just been compiled, a bool.
         static void operandToBool(CompilerContext& ctx, ast::ASTNode* operand, value::ValueType type,

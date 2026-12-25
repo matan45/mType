@@ -1,5 +1,5 @@
-// MYT-756 — operands an operator does not take and case labels that can never
-// match (OperandAnalyzer), with the compiler's texts. Registered into
+// MYT-756 — operands an operator does not take, conditions that are no bool
+// and case labels that can never match (OperandAnalyzer), with the compiler's texts. Registered into
 // DiagnosticsHandlerTestSuite.
 
 #include "DiagnosticsHandlerTestSuite.hpp"
@@ -41,7 +41,7 @@ void requireOperandErrors(const std::string& source, const std::string& expected
 
 bool isOperandError(const std::string& message) {
     for (const char* start : {"Invalid operation: cannot apply", "Cannot apply '", "The operand of '", "An operand of '",
-                              "Switch case value of type", "Match case value of type"}) {
+                              "Switch case value of type", "Match case value of type", "The condition of '"}) {
         if (message.rfind(start, 0) == 0) return true;
     }
     return false;
@@ -193,6 +193,50 @@ void registerNullableOperandTests(LspTestHarness& harness) {
     });
 }
 
+void registerConditionTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-756 a condition that is no bool is reported", []() {
+        const std::string isNull = ". Use '!= null' to ask whether it is null.\n";
+        requireOperandErrors(BOXES +
+            "class Door { }\n"
+            "Door d = new Door();\n"
+            "if (d) { print(1); }\n"
+            "string s = d ? \"a\" : \"b\";\n"
+            "while (s) { print(2); }\n"
+            "do { print(3); } while (1);\n"
+            "for (int i = 0; i; i++) { print(new Int(4) ? 1 : 2); }\n"
+            "class Bag<T> { public T item; public constructor(T item) { this.item = item; }\n"
+            "    public function m(): void { if (this.item) { print(5); } } }\n",
+            "4:5: The condition of 'if' must be a bool, not Door" + isNull +
+            "5:12: The condition of '?:' must be a bool, not Door" + isNull +
+            "6:8: The condition of 'while' must be a bool, not string.\n"
+            "7:25: The condition of 'do ... while' must be a bool, not int.\n"
+            "8:17: The condition of 'for' must be a bool, not int.\n"
+            "8:44: The condition of '?:' must be a bool, not Int" + isNull +
+            "10:42: The condition of 'if' must be a bool, not T" + isNull);
+    });
+
+    harness.addTest("MYT-756 a condition that may be null is reported when nothing checks it", []() {
+        requireOperandErrors(BOXES +
+            "function open(Bool? b): void { if (b) { print(1); } }\n"
+            "function wait(Bool? b): int { while (b) { return 1; } return 2; }\n"
+            "function safe(Bool? b): int { if (b != null && b) { return 1; } return b == true ? 2 : 3; }\n"
+            "function left(Bool? b): int { if (b == null) { return 0; } return b ? 1 : 2; }\n",
+            "2:36: The condition of 'if' may be null. Add a null check, or compare it with 'true'.\n"
+            "3:38: The condition of 'while' may be null. Add a null check, or compare it with 'true'.\n");
+    });
+
+    harness.addTest("MYT-756 a bool, a Bool and what is not certain are conditions", []() {
+        requireOperandErrors(BOXES +
+            "function pick(int n): bool { return n == 1; }\n"
+            "for (bool on = true; on; on = false) { print(on ? 1 : 2); }\n"
+            "if (pick(1)) { print(3); } else if (new Bool(false)) { print(4); }\n"
+            "for (;;) { break; }\n"
+            "do { print(5); } while (!true);\n",
+            "");
+    });
+}
+
 void registerCaseLabelTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a case label that can never match is reported", []() {
@@ -250,13 +294,15 @@ void registerUncertainOperandTests(LspTestHarness& harness) {
 void registerMyt756DiagnosticsTests(LspTestHarness& harness) {
     registerOperandTests(harness);
     registerNullableOperandTests(harness);
+    registerConditionTests(harness);
     registerCaseLabelTests(harness);
     registerUncertainOperandTests(harness);
 
     harness.addTest("MYT-756 no operand of a program that compiles is reported", []() {
         std::size_t files = 0;
         std::string found;
-        for (const char* folder : {"typeChecking/pass", "nullSafety/pass", "numerics/pass", "import/pass/alias"}) {
+        for (const char* folder : {"typeChecking/pass", "nullSafety/pass", "numerics/pass", "import/pass/alias",
+                                   "class/pass", "controlFlow/pass", "generics/pass"}) {
             found += operandErrorsBelow(testFiles() / folder, files);
         }
         require(files > 200, "expected at least 200 files, found " + std::to_string(files));

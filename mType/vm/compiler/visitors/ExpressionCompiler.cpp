@@ -110,7 +110,7 @@ namespace vm::compiler::visitors
         {
             // What the branches are expected to be is not what the condition is.
             const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
-            ConditionCompiler::compile(ctx, node->getCondition(), "The condition of '?:'");
+            ConditionCompiler::compile(ctx, node->getCondition(), "?:");
         }
         const size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
         compileBranch(node->getTrueExpression(), facts.whenTrueNonNull, result.type);

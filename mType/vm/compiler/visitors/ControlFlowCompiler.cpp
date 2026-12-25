@@ -23,7 +23,7 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "if");
 
         // Jump to else/end if condition is false
         size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);

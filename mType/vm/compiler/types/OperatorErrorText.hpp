@@ -4,8 +4,8 @@
 namespace vm::compiler::types
 {
     /**
-     * MYT-755: what an operand or a case label of the wrong type is reported
-     * with. The compiler throws these texts, the language server shows them.
+     * MYT-755: what an operand, a condition or a case label of the wrong type is
+     * reported with. The compiler throws these texts, the language server shows them.
      * Two operands that do not fit: TypeValidator::validateBinaryOperation.
      */
     class OperatorErrorText
@@ -24,7 +24,19 @@ namespace vm::compiler::types
             return (symbol == "!" ? "The operand of '" : "An operand of '") + symbol + "'";
         }
 
-        // `place` as in "The condition of 'if'" or logicalOperand.
+        // `statement` is `if`, `while`, `do ... while`, `for` or `?:`.
+        static std::string conditionOf(const std::string& statement)
+        {
+            return "The condition of '" + statement + "'";
+        }
+
+        // `place` is conditionOf(...).
+        static std::string conditionMayBeNull(const std::string& place)
+        {
+            return place + " may be null. Add a null check, or compare it with 'true'.";
+        }
+
+        // `place` is conditionOf(...) or logicalOperand(...).
         static std::string notABool(const std::string& place, const std::string& typeName, bool isObject, bool isPromise)
         {
             const std::string message = place + " must be a bool, not " + typeName + ".";

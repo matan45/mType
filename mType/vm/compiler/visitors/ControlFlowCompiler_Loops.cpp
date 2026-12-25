@@ -22,7 +22,7 @@ namespace vm::compiler::visitors
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'while'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "while");
 
         // Jump to end if condition is false
         size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
@@ -91,7 +91,7 @@ namespace vm::compiler::visitors
         // no separate label, so record its offset here for the continue patch.
         size_t conditionStart = ctx.program.getCurrentOffset();
 
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'do ... while'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "do ... while");
 
         // Jump back to start if condition is true
         size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
@@ -135,7 +135,7 @@ namespace vm::compiler::visitors
         types::NullConditionFacts forConditionFacts;
         if (node->getCondition()) {
             forConditionFacts = types::analyzeNullCondition(node->getCondition());
-            ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
+            ConditionCompiler::compile(ctx, node->getCondition(), "for");
         } else {
             // No condition means infinite loop
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 1, node);
