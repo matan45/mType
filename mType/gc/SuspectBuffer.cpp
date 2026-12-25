@@ -10,24 +10,25 @@ namespace gc
         suspects.reserve(config::SUSPECT_BUFFER_INITIAL_SIZE);
     }
 
-    void SuspectBuffer::addSuspect(void* object)
+    bool SuspectBuffer::addSuspect(void* object)
     {
-        if (!object) return;
+        if (!object) return false;
 
         // Already in buffer
         if (suspectSet.count(object) > 0)
         {
-            return;
+            return true;
         }
 
         // Buffer full - don't add more (will trigger collection)
         if (suspects.size() >= maxSize)
         {
-            return;
+            return false;
         }
 
         suspects.push_back(object);
         suspectSet.insert(object);
+        return true;
     }
 
     void SuspectBuffer::removeSuspect(void* object)

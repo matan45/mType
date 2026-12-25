@@ -77,8 +77,7 @@ namespace gc
             if (!header->buffered)
             {
                 header->color = config::ObjectColor::PURPLE;
-                header->buffered = true;
-                suspects->addSuspect(object);
+                header->buffered = suspects->addSuspect(object);
                 stats.suspectsAdded++;
             }
         }
@@ -91,15 +90,13 @@ namespace gc
 
         if (shouldCollect())
         {
-            performCollection();
+            performCollection(std::chrono::milliseconds(config::SUSPECT_MARKING_TIME_MS));
         }
     }
 
-    void GCCoordinator::forceCollect()
+    bool GCCoordinator::forceCollect()
     {
-        if (collectionInProgress.load()) return;
-
-        performCollection();
+        return performCollection(std::nullopt);
     }
 
     bool GCCoordinator::shouldCollect() const
@@ -119,13 +116,13 @@ namespace gc
         return false;
     }
 
-    void GCCoordinator::performCollection()
+    bool GCCoordinator::performCollection(std::optional<std::chrono::milliseconds> markingTime)
     {
         // Set collection in progress flag
         bool expected = false;
         if (!collectionInProgress.compare_exchange_strong(expected, true))
         {
-            return;  // Another collection already in progress
+            return false;  // Another collection already in progress
         }
 
         // RAII guard ensures flag is always reset, even during stack unwinding
@@ -140,9 +137,7 @@ namespace gc
         detector->setExternalRoots(roots);
 
         // Run cycle detection
-        auto result = detector->collectCycles(
-            std::chrono::milliseconds(config::MAX_CYCLE_DETECTION_TIME_MS)
-        );
+        auto result = detector->collectCycles(markingTime);
 
         // Record statistics
         stats.recordCollection(
@@ -159,6 +154,7 @@ namespace gc
 
         // Cleanup dead objects (shared_ptr expired)
         GCTracker::getInstance().cleanupDeadObjects();
+        return true;
     }
 
     void GCCoordinator::updateAdaptiveBackoff(size_t objectsCollected)

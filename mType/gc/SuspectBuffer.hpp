@@ -27,7 +27,8 @@ namespace gc
         ~SuspectBuffer() = default;
 
         // Suspect management
-        void addSuspect(void* object);
+        // False when the buffer is full: the object is not in it.
+        bool addSuspect(void* object);
         void removeSuspect(void* object);
         bool isSuspect(void* object) const;
 

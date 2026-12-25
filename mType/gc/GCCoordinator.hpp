@@ -3,7 +3,9 @@
 #include <memory>
 #include <cstddef>
 #include <atomic>
+#include <chrono>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 #include "GCTracker.hpp"
@@ -89,7 +91,9 @@ namespace gc
 
         // Collection control
         void maybeCollect();           // Check if collection needed
-        void forceCollect();           // Force immediate collection
+        // Examines every suspect, however long that takes. False when nothing
+        // was collected because a collection is in progress.
+        bool forceCollect();
         void enable() { enabled = true; }
         void disable() { enabled = false; }
         bool isEnabled() const { return enabled.load(); }
@@ -110,7 +114,7 @@ namespace gc
         void reset();
 
     private:
-        void performCollection();
+        bool performCollection(std::optional<std::chrono::milliseconds> markingTime);
         bool shouldCollect() const;
         void updateAdaptiveBackoff(size_t objectsCollected);
 
