@@ -51,7 +51,10 @@ namespace vm::bytecode
     //       MYT-739 the program is a SealedBlock (its size and checksum first);
     //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
     //       names in the operand that was the count of an unused list.
-    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 22;
+    //   23: MYT-750 a call of an instance method is named after the class or
+    //       interface that declares the method ("Bag::put/T"); it was the
+    //       static type of the receiver, or no type for an interface.
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 23;
 
     // The first four bytes of a program: "MTYP" (as a little-endian number).
     inline constexpr uint32_t BYTECODE_MAGIC = 0x4D545950;

@@ -390,12 +390,13 @@ namespace tests::testSuite
                 const std::string bytes = ss.str();
                 uint32_t written = 0;
                 std::memcpy(&written, bytes.data() + 4, sizeof(written));
-                // MYT-737, MYT-743: format v22 (MYT-482 moves to v23).
-                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 22,
-                        "the writer records version 22, got " + std::to_string(written));
+                // MYT-750: format v23 (MYT-482 moves to v24).
+                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 23,
+                        "the writer records version 23, got " + std::to_string(written));
 
                 auto load = [](std::istream& in) { BytecodeProgram::deserialize(in); };
-                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21}})
+                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21},
+                                     uint32_t{22}})
                 {
                     const std::string error = loadError(withVersion(bytes, 4, old), load);
                     require(error.find("recompile from source") != std::string::npos,
