@@ -5,6 +5,9 @@
 #include "MtModulesManager.hpp"
 #include <string>
 #include <functional>
+#include <optional>
+#include <unordered_map>
+#include <vector>
 
 namespace packagemanager
 {
@@ -16,6 +19,8 @@ namespace packagemanager
         size_t removed = 0;
         std::vector<std::string> errors;
     };
+
+    using ResolvedPackages = std::unordered_map<std::string, ResolvedPackage>;
 
     using InstallProgressCallback = std::function<void(const std::string& message)>;
 
@@ -32,7 +37,8 @@ namespace packagemanager
         // rewriting the lockfile with fresh hashes.
         void setForceResolve(bool value);
 
-        // Install all dependencies declared in the given list
+        // Install all dependencies declared in the given list, and remove
+        // what is installed but not needed by any of them
         InstallResult install(const std::vector<PackageDependency>& dependencies);
 
         // Add a package: resolve, install, return updated dependency list
@@ -40,7 +46,8 @@ namespace packagemanager
                                  const std::string& versionRange,
                                  std::vector<PackageDependency>& dependencies);
 
-        // Remove a package from mt_modules and return updated dependency list
+        // Remove a package and return updated dependency list. Its files stay
+        // when another package needs them
         InstallResult removePackage(const std::string& name,
                                     std::vector<PackageDependency>& dependencies);
 
@@ -52,6 +59,14 @@ namespace packagemanager
         bool forceResolve = false;
 
         void reportProgress(const std::string& message);
+
+        // The steps of install().
+        std::optional<Lockfile> usableLockfile(const std::vector<PackageDependency>& dependencies);
+        ResolvedPackages resolveFrom(const Lockfile& lockfile);
+        ResolvedPackages resolveAnew(const std::vector<PackageDependency>& dependencies);
+        void installPackages(const ResolvedPackages& resolved, InstallResult& result);
+        void removeOthers(const ResolvedPackages& resolved, InstallResult& result);
+        void writeLockfile(const ResolvedPackages& resolved);
 
         void copyPackageToModules(const ResolvedPackage& pkg);
 

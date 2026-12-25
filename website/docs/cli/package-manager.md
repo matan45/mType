@@ -35,6 +35,16 @@ mtpm install
 
 Resolves and pulls every declared dependency, respecting version ranges.
 
+The versions are written to `mtproj.lock`. The next install takes them from there as long as they are in the ranges of the project file. Packages in `mt_modules/` that no declared dependency needs are removed.
+
+## Removing
+
+```bash
+mtpm remove Logger
+```
+
+Takes the package out of your `.mtproj`, `mt_modules/` and `mtproj.lock`, together with the packages that only it needed. The other packages keep their versions. The files of a package that another one still needs stay.
+
 ## Listing
 
 ```bash

@@ -139,7 +139,8 @@ static void insertDependencyIntoMtproj(const std::string& mtprojPath,
     outFile << content;
 }
 
-static void removeDependencyFromMtproj(const std::string& mtprojPath,
+// False when the project does not have it.
+static bool removeDependencyFromMtproj(const std::string& mtprojPath,
                                         const std::string& name)
 {
     std::ifstream inFile(mtprojPath);
@@ -184,12 +185,21 @@ static void removeDependencyFromMtproj(const std::string& mtprojPath,
 
     if (!found)
     {
-        std::cerr << "Package '" << name << "' not found in .mtproj\n";
-        return;
+        std::cerr << "Error: Package '" << name << "' not found in .mtproj\n";
+        return false;
     }
 
     std::ofstream outFile(mtprojPath);
     outFile << content;
+    return true;
+}
+
+static void printErrors(const packagemanager::InstallResult& result)
+{
+    for (const auto& error : result.errors)
+    {
+        std::cerr << "  Error: " << error << "\n";
+    }
 }
 
 int main(int argc, char* argv[])
@@ -237,10 +247,11 @@ int main(int argc, char* argv[])
         if (deps.empty())
         {
             std::cout << "No dependencies declared in <Dependencies> section\n";
-            return 0;
         }
-
-        std::cout << "Resolving " << deps.size() << " dependencies...\n";
+        else
+        {
+            std::cout << "Resolving " << deps.size() << " dependencies...\n";
+        }
 
         packagemanager::PackageInstaller installer(projectRoot, registryRoot);
         installer.setProgressCallback([](const std::string& msg) {
@@ -258,10 +269,7 @@ int main(int argc, char* argv[])
             std::cout << "  Removed: " << result.removed << "\n";
         }
 
-        for (const auto& error : result.errors)
-        {
-            std::cerr << "  Error: " << error << "\n";
-        }
+        printErrors(result);
 
         return result.success ? 0 : 1;
     }
@@ -329,6 +337,7 @@ int main(int argc, char* argv[])
 
         std::cout << "\n" << (result.success ? "Added" : "Failed to add")
                   << " " << name << "@" << version << "\n";
+        printErrors(result);
 
         return result.success ? 0 : 1;
     }
@@ -349,18 +358,18 @@ int main(int argc, char* argv[])
         std::cout << "Removing " << name << "...\n";
 
         // Update .mtproj
-        removeDependencyFromMtproj(mtprojPath, name);
+        if (!removeDependencyFromMtproj(mtprojPath, name)) return 1;
 
-        // Re-install to clean up
         auto deps = parseDependenciesFromMtproj(mtprojPath);
         packagemanager::PackageInstaller installer(projectRoot, registryRoot);
         installer.setProgressCallback([](const std::string& msg) {
             std::cout << msg << "\n";
         });
 
-        auto result = installer.install(deps);
+        auto result = installer.removePackage(name, deps);
 
-        std::cout << "\nRemoved " << name << "\n";
+        std::cout << "\n" << (result.success ? "Removed" : "Failed to remove") << " " << name << "\n";
+        printErrors(result);
         return result.success ? 0 : 1;
     }
 
