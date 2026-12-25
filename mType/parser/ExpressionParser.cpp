@@ -1,4 +1,5 @@
 #include "ExpressionParser.hpp"
+#include <cctype>
 #include <cstddef>
 #include <exception>
 #include <string_view>
@@ -45,6 +46,23 @@ namespace parser
     using namespace token;
     using namespace value;
     using namespace errors;
+
+    namespace
+    {
+        // Sets a flag until the end of the scope.
+        class FlagScope
+        {
+        public:
+            FlagScope(bool& target, bool value) : flag(target), previous(target) { flag = value; }
+            ~FlagScope() { flag = previous; }
+            FlagScope(const FlagScope&) = delete;
+            FlagScope& operator=(const FlagScope&) = delete;
+
+        private:
+            bool& flag;
+            bool previous;
+        };
+    }
 
     // ============================================================
     // Construction and BaseParser-equivalent helpers
@@ -94,6 +112,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseExpression()
     {
+        const FlagScope scope(readsMatchLabel, false);
         return parseAssignment();
     }
 
@@ -155,34 +174,45 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseLambda()
     {
-        bool isAsync = false;
-        if (tokenStream.current().type == TokenType::ASYNC)
+        if (tokenStream.check(TokenType::ASYNC))
         {
-            Token nextToken = tokenStream.peek();
-            if (nextToken.type == TokenType::IDENTIFIER || nextToken.type == TokenType::LPAREN)
-            {
-                tokenStream.advance();
-                isAsync = true;
-            }
+            return parseAsyncLambda();
         }
-
         if (isLambdaStart())
         {
-            // An async lambda may await wherever it is written.
-            ParseContext::AsyncContextGuard asyncGuard(context.getContextState(),
-                                                       isAsync || context.isInsideAsyncFunction());
-            LambdaParser lambdaParser(tokenStream, context);
-            auto lambdaNode = lambdaParser.parseLambda();
-
-            if (isAsync)
-            {
-                static_cast<LambdaNode*>(lambdaNode.get())->setIsAsync(true);
-            }
-
-            return lambdaNode;
+            return LambdaParser(tokenStream, context).parseLambda();
         }
-
         return parseConditional(/*lambdaBranches*/ true);
+    }
+
+    // `async n -> ...`, also as `async (n -> ...)`.
+    std::unique_ptr<ASTNode> ExpressionParser::parseAsyncLambda()
+    {
+        const SourceLocation location = tokenStream.current().location;
+        expectToken(TokenType::ASYNC);
+
+        // An async lambda may await wherever it is written.
+        ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), true);
+        std::unique_ptr<ASTNode> operand;
+        if (isLambdaStart())
+        {
+            operand = LambdaParser(tokenStream, context).parseLambda();
+        }
+        else if (tokenStream.check(TokenType::LPAREN))
+        {
+            operand = parseParenthesizedExpression();
+        }
+        auto* lambda = dynamic_cast<LambdaNode*>(operand.get());
+        if (!lambda && tokenStream.check(TokenType::FUNCTION))
+        {
+            throw ParseException("'async' of a function comes after 'function': 'function async f()'", location);
+        }
+        if (!lambda)
+        {
+            throw ParseException("'async' belongs in front of a lambda: 'async n -> ...'", location);
+        }
+        lambda->setIsAsync(true);
+        return operand;
     }
 
     // ============================================================
@@ -191,6 +221,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
+        const FlagScope scope(readsMatchLabel, true);
         return parseConditional(/*lambdaBranches*/ false);
     }
 
@@ -458,6 +489,7 @@ namespace parser
             case TokenType::NOT:
             case TokenType::BITWISE_NOT:
             case TokenType::AWAIT:
+            case TokenType::ASYNC:
             case TokenType::SUPER:
                 return true;
             default:
@@ -555,21 +587,19 @@ namespace parser
             return {};
         }
 
-        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
-        // type ending at its `)`: `Name`, `Name<...>`, `Name[]...`, `Name?`.
-        struct CastTypeScan
+        // A name or primitive keyword (`first`) and the tokens from `offset` on,
+        // read as a type: `Name`, `Name<...>`, `Name[]...`.
+        struct TypeScan
         {
             bool isType = false;
-            // Type arguments, `[]` or `?`: never an expression, so a cast
-            // whatever follows the `)` (javac's rule).
+            // Type arguments or `[]`: never an expression.
             bool unambiguous = false;
-            size_t closeOffset = 0; // offset of the `)`
+            size_t after = 0; // offset past the type; 0: a broken list, the type parser reports it
         };
 
-        CastTypeScan scanCastType(const TokenStream& stream)
+        TypeScan scanType(const TokenStream& stream, TokenType first, size_t offset)
         {
-            size_t offset = 2;
-            TokenType previous = TokenType::IDENTIFIER;
+            TokenType previous = first;
             bool unambiguous = false;
             if (stream.peekAhead(offset).type == TokenType::LESS)
             {
@@ -594,16 +624,23 @@ namespace parser
                 previous = TokenType::RBRACKET;
                 unambiguous = true;
             }
-            if (stream.peekAhead(offset).type == TokenType::QUESTION)
-            {
-                ++offset;
-                unambiguous = true;
-            }
-            if (stream.peekAhead(offset).type != TokenType::RPAREN)
-            {
-                return {};
-            }
             return {true, unambiguous, offset};
+        }
+
+        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
+        // type ending at its `)`. With type arguments, `[]` or `?` it is a
+        // cast whatever follows the `)` (javac's rule).
+        bool isCastType(const TokenStream& stream)
+        {
+            const TypeScan type = scanType(stream, stream.peekAhead(1).type, 2);
+            if (!type.isType || type.after == 0)
+            {
+                return type.isType;
+            }
+            const bool nullable = stream.peekAhead(type.after).type == TokenType::QUESTION;
+            const size_t close = type.after + (nullable ? 1 : 0);
+            return stream.peekAhead(close).type == TokenType::RPAREN &&
+                   (type.unambiguous || nullable || canStartCastOperand(stream.peekAhead(close + 1).type));
         }
     }
 
@@ -642,12 +679,7 @@ namespace parser
             // `(name)` is a cast only before an operand (MYT-605); a type with
             // arguments, `[]` or `?` always is. `(Name?)` is a cast so the
             // nullable-cast diagnostic fires.
-            const CastTypeScan scan = scanCastType(tokenStream);
-            if (!scan.isType)
-            {
-                return false;
-            }
-            return scan.unambiguous || canStartCastOperand(tokenStream.peekAhead(scan.closeOffset + 1).type);
+            return isCastType(tokenStream);
         }
 
         return false;
@@ -672,7 +704,9 @@ namespace parser
 
         expectToken(TokenType::RPAREN);
 
-        auto expr = parseUnary();
+        // As in Java, a cast can be followed by a lambda without parentheses.
+        const bool castsLambda = tokenStream.check(TokenType::ASYNC) || (!readsMatchLabel && isLambdaStart());
+        auto expr = castsLambda ? parseLambda() : parseUnary();
         context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, startLoc);
 
         return std::make_unique<CastExpression>(
@@ -781,8 +815,14 @@ namespace parser
 
         if (canCallFunction)
         {
-            if (funcName == "this" && context.isInsideConstructorBody())
+            if (funcName == "this")
             {
+                if (!context.isInsideConstructorBody())
+                {
+                    throw ParseException("'this(...)' calls another constructor of the class: it can only be the "
+                                         "first statement of a constructor", callLocation);
+                }
+                context.getContextState().noteThisCall(callLocation);
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
                 return std::make_unique<ThisConstructorCallNode>(std::move(arguments), callLocation);
             }
@@ -826,13 +866,7 @@ namespace parser
         SourceLocation location = tokenStream.current().location;
         tokenStream.advance();
 
-        std::vector<std::string> genericTypeArguments;
-        if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-        {
-            tokenStream.advance();
-            genericTypeArguments = parseGenericTypeArguments();
-            tokenStream.expectGreaterForGeneric();
-        }
+        std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
         if (tokenStream.check(TokenType::LPAREN))
         {
@@ -891,13 +925,7 @@ namespace parser
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
             // the same lookahead the free-function and `.m<` paths use.
-            std::vector<std::string> genericTypeArguments;
-            if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-            {
-                tokenStream.advance();
-                genericTypeArguments = parseGenericTypeArguments();
-                tokenStream.expectGreaterForGeneric();
-            }
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
             if (tokenStream.check(TokenType::LPAREN))
             {
@@ -972,6 +1000,18 @@ namespace parser
         }
     }
 
+    std::vector<std::string> ExpressionParser::parseCallTypeArguments()
+    {
+        if (!isGenericFunctionCall())
+        {
+            return {};
+        }
+        tokenStream.advance();
+        std::vector<std::string> typeArguments = parseGenericTypeArguments();
+        tokenStream.expectGreaterForGeneric();
+        return typeArguments;
+    }
+
     bool ExpressionParser::isGenericFunctionCall()
     {
         if (!tokenStream.check(TokenType::LESS))
@@ -997,16 +1037,31 @@ namespace parser
         }
     }
 
-    bool ExpressionParser::isGenericTypePatternStart() const
+    bool ExpressionParser::isTypePatternStart() const
     {
-        if (!tokenStream.check(TokenType::IDENTIFIER) || tokenStream.peekAhead(1).type != TokenType::LESS)
+        const Token& first = tokenStream.current();
+        const bool primitive = isPrimitiveTypeKeyword(first.type);
+        // Classes and type parameters start with an upper-case letter.
+        if (!primitive && !(first.type == TokenType::IDENTIFIER && !first.stringValue.empty() &&
+                            std::isupper(static_cast<unsigned char>(first.stringValue[0]))))
         {
             return false;
         }
-        const TypeArgsScan args = scanTypeArgumentList(tokenStream, 1);
-        return args.end == TypeArgsEnd::Closed &&
-               tokenStream.peekAhead(args.after).type == TokenType::IDENTIFIER &&
-               tokenStream.peekAhead(args.after + 1).type == TokenType::ARROW;
+        const TypeScan type = scanType(tokenStream, first.type, 1);
+        if (!type.isType || type.after == 0)
+        {
+            return false;
+        }
+        const bool nullable = tokenStream.peekAhead(type.after).type == TokenType::QUESTION;
+        const size_t end = type.after + (nullable ? 1 : 0);
+        const TokenType next = tokenStream.peekAhead(end).type;
+        if (next == TokenType::IDENTIFIER)
+        {
+            // `case A ? b : c ->` is a conditional.
+            return !nullable || tokenStream.peekAhead(end + 1).type == TokenType::ARROW;
+        }
+        // No name follows: the pattern parser says so. `case LIMIT ->` is a value.
+        return next == TokenType::ARROW && (primitive || nullable || type.unambiguous);
     }
 
     // ============================================================
@@ -1157,16 +1212,19 @@ namespace parser
             std::string memberName = std::string(tokenStream.current().stringValue);
             tokenStream.advance();
 
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
+
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
-                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty())
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() &&
+                    genericTypeArguments.empty())
                 {
                     context.noteGetClassCall(superLocation);
                 }
 
                 return std::make_unique<SuperMethodCallNode>(
-                    memberName, std::move(arguments), superLocation);
+                    memberName, std::move(arguments), superLocation, std::move(genericTypeArguments));
             }
             else
             {

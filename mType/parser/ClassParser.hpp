@@ -79,6 +79,9 @@ namespace parser
         std::unique_ptr<ASTNode> parseFieldDeclaration(ast::AccessModifier accessModifier, bool isStatic, bool isFinal);
         std::unique_ptr<ASTNode> parseInitialValue();
 
+        static void requireThisCallFirst(const ConstructorNode& constructor,
+                                         const std::vector<SourceLocation>& thisCalls);
+
         // Object creation (from ObjectCreationParser)
         std::unique_ptr<ASTNode> parseArrayCreation(const std::string& className);
         std::unique_ptr<ASTNode> parseObjectInstantiation(const std::string& className);

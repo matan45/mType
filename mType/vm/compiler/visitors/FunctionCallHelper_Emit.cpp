@@ -1,13 +1,12 @@
 #include "FunctionCallHelper.hpp"
 #include "BoxUnboxing.hpp"
-#include "ExpectedTypeScope.hpp"
 #include "ImplicitReceiverCall.hpp"
-#include "NumericWidening.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -99,13 +98,14 @@ namespace vm::compiler::visitors
         return TypedArgumentCompiler::methodParameters(ctx.env->findClass(className), methodName, argCount);
     }
 
-    void FunctionCallHelper::emitOwnInstanceMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
-                                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
+    void FunctionCallHelper::emitOwnInstanceMethodCall(ast::FunctionCallNode* node)
     {
         const std::string& className = ctx.currentClassNode->getClassName();
+        ast::MethodCallNode& call = node->asCallOnThis();
+        const size_t argCount = call.getArgumentCount();
         if (ctx.compileTimeValidator)
         {
-            ctx.compileTimeValidator->validateInstanceMethodExists(className, functionName, arguments.size(),
+            ctx.compileTimeValidator->validateInstanceMethodExists(className, call.getMethodName(), argCount,
                                                                    node->getLocation());
         }
 
@@ -115,13 +115,12 @@ namespace vm::compiler::visitors
             "this", ctx.functionFrameManager.currentFrame().localStartSlot);
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
                                      static_cast<uint64_t>(thisSlot == SIZE_MAX ? 0 : thisSlot), node);
-        const std::string callName = ImplicitReceiverCall::compileArguments(
-            ctx, *overloadResolver, className, functionName, arguments, node->getLocation());
+        const std::string callName = ImplicitReceiverCall::compileArguments(ctx, *overloadResolver, className, call);
 
         size_t nameIndex = ctx.program.getConstantPool().addString(callName);
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
                                      static_cast<uint64_t>(nameIndex),
-                                     static_cast<uint64_t>(arguments.size()), node);
+                                     static_cast<uint64_t>(argCount), node);
         // 'this' is always non-null.
         ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
     }
@@ -149,17 +148,10 @@ namespace vm::compiler::visitors
         {
             if (funcMetadata && i < funcMetadata->parameterTypes.size())
             {
-                std::string expectedType = ctx.resolveGenericType(funcMetadata->parameterTypes[i]);
-                value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-
-                compileArgumentWithAutoBoxing(arguments[i].get(), expectedType, expectedValueType);
-                // MYT-606: an int argument to a float parameter arrives as a
-                // float (compiled callees already widened on JIT entry; the
-                // interpreter did not). Natives convert their own arguments.
-                if (!funcMetadata->isNative)
-                {
-                    NumericWidening::widenTo(ctx, expectedValueType, arguments[i].get());
-                }
+                // Natives convert their own int arguments.
+                TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
+                                                  ctx.resolveGenericType(funcMetadata->parameterTypes[i]),
+                                                  !funcMetadata->isNative);
             }
             else
             {
@@ -238,24 +230,6 @@ namespace vm::compiler::visitors
                                              static_cast<uint64_t>(nameIndex),
                                              static_cast<uint64_t>(arguments.size()), node);
             }
-        }
-    }
-
-    void FunctionCallHelper::compileArgumentWithAutoBoxing(ast::ASTNode* argument,
-                                                          const std::string& expectedTypeName,
-                                                          value::ValueType expectedType)
-    {
-        {
-            // Lambdas need the target type to infer SAM parameter types when
-            // passed directly as function arguments.
-            ExpectedTypeScope scope(ctx, expectedType == value::ValueType::OBJECT
-                ? ExpectedTypeScope::forArgument(ctx, argument, expectedTypeName) : types::ExpectedTypeContext::none());
-            argument->accept(ctx.visitor);
-        }
-        if (!BoxUnboxing::boxTo(ctx, expectedTypeName, argument))
-        {
-            BoxUnboxing::unboxTo(ctx, expectedType, argument, ctx.typeInference.inferExpressionType(argument),
-                                 ctx.typeInference.inferExpressionClassName(argument));
         }
     }
 }

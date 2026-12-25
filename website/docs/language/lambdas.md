@@ -169,6 +169,8 @@ use(() -> "text");             // Reader
 use((Printer) (n -> print(n))); // without the cast: ambiguous with Counter
 ```
 
+The parentheses around the lambda may be left out: `(Printer) n -> print(n)`. `async` goes between them, `(Loader) async n -> new Int(n)`, for an interface `Loader` whose method returns a `Promise<Int>`.
+
 A lambda keeps the interface it was made for, with its type arguments. An `Object` that holds one can be tested and cast, also when `T` was a type parameter where the lambda was made:
 
 ```mtype

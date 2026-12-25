@@ -441,5 +441,14 @@ namespace tests::testSuite
                         passPath + "myt738AwaitInTryCatchFinally.mt");
         addMtcRoundTripTest("MYT-738 Await In Try, Catch And Finally (.mtc)",
                         passPath + "myt738AwaitInTryCatchFinally.mt");
+
+        // === MYT-747: an await among the arguments of a call on a value object ===
+        addOutputVerificationTest("MYT-747 Await In Arguments", passPath + "myt747AwaitInArguments.mt");
+        addMtcRoundTripTest("MYT-747 Await In Arguments (.mtc)", passPath + "myt747AwaitInArguments.mt");
+
+        // === MYT-753: 'async' of a function comes after 'function' ===
+        addTestFromFile("MYT-753 Async Before Function", errorPath + "myt753AsyncBeforeFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "'async' of a function comes after 'function': 'function async f()'");
     }
 }

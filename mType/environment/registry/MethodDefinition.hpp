@@ -57,6 +57,9 @@ namespace runtimeTypes::klass
         // Kept beside the other flag: in the padding there it leaves the
         // layout of the members behind it as it was.
         bool changesThis = false;
+        // MYT-747: an instance method of a value class that only computes (see
+        // vm/compiler/analysis/ComputingMembers). Known while compiling only.
+        bool computesOnly = false;
         // MYT-630: whether genericTypeParameters lists the method's own type
         // parameters. A method loaded from .mtc / .mtcLib metadata records
         // none, so checks that compare type parameters by position skip it.
@@ -220,6 +223,10 @@ namespace runtimeTypes::klass
         // MYT-631: see changesThis.
         bool mutatesThis() const { return changesThis; }
         void setMutatesThis(bool mutates) { changesThis = mutates; }
+
+        // MYT-747: see computesOnly.
+        bool onlyComputes() const { return computesOnly; }
+        void setOnlyComputes(bool computes) { computesOnly = computes; }
 
         // MYT-630: see typeParameterNamesKnown.
         bool hasKnownTypeParameterNames() const { return typeParameterNamesKnown; }

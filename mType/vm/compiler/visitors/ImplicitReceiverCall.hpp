@@ -1,8 +1,7 @@
 #pragma once
-#include <memory>
 #include <string>
-#include <vector>
 #include "CompilerContext.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../overload/OverloadResolutionHelper.hpp"
 
 namespace vm::compiler::visitors
@@ -17,13 +16,11 @@ namespace vm::compiler::visitors
     class ImplicitReceiverCall
     {
     public:
-        using Arguments = std::vector<std::unique_ptr<ast::ASTNode>>;
-
-        // Compiles `arguments` for method `name` of `receiverType` ("Crate<Int>")
-        // and returns the name the call instruction carries: the overload's
-        // ("Crate::put/T"), or `name` when it has no parameters or is unknown.
+        // Compiles the arguments of `call`, a method of `receiverType`
+        // ("Crate<Int>"), and stages its type arguments. Returns the name the
+        // call instruction carries: the overload's ("Crate::put/T"), or the
+        // method's own when it has no parameters or is unknown.
         static std::string compileArguments(CompilerContext& ctx, overload::OverloadResolutionHelper& overloads,
-                                            const std::string& receiverType, const std::string& name,
-                                            const Arguments& arguments, const ast::SourceLocation& location);
+                                            const std::string& receiverType, ast::MethodCallNode& call);
     };
 }

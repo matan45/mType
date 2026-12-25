@@ -82,16 +82,10 @@ namespace vm::compiler::visitors
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
-        void emitOwnInstanceMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
-                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+        void emitOwnInstanceMethodCall(ast::FunctionCallNode* node);
 
         void emitRegularFunctionCall(ast::FunctionCallNode* node, const std::string& functionName,
                                     const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
-
-        // Phase 4: Auto-boxing helper
-        void compileArgumentWithAutoBoxing(ast::ASTNode* argument,
-                                          const std::string& expectedTypeName,
-                                          value::ValueType expectedType);
 
         // MYT-228: emit BIND_TYPE_ARGS for the current call if pendingBindings_
         // is set and non-empty. Call this immediately before each terminal

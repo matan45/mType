@@ -1382,23 +1382,23 @@ namespace tests::testSuite
         addTestFromFile("Unknown Name In A Bound: Class",
                         errorPath + "unknownBoundClass.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Interface",
                         errorPath + "unknownBoundInterface.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Function",
                         errorPath + "unknownBoundFunction.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Method",
                         errorPath + "unknownBoundMethod.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Nested",
                         errorPath + "unknownBoundNested.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
 
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",
@@ -1686,5 +1686,17 @@ namespace tests::testSuite
                         errorPath + "myt744StaticField.mt",
                         TestType::ERROR_EXPECTED,
                         "myt744StaticField.mt:3:22: Static field 'last' cannot use the type parameter 'T' of its class 'Box'");
+
+        // === MYT-753: super.method<Type>(...) ===
+        addOutputVerificationTest("MYT-753 Type Arguments Of A Super Call",
+                        passPath + "myt753SuperTypeArguments.mt");
+        addMtcRoundTripTest("MYT-753 Type Arguments Of A Super Call (.mtc)",
+                        passPath + "myt753SuperTypeArguments.mt");
+        addTestFromFile("MYT-753 Super Call Without Type Arguments",
+                        errorPath + "myt753SuperWithoutTypeArguments.mt",
+                        TestType::ERROR_EXPECTED, "requires explicit type arguments");
+        addTestFromFile("MYT-753 Super Call With Too Few Type Arguments",
+                        errorPath + "myt753SuperTypeArgumentCount.mt",
+                        TestType::ERROR_EXPECTED, "expects 2 type argument(s), but got 1");
     }
 }

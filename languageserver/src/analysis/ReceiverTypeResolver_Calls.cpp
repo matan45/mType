@@ -100,7 +100,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveSuperMethodCall(
     const ast::nodes::classes::SuperMethodCallNode& node) const {
     if (!env_) return nullptr;
     return methodReturnType(*env_, superTypeName(), node.getMethodName(), analysis::MemberScope::Instance,
-                            analysis::OverloadChoice(*env_, *this), {node.getArguments(), {}});
+                            analysis::OverloadChoice(*env_, *this), {node.getArguments(), node.getGenericTypeArguments()});
 }
 
 }  // namespace mtype::lsp

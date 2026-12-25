@@ -107,6 +107,33 @@ class LibCasts {
     }
 }
 
+// MYT-747: a value object in a field that a class of the program reaches
+// through super. MYT-753: a generic method that it calls there.
+value class LibCell {
+    public int x;
+    public int y;
+
+    public constructor(int x, int y) {
+        this.x = x;
+        this.y = y;
+    }
+
+    public function bump(int n): int {
+        this.x = this.x + n;
+        return this.x * 100 + this.y;
+    }
+}
+
+class LibCells {
+    public LibCell cell = new LibCell(1, 0);
+
+    public constructor() { }
+
+    public function <R> holds(Object o): bool {
+        return o isClassOf R;
+    }
+}
+
 class LibRunner {
     public int k;
 

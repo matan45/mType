@@ -1,7 +1,6 @@
 #include "ClassCompiler.hpp"
-#include "BoxUnboxing.hpp"
-#include "ExpectedTypeScope.hpp"
-#include "NumericWidening.hpp"
+#include "GenericScopeHelper.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
@@ -103,20 +102,7 @@ namespace vm::compiler::visitors
             typeArguments.push_back(lastTypeArg);
         }
 
-        // PHASE 4: Generics only support object types (Int/Float/Bool/String, not primitives).
-        for (const auto& typeArg : typeArguments) {
-            if (typeArg == "int" || typeArg == "float" || typeArg == "bool" || typeArg == "string" || typeArg == "void") {
-                throw errors::TypeException(
-                    "Generic type argument '" + typeArg + "' is a primitive type. " +
-                    "Generics only support object types. Use wrapper classes instead:\n" +
-                    "  - Use 'Int' instead of 'int'\n" +
-                    "  - Use 'Float' instead of 'float'\n" +
-                    "  - Use 'Bool' instead of 'bool'\n" +
-                    "  - Use 'String' instead of 'string'",
-                    location
-                );
-            }
-        }
+        requireObjectTypeArguments(typeArguments, location);
 
         auto classDef = ctx.env->findClass(baseClassName);
         if (classDef) {
@@ -146,20 +132,7 @@ namespace vm::compiler::visitors
                                                 const runtimeTypes::klass::ConstructorDefinition* constructor,
                                                 const std::unordered_map<std::string, std::string>& genericTypeBindings)
     {
-        const std::string parameterType = declaredParameterType(constructor, index, genericTypeBindings);
-        {
-            // MYT-606: a literal argument is built as the parameter's array type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(ctx, argument, parameterType));
-            argument->accept(ctx.visitor);
-        }
-        if (parameterType.empty() || BoxUnboxing::boxTo(ctx, parameterType, argument))
-        {
-            return;
-        }
-        // MYT-721: a box argument to a primitive parameter arrives unboxed;
-        // MYT-606: an int argument to a float parameter is a float.
-        BoxUnboxing::unboxTo(ctx, parameterType, argument);
-        NumericWidening::widenTo(ctx, parameterType, argument);
+        TypedArgumentCompiler::compileOne(ctx, argument, declaredParameterType(constructor, index, genericTypeBindings));
     }
 
     void ClassCompiler::emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
@@ -205,8 +178,9 @@ namespace vm::compiler::visitors
         }
     }
 
-    void ClassCompiler::validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
-                                                  const runtimeTypes::klass::ConstructorDefinition& constructor)
+    void ClassCompiler::validateConstructorAccess(const std::string& baseClassName,
+                                                  const runtimeTypes::klass::ConstructorDefinition& constructor,
+                                                  const ast::SourceLocation& location)
     {
         const ast::AccessModifier access = constructor.getAccessModifier();
         if (access == ast::AccessModifier::PUBLIC)
@@ -224,7 +198,7 @@ namespace vm::compiler::visitors
             subclass = callerDef && callerDef->isSubclassOf(baseClassName);
         }
         vm::runtime::validation::AccessContext accessContext(caller, baseClassName, sameClass, subclass,
-                                                             false, node->getLocation());
+                                                             false, location);
         vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, accessContext);
     }
 
@@ -276,7 +250,7 @@ namespace vm::compiler::visitors
             matchingConstructor = overload::ConstructorSelector(ctx, *paramValidator).select(
                 *classDef, arguments, genericTypeBindings, classTypeParameters, node->getLocation());
             if (matchingConstructor) {
-                validateConstructorAccess(node, baseClassName, *matchingConstructor);
+                validateConstructorAccess(baseClassName, *matchingConstructor, node->getLocation());
             }
         }
 

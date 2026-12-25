@@ -667,9 +667,16 @@ namespace tests::testSuite
         addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
-        addTestFromFile("Match Type Pattern With Type Arguments",
-                        errorPath + "matchPatternTypeArguments.mt", TestType::ERROR_EXPECTED,
-                        "matchPatternTypeArguments.mt:8:17: A type pattern takes no type arguments");
+        // === MYT-753: a type pattern takes every type that isClassOf takes ===
+        for (const std::string fixture : {"matchPatternTypeArguments", "myt753TypePatterns"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-753 Nullable Type Pattern", errorPath + "myt753NullableTypePattern.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern cannot be nullable");
+        addTestFromFile("MYT-753 Type Pattern Without A Name", errorPath + "myt753TypePatternWithoutName.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern names the value it finds");
 
         // A case without a break runs into the next one, also for the check that every path returns.
         addOutputVerificationTest("Switch Whose Every Path Returns",
@@ -759,5 +766,12 @@ namespace tests::testSuite
                      ":5:5: " + label + "line 3, column 5 has the same value");
         addDuplicate("Match With A Second Default", "matchDuplicateDefault.mt",
                      ":6:13: Duplicate 'default': the first one is on line 5, column 13");
+
+        // === MYT-748: a type pattern names a type that exists ===
+        for (const std::string fixture : {"myt748UnknownTypePattern", "myt748UnknownElementTypePattern"})
+        {
+            addTestFromFile(fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            "Undefined type 'Missing'. Did you forget to import it?");
+        }
     }
 }

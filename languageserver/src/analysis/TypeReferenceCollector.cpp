@@ -12,7 +12,9 @@
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../mType/ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../mType/ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
@@ -20,6 +22,7 @@
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/CatchNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
+#include "../../../mType/ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../mType/value/ParameterType.hpp"
 
 #include <cctype>
@@ -136,6 +139,13 @@ bool visitStatement(const ast::ASTNode* node, TypeReferences& out) {
         addTypeExpr(out, each->getVariableTypeInfo().className);
         return true;
     }
+    if (const auto* matchCase = dynamic_cast<const statements::MatchCaseNode*>(node)) {
+        if (matchCase->getPatternKind() == statements::PatternKind::TYPE) {
+            out.valueNames.insert(matchCase->getBindingName());
+            addTypeExpr(out, matchCase->getTypeName());
+        }
+        return true;
+    }
     return false;
 }
 
@@ -146,6 +156,10 @@ bool visitExpression(const ast::ASTNode* node, TypeReferences& out) {
     }
     if (const auto* array = dynamic_cast<const expressions::ArrayCreationNode*>(node)) {
         addTypeExpr(out, array->getElementTypeInfo().className);
+        return true;
+    }
+    if (const auto* test = dynamic_cast<const expressions::InstanceOfExpression*>(node)) {
+        if (test->getTargetType()) addTypeExpr(out, test->getTargetType()->toString());
         return true;
     }
     if (const auto* lambda = dynamic_cast<const expressions::LambdaNode*>(node)) {
@@ -164,6 +178,10 @@ bool visitExpression(const ast::ASTNode* node, TypeReferences& out) {
         // `Foo::m<T>()` parses as a static call on a VariableNode receiver.
         const auto* receiver = dynamic_cast<const expressions::VariableNode*>(call->getObject());
         if (call->getIsStaticCall() && receiver) out.referenced.insert(receiver->getName());
+        for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
+        return true;
+    }
+    if (const auto* call = dynamic_cast<const classes::SuperMethodCallNode*>(node)) {
         for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
         return true;
     }

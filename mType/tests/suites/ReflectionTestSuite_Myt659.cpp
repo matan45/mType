@@ -212,10 +212,10 @@ namespace tests::testSuite
         // === MYT-659: compile errors, as for the method call ===
         addTestFromFile("MYT-659 Override Final invoke", errorPath + "myt659OverrideFinalInvoke.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot override final method 'invoke' from class 'Method' in class 'MyMethod'");
+                        "every constructor of 'Method' is private");
         addTestFromFile("MYT-659 Override Final Field.get", errorPath + "myt659OverrideFinalFieldGet.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot override final method 'get' from class 'Field' in class 'MyField'");
+                        "every constructor of 'Field' is private");
         addTestFromFile("MYT-659 invoke Wrong Arity", errorPath + "myt659InvokeWrongArity.mt",
                         TestType::ERROR_EXPECTED, "Method 'invoke' expects 2 parameter(s) but got 1");
         addTestFromFile("MYT-659 invoke Int Argument Array", errorPath + "myt659InvokeIntArgs.mt",

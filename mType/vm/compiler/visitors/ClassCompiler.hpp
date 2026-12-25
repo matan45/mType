@@ -20,6 +20,9 @@
 
 namespace vm::compiler::visitors
 {
+    class InstanceCallee;
+    class ValueFieldWriteBack;
+
     /**
      * Compiles class-related nodes to bytecode
      * Handles: classes, fields, object creation, member access, method calls
@@ -43,8 +46,9 @@ namespace vm::compiler::visitors
         void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
         void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
         // `valueFirst`: see ValueFieldWriteBack::emitValueFirst.
-        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst);
-        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst);
+        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst,
+                                               ValueFieldWriteBack& writeBack);
+        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, ValueFieldWriteBack* valueFirst);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
         void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
@@ -72,10 +76,17 @@ namespace vm::compiler::visitors
         // Selects and checks the constructor of `target` that `super(...)` or
         // `this(...)` calls and emits the arguments and the call.
         // `targetType` is the class as written ("Crate<Int>").
-        void emitConstructorDelegation(bytecode::OpCode opcode, ast::ASTNode* node,
-                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-                                       const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target,
-                                       const std::string& targetType);
+        // Returns the constructor, nullptr when `target` declares none.
+        const runtimeTypes::klass::ConstructorDefinition* emitConstructorDelegation(
+            bytecode::OpCode opcode, ast::ASTNode* node,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType);
+        // `this(...)` calls that come back to the constructor they started in
+        // never end. The link name of each constructor that calls another one,
+        // and of the one it calls.
+        std::unordered_map<std::string, std::string> thisCallTargets;
+        void requireThisCallEnds(const runtimeTypes::klass::ConstructorDefinition& target,
+                                 const std::string& className, const ast::SourceLocation& location);
         void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
                                   const std::unordered_map<std::string, std::string>& genericTypeBindings);
@@ -84,12 +95,21 @@ namespace vm::compiler::visitors
         // same rule the runtime applies (ObjectInstanceHelper_New), checked
         // at compile time so an inaccessible `new` fails even when it never
         // runs. Throws AccessViolationException.
-        void validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
-                                       const runtimeTypes::klass::ConstructorDefinition& constructor);
+        void validateConstructorAccess(const std::string& baseClassName,
+                                       const runtimeTypes::klass::ConstructorDefinition& constructor,
+                                       const ast::SourceLocation& location);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
+        // The type an instance call is checked and resolved on; "" when it is
+        // not known. Object for its methods on a receiver that is no class.
+        std::string instanceReceiverType(const ast::MethodCallNode& node) const;
+        void validateInstanceCall(ast::MethodCallNode* node, const std::string& receiverType,
+                                  const InstanceCallee& callee);
+        // The call itself, with the receiver and the arguments on the stack.
+        void emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee, const std::string& callName,
+                              bool receiverMayBeNull);
         // MYT-631: compileInstanceMethodCall, with the receiver written back
         // when the call changes a value object held in a variable, a field
         // or an array element (ValueFieldWriteBack::emitCall).
@@ -119,9 +139,6 @@ namespace vm::compiler::visitors
         // A call on a primitive runs the method of its box class: checked
         // against that class when the program has it.
         void validatePrimitiveReceiverMethod(ast::MethodCallNode* node);
-
-        // Helper method for auto-boxing method arguments
-        bool tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType);
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);

@@ -1,6 +1,5 @@
-// MYT-612: a field of a value-class field of a value-class array element
-// cannot be assigned in place: copy the element to a variable, change it
-// there and store it back.
+// MYT-612, MYT-747: a field of a value-class field of a value-class array
+// element. The element is replaced in the array; it was a compile error.
 value class P {
     public int x;
     public constructor(int x) { this.x = x; }

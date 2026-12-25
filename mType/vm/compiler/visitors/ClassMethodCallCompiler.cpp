@@ -1,11 +1,9 @@
 #include "ClassCompiler.hpp"
-#include "ExpectedTypeScope.hpp"
-#include "NumericWidening.hpp"
-#include "BoxUnboxing.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <set>
 #include "GenericScopeHelper.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/DeclaredMethods.hpp"
@@ -200,23 +198,7 @@ namespace vm::compiler::visitors
             {
                 const auto& typeArgs = node->getGenericTypeArguments();
 
-                // Generic type arguments must be object types, not primitives
-                for (const auto& typeArg : typeArgs)
-                {
-                    if (typeArg == "int" || typeArg == "float" || typeArg == "string" ||
-                        typeArg == "bool" || typeArg == "void")
-                    {
-                        throw errors::TypeException(
-                            "Generic type argument '" + typeArg + "' is a primitive type. " +
-                            "Generics only support object types. Use wrapper classes instead:\n" +
-                            "  - Use 'Int' instead of 'int'\n" +
-                            "  - Use 'Float' instead of 'float'\n" +
-                            "  - Use 'Bool' instead of 'bool'\n" +
-                            "  - Use 'String' instead of 'string'",
-                            node->getLocation()
-                        );
-                    }
-                }
+                requireObjectTypeArguments(typeArgs, node->getLocation());
 
                 // MYT-284: Validate against the full overload set, not a single
                 // by-name registry lookup. The resolver filters by declared-type-arg
@@ -297,45 +279,17 @@ namespace vm::compiler::visitors
             // Validate parameter count and types
             paramValidator->validateMethodParameters(qualifiedName, metadataName, arguments, node->getLocation());
 
-            // Push all arguments onto stack (with auto-boxing if needed)
-            for (size_t i = 0; i < arguments.size(); ++i)
+            std::vector<std::string> parameterTypes;
+            if (methodMetadata && !methodMetadata->isNative)
             {
-                bool autoBoxed = false;
-
-                if (methodMetadata && !methodMetadata->isNative)
+                // An instance method's first one is `this`.
+                const size_t offset = methodMetadata->isStatic || methodMetadata->parameterTypes.empty() ? 0 : 1;
+                for (size_t i = offset; i < methodMetadata->parameterTypes.size(); ++i)
                 {
-                    // For instance methods, parameterTypes[0] is 'this', so offset by 1
-                    size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
-
-                    if (i + paramOffset < methodMetadata->parameterTypes.size())
-                    {
-                        std::string expectedType = methodMetadata->parameterTypes[i + paramOffset];
-                        expectedType = ctx.resolveGenericType(expectedType);
-                        autoBoxed = tryAutoBoxArgument(arguments[i].get(), expectedType);
-                    }
-                }
-
-                if (!autoBoxed)
-                {
-                    std::string expectedType;
-                    if (methodMetadata && !methodMetadata->isNative)
-                    {
-                        size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
-                        if (i + paramOffset < methodMetadata->parameterTypes.size())
-                        {
-                            expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
-                        }
-                    }
-                    {
-                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, arguments[i].get(), expectedType));
-                        arguments[i]->accept(ctx.visitor);
-                    }
-                    // MYT-649: a box argument to a primitive parameter arrives unboxed.
-                    BoxUnboxing::unboxTo(ctx, expectedType, arguments[i].get());
-                    // MYT-606: an int argument to a float parameter is a float.
-                    NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
+                    parameterTypes.push_back(ctx.resolveGenericType(methodMetadata->parameterTypes[i]));
                 }
             }
+            TypedArgumentCompiler::compile(ctx, arguments, parameterTypes);
 
             ctx.popGenericTypeBindings();
 
@@ -361,15 +315,18 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileInstanceCallWithWriteBack(ast::MethodCallNode* node)
     {
         ValueFieldWriteBack writeBack(ctx);
-        if (!writeBack.appliesToCall(node))
+        const auto compileCall = [this, node] { compileInstanceMethodCall(node); };
+        if (writeBack.appliesToCall(node))
         {
-            compileInstanceMethodCall(node);
-            return;
+            writeBack.emitCall(node, compileCall);
         }
-        writeBack.emitCall(node, [this, node] {
-            // The receiver is on the stack: compile the arguments and the call.
-            ctx.receiverOnStackCall = node;
-            compileInstanceMethodCall(node);
-        });
+        else if (writeBack.readsReceiverLate(node))
+        {
+            writeBack.emitCallOnLateReceiver(node, compileCall);
+        }
+        else
+        {
+            compileCall();
+        }
     }
 }

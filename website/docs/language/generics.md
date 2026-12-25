@@ -65,6 +65,8 @@ class Utils {
 }
 ```
 
+A call names the type arguments after the method: `Utils::first<Int>(list)`, `box.id<Int>(x)`, `this.id<Int>(x)`, and `super.id<Int>(x)` for the parent's method.
+
 A static member cannot use the type parameters of its class, since there is no object whose type arguments they would stand for. A static method declares its own:
 
 ```mtype

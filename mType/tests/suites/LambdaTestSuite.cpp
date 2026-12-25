@@ -589,5 +589,11 @@ namespace tests::testSuite
                         errorPath + "myt744LambdaCastWrongInterface.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast a lambda for Num to Printer");
+
+        // === MYT-753: a cast and async in front of a lambda without parentheses ===
+        addOutputVerificationTest("MYT-753 Cast And Async Before A Lambda", passPath + "myt753CastLambda.mt");
+        addMtcRoundTripTest("MYT-753 Cast And Async Before A Lambda (.mtc)", passPath + "myt753CastLambda.mt");
+        addTestFromFile("MYT-753 Async Without A Lambda", errorPath + "myt753AsyncWithoutLambda.mt",
+                        TestType::ERROR_EXPECTED, "'async' belongs in front of a lambda");
     }
 }

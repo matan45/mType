@@ -3,6 +3,7 @@
 #include "FieldStoreCheck.hpp"
 #include "ImplicitReceiverCall.hpp"
 #include "../overload/ConstructorSelector.hpp"
+#include "../registration/MemberLinkName.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "../types/DeclaredParent.hpp"
 #include "../types/NullFactKey.hpp"
@@ -23,10 +24,9 @@
 // 500-line limit).
 namespace vm::compiler::visitors
 {
-    void ClassCompiler::emitConstructorDelegation(bytecode::OpCode opcode, ast::ASTNode* node,
-                                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-                                                  const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target,
-                                                  const std::string& targetType)
+    const runtimeTypes::klass::ConstructorDefinition* ClassCompiler::emitConstructorDelegation(
+        bytecode::OpCode opcode, ast::ASTNode* node, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType)
     {
         const std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         std::vector<uint64_t> operands{ctx.program.getConstantPool().addString(currentClassName), arguments.size()};
@@ -52,6 +52,10 @@ namespace vm::compiler::visitors
             }
             constructor = overload::ConstructorSelector(ctx, *paramValidator).select(
                 *target, arguments, bindings, typeParameters, node->getLocation());
+            if (constructor)
+            {
+                validateConstructorAccess(target->getName(), *constructor, node->getLocation());
+            }
         }
         for (size_t i = 0; i < arguments.size(); ++i)
         {
@@ -64,6 +68,26 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(opcode, operands, node);
         // MYT-738: a constructor returns `this`, which nobody reads here.
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+        return constructor;
+    }
+
+    void ClassCompiler::requireThisCallEnds(const runtimeTypes::klass::ConstructorDefinition& target,
+                                            const std::string& className, const ast::SourceLocation& location)
+    {
+        const std::string& start = ctx.functionFrameManager.currentFrame().functionName;
+        const std::string first = registration::MemberLinkName::constructor(target.getParametersWithTypes(), className);
+        for (std::string called = first; called != start;)
+        {
+            const auto next = thisCallTargets.find(called);
+            if (next == thisCallTargets.end())
+            {
+                thisCallTargets[start] = first;
+                return;
+            }
+            called = next->second;
+        }
+        throw errors::TypeException("'this(...)' never ends: this constructor of '" + className + "' calls itself",
+                                    location);
     }
 
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
@@ -77,8 +101,10 @@ namespace vm::compiler::visitors
     value::Value ClassCompiler::compileThisConstructorCall(ast::ThisConstructorCallNode* node)
     {
         const std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        emitConstructorDelegation(bytecode::OpCode::THIS_CONSTRUCTOR, node, node->getArguments(),
-                                  className.empty() ? nullptr : ctx.env->findClass(className), className);
+        const auto* called = emitConstructorDelegation(
+            bytecode::OpCode::THIS_CONSTRUCTOR, node, node->getArguments(),
+            className.empty() ? nullptr : ctx.env->findClass(className), className);
+        if (called) requireThisCallEnds(*called, className, node->getLocation());
         return std::monostate{};
     }
 
@@ -115,14 +141,14 @@ namespace vm::compiler::visitors
             }
         }
 
-        const auto& arguments = node->getArguments();
+        ast::MethodCallNode& call = node->asCallOnSuper();
+        const auto& arguments = call.getArguments();
         const std::string parentType = ctx.currentClassNode ? ctx.currentClassNode->getParentClassName() : "";
         const std::string receiverType = parentType.empty() ? "Object" : parentType;
         types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {receiverType}, methodName, arguments.size(),
                                                           node->getLocation());
         validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
-        const std::string callName = ImplicitReceiverCall::compileArguments(
-            ctx, *overloadResolver, parentType, methodName, arguments, node->getLocation());
+        const std::string callName = ImplicitReceiverCall::compileArguments(ctx, *overloadResolver, parentType, call);
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);

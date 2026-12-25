@@ -30,7 +30,8 @@ namespace vm::compiler::validation
      * `f<Pear>` fits the bound of f is MYT-43).
      *
      * A bound itself must name known types: a misspelled one was satisfied by
-     * every type argument.
+     * every type argument. So must the type of `isClassOf` and of a match
+     * pattern (MYT-748): the test was just false.
      *
      * MYT-744: a generic parent needs its type arguments, and a static member
      * cannot use the type parameters of its class: there is no object that
@@ -45,8 +46,8 @@ namespace vm::compiler::validation
 
         using ReportUnknown = std::function<void(const std::string& name, const ast::SourceLocation&)>;
 
-        // Without `reportUnknown`, bounds with unknown names are not reported
-        // (the language server finds unknown names of every type itself).
+        // Without `reportUnknown`, unknown names are not reported (the
+        // language server finds those of every type itself).
         TypeUseBoundsPass(const environment::Environment& environment, Report report,
                           ReportUnknown reportUnknown = {});
 
@@ -85,7 +86,9 @@ namespace vm::compiler::validation
 
         void enterParameters(const std::vector<ast::GenericTypeParameter>& parameters,
                              const ast::SourceLocation& location);
-        void checkBound(const std::string& bound, const ast::SourceLocation& location);
+        // `check` for a type nothing else looks up: also reports a name that
+        // is not known.
+        void checkKnown(const std::string& type, const ast::SourceLocation& location);
         void check(const std::string& type, const ast::SourceLocation& location);
         void check(const ast::GenericType* type, const ast::SourceLocation& location);
         void checkAll(const std::vector<std::string>& types, const ast::SourceLocation& location);

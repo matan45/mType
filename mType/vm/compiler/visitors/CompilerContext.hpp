@@ -17,7 +17,9 @@
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <unordered_set>
 #include <string>
@@ -52,6 +54,16 @@ namespace vm::compiler::validation
 namespace vm::compiler::visitors
 {
     class CompoundRead;  // Forward declaration
+
+    // How a call on a value object gets its receiver, instead of evaluating
+    // the receiver expression (ValueFieldWriteBack::emitCall).
+    struct CallReceiver
+    {
+        const ast::ASTNode* call;
+        std::function<void()> emit;
+        size_t depth;         // how many values `emit` pushes, the receiver last
+        bool afterArguments;  // the arguments may change it: they are evaluated first
+    };
 
     /**
      * Shared context for all visitor compilers
@@ -95,11 +107,8 @@ namespace vm::compiler::visitors
         // MYT-612: the statement being compiled as a statement (its value is
         // unused), set by statementCleanup::compileStatement.
         ast::ASTNode* currentStatement = nullptr;
-        // MYT-631: the method call whose receiver is already on the operand
-        // stack (ValueFieldWriteBack::emitCall put an instance of the value
-        // object there), so compileInstanceMethodCall must not evaluate the
-        // receiver expression again. Cleared as soon as it is consumed.
-        ast::ASTNode* receiverOnStackCall = nullptr;
+        // Set for the next compileInstanceMethodCall (ValueFieldWriteBack).
+        const CallReceiver* callReceiver = nullptr;
         // The read half of the compound assignment being compiled, when its
         // target is evaluated already.
         CompoundRead* compoundRead = nullptr;

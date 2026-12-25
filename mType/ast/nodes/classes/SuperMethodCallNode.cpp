@@ -8,8 +8,9 @@ namespace ast::nodes::classes
     SuperMethodCallNode::SuperMethodCallNode(
         const std::string& method,
         std::vector<std::unique_ptr<ASTNode>> args,
-        const SourceLocation& loc)
-        : ASTNode(loc), methodName(method), arguments(std::move(args))
+        const SourceLocation& loc,
+        std::vector<std::string> typeArgs)
+        : ASTNode(loc), methodName(method), arguments(std::move(args)), genericTypeArguments(std::move(typeArgs))
     {
     }
 
@@ -45,7 +46,7 @@ namespace ast::nodes::classes
         {
             callOnSuper = std::make_unique<MethodCallNode>(
                 std::make_unique<expressions::VariableNode>("super", location), methodName, std::move(arguments),
-                false, std::vector<std::string>{}, location);
+                false, genericTypeArguments, location);
         }
         return *callOnSuper;
     }
@@ -73,6 +74,7 @@ namespace ast::nodes::classes
                 clonedArgs.push_back(arg->clone());
             }
         }
-        return std::make_unique<SuperMethodCallNode>(methodName, std::move(clonedArgs), location);
+        return std::make_unique<SuperMethodCallNode>(methodName, std::move(clonedArgs), location,
+                                                     genericTypeArguments);
     }
 }

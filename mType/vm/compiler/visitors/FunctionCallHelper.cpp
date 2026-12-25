@@ -93,7 +93,7 @@ namespace vm::compiler::visitors
             types::UnqualifiedCallTarget::instanceMethod(ctx.currentClassNode, ctx.inInstanceMethod,
                                                          functionName, arguments.size()))
         {
-            emitOwnInstanceMethodCall(node, functionName, arguments);
+            emitOwnInstanceMethodCall(node);
             return std::monostate{};
         }
 

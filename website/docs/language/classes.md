@@ -77,8 +77,8 @@ class Derived extends Base {
 }
 ```
 
-- A constructor without `super(...)` calls the parent's constructor without parameters, as a class without a constructor does. If the parent has only constructors with parameters, that is a compile error.
-- `this(...)` as the first statement of a constructor calls another constructor of the class. That one runs the parent's constructor and gives the fields their initial values, after the arguments of `this(...)` are evaluated; `: super(...)` beside it is a compile error.
+- A constructor without `super(...)` calls the parent's constructor without parameters, as a class without a constructor does. If the parent has only constructors with parameters, that is a compile error. A private constructor does not count here: a class whose constructors are all private cannot be extended.
+- `this(...)` as the first statement of a constructor calls another constructor of the class. That one runs the parent's constructor and gives the fields their initial values, after the arguments of `this(...)` are evaluated; `: super(...)` beside it is a compile error. So is `this(...)` anywhere else (after another statement, in a branch, in a lambda, in a method), and constructors that only call each other in a circle.
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
 - A class declares a field name once: a second field `x`, also a static or `final` one beside an instance field, is a compile error.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
@@ -214,7 +214,7 @@ Point p2 = p1;          // p2 is an independent copy
 print(p1.toString());
 ```
 
-Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. The value is evaluated before the object changes, so `p.x = (p.y = 5)` changes both fields. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
+Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. The value is evaluated before the object changes, so `p.x = (p.y = 5)` changes both fields. So does a call: `p.add(p.y = 5)` runs on the changed value. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
 
 Value classes cannot use `extends` — primitives' Object-subtype membership comes from the type registry, not source-level inheritance.
 

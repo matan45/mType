@@ -2,8 +2,8 @@
 #include "../types/NullFactKey.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/GetClassIntrinsic.hpp"
-#include "../analysis/EffectScan.hpp"
 #include "../overload/StaticMemberOwner.hpp"
+#include "ArrayOperand.hpp"
 #include "CompoundRead.hpp"
 #include "ElementTarget.hpp"
 #include "ExpectedTypeScope.hpp"
@@ -92,7 +92,7 @@ namespace vm::compiler::visitors
             else if (!node->getIsSafe() && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))
             {
                 auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
-                indexAccessNode->getCollection()->accept(ctx.visitor);
+                ArrayOperand::compile(ctx, indexAccessNode->getCollection());
                 IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
 
                 FieldAccessEmitter fields(ctx);
@@ -195,18 +195,18 @@ namespace vm::compiler::visitors
             );
         }
 
-        const bool isValueObject = ValueFieldWriteBack(ctx).applies(receiverNode);
-        const bool valueFirst = isValueObject &&
-            analysis::EffectScan(ctx.typeInference).mayChangeState(node->getValue());
+        ValueFieldWriteBack writeBack(ctx);
+        const bool isValueObject = writeBack.applies(receiverNode);
+        const bool valueFirst = isValueObject && writeBack.mayChangeState(node->getValue());
         std::optional<CompoundRead> read;
         if (ast::ASTNode* readNode = node->getCompoundRead(); CompoundRead::needed(readNode))
         {
-            read.emplace(ctx, readNode, [this, node, valueFirst] { emitCompoundFieldRead(node, valueFirst); });
+            read.emplace(ctx, readNode, [&] { emitCompoundFieldRead(node, valueFirst ? &writeBack : nullptr); });
         }
 
         if (isValueObject)
         {
-            compileValueObjectFieldAssignment(node, safe, valueFirst);
+            compileValueObjectFieldAssignment(node, safe, valueFirst, writeBack);
         }
         else
         {
@@ -216,14 +216,14 @@ namespace vm::compiler::visitors
     }
 
     // The read half of `t.f op= v` when t is evaluated once. The value is
-    // compiled with t on top of the stack, or with `valueFirst` the object t
-    // is reached through.
-    void ClassCompiler::emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst)
+    // compiled with t on top of the stack, or before t is read: `valueFirst`
+    // reads it for the value then.
+    void ClassCompiler::emitCompoundFieldRead(ast::MemberAssignmentNode* node, ValueFieldWriteBack* valueFirst)
     {
         ast::ASTNode* readNode = node->getCompoundRead();
         if (valueFirst)
         {
-            ValueFieldWriteBack(ctx).emitReceiverOf(node->getObject(), readNode);
+            valueFirst->emitCurrentValue(node->getObject(), readNode);
         }
         else
         {
@@ -235,7 +235,7 @@ namespace vm::compiler::visitors
     // MYT-612: `value.field = v` on a value object changes a copy, which is
     // written back.
     void ClassCompiler::compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe,
-                                                          bool valueFirst)
+                                                          bool valueFirst, ValueFieldWriteBack& writeBack)
     {
         const std::string memberName = node->getMemberName();
         ast::ASTNode* receiverNode = node->getObject();
@@ -245,7 +245,6 @@ namespace vm::compiler::visitors
                 "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
                 "check it for null first", node->getLocation());
         }
-        ValueFieldWriteBack writeBack(ctx);
         const std::string receiverType = writeBack.fieldOwnerType(receiverNode);
         FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
                                         FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
@@ -277,7 +276,7 @@ namespace vm::compiler::visitors
         const ElementTarget target(ctx, node, read, [&] {
             fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), read);
         });
-        indexAccessNode->getCollection()->accept(ctx.visitor);
+        ArrayOperand::compile(ctx, indexAccessNode->getCollection());
         target.keepArray();
         IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
         target.keepIndex();

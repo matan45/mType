@@ -149,6 +149,8 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(const std::string& resolvedName,
                                                                           size_t argCount) const;
 
+        static std::vector<std::string> namesOf(const std::vector<ast::GenericTypeParameter>& parameters);
+
         // Whether the class has or inherits an instance method with that name
         // and number of parameters.
         bool hasInstanceMethod(const std::string& className, const std::string& methodName, size_t argCount) const;
@@ -428,7 +430,6 @@ namespace vm::compiler::types
 
         // The names of the type parameters a class or interface declares.
         std::vector<std::string> typeParametersOf(const std::string& typeName) const;
-        static std::vector<std::string> namesOf(const std::vector<ast::GenericTypeParameter>& parameters);
         static bool mentionsAny(const std::string& typeName, const std::vector<std::string>& names);
 
         // The method a call runs, when it is one of a class; and what the call

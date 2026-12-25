@@ -27,7 +27,8 @@ match (s) {
 ```
 
 - The case `Circle c` introduces a new local `c` of type `Circle`, bound to `s` if the runtime type matches.
-- The pattern names a class or an interface without type arguments: `case Box b`, not `case Box<Int> b`.
+- The pattern names any type that `isClassOf` takes, also with type arguments or as an array: `case Box<Int> b`, `case int[] r`. In generic code `case T v` tests for the type argument. A type that no import brings in is a compile error.
+- A type pattern never matches `null`, so `case Int? n` is an error: use `case null`.
 - Arms are checked top-to-bottom; the first compatible match runs.
 - A `default ->` arm catches anything not matched above.
 
