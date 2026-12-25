@@ -2,31 +2,17 @@
 
 #include "WorkspaceSymbolIndex.hpp"
 #include "../DocumentManager.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/ImportPathResolver.hpp"
-#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 
 #include <algorithm>
 #include <cctype>
-#include <fstream>
 
 namespace mtype::lsp::analysis
 {
     namespace
     {
-        bool readFile(const std::string& path, std::string& text)
-        {
-            std::ifstream stream(PathText::toPath(path), std::ios::binary | std::ios::ate);
-            if (!stream) return false;
-            const std::streamoff size = stream.tellg();
-            if (size < 0) return false;
-            text.resize(static_cast<std::size_t>(size));
-            stream.seekg(0);
-            stream.read(text.data(), size);
-            text.resize(static_cast<std::size_t>(stream.gcount()));
-            return true;
-        }
-
         bool isWordCharacter(char c)
         {
             return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
@@ -78,7 +64,7 @@ namespace mtype::lsp::analysis
         {
             cancellation_.throwIfCancelled();
             std::string text;
-            if (readFile(UriUtils::uriToFilePath(file), text) && mentions(text, name)) load(file, text);
+            if (utils::readFileText(UriUtils::uriToFilePath(file), text) && mentions(text, name)) load(file, text);
         }
         std::sort(uris_.begin() + static_cast<std::ptrdiff_t>(openCount_), uris_.end());
     }
@@ -89,7 +75,7 @@ namespace mtype::lsp::analysis
             return documents_.getDocument(it->second);
         }
         std::string text;
-        if (!readFile(UriUtils::uriToFilePath(file), text)) return nullptr;
+        if (!utils::readFileText(UriUtils::uriToFilePath(file), text)) return nullptr;
         const Document* doc = load(file, text);
         std::sort(uris_.begin() + static_cast<std::ptrdiff_t>(openCount_), uris_.end());
         return doc;

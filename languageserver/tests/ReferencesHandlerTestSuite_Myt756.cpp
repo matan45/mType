@@ -143,6 +143,17 @@ void registerMyt756ReferencesHandlerTests(LspTestHarness& harness) {
         requireSameSet(referencesTo(f, f.uriOf("main.mt"), {4, 9}), expected, "from a call");
     });
 
+    harness.addTest("MYT-756 files that start with a byte order mark", []() {
+        const std::string mark = "\xEF\xBB\xBF";
+        NavigationFixture f;
+        f.write("Dog.mt", mark + kDog);
+        f.write("main.mt", mark + "import { Dog } from \"./Dog.mt\"; print(new Dog().bark());\n");
+        f.write("open.mt", "import { Dog } from \"./Dog.mt\";\nDog d = new Dog();\nd.bark();\n");
+        const std::string open = f.open("open.mt");
+        requireSameSet(referencesTo(f, open, {2, 3}), {"Dog.mt:1", "main.mt:0", "open.mt:2"}, "bark");
+        require(!f.index->listAll(10).empty(), "the class is indexed");
+    });
+
     harness.addTest("MYT-756 the place of a call is its name, also over several lines", []() {
         const std::string source =
             "function add(int a, int b): int { return a + b; }\n"   // 0

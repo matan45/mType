@@ -2,6 +2,7 @@
 
 #include "WorkspaceFileParser.hpp"
 #include "ImportProximity.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/MtFileWalker.hpp"
 #include "../utils/PathText.hpp"
 #include "../utils/StringUtils.hpp"
@@ -10,9 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -91,18 +90,6 @@ namespace mtype::lsp::analysis
             }
             return sorted;
         }
-
-        // Reads a file from disk into a string. Returns false on failure
-        // (caller decides whether to silently skip or report).
-        bool readFileFromDisk(const std::string& filePath, std::string& outContent)
-        {
-            std::ifstream stream(PathText::toPath(filePath));
-            if (!stream.is_open()) return false;
-            outContent.assign(
-                (std::istreambuf_iterator<char>(stream)),
-                std::istreambuf_iterator<char>());
-            return true;
-        }
     } // namespace
 
     void WorkspaceSymbolIndex::setReadyFuture(std::shared_future<void> future)
@@ -148,7 +135,7 @@ namespace mtype::lsp::analysis
         {
             if (buildCancelled_) return;
             std::string content;
-            if (!readFileFromDisk(path, content)) continue;
+            if (!utils::readFileText(path, content)) continue;
 
             const std::string key = UriUtils::filePathToUri(path);
             const auto version = diskVersion(key);
@@ -174,7 +161,7 @@ namespace mtype::lsp::analysis
         // own. The read happens outside the lock.
         const std::string key = UriUtils::canonicalFileUri(fileUri);
         std::string content;
-        if (!readFileFromDisk(UriUtils::uriToFilePath(key), content)) return;
+        if (!utils::readFileText(UriUtils::uriToFilePath(key), content)) return;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             workspaceFiles_.insert(key);
@@ -224,7 +211,7 @@ namespace mtype::lsp::analysis
         const std::string path = UriUtils::uriToFilePath(key);
         std::string content;
         const bool keep = utils::MtFileWalker::isWorkspaceFile(root, path)
-                       && readFileFromDisk(path, content);
+                       && utils::readFileText(path, content);
 
         std::uint64_t version = 0;
         {
