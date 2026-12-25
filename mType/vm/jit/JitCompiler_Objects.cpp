@@ -136,6 +136,8 @@ namespace vm::jit
                 return emitThrowOp(s);
             case OpCode::RETHROW:
                 return emitRethrowOp(s);
+            case OpCode::LAMBDA:
+                return emitLambdaOp(s);
             // The exception table holds what they mean; jit_enter_handler did
             // the work of CATCH and FINALLY.
             case OpCode::TRY_BEGIN:

@@ -585,6 +585,8 @@ namespace tests::testSuite
                         passPath + "myt744LambdaInterface.mt");
         addMtcRoundTripTest("MYT-744 The Interface Of A Lambda (.mtc)",
                         passPath + "myt744LambdaInterface.mt");
+        addOutputVerificationTest("MYT-754 Lambdas Created By Compiled Code", passPath + "jitLambdaCreation.mt");
+        addMtcRoundTripTest("MYT-754 Lambdas Created By Compiled Code (.mtc)", passPath + "jitLambdaCreation.mt");
         addTestFromFile("MYT-744 Cast To Another Interface",
                         errorPath + "myt744LambdaCastWrongInterface.mt",
                         TestType::ERROR_EXPECTED,

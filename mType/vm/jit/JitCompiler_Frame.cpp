@@ -234,6 +234,7 @@ namespace vm::jit
         {
             for (size_t ip = startOffset; ip < startOffset + instrCount && !s.compileFailed; ++ip)
             {
+                if (s.lambdas.skipBody(ip)) continue;
                 if (!checkOpStackFloor(s)) break;  // MYT-646
                 auto labelIt = s.labels.find(ip);
                 if (labelIt != s.labels.end()) bindJoin(s, ip, labelIt->second);
@@ -298,6 +299,7 @@ namespace vm::jit
             s.joinFacts = &joinFacts;
             s.frameExtent = std::move(frame.extent);
             s.handlerPads = std::move(handlerPads);
+            s.lambdas = bytecode::lambdaCapturesOf(program, startOffset, startOffset + instrCount);
             s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount,
                                                        joinFacts.enteredHandlers);
             s.returnsVoid = funcMeta.returnType == "void";
@@ -438,11 +440,12 @@ namespace vm::jit
             return false;
         }
         OpCode offendingOpcode = OpCode::OPCODE_SENTINEL_;
-        if (!canCompile(*funcMeta, program, &offendingOpcode))
+        const OSRBailoutReason refusal = refusalOf(*funcMeta, program, offendingOpcode);
+        if (refusal != OSRBailoutReason::NONE)
         {
             if (offendingOpcode != OpCode::OPCODE_SENTINEL_)
                 functionBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            return refuseFunction(OSRBailoutReason::UNSUPPORTED_OPCODE);
+            return refuseFunction(refusal);
         }
         if (funcMeta->instructionCount > MAX_COMPILED_INSTRUCTIONS)
             return refuseFunction(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);
@@ -471,6 +474,9 @@ namespace vm::jit
             auto frameName = program.internFrameName(functionName);
             codeCache.storeByIndex(program.id(), funcIndex, fn, frameName);
         }
+        const size_t end = funcMeta->startOffset + funcMeta->instructionCount;
+        if (fn && bytecode::lambdaCapturesOf(program, funcMeta->startOffset, end).createsLambda)
+            codeCache.markNeedsFrame(fn);
         return true;
     }
 }

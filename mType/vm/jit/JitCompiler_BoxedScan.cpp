@@ -87,6 +87,7 @@ namespace vm::jit
                 case OpCode::CALL_METHOD_POLY_CACHED:
                 case OpCode::CALL_STATIC:
                 case OpCode::INVOKE:
+                case OpCode::LAMBDA:
                 case OpCode::TRY_BEGIN: case OpCode::TRY_END:
                 case OpCode::CATCH: case OpCode::FINALLY: case OpCode::THROW: case OpCode::RETHROW:
                 case OpCode::AWAIT: case OpCode::CREATE_PROMISE:
@@ -192,6 +193,8 @@ namespace vm::jit
                 case OpCode::JUMP_IF_NULL:
                 // An exception is an operand and a local.
                 case OpCode::TRY_BEGIN: case OpCode::CATCH: case OpCode::FINALLY: case OpCode::RETHROW:
+                // Lambdas read the variables where they are boxed.
+                case OpCode::LAMBDA:
                     return true;
                 default: break;
             }

@@ -215,10 +215,12 @@ namespace vm::runtime
         // and JIT->JIT dispatch push one; without it the compiled callee's
         // `isClassOf T` / `(T) o` resolved against the caller's frame. Only
         // generic calls pay for the push, and calls into another program
-        // (MYT-719): what the callee calls starts from its frame's program.
+        // (MYT-719): what the callee calls starts from its frame's program,
+        // and functions that create lambdas (MYT-754).
         CalleeFrameScope frameScope(*this);
         const size_t callerIndex = callStack.empty() ? 0 : callStack.back().programIndex;
-        if (calleeProgramIndex != callerIndex || (executionCtx && executionCtx->pendingTypeArgs))
+        if (calleeProgramIndex != callerIndex || (executionCtx && executionCtx->pendingTypeArgs) ||
+            jitCodeCache->needsFrame(jitCode))
         {
             // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
             CallFrame frame;

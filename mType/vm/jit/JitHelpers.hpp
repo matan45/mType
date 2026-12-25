@@ -422,6 +422,10 @@ namespace vm::jit
                          uint32_t classIndex, size_t argCount);
     void jit_new_value_object(value::Value* dest, JitContext* ctx,
                               uint32_t classIndex, size_t argCount);
+    // LAMBDA, the instruction at that offset; `locals` are the function's.
+    void jit_make_lambda(JitContext* ctx, uint64_t instruction, const value::Value* locals, value::Value* dest);
+    // A variable that lambdas read by reference was assigned.
+    void jit_share_local(JitContext* ctx, uint64_t slot, const value::Value* local);
     // MYT-208: stack-promoted allocation. Same calling convention as
     // jit_new_object; produces a STACK_OBJECT-tagged Value (or OBJECT if
     // VM-side fallback fired for a non-trivial ctor).

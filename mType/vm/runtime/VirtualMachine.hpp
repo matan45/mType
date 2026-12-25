@@ -576,6 +576,7 @@ namespace vm::runtime
         // MYT-601: JIT type-parameter helpers resolve and cast through the
         // interpreter's TypeExecutor so both tiers share one implementation.
         TypeExecutor* getTypeExecutor() const { return typeExecutor.get(); }
+        LambdaExecutor* getLambdaExecutor() const { return lambdaExecutor.get(); }
         // MYT-228: write to ExecutionContext::pendingTypeArgs from JIT
         // helpers. The very next pushCallFrame consumes the slot. Defined
         // out-of-line in VirtualMachine.cpp to avoid pulling

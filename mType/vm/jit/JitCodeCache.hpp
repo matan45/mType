@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <memory>
 #include "../../value/ValueType.hpp"
@@ -134,12 +135,18 @@ namespace vm::jit
         void retireAll();
         void releaseRetired();
 
+        // A function that creates lambdas has to run with a call frame of its
+        // own: they reach its variables through the frame.
+        void markNeedsFrame(JitFunction code) { framed.insert(code); }
+        bool needsFrame(JitFunction code) const { return !framed.empty() && framed.contains(code); }
+
     private:
         void release(JitFunction code);
 
         asmjit::JitRuntime runtime;
         JitEntry entry = nullptr;  // made with the first code
         std::unordered_map<const void*, JitCallSites> callSites;
+        std::unordered_set<JitFunction> framed;
         std::unordered_map<ProgramFunctionKey, JitFunction, ProgramFunctionHash, ProgramFunctionEqual> cache;
         std::vector<JitFunction> retired;
         std::unordered_map<uint32_t, std::vector<JitIndexedEntry>> byIndex;

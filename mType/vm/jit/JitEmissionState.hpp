@@ -10,6 +10,7 @@
 #include "JitHelpers.hpp"
 #include "LoopProfiler.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "../bytecode/LambdaCaptures.hpp"
 #include "../bytecode/OpCode.hpp"
 #include <asmjit/x86.h>
 #include <map>
@@ -263,6 +264,9 @@ namespace vm::jit
         JitFrameExtent frameExtent;
         // Compiled `try`: where a failed instruction goes on.
         JitHandlerPads handlerPads;
+        // What the lambdas of the function (or of the one around the loop) do
+        // with its variables.
+        bytecode::LambdaCaptures lambdas;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -395,6 +399,10 @@ namespace vm::jit
     // The exit for an exception that the compiled code does not handle (created
     // on first use; bound by the function and OSR compiles).
     asmjit::Label exceptionLeaveLabel(JitEmissionState& s);
+    bool emitLambdaOp(JitEmissionState& s);
+    // After a store to local `slot`: lambdas that read it by reference see the
+    // new value.
+    void emitShareLocal(JitEmissionState& s, size_t slot);
     // MYT-608: leave through the pending-exception exit when a helper's
     // returned status is kJitFault (it already stored the error).
     void emitStatusExit(JitEmissionState& s, asmjit::x86::Gp status);

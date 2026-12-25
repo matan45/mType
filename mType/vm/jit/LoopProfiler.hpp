@@ -19,18 +19,19 @@ namespace vm::jit
     {
         NONE = 0,                    // Profile hasn't attempted OSR yet / reserved default
         LOOP_MARKERS_MISSING,        // captureState()/findLoopBoundaries(): no LOOP_START/LOOP_END
-        SHARED_FRAME_REJECTION,      // captureState(): function has a shared (lambda-capture) frame
+        SHARED_FRAME_REJECTION,      // captureState(): the loop is in the body of a lambda
         NO_FUNCTION_FRAME,           // captureState(): callStack empty or function metadata missing → localCount = 0
         OPERAND_STACK_NOT_EMPTY,     // captureState(): values left on operand stack at back-edge
-        UNSUPPORTED_OPCODE,          // canCompileLoopOSR(): an opcode supportsOpcode refuses
+        UNSUPPORTED_OPCODE,          // refusalOfLoop(): an opcode supportsOpcode refuses
         LOCAL_COUNT_EXCEEDED,        // compileLoopOSR(): localCount > MAX_LOCAL_COUNT
         CODEGEN_FAILURE,             // Generic compileFailed during emission
         FINALIZE_FAILURE,            // finalizeAndStore(): asmjit finalize/add rejected the emitted IR
         TOO_MANY_INSTRUCTIONS,       // more than JitCompiler::MAX_COMPILED_INSTRUCTIONS
         FRAME_TOO_LARGE,             // finalizeAndStore(): more native stack than nativeStack::kMaxJitFrame
-        FRAME_ESCAPE                 // closeFrame(): the code reaches outside its frame, an emitter bug
+        FRAME_ESCAPE,                // closeFrame(): the code reaches outside its frame, an emitter bug
+        LAMBDA_ASSIGNS_VARIABLE      // a lambda assigns a variable of the function: compiled code would not see it
     };
-    constexpr size_t OSR_BAILOUT_REASONS = static_cast<size_t>(OSRBailoutReason::FRAME_ESCAPE) + 1;
+    constexpr size_t OSR_BAILOUT_REASONS = static_cast<size_t>(OSRBailoutReason::LAMBDA_ASSIGNS_VARIABLE) + 1;
 
     const char* osrBailoutReasonName(OSRBailoutReason r);
 

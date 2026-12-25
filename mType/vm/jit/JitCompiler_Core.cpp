@@ -2,58 +2,56 @@
 #include "JitSupportedOpcodes.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "../bytecode/LambdaCaptures.hpp"
 #include "../bytecode/OpCode.hpp"
 
 namespace vm::jit
 {
     using OpCode = bytecode::OpCode;
 
-    JitCompiler::JitCompiler() {}
-
-    bool JitCompiler::canCompile(const bytecode::BytecodeProgram::FunctionMetadata& meta,
-                                  const bytecode::BytecodeProgram& program,
-                                  OpCode* outOpcode) const
+    namespace
     {
-        if (meta.isNative)
-            return false;
-
-        size_t endOffset = meta.startOffset + meta.instructionCount;
-        if (endOffset > meta.startOffset && program.suspendsWithin(meta.startOffset, endOffset - 1))
+        // Of the instructions in [first, last], without the bodies of `lambdas`.
+        OSRBailoutReason refusalOfRange(const bytecode::BytecodeProgram& program, size_t first, size_t last,
+                                        const bytecode::LambdaCaptures& lambdas, OpCode& outOpcode)
         {
-            if (outOpcode) *outOpcode = OpCode::AWAIT;
-            return false;
-        }
-
-        for (size_t ip = meta.startOffset; ip < endOffset; ++ip)
-        {
-            const auto& instr = program.getInstruction(ip);
-            if (!supportsOpcode(instr.opcode))
+            if (program.suspendsWithin(first, last))
             {
-                if (outOpcode) *outOpcode = instr.opcode;
-                return false;
+                outOpcode = OpCode::AWAIT;
+                return OSRBailoutReason::UNSUPPORTED_OPCODE;
             }
+            for (size_t ip = first; ip <= last; ++ip)
+            {
+                if (lambdas.skipBody(ip)) continue;
+                const OpCode opcode = program.getInstruction(ip).opcode;
+                if (opcode == OpCode::LAMBDA && lambdas.assignsVariable)
+                    return OSRBailoutReason::LAMBDA_ASSIGNS_VARIABLE;
+                if (!supportsOpcode(opcode))
+                {
+                    outOpcode = opcode;
+                    return OSRBailoutReason::UNSUPPORTED_OPCODE;
+                }
+            }
+            return OSRBailoutReason::NONE;
         }
-        return true;
     }
 
-    bool JitCompiler::canCompileLoopOSR(size_t loopStartOffset, size_t loopEndOffset,
-                                         const bytecode::BytecodeProgram& program,
-                                         OpCode* outOpcode) const
+    JitCompiler::JitCompiler() {}
+
+    OSRBailoutReason JitCompiler::refusalOf(const bytecode::BytecodeProgram::FunctionMetadata& meta,
+                                            const bytecode::BytecodeProgram& program, OpCode& outOpcode) const
     {
-        if (program.suspendsWithin(loopStartOffset, loopEndOffset))
-        {
-            if (outOpcode) *outOpcode = OpCode::AWAIT;
-            return false;
-        }
-        for (size_t ip = loopStartOffset; ip <= loopEndOffset; ++ip)
-        {
-            const auto& instr = program.getInstruction(ip);
-            if (!supportsOpcode(instr.opcode))
-            {
-                if (outOpcode) *outOpcode = instr.opcode;
-                return false;
-            }
-        }
-        return true;
+        if (meta.isNative) return OSRBailoutReason::UNSUPPORTED_OPCODE;
+        if (meta.instructionCount == 0) return OSRBailoutReason::NONE;
+        const size_t end = meta.startOffset + meta.instructionCount;
+        return refusalOfRange(program, meta.startOffset, end - 1,
+                              bytecode::lambdaCapturesOf(program, meta.startOffset, end), outOpcode);
+    }
+
+    OSRBailoutReason JitCompiler::refusalOfLoop(size_t loopStartOffset, size_t loopEndOffset,
+                                                const bytecode::BytecodeProgram& program, OpCode& outOpcode) const
+    {
+        return refusalOfRange(program, loopStartOffset, loopEndOffset,
+                              bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset), outOpcode);
     }
 }

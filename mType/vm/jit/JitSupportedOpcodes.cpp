@@ -217,6 +217,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::INVOKE_STRING_EQUALS),
             static_cast<uint8_t>(OpCode::INVOKE_STRING_IS_EMPTY),
 
+            static_cast<uint8_t>(OpCode::LAMBDA),
             static_cast<uint8_t>(OpCode::GET_ITERATOR),
             static_cast<uint8_t>(OpCode::ITERATOR_HAS_NEXT),
             static_cast<uint8_t>(OpCode::ITERATOR_NEXT),
@@ -241,6 +242,8 @@ namespace vm::jit
 
     bool canInlineOpcode(OpCode opcode)
     {
+        // A lambda shares the call frame of its function; an inlined body has none.
+        if (opcode == OpCode::LAMBDA) return false;
         return opcode == OpCode::STRUCT_HASH_INT || opcode == OpCode::STRUCT_EQ_INT || supportsOpcode(opcode);
     }
 }

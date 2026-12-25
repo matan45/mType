@@ -126,15 +126,13 @@ namespace vm::jit
         // Counts a refused function; false, for the caller to return.
         bool refuseFunction(OSRBailoutReason reason);
 
-        bool canCompile(const bytecode::BytecodeProgram::FunctionMetadata& meta,
-                        const bytecode::BytecodeProgram& program,
-                        bytecode::OpCode* outOpcode = nullptr) const;
-
-        // Returns true if every opcode in [start, end] is JIT-supported. On
-        // failure, *outOpcode (if non-null) gets the offending opcode.
-        bool canCompileLoopOSR(size_t loopStartOffset, size_t loopEndOffset,
-                               const bytecode::BytecodeProgram& program,
-                               bytecode::OpCode* outOpcode = nullptr) const;
+        // Why the instructions of a function, or of the loop in [start, end],
+        // cannot be compiled; NONE when they can. For UNSUPPORTED_OPCODE
+        // `outOpcode` gets the first such opcode, unless the function is native.
+        OSRBailoutReason refusalOf(const bytecode::BytecodeProgram::FunctionMetadata& meta,
+                                   const bytecode::BytecodeProgram& program, bytecode::OpCode& outOpcode) const;
+        OSRBailoutReason refusalOfLoop(size_t loopStartOffset, size_t loopEndOffset,
+                                       const bytecode::BytecodeProgram& program, bytecode::OpCode& outOpcode) const;
 
         // One emission of the function. False when it was refused, or when it
         // has to be emitted again because `joinFacts` changed (see

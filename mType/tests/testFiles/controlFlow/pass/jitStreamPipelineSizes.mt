@@ -54,3 +54,10 @@ for (int s = 0; s < sizes.length; s++)
     }
     print(sizes[s] + " " + a + " " + b + " " + c + " " + d);
 }
+
+// Terminal operations that are called once: only their loops are compiled.
+int seen = 0;
+Streams::range(0, 3000).filter(x -> x.getValue() % 3 != 0).forEach(x -> { seen = seen + x.getValue(); });
+Int summed = Streams::range(0, 3000).map(x -> new Int(x.getValue() % 7)).reduce(new Int(0), (x, y) -> new Int(x.getValue() + y.getValue()));
+Int[] doubled = Streams::range(0, 3000).map(x -> new Int(x.getValue() * 2)).toArray();
+print(seen + " " + summed.getValue() + " " + doubled.length + " " + doubled[2999].getValue());

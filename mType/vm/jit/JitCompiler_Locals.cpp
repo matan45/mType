@@ -218,6 +218,7 @@ namespace vm::jit
         }
         s.localTypes[physSlot] = storedType;
         s.arrayInfoCache.erase(static_cast<int>(physSlot + 10000));
+        emitShareLocal(s, slot);
     }
 
     // MYT-152: JIT emitter for LOAD_VAR. Globals and unqualified field lookups

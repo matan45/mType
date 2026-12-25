@@ -170,6 +170,7 @@ namespace vm::jit
     {
         for (size_t ip = loopStartOffset; ip <= loopEndOffset && !s.compileFailed; ++ip)
         {
+            if (s.lambdas.skipBody(ip)) continue;
             if (!checkOpStackFloor(s)) break;  // MYT-646
             auto labelIt = s.labels.find(ip);
             if (labelIt != s.labels.end())
@@ -268,6 +269,7 @@ namespace vm::jit
         s.frameExtent = frame.extent;
         const size_t entryOffset = program.getInstruction(jumpBackOffset).inlineOperands[0];
         s.handlerPads = std::move(handlerPads);
+        s.lambdas = bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset);
         s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1,
                                                    joinFacts.enteredHandlers);
         s.returnsVoid = frame.returnsVoid;
@@ -425,10 +427,12 @@ namespace vm::jit
             return true;
 
         OpCode offendingOpcode{};
-        if (!canCompileLoopOSR(loopStartOffset, loopEndOffset, program, &offendingOpcode))
+        const OSRBailoutReason refusal = refusalOfLoop(loopStartOffset, loopEndOffset, program, offendingOpcode);
+        if (refusal != OSRBailoutReason::NONE)
         {
-            osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            return refuse(OSRBailoutReason::UNSUPPORTED_OPCODE, static_cast<uint8_t>(offendingOpcode));
+            if (refusal == OSRBailoutReason::UNSUPPORTED_OPCODE)
+                osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
+            return refuse(refusal, static_cast<uint8_t>(offendingOpcode));
         }
         if (loopEndOffset - loopStartOffset >= MAX_COMPILED_INSTRUCTIONS)
             return refuse(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);

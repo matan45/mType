@@ -67,8 +67,8 @@ namespace tests::testSuite
         };
 
         // Fixtures other suites compare the output of, with the code each is
-        // about. Their other loops share a frame with lambdas and stay in the
-        // interpreter.
+        // about. Loops of which a lambda assigns a variable, and those in the
+        // body of a lambda, stay in the interpreter.
         const std::string kFixtures = "mType/tests/testFiles/";
         const std::vector<ShapeProgram> kOfOtherSuites = {
             {"Lambda Calls By Name", "lambda/pass/myt745LambdaCallByName", {"run/Op,Op,Named,int"}, 1},
@@ -81,7 +81,11 @@ namespace tests::testSuite
             {"Float Object Comparisons", "controlFlow/pass/jitFloatBoxComparisons", {}, 2},
             {"For-Each Over A Subclass Of ArrayList", "controlFlow/pass/jitForEachSubclassOfArrayList", {}, 1},
             {"Static Fields In Inlined Callees", "controlFlow/pass/jitStaticFieldInInlinedCallee", {}, 1},
-            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes", {}, 6},
+            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes",
+             {"filtered/ArrayList<Int>", "lastOnly/ArrayList<Int>", "distinct/ArrayList<Int>", "nested/ArrayList<Int>"}, 1},
+            {"Functions That Create Lambdas", "lambda/pass/jitLambdaCreation",
+             {"plus/int", "assignedLater/int", "eachRound/int", "nested/int", "readInLoop/int", "recursive/int",
+              "inHandlers/int", "ofEveryKind/int,float,bool,string", "Box::adder/int", "Holder::holds/Object"}, 5},
         };
 
         // The output tests pass too when the JIT refuses a function again and

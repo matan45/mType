@@ -4,6 +4,7 @@
 #include <iostream>
 #include <typeinfo>
 #include "JitHelpers.hpp"
+#include "../bytecode/LambdaCaptures.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/utils/FrameLayout.hpp"
@@ -20,6 +21,7 @@ namespace vm::jit
     void OSRManager::clear()
     {
         osrCache.clear();
+        readOnlyLambdas.clear();
         loopProfiler.reset();
     }
 
@@ -263,6 +265,15 @@ namespace vm::jit
         }
     }
 
+    bool OSRManager::lambdasOnlyRead(size_t jumpBackOffset, size_t loopStartOffset, size_t loopEndOffset,
+                                     const bytecode::BytecodeProgram& program)
+    {
+        const auto [it, isNew] = readOnlyLambdas.try_emplace(program.siteKey(jumpBackOffset), false);
+        if (isNew)
+            it->second = !bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset).assignsVariable;
+        return it->second;
+    }
+
     OSRBailoutReason OSRManager::captureState(OSRState& state,
                                                 size_t jumpBackOffset,
                                                 const bytecode::BytecodeProgram& program,
@@ -278,13 +289,20 @@ namespace vm::jit
         //       live in other frames, not on the operand stack the OSR
         //       captured-state assumes; or
         //   (b) a live lambda (or a VM interop path) holds the frame's
-        //       SharedStackFrame, so locals can change outside native code's
-        //       view.
+        //       SharedStackFrame, so a lambda that assigns a local changes it
+        //       outside native code's view.
         // MYT-622: a shared frame no lambda holds any more is folded back into
         // the operand stack first: a lambda that has since died may have
         // stored to a local there, and OSR reads locals from the stack.
+        // MYT-754: a lambda that only reads its captures leaves the locals on
+        // the stack valid, and compiled code writes the shared ones through.
         if (!context.foldUnreachableSharedFrame())
-            return OSRBailoutReason::SHARED_FRAME_REJECTION;
+        {
+            if (context.callStack.back().originatingLambda)
+                return OSRBailoutReason::SHARED_FRAME_REJECTION;
+            if (!lambdasOnlyRead(jumpBackOffset, loopStartOffset, loopEndOffset, program))
+                return OSRBailoutReason::LAMBDA_ASSIGNS_VARIABLE;
+        }
 
         // MYT-197: resolve the interned handle via the callee's program; OSR
         // only runs on the frame's own program (no cross-program tier-up).
