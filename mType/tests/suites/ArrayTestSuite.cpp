@@ -1,4 +1,7 @@
 #include "ArrayTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -817,5 +820,21 @@ namespace tests::testSuite
                         errorPath + "arraySizeNull.mt",
                         TestType::ERROR_EXPECTED,
                         "Array size must be an int, got null");
+
+        // === MYT-748: only an array has elements ===
+        addOutputVerificationTest("Index On An Object That May Be An Array", passPath + "indexOnMaybeArray.mt");
+        addMtcRoundTripTest("Index On An Object That May Be An Array (.mtc)", passPath + "indexOnMaybeArray.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"indexOnList", "Cannot index a value of type 'List<Int>': only arrays have elements. Use get(...) and set(...)"},
+                 {"indexStoreOnMap", "Cannot index a value of type 'HashMap<Int, Int>': only arrays have elements. Use get(...) and put(...)"},
+                 {"indexOnString", "Cannot index a value of type 'string': only arrays have elements"},
+                 {"indexIncrementOnInt", "Cannot index a value of type 'int': only arrays have elements"},
+                 {"indexCompoundOnClass", "Cannot index a value of type 'A': only arrays have elements"},
+                 {"indexFieldOfElementOnClass", "Cannot index a value of type 'A': only arrays have elements"},
+                 {"indexFieldStoreOnClass", "Cannot index a value of type 'A': only arrays have elements"}})
+        {
+            addTestFromFile("Index On No Array: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

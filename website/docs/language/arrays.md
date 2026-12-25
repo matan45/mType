@@ -40,6 +40,8 @@ Out-of-range access throws `IndexOutOfBoundsException`.
 
 An index is an `int`, or an `Int`, which is unboxed. The same holds for the size in `new int[n]`. Any other type is a compile error (`Array index must be an int, got string`), and so is an `Int?` that is not checked for `null`.
 
+Only an array has elements. Indexing anything else is a compile error (`Cannot index a value of type 'ArrayList<Int>': only arrays have elements. Use get(...) and set(...)`), a `string` included. An `Object` or a type parameter can hold an array, so there the check happens when the program runs.
+
 ## `length`
 
 Every array exposes a `length` property:

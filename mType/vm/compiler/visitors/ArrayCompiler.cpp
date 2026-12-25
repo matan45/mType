@@ -1,4 +1,5 @@
 #include "ArrayCompiler.hpp"
+#include "ArrayOperand.hpp"
 #include "CompoundRead.hpp"
 #include "ElementTarget.hpp"
 #include "NullableValueCheck.hpp"
@@ -182,8 +183,7 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
-        // Compile array/collection expression
-        node->getCollection()->accept(ctx.visitor);  // Will need visitor delegation
+        ArrayOperand::compile(ctx, node->getCollection());
 
         // Compile index expression
         IntOperand::compile(ctx, node->getIndex(), "Array index");
@@ -201,8 +201,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, read);
         });
 
-        // Compile array/collection expression
-        node->getObject()->accept(ctx.visitor);  // Will need visitor delegation
+        ArrayOperand::compile(ctx, node->getObject());
         target.keepArray();
 
         // Compile index expression
