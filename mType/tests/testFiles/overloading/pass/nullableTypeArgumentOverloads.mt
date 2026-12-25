@@ -16,6 +16,6 @@ function elements(A?[] x): int { return x.length; }
 K k = new K(new Box<A>(new A()));
 K other = new K(new Box<A?>(null));
 print(k.f(new Box<A>(new A())));
-print(k.f(new Box<A?>(null)));
+print(other.f(new Box<A?>(null)));
 print(elements(new A[2]));
 print(elements([new A(), null, null]));
