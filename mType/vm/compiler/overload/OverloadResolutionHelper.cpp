@@ -130,7 +130,8 @@ namespace vm::compiler::overload
     std::shared_ptr<MethodDefinition> OverloadResolutionHelper::chooseMethod(
         const std::string& qualifiedName, const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         const std::string& receiverType, const std::vector<std::shared_ptr<MethodDefinition>>& overloads,
-        const Arguments& arguments, const std::vector<std::string>& typeArguments, const ast::SourceLocation& location) const
+        const Arguments& arguments, const std::vector<std::string>& typeArguments,
+        const ast::SourceLocation& location) const
     {
         if (overloads.size() == 1)
         {

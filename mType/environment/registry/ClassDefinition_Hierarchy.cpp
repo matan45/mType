@@ -133,30 +133,7 @@ namespace runtimeTypes::klass
 
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllInstanceMethodOverloadsInHierarchy(const std::string& methodName) const
     {
-        std::vector<std::shared_ptr<MethodDefinition>> allOverloads;
-        std::set<std::string> seenSignatures;
-
-        // Signature key skips 'this' for instance methods so a derived override
-        // dedups against the base's signature on lookup collision.
-        auto getSignature = [](const std::shared_ptr<MethodDefinition>& method) {
-            std::string sig = method->getName() + "(";
-            const auto& params = method->getParametersWithTypes();
-            size_t startIdx = (!method->isStatic() && !params.empty() && params[0].first == "this") ? 1 : 0;
-            for (size_t i = startIdx; i < params.size(); ++i) {
-                if (i > startIdx) sig += ",";
-                sig += params[i].second.toString();
-            }
-            sig += ")";
-            return sig;
-        };
-
-        auto localOverloads = getAllInstanceMethodOverloads(methodName);
-        for (const auto& overload : localOverloads) {
-            std::string sig = getSignature(overload);
-            if (seenSignatures.insert(sig).second) {
-                allOverloads.push_back(overload);
-            }
-        }
+        auto allOverloads = getAllInstanceMethodOverloads(methodName);
 
         // MYT-499: `take(T[])` of a `Tray<T>` is overridden by `take(Apple[])` of
         // a `Tray<Apple>` subclass. Its declared signature differs, so it used
@@ -165,7 +142,7 @@ namespace runtimeTypes::klass
         const auto levels = ancestorTypeBindings();
         size_t level = 0;
         std::set<std::string> overridden;  // signatures declared below `parent`
-        for (const auto& overload : localOverloads) {
+        for (const auto& overload : allOverloads) {
             overridden.insert(OverrideSignature::ignoringNullability(OverrideSignature::of(*overload)));
         }
 

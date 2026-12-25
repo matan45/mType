@@ -344,7 +344,8 @@ namespace vm::jit
             }
 
             // Miss — check the access, then defer to the generic helper.
-            const auto lookupResult = classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *ctx->environment);
+            const auto lookupResult =
+                classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *ctx->environment);
             JitMethodAccess::requireInstance(lookupResult, rawMethodName, argCount, ctx, bytecodeOffset);
             jit_call_method(ctx, methodNameIndex, argCount);
             if (ctx->pendingException)

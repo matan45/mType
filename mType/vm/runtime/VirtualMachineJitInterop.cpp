@@ -69,7 +69,8 @@ namespace vm::runtime
         {
             if (!lookupResult.method)
             {
-                throw errors::RuntimeException("Instance method not found: " + SignatureUtils::extractSimpleName(methodName) +
+                throw errors::RuntimeException(
+                    "Instance method not found: " + SignatureUtils::extractSimpleName(methodName) +
                     " with " + std::to_string(argCount) + " arguments in class " + classDef.getName());
             }
             throw errors::RuntimeException("Method '" + lookupResult.qualifiedName + "' has no bytecode.");
