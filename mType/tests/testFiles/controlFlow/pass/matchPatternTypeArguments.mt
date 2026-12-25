@@ -1,4 +1,4 @@
-// The comparison `Box < Int > box` was read, and the error was about a bool.
+// MYT-753: a type pattern with type arguments (it was a compile error).
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/Box.mt";
 

@@ -51,7 +51,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseBreakStatement();
         std::unique_ptr<ASTNode> parseContinueStatement();
         std::unique_ptr<ASTNode> parseReturnStatement();
-        bool isTypePatternStart() const;
+        std::string parsePatternType();
 
         // Loops (absorbed from LoopParser)
         std::unique_ptr<ASTNode> parseWhileStatement();

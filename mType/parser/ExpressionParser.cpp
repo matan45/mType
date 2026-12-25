@@ -1,4 +1,5 @@
 #include "ExpressionParser.hpp"
+#include <cctype>
 #include <cstddef>
 #include <exception>
 #include <string_view>
@@ -555,21 +556,19 @@ namespace parser
             return {};
         }
 
-        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
-        // type ending at its `)`: `Name`, `Name<...>`, `Name[]...`, `Name?`.
-        struct CastTypeScan
+        // A name or primitive keyword (`first`) and the tokens from `offset` on,
+        // read as a type: `Name`, `Name<...>`, `Name[]...`.
+        struct TypeScan
         {
             bool isType = false;
-            // Type arguments, `[]` or `?`: never an expression, so a cast
-            // whatever follows the `)` (javac's rule).
+            // Type arguments or `[]`: never an expression.
             bool unambiguous = false;
-            size_t closeOffset = 0; // offset of the `)`
+            size_t after = 0; // offset past the type; 0: a broken list, the type parser reports it
         };
 
-        CastTypeScan scanCastType(const TokenStream& stream)
+        TypeScan scanType(const TokenStream& stream, TokenType first, size_t offset)
         {
-            size_t offset = 2;
-            TokenType previous = TokenType::IDENTIFIER;
+            TokenType previous = first;
             bool unambiguous = false;
             if (stream.peekAhead(offset).type == TokenType::LESS)
             {
@@ -594,16 +593,23 @@ namespace parser
                 previous = TokenType::RBRACKET;
                 unambiguous = true;
             }
-            if (stream.peekAhead(offset).type == TokenType::QUESTION)
-            {
-                ++offset;
-                unambiguous = true;
-            }
-            if (stream.peekAhead(offset).type != TokenType::RPAREN)
-            {
-                return {};
-            }
             return {true, unambiguous, offset};
+        }
+
+        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
+        // type ending at its `)`. With type arguments, `[]` or `?` it is a
+        // cast whatever follows the `)` (javac's rule).
+        bool isCastType(const TokenStream& stream)
+        {
+            const TypeScan type = scanType(stream, stream.peekAhead(1).type, 2);
+            if (!type.isType || type.after == 0)
+            {
+                return type.isType;
+            }
+            const bool nullable = stream.peekAhead(type.after).type == TokenType::QUESTION;
+            const size_t close = type.after + (nullable ? 1 : 0);
+            return stream.peekAhead(close).type == TokenType::RPAREN &&
+                   (type.unambiguous || nullable || canStartCastOperand(stream.peekAhead(close + 1).type));
         }
     }
 
@@ -642,12 +648,7 @@ namespace parser
             // `(name)` is a cast only before an operand (MYT-605); a type with
             // arguments, `[]` or `?` always is. `(Name?)` is a cast so the
             // nullable-cast diagnostic fires.
-            const CastTypeScan scan = scanCastType(tokenStream);
-            if (!scan.isType)
-            {
-                return false;
-            }
-            return scan.unambiguous || canStartCastOperand(tokenStream.peekAhead(scan.closeOffset + 1).type);
+            return isCastType(tokenStream);
         }
 
         return false;
@@ -1003,16 +1004,31 @@ namespace parser
         }
     }
 
-    bool ExpressionParser::isGenericTypePatternStart() const
+    bool ExpressionParser::isTypePatternStart() const
     {
-        if (!tokenStream.check(TokenType::IDENTIFIER) || tokenStream.peekAhead(1).type != TokenType::LESS)
+        const Token& first = tokenStream.current();
+        const bool primitive = isPrimitiveTypeKeyword(first.type);
+        // Classes and type parameters start with an upper-case letter.
+        if (!primitive && !(first.type == TokenType::IDENTIFIER && !first.stringValue.empty() &&
+                            std::isupper(static_cast<unsigned char>(first.stringValue[0]))))
         {
             return false;
         }
-        const TypeArgsScan args = scanTypeArgumentList(tokenStream, 1);
-        return args.end == TypeArgsEnd::Closed &&
-               tokenStream.peekAhead(args.after).type == TokenType::IDENTIFIER &&
-               tokenStream.peekAhead(args.after + 1).type == TokenType::ARROW;
+        const TypeScan type = scanType(tokenStream, first.type, 1);
+        if (!type.isType || type.after == 0)
+        {
+            return false;
+        }
+        const bool nullable = tokenStream.peekAhead(type.after).type == TokenType::QUESTION;
+        const size_t end = type.after + (nullable ? 1 : 0);
+        const TokenType next = tokenStream.peekAhead(end).type;
+        if (next == TokenType::IDENTIFIER)
+        {
+            // `case A ? b : c ->` is a conditional.
+            return !nullable || tokenStream.peekAhead(end + 1).type == TokenType::ARROW;
+        }
+        // No name follows: the pattern parser says so. `case LIMIT ->` is a value.
+        return next == TokenType::ARROW && (primitive || nullable || type.unambiguous);
     }
 
     // ============================================================

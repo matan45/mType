@@ -367,11 +367,9 @@ namespace parser
                     matchNode->addCase(std::make_unique<MatchCaseNode>(
                         std::move(body), PatternKind::NULL_PATTERN, caseLoc));
                 }
-                else if (isTypePatternStart())
+                else if (expressionParser->isTypePatternStart())
                 {
-                    std::string typeName = tokenStream.typeName();
-                    tokenStream.advance();
-
+                    const std::string typeName = parsePatternType();
                     std::string bindingName = std::string(tokenStream.current().stringValue);
                     expectToken(TokenType::IDENTIFIER);
                     expectToken(TokenType::ARROW);
@@ -388,12 +386,6 @@ namespace parser
 
                     matchNode->addCase(std::make_unique<MatchCaseNode>(
                         typeName, bindingName, std::move(body), caseLoc));
-                }
-                else if (expressionParser->isGenericTypePatternStart())
-                {
-                    const std::string typeName(tokenStream.current().stringValue);
-                    throw ParseException("A type pattern takes no type arguments: write 'case " + typeName + "'",
-                                         tokenStream.peekAhead(1).location);
                 }
                 else
                 {
@@ -458,23 +450,21 @@ namespace parser
         return std::make_unique<ReturnNode>(std::move(value), returnLocation);
     }
 
-    bool StatementParser::isTypePatternStart() const
+    // The type of a type pattern: any type that `isClassOf` can test.
+    std::string StatementParser::parsePatternType()
     {
-        auto currentType = tokenStream.current().type;
-
-        bool isTypeKeyword = (currentType == TokenType::INT ||
-                              currentType == TokenType::FLOAT ||
-                              currentType == TokenType::BOOL ||
-                              currentType == TokenType::STRING_TYPE);
-
-        bool isClassName = (currentType == TokenType::IDENTIFIER &&
-                            !tokenStream.current().stringValue.empty() &&
-                            std::isupper(tokenStream.current().stringValue[0]));
-
-        if (!isTypeKeyword && !isClassName) return false;
-
-        auto nextToken = tokenStream.peekAhead(1);
-        return nextToken.type == TokenType::IDENTIFIER;
+        const std::string typeName = TypeParser::parseNonNullType(tokenStream)->toString();
+        if (tokenStream.check(TokenType::QUESTION))
+        {
+            throw ParseException("A type pattern cannot be nullable: only 'case null' matches null. "
+                                 "Write 'case " + typeName + "'", tokenStream.current().location);
+        }
+        if (!tokenStream.check(TokenType::IDENTIFIER))
+        {
+            throw ParseException("A type pattern names the value it finds: write 'case " + typeName + " name'",
+                                 tokenStream.current().location);
+        }
+        return typeName;
     }
 
     // ============================================================

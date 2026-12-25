@@ -667,9 +667,16 @@ namespace tests::testSuite
         addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
 
-        addTestFromFile("Match Type Pattern With Type Arguments",
-                        errorPath + "matchPatternTypeArguments.mt", TestType::ERROR_EXPECTED,
-                        "matchPatternTypeArguments.mt:8:17: A type pattern takes no type arguments");
+        // === MYT-753: a type pattern takes every type that isClassOf takes ===
+        for (const std::string fixture : {"matchPatternTypeArguments", "myt753TypePatterns"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-753 Nullable Type Pattern", errorPath + "myt753NullableTypePattern.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern cannot be nullable");
+        addTestFromFile("MYT-753 Type Pattern Without A Name", errorPath + "myt753TypePatternWithoutName.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern names the value it finds");
 
         // A case without a break runs into the next one, also for the check that every path returns.
         addOutputVerificationTest("Switch Whose Every Path Returns",

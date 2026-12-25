@@ -39,9 +39,10 @@ namespace parser
         std::vector<std::unique_ptr<ASTNode>> parseArguments();
         std::vector<std::string> parseGenericTypeArguments();
 
-        // `Name<...> name ->` comes next: a match case whose type pattern has
-        // type arguments, not the comparison `Name < ...`.
-        bool isGenericTypePatternStart() const;
+        // A type and `name ->` come next: the type pattern of a match case,
+        // not the comparison `Name < ...`. True as well for one that is not
+        // allowed: `Int? n ->`, and `int[] ->` without a name.
+        bool isTypePatternStart() const;
 
     private:
         // Assignment + precedence ladder
