@@ -590,6 +590,14 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 "over several lines, and without its semicolon: " + found);
     });
 
+    harness.addTest("MYT-749 the type of an array whose elements may be null", []() {
+        const std::string head = "class Apple { }\nfunction find(): Apple? { return null; }\n";
+        std::string text = diagnosticsOf(head + "Apple?[] all = new Apple?[2];\nall[0] = find();\nprint(all.length);\n");
+        require(text.empty(), "unexpected: " + text);
+        text = diagnosticsOf(head + "Missing?[] all = new Missing?[2];\nprint(all.length);\n");
+        require(text.find("Missing") != std::string::npos, "the element type has to exist: " + text);
+    });
+
     registerMyt735DiagnosticsTests(harness);
     registerDuplicateCaseDiagnosticsTests(harness);
     registerMyt742DiagnosticsTests(harness);

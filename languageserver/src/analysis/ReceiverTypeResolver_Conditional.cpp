@@ -11,6 +11,7 @@
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/vm/compiler/types/ConditionalType.hpp"
 #include "../../../mType/vm/compiler/types/NullConditionFacts.hpp"
+#include "../../../mType/vm/compiler/types/NullFactKey.hpp"
 
 #include <algorithm>
 #include <string>
