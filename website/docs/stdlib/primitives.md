@@ -28,7 +28,7 @@ print(a.add(b).getValue()); // 13
 print(a.compareTo(b));      // 1  (a > b)
 ```
 
-Methods: `getValue() : int`, `compareTo(Int other) : int`, plus arithmetic helpers (`add`, `subtract`, `multiply`, `divide`).
+Methods: `getValue() : int`, `compareTo(Int other) : int`, plus arithmetic helpers (`add`, `subtract`, `multiply`, `divide`, `modulo`). `Float` has the same helpers.
 
 ## `Float`
 

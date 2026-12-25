@@ -15,7 +15,7 @@ namespace vm::compiler::visitors
                                                   value::ValueType compiled, value::ValueType otherCompiled,
                                                   token::TokenType op)
     {
-        const bool isEquality = types::BoxOperatorPlan::isEquality(op);
+        const bool isEquality = types::OperatorTable::isEquality(op);
         // Beside a string null is a text.
         const bool takesNull = isEquality || (op == token::TokenType::PLUS && otherCompiled == value::ValueType::STRING);
         if (!takesNull)

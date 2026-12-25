@@ -32,10 +32,7 @@ function boxes(String s, Int i, Float f, Bool b): string {
     right = right + "," + (s + f) + "," + (s + b) + "," + (s + s);
     string left = i + s;
     left = left + "," + (f + s) + "," + (b + s) + "," + (text() + half()) + "," + (half() + text());
-    // A Bool object has no sum either: these are texts too.
-    string flags = b + i;
-    flags = flags + "," + (b + 1.5) + "," + (1 + b) + "," + (i + true);
-    return right + " " + left + " " + flags;
+    return right + " " + left;
 }
 
 function compound(String s): string {

@@ -49,6 +49,8 @@ namespace vm::compiler::types
         // Type inference methods
         value::ValueType inferExpressionType(ast::ASTNode* node) const;
         std::string inferExpressionClassName(ast::ASTNode* node) const;
+        // The same as an operator reads it: Int for a `T extends Int`.
+        std::string inferOperandClassName(ast::ASTNode* operand) const;
         // The type an argument gives to a type parameter ("int", "Animal[]",
         // "Dog"); "" when it is not known.
         std::string argumentTypeName(ast::ASTNode* argument) const;
@@ -200,11 +202,6 @@ namespace vm::compiler::types
         // and closes scopes in it (the arms of a conditional expression).
         void setNullNarrowingTracker(NullNarrowingTracker* tracker);
 
-        // The bounds of a type parameter in scope at the current compile point;
-        // nullopt for any other name. Set by BytecodeCompiler.
-        using TypeParameterBounds = std::function<std::optional<std::vector<std::string>>(const std::string&)>;
-        void setTypeParameterBounds(TypeParameterBounds bounds) { typeParameterBounds = std::move(bounds); }
-
         // Knows what is assignable, and the type parameters where the code
         // being compiled stands.
         void setTypeValidator(const TypeValidator* validator);
@@ -274,7 +271,6 @@ namespace vm::compiler::types
         NullNarrowingTracker* nullNarrowingTracker = nullptr;
         const TypeValidator* typeValidator = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedTypes = nullptr;
-        TypeParameterBounds typeParameterBounds;
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
         bool inStaticMethod = false;    // MYT-608: whether we're in a static method
@@ -394,15 +390,6 @@ namespace vm::compiler::types
             value::ValueType leftType,
             value::ValueType rightType,
             std::string& outLeftClassName) const;
-
-        // MYT-738: whether `operand + other`, no box call and no sum, puts the
-        // two texts together (utils::ValueConcat) because of this operand.
-        bool makesConcatenation(value::ValueType type, const std::string& className,
-                                value::ValueType otherType) const;
-        // Whether no object of this static type is an Int or a Float. Object, a
-        // supertype of the two, a type parameter without a bound and an unknown
-        // type may stand for one.
-        bool isNeverNumber(const std::string& typeName) const;
 
         // Per-operator-category helpers for inferBinaryOperationType
         value::ValueType inferArithmeticBinaryType(

@@ -1,4 +1,4 @@
-// Error: relational >= on strings is rejected (MT-E5005)
+// Error: relational >= on strings is rejected (MT-E2007)
 string a = "alpha";
 string b = "beta";
 bool r = a >= b;

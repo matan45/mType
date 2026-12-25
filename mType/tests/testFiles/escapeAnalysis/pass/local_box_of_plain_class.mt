@@ -33,14 +33,14 @@ function condition(bool b): string {
 function untyped(int n): string {
     Int i = new Int(n);
     Object o = i;
-    string s = "" + (o + 1) + " " + (o - 1) + " " + (o * o) + " " + (o == i);
+    string s = "" + ((Int) o + 1) + " " + ((Int) o - 1) + " " + ((Int) o * (Int) o) + " " + (o == i) + " " + o;
     return s;
 }
 
 function texts(): string {
     String t = new String("t");
     Bool b = new Bool(false);
-    string s = t + 1 + " " + (b + 1.5) + " " + (2 + t);
+    string s = t + 1 + " " + (b + t) + " " + (2 + t);
     return s;
 }
 
@@ -53,6 +53,6 @@ int same = 0;
 for (int i = 0; i < 1200; i++) {
     bool even = i % 2 == 0;
     string expected = even ? "yes loop if" : "no not";
-    if (condition(even) == expected && untyped(5) == "6 4 25 true" && texts() == "t1 false1.5 2t") { same++; }
+    if (condition(even) == expected && untyped(5) == "6 4 25 true 5" && texts() == "t1 falset 2t") { same++; }
 }
 print(same);

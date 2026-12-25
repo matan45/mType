@@ -2,6 +2,7 @@
 #include "BoxUnboxing.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NullableValueCheck.hpp"
+#include "../types/OperatorErrorText.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/BuiltinPromise.hpp"
@@ -29,7 +30,7 @@ namespace vm::compiler::visitors
     void ConditionCompiler::operandToBool(CompilerContext& ctx, ast::ASTNode* operand, value::ValueType type,
                                           const std::string& className, const std::string& symbol)
     {
-        const std::string place = (symbol == "!" ? "The operand of '" : "An operand of '") + symbol + "'";
+        const std::string place = types::OperatorErrorText::logicalOperand(symbol);
         if (requireBool(ctx, operand, type, className, place))
         {
             NullableValueCheck::requireNonNullOperand(ctx, operand, symbol);
@@ -55,16 +56,10 @@ namespace vm::compiler::visitors
         {
             return false;
         }
-        std::string message = place + " must be a bool, not " +
-            (type == value::ValueType::OBJECT ? name : TypeConversionUtils::getTypeDisplayName(type)) + ".";
-        if (::types::BuiltinPromise::isNamedBy(name, ctx.env.get()))
-        {
-            message += " Use 'await' to get its value.";
-        }
-        else if (type == value::ValueType::OBJECT)
-        {
-            message += " Use '!= null' to ask whether it is null.";
-        }
-        throw errors::TypeException(message, condition->getLocation());
+        const bool isObject = type == value::ValueType::OBJECT;
+        throw errors::TypeException(
+            types::OperatorErrorText::notABool(place, isObject ? name : TypeConversionUtils::getTypeDisplayName(type),
+                                               isObject, ::types::BuiltinPromise::isNamedBy(name, ctx.env.get())),
+            condition->getLocation());
     }
 }

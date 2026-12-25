@@ -1,7 +1,6 @@
 #include "TypeInferenceEngine.hpp"
-#include <algorithm>
 #include "BoxOperatorPlan.hpp"
-#include "SupertypeProjector.hpp"
+#include "TypeValidator.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -16,35 +15,11 @@
 
 namespace vm::compiler::types
 {
-    // Only a string counted, so `text + 1.5` with a String, and `point + 1.5`,
-    // were typed as float.
-    bool TypeInferenceEngine::makesConcatenation(value::ValueType type, const std::string& className,
-                                                 value::ValueType otherType) const
+    // A `T extends Int` is an Int to an operator.
+    std::string TypeInferenceEngine::inferOperandClassName(ast::ASTNode* operand) const
     {
-        return type == value::ValueType::STRING ||
-               (type == value::ValueType::OBJECT && isNeverNumber(className)) ||
-               (type == value::ValueType::BOOL && otherType == value::ValueType::OBJECT);
-    }
-
-    bool TypeInferenceEngine::isNeverNumber(const std::string& typeName) const
-    {
-        using ::types::TypeConversionUtils;
-        const std::string name = TypeConversionUtils::extractBaseTypeName(TypeConversionUtils::stripNullable(typeName));
-        if (const auto bounds = typeParameterBounds ? typeParameterBounds(name) : std::nullopt)
-        {
-            return std::any_of(bounds->begin(), bounds->end(),
-                               [this](const std::string& bound) { return isNeverNumber(bound); });
-        }
-        if (name == "String" || name == "Bool")
-        {
-            return true;
-        }
-        if (name == "Object" || !environment || !(environment->findClass(name) || environment->findInterface(name)))
-        {
-            return false;
-        }
-        const SupertypeProjector supertypes(*environment);
-        return !supertypes.farthest("Int", name) && !supertypes.farthest("Float", name);
+        const std::string name = inferExpressionClassName(operand);
+        return typeValidator ? typeValidator->operandKinds().readAs(name) : name;
     }
 
     bool TypeInferenceEngine::tryBinaryOperatorOverload(
@@ -74,7 +49,8 @@ namespace vm::compiler::types
         value::ValueType rightType) const
     {
         if (op == token::TokenType::PLUS || op == token::TokenType::MINUS ||
-            op == token::TokenType::MULTIPLY || op == token::TokenType::DIVIDE) {
+            op == token::TokenType::MULTIPLY || op == token::TokenType::DIVIDE ||
+            op == token::TokenType::MODULO) {
             if (leftType == value::ValueType::FLOAT || rightType == value::ValueType::FLOAT) {
                 return value::ValueType::FLOAT;
             }
@@ -91,8 +67,7 @@ namespace vm::compiler::types
         value::ValueType leftType,
         value::ValueType rightType) const
     {
-        if ((op == token::TokenType::MODULO ||
-             op == token::TokenType::BITWISE_AND || op == token::TokenType::BITWISE_OR ||
+        if ((op == token::TokenType::BITWISE_AND || op == token::TokenType::BITWISE_OR ||
              op == token::TokenType::BITWISE_XOR || op == token::TokenType::LEFT_SHIFT ||
              op == token::TokenType::RIGHT_SHIFT) &&
             leftType == value::ValueType::INT && rightType == value::ValueType::INT) {
@@ -121,17 +96,20 @@ namespace vm::compiler::types
         // MYT-612: a box operand the compiler unboxes counts as its primitive
         // (`intVar + boxedInt` is an int).
         const std::string leftClass =
-            leftType == value::ValueType::OBJECT ? inferExpressionClassName(binOp->getLeft()) : "";
+            leftType == value::ValueType::OBJECT ? inferOperandClassName(binOp->getLeft()) : "";
         const std::string rightClass =
-            rightType == value::ValueType::OBJECT ? inferExpressionClassName(binOp->getRight()) : "";
+            rightType == value::ValueType::OBJECT ? inferOperandClassName(binOp->getRight()) : "";
         const auto unboxedLeft = BoxOperatorPlan::unboxedOperand(leftType, leftClass, rightType, rightClass, op);
         rightType = BoxOperatorPlan::unboxedOperand(rightType, rightClass, leftType, leftClass, op);
         leftType = unboxedLeft;
 
-        if (op == token::TokenType::PLUS && (makesConcatenation(leftType, leftClass, rightType) ||
-                                             makesConcatenation(rightType, rightClass, leftType)))
+        if (op == token::TokenType::PLUS && typeValidator)
         {
-            return value::ValueType::STRING;
+            const OperandKinds kinds = typeValidator->operandKinds();
+            if (OperatorTable::joinsTexts(kinds.of(leftType, leftClass), kinds.of(rightType, rightClass)))
+            {
+                return value::ValueType::STRING;
+            }
         }
 
         auto arith = inferArithmeticBinaryType(op, leftType, rightType);

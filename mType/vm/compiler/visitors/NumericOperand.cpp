@@ -2,7 +2,8 @@
 #include "BoxUnboxing.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NullableValueCheck.hpp"
-#include "../types/TypeParameterSpelling.hpp"
+#include "../types/OperatorErrorText.hpp"
+#include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -10,22 +11,21 @@ namespace vm::compiler::visitors
 {
     std::string NumericOperand::boxClass(CompilerContext& ctx, ast::ASTNode* operand, const std::string& symbol)
     {
-        const value::ValueType type = ctx.typeInference.inferExpressionType(operand);
-        if (type == value::ValueType::INT || type == value::ValueType::FLOAT || type == value::ValueType::VOID)
-        {
-            return "";
-        }
+        const value::ValueType type = dynamic_cast<ast::NullNode*>(operand)
+            ? value::ValueType::NULL_TYPE : ctx.typeInference.inferExpressionType(operand);
         const std::string name = type == value::ValueType::OBJECT
-            ? ::types::TypeConversionUtils::stripNullable(ctx.typeInference.inferExpressionClassName(operand))
-            : ::types::TypeConversionUtils::getTypeDisplayName(type);
-        if (name.empty() || (types::TypeParameterSpelling::matches(*ctx.env, name) && !isTypeParamInScope(ctx, name)))
+            ? ::types::TypeConversionUtils::stripNullable(ctx.typeInference.inferOperandClassName(operand)) : "";
+        const types::OperandKind kind = ctx.typeValidator.operandKinds().of(type, name);
+        const auto op = symbol == "~" ? token::TokenType::BITWISE_NOT : token::TokenType::MINUS;
+        if (!types::OperatorTable::takes(op, kind))
         {
-            return "";
+            throw errors::TypeException(
+                types::OperatorErrorText::notANumber(symbol, types::TypeValidator::operandText(type, name)),
+                operand->getLocation());
         }
         if (name != "Int" && name != "Float")
         {
-            throw errors::TypeException("The operand of '" + symbol + "' must be a number, not " + name,
-                                        operand->getLocation());
+            return "";
         }
         NullableValueCheck::requireNonNullOperand(ctx, operand, symbol);
         return BoxUnboxing::isLoaded(ctx, name) ? name : "";

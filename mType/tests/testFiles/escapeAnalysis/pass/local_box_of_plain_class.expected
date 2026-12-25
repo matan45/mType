@@ -1,5 +1,5 @@
 yes loop if
 no not
-6 4 25 true
-t1 false1.5 2t
+6 4 25 true 5
+t1 falset 2t
 1200

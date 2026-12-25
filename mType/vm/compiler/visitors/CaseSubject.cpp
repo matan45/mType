@@ -3,6 +3,7 @@
 #include "BoxUnboxing.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
+#include "../types/OperatorErrorText.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/statements/MatchNode.hpp"
 #include "../../../ast/nodes/statements/SwitchNode.hpp"
@@ -49,11 +50,7 @@ namespace vm::compiler::visitors
 
     bool CaseSubject::canEqual(const Operand& label) const
     {
-        const value::ValueType left = comparedAs(subject, label);
-        const value::ValueType right = comparedAs(label, subject);
-        return ctx.typeValidator.isEqualityComparable(
-            left, left == subject.type ? subject.className : std::string(),
-            right, right == label.type ? label.className : std::string());
+        return ctx.typeValidator.isEqualityComparable(subject.type, subject.className, label.type, label.className);
     }
 
     std::string CaseSubject::describe(const Operand& label) const
@@ -62,8 +59,7 @@ namespace vm::compiler::visitors
             return operand.className.empty() ? TypeConversionUtils::getTypeDisplayName(operand.type)
                                              : operand.className;
         };
-        return (keyword == "switch" ? "Switch" : "Match") + (" case value of type " + nameOf(label)) +
-               " cannot match a " + keyword + " on " + nameOf(subject);
+        return types::OperatorErrorText::caseCannotMatch(keyword, nameOf(label), nameOf(subject));
     }
 
     void CaseSubject::store(const std::vector<ast::ASTNode*>& labels)

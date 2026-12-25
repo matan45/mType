@@ -372,10 +372,12 @@ namespace tests::testSuite
                  {"nullableOperandLess", "<"}, {"nullableOperandRight", ">="}, {"nullableOperandAdd", "+"},
                  {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}, {"nullableOperandTextPlusInt", "+"},
                  {"nullableOperandTextCompound", "+"}, {"nullableOperandFieldCompound", "+"},
-                 {"nullableOperandObject", "+"}, {"nullableOperandIntPlusObject", "+"}, {"nullableOperandNull", "+"}})
+                 {"nullableOperandObject", "+"}, {"nullableOperandIntPlusObject", "+"}})
         {
             addTestFromFile("Operator On A Nullable Value: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
         }
+        addTestFromFile("Operator On The Literal null", errorPath + "nullableOperandNull.mt",
+                        TestType::ERROR_EXPECTED, "cannot apply '+' to Point and null");
     }
 }

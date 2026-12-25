@@ -1,6 +1,6 @@
 // MYT-743: an error an operator raises names the instruction.
-function compare(string a, string b): bool {
-    return a >= b;
+function rest(float a, float b): float {
+    return a % b;
 }
 
-print(compare("a", "b"));
+print(rest(1.5, 0.0));

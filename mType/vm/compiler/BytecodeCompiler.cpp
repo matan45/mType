@@ -104,11 +104,6 @@ namespace vm::compiler
             return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
                    context.globalRegistry.exists(name);
         });
-        typeInference.setTypeParameterBounds(
-            [this](const std::string& name) -> std::optional<std::vector<std::string>> {
-                if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
-                return visitors::typeParamBoundsInScope(context, name);
-            });
         // MYT-600: generic-argument invariance treats type parameters in scope
         // (class, method, function) as non-concrete, whatever their spelling.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {

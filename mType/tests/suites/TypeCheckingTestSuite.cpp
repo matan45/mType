@@ -633,11 +633,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 Comparison Error Names The Operator",
                         errorPath + "myt611CompareOperatorNameInError.mt",
                         TestType::ERROR_EXPECTED,
-                        "cannot apply '<' to object and int");
+                        "cannot apply '<' to Thing and int");
         addTestFromFile("MYT-611 Non-Box Object Equals Int Rejected",
                         errorPath + "myt611ObjectEqualsIntRejected.mt",
                         TestType::ERROR_EXPECTED,
-                        "cannot apply '==' to object and int");
+                        "cannot apply '==' to Thing and int");
 
         // === MYT-611: a void call cannot initialize an inferred local, wherever the method is declared ===
         addTestFromFile("MYT-611 Void Method Declared Later In The Class",
@@ -939,6 +939,7 @@ namespace tests::testSuite
 
         addPrimitiveToObjectTests();
         addTextOfPlusTests();
+        addOperatorTableTests();
         addConditionalTypeTests();
     }
 
