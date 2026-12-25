@@ -388,8 +388,8 @@ namespace vm::jit
 
     // MYT-147: iterator protocol helpers. The receiver is in *dest, and the
     // result, also the null of close(), replaces it there.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden);
-    void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t sourceKind);
+    void jit_iterator_has_next(value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (value::Value* dest, JitContext* ctx);
 

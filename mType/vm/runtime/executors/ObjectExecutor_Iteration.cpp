@@ -1,9 +1,8 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
-#include "../utils/ListIteration.hpp"
+#include "../utils/LoopSource.hpp"
 #include "../utils/NullAccessMessages.hpp"
 #include "../utils/SameClassEquality.hpp"
-#include "../../../value/ObjectInstancePool.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
@@ -14,44 +13,9 @@ namespace vm::runtime
     {
         value::Value collectionValue = context.stackManager->pop();
 
-        // Whatever the compiler marked: an unassigned field is null.
-        if (utils::isNullValue(collectionValue)) {
-            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
-                                                           utils::NullAccessMessages::iteration());
-        }
-
-        if (instr.inlineOperands[0] == 1 && !utils::ListIteration::overridesIterator(collectionValue)) {
-            context.stackManager->push(nullptr);  // the loop indexes the list's array
-            return;
-        }
-
-        // Arrays get a built-in ArrayIteratorHelper instance.
-        if (value::isNativeArray(collectionValue)) {
-            auto classRegistry = environment->getClassRegistry();
-            auto iteratorHelperClass = classRegistry->findClass(stdlib::arrayIteratorHelper::NAME);
-
-            if (!iteratorHelperClass) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "ArrayIteratorHelper class not found - required for array iteration");
-            }
-
-            auto iteratorInstance = value::ObjectInstancePool::getInstance().acquire(iteratorHelperClass);
-
-            // Local array lets us hand a span without allocating a vector.
-            value::Value oneArg[] = { collectionValue };
-            auto constructor = iteratorHelperClass->findConstructorByTypes(
-                std::span<const value::Value>(oneArg, 1));
-            if (!constructor) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "ArrayIteratorHelper constructor not found");
-            }
-
-            // Set the array field directly (constructor would do this, but bypass
-            // it to skip the bytecode call). ArrayIteratorHelper fields: array, index.
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::ARRAY, collectionValue);
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::INDEX, static_cast<int64_t>(0));
-
-            context.stackManager->push(iteratorInstance);
+        if (auto opened = utils::LoopSource::open(collectionValue, instr.inlineOperands[0], context.program,
+                                                  context.instructionPointer, environment)) {
+            context.stackManager->push(std::move(*opened));
             return;
         }
 
@@ -75,7 +39,7 @@ namespace vm::runtime
         invokeInstanceMethod(collectionValue, methodName, std::span<const value::Value>{}, 0);
     }
 
-    void ObjectExecutor::handleIteratorHasNext(const bytecode::BytecodeProgram::Instruction& instr)
+    void ObjectExecutor::handleIteratorHasNext(const bytecode::BytecodeProgram::Instruction& /*instr*/)
     {
         // MYT-156: pop the iterator. The for-each compiler emits a fresh
         // LOAD_LOCAL iter before each iterator op, so popping here keeps the
@@ -83,7 +47,10 @@ namespace vm::runtime
         // blocked OSR with OPERAND_STACK_NOT_EMPTY).
         value::Value iteratorValue = context.stackManager->pop();
 
-        utils::checkNullReceiver(instr, iteratorValue, context, environment, "call hasNext() on", "iterator");
+        if (utils::isNullValue(iteratorValue)) {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
+                                                           utils::NullAccessMessages::iterator());
+        }
 
         if (!value::isAnyObject(iteratorValue)) {
             utils::ErrorLocationHelper::throwRuntimeError(context,
@@ -95,12 +62,10 @@ namespace vm::runtime
         invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
     }
 
-    void ObjectExecutor::handleIteratorNext(const bytecode::BytecodeProgram::Instruction& instr)
+    void ObjectExecutor::handleIteratorNext(const bytecode::BytecodeProgram::Instruction& /*instr*/)
     {
         // MYT-156: pop the iterator (see handleIteratorHasNext).
         value::Value iteratorValue = context.stackManager->pop();
-
-        utils::checkNullReceiver(instr, iteratorValue, context, environment, "call next() on", "iterator");
 
         if (!value::isAnyObject(iteratorValue)) {
             utils::ErrorLocationHelper::throwRuntimeError(context,

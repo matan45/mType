@@ -4,16 +4,13 @@
 #include <cstdint>
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../errors/NullPointerException.hpp"
 #include "../../environment/Environment.hpp"
-#include "../../environment/registry/ClassRegistry.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../value/NativeArray.hpp"
-#include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../runtime/VirtualMachine.hpp"
-#include "../runtime/utils/ListIteration.hpp"
+#include "../runtime/utils/LoopSource.hpp"
 #include "../runtime/utils/NullAccessMessages.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include <memory>
@@ -34,30 +31,6 @@ namespace vm::jit
 
     namespace
     {
-        // Wrap a raw array receiver in an ArrayIteratorHelper instance.
-        // Mirrors ObjectExecutor::handleGetIterator in ObjectExecutor_Iteration.cpp.
-        value::Value buildArrayIteratorHelper(vm::runtime::VirtualMachine* vm,
-                                              const value::Value& arrayVal)
-        {
-            if (!vm)
-                throw errors::RuntimeException("JIT iterator: null VM");
-            auto env = vm->getEnvironment();
-            if (!env)
-                throw errors::RuntimeException("JIT iterator: null environment");
-            auto classRegistry = env->getClassRegistry();
-            if (!classRegistry)
-                throw errors::RuntimeException("JIT iterator: null class registry");
-            auto iteratorHelperClass = classRegistry->findClass(stdlib::arrayIteratorHelper::NAME);
-            if (!iteratorHelperClass)
-                throw errors::RuntimeException(
-                    "ArrayIteratorHelper class not found - required for array iteration");
-            auto iteratorInstance =
-                value::ObjectInstancePool::getInstance().acquire(iteratorHelperClass);
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::ARRAY, arrayVal);
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::INDEX, static_cast<int64_t>(0));
-            return value::Value(iteratorInstance);
-        }
-
         std::shared_ptr<runtimeTypes::klass::ObjectInstance>
         asInstance(const value::Value& v)
         {
@@ -231,29 +204,20 @@ namespace vm::jit
     }
 
     // GET_ITERATOR: the iterator replaces the collection in *dest.
-    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden)
+    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t sourceKind)
     {
         if (ctx->pendingException) return;
         try
         {
             const value::Value receiver = std::move(*dest);
+            if (!ctx->vm)
+                throw errors::RuntimeException("JIT iterator: null VM");
 
-            if (vm::runtime::utils::isNullValue(receiver))
+            if (auto opened = vm::runtime::utils::LoopSource::open(receiver, sourceKind, ctx->program,
+                                                                   static_cast<size_t>(ip),
+                                                                   ctx->vm->getEnvironment()))
             {
-                jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::iteration());
-                return;
-            }
-
-            if (onlyOverridden && !vm::runtime::utils::ListIteration::overridesIterator(receiver))
-            {
-                *dest = nullptr;
-                return;
-            }
-
-            // Array fast path: wrap in ArrayIteratorHelper directly.
-            if (value::isNativeArray(receiver))
-            {
-                *dest = buildArrayIteratorHelper(ctx->vm, receiver);
+                *dest = std::move(*opened);
                 return;
             }
 
@@ -263,8 +227,6 @@ namespace vm::jit
             if (!value::isAnyObject(receiver) && !value::isValueObject(receiver))
                 throw errors::RuntimeException(
                     "GET_ITERATOR requires an object instance");
-            if (!ctx->vm)
-                throw errors::RuntimeException("JIT iterator: null VM");
 
             *dest = ctx->vm->callMethodFromJit(receiver, stdlib::iterable::ITERATOR, {});
         }
@@ -280,18 +242,17 @@ namespace vm::jit
     }
 
     // ITERATOR_HAS_NEXT: the bool replaces the iterator in *dest.
-    void jit_iterator_has_next(value::Value* dest, JitContext* ctx)
+    void jit_iterator_has_next(value::Value* dest, JitContext* ctx, uint64_t ip)
     {
         if (ctx->pendingException) return;
         try
         {
             const value::Value receiver = std::move(*dest);
 
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
+            if (vm::runtime::utils::isNullValue(receiver))
             {
-                throw errors::NullPointerException(
-                    "Cannot call hasNext() on null iterator");
+                jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::iterator());
+                return;
             }
 
             auto iterator = asInstance(receiver);
@@ -320,13 +281,6 @@ namespace vm::jit
         try
         {
             const value::Value receiver = std::move(*dest);
-
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
-            {
-                throw errors::NullPointerException(
-                    "Cannot call next() on null iterator");
-            }
 
             auto iterator = asInstance(receiver);
             if (!iterator)
