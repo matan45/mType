@@ -121,10 +121,14 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        if (const auto classDef =
-                ctx.env->findClass(TypeConversionUtils::extractBaseTypeName(qualifiedName.substr(0, scope))))
+        const std::string owner = TypeConversionUtils::extractBaseTypeName(qualifiedName.substr(0, scope));
+        if (const auto classDef = ctx.env->findClass(owner))
         {
             requireField(classDef, qualifiedName.substr(scope + 2), location);
+        }
+        else if (!ctx.env->findInterface(owner))
+        {
+            throw errors::TypeException("Undefined type '" + owner + "'. Did you forget to import it?", location);
         }
     }
 

@@ -1305,7 +1305,7 @@ namespace tests::testSuite
         for (const std::string fixture : {"undefinedFieldType", "undefinedStaticFieldType", "undefinedFieldArrayType",
                                           "undefinedFieldTypeArgument", "undefinedParentTypeArgument",
                                           "undefinedConstructorParameter", "undefinedCastType", "undefinedIsClassOf",
-                                          "undefinedArrayCreation"})
+                                          "undefinedArrayCreation", "undefinedStaticHead"})
         {
             addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
