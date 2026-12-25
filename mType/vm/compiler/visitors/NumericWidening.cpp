@@ -53,6 +53,7 @@ namespace vm::compiler::visitors
         case token::TokenType::MINUS:
         case token::TokenType::MULTIPLY:
         case token::TokenType::DIVIDE:
+        case token::TokenType::MODULO:
             return true;
         default:
             return false;

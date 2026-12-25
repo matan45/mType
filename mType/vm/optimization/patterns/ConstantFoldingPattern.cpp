@@ -1,4 +1,5 @@
 #include "ConstantFoldingPattern.hpp"
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include "PatternSafetyHelper.hpp"
@@ -80,7 +81,7 @@ namespace vm::optimization::patterns
         // Binary float
         if (i1.opcode == OpCode::PUSH_FLOAT && i2.opcode == OpCode::PUSH_FLOAT &&
             (i3.opcode == OpCode::ADD_FLOAT || i3.opcode == OpCode::SUB_FLOAT ||
-             i3.opcode == OpCode::MUL_FLOAT || i3.opcode == OpCode::DIV_FLOAT))
+             i3.opcode == OpCode::MUL_FLOAT || i3.opcode == OpCode::DIV_FLOAT || i3.opcode == OpCode::MOD))
         {
             return applyBinaryFloat(program, offset);
         }
@@ -155,6 +156,11 @@ namespace vm::optimization::patterns
         int64_t val1 = PatternSafetyHelper::safeGetInteger(pool, i1, 0, offset);
         int64_t val2 = PatternSafetyHelper::safeGetInteger(pool, i2, 0, offset + 1);
 
+        // It fails at run time, as it does with variables.
+        if (val2 == 0 && (i3.opcode == OpCode::DIV_INT || i3.opcode == OpCode::MOD))
+        {
+            return Replacement(0);
+        }
         int64_t result = performIntOp(i3.opcode, val1, val2);
 
         // Add result to constant pool
@@ -191,7 +197,8 @@ namespace vm::optimization::patterns
         if (i3.opcode != OpCode::ADD_FLOAT &&
             i3.opcode != OpCode::SUB_FLOAT &&
             i3.opcode != OpCode::MUL_FLOAT &&
-            i3.opcode != OpCode::DIV_FLOAT)
+            i3.opcode != OpCode::DIV_FLOAT &&
+            i3.opcode != OpCode::MOD)
         {
             return false;
         }
@@ -210,6 +217,10 @@ namespace vm::optimization::patterns
         double val1 = PatternSafetyHelper::safeGetFloat(pool, i1, 0, offset);
         double val2 = PatternSafetyHelper::safeGetFloat(pool, i2, 0, offset + 1);
 
+        if (val2 == 0.0 && (i3.opcode == OpCode::DIV_FLOAT || i3.opcode == OpCode::MOD))
+        {
+            return Replacement(0);
+        }
         double result = performFloatOp(i3.opcode, val1, val2);
 
         auto& mutablePool = const_cast<BytecodeProgram&>(program).getConstantPool();
@@ -408,7 +419,8 @@ namespace vm::optimization::patterns
             case OpCode::ADD_FLOAT: return a + b;
             case OpCode::SUB_FLOAT: return a - b;
             case OpCode::MUL_FLOAT: return a * b;
-            case OpCode::DIV_FLOAT: return b != 0.0 ? a / b : 0.0;
+            case OpCode::DIV_FLOAT: return a / b;
+            case OpCode::MOD: return std::fmod(a, b);
             default: return 0.0;
         }
     }

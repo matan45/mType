@@ -47,6 +47,12 @@ namespace tests::testSuite
             program.emit(OpCode::PUSH_INT, static_cast<uint64_t>(index));
         }
 
+        void emitPushFloat(vm::bytecode::BytecodeProgram& program, double value)
+        {
+            const size_t index = program.getConstantPool().addFloat(value);
+            program.emit(OpCode::PUSH_FLOAT, static_cast<uint64_t>(index));
+        }
+
         void requireSinglePushBool(const vm::bytecode::BytecodeProgram& program,
                                    bool expected,
                                    const std::string& context)
@@ -382,6 +388,46 @@ namespace tests::testSuite
                 optimizePeephole(program);
 
                 requireSinglePushInt(program, 0, "INT64_MIN % -1");
+            });
+
+        addCallbackTest("MYT-755 Peephole leaves a division by zero to the run time",
+            "",
+            [](ScriptAPI&) {
+                for (const auto op : {OpCode::DIV_INT, OpCode::MOD})
+                {
+                    vm::bytecode::BytecodeProgram program;
+                    emitPushInt(program, 5);
+                    emitPushInt(program, 0);
+                    program.emit(op);
+                    optimizePeephole(program);
+                    require(program.getInstructionCount() == 3, "5 / 0 and 5 % 0 stay as written");
+                }
+                for (const auto op : {OpCode::DIV_FLOAT, OpCode::MOD})
+                {
+                    vm::bytecode::BytecodeProgram program;
+                    emitPushFloat(program, 5.5);
+                    emitPushFloat(program, 0.0);
+                    program.emit(op);
+                    optimizePeephole(program);
+                    require(program.getInstructionCount() == 3, "5.5 / 0.0 and 5.5 % 0.0 stay as written");
+                }
+            });
+
+        addCallbackTest("MYT-755 Peephole folds a float modulo",
+            "",
+            [](ScriptAPI&) {
+                vm::bytecode::BytecodeProgram program;
+                emitPushFloat(program, -5.5);
+                emitPushFloat(program, 2.0);
+                program.emit(OpCode::MOD);
+
+                optimizePeephole(program);
+
+                require(program.getInstructionCount() == 1, "-5.5 % 2.0: expected one folded instruction");
+                const auto& instr = program.getInstruction(0);
+                require(instr.opcode == OpCode::PUSH_FLOAT, "-5.5 % 2.0: expected PUSH_FLOAT");
+                require(program.getConstantPool().getFloat(static_cast<size_t>(instr.inlineOperands[0])) == -1.5,
+                        "-5.5 % 2.0 is -1.5");
             });
 
         addCallbackTest("Peephole does not fold invalid boolean NEG",

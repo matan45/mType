@@ -84,6 +84,9 @@ public:
      */
     static std::optional<double> safeDivide(double dividend, double divisor);
 
+    // The remainder with the sign of the dividend, as fmod; nullopt for a zero divisor.
+    static std::optional<double> safeModulo(double dividend, double divisor);
+
     /**
      * @brief Safely negate a float (conservative mode)
      * @return Result if safe, std::nullopt if operand is NaN/Infinity

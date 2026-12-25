@@ -1,4 +1,5 @@
 #include "GenericArithmetic.hpp"
+#include <cmath>
 #include <cstdint>
 #include "CheckedArithmetic.hpp"
 #include "../../../value/ObjectInstance.hpp"
@@ -82,8 +83,13 @@ namespace vm::runtime::utils
                 result = l / r;
                 break;
             case Op::Mod:
-                // MOD is int-only: falls to the caller's "Invalid binary operation".
-                return GenericArithmetic::Outcome::NotNumbers;
+                if (r == 0.0)
+                {
+                    error = "Modulo by zero";
+                    return GenericArithmetic::Outcome::Error;
+                }
+                result = std::fmod(l, r);
+                break;
             }
             return GenericArithmetic::Outcome::Done;
         }
