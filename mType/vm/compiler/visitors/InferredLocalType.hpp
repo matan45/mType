@@ -13,8 +13,8 @@ namespace vm::compiler::visitors
      * static type, class (with type arguments) and nullability. Later stores
      * are checked against it, and an int store into a float local is widened.
      *
-     * A null initializer, or a call returning void, has no type to take and is
-     * rejected. An initializer the compiler cannot type (an unbound type
+     * A null initializer has no type to take and is rejected (so is a call
+     * returning void, by VoidValueCheck). An initializer the compiler cannot type (an unbound type
      * parameter, an untyped lambda parameter) leaves the local untyped (VOID).
      */
     struct InferredLocalType

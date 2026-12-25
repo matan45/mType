@@ -48,6 +48,28 @@ namespace vm::compiler::visitors
         }
     }
 
+    void VoidValueCheck::requireStatement(CompilerContext& ctx, ast::ASTNode* call)
+    {
+        if (call != ctx.currentStatement)
+        {
+            requireValue(ctx, call);
+        }
+    }
+
+    VoidValueCheck::StatementCall::StatementCall(CompilerContext& ctx, ast::ASTNode* node)
+        : ctx(ctx), enclosing(ctx.currentStatement)
+    {
+        if (voidCallIn(ctx, node))
+        {
+            ctx.currentStatement = node;
+        }
+    }
+
+    VoidValueCheck::StatementCall::~StatementCall()
+    {
+        ctx.currentStatement = enclosing;
+    }
+
     ast::ASTNode* VoidValueCheck::voidCallIn(CompilerContext& ctx, ast::ASTNode* value)
     {
         if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(value))

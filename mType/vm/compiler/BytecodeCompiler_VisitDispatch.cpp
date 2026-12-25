@@ -150,6 +150,7 @@ namespace vm::compiler
     {
         // MYT-612: an argument that is a void call has no value.
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
         // MYT-718: a bare call of an inherited method is `this.m(...)`.
         if (auto* onThis = types::UnqualifiedCallTarget::inheritedCall(context.currentClassNode, context.inInstanceMethod,
                                                                        *context.env, *node))
@@ -208,6 +209,7 @@ namespace vm::compiler
     value::Value BytecodeCompiler::visitMethodCallNode(ast::MethodCallNode* node)
     {
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileMethodCall(node);
     }
 
@@ -226,6 +228,7 @@ namespace vm::compiler
     value::Value BytecodeCompiler::visitSuperMethodCallNode(ast::SuperMethodCallNode* node)
     {
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileSuperMethodCall(node);
     }
 

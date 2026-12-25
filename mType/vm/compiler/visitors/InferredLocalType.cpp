@@ -16,12 +16,6 @@ namespace vm::compiler::visitors
                 "Declare it with a type.",
                 node->getLocation());
         }
-        if (ctx.typeInference.isVoidCall(value))
-        {
-            throw errors::TypeException(
-                "Cannot infer type for local variable '" + name + "': its initializer returns void.",
-                node->getLocation());
-        }
 
         InferredLocalType inferred;
         inferred.type = ctx.typeInference.inferExpressionType(value);

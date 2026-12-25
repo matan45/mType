@@ -3,6 +3,7 @@
 #include "ExpectedTypeScope.hpp"
 #include "LambdaTarget.hpp"
 #include "LambdaTargetCheck.hpp"
+#include "VoidValueCheck.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include <cstddef>
@@ -15,6 +16,7 @@
 #include "../analysis/NestedReferenceCollector.hpp"
 #include "../../../constants/SecurityConstants.hpp"
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -331,10 +333,19 @@ namespace vm::compiler::visitors
 
         if (node->isExpressionLambda() && effectiveReturnType() == "void")
         {
-            body->accept(ctx.visitor);  // its value, if it has one, is dropped
+            // Its value, if it has one, is dropped. A void call is the
+            // statement of the body; `i++` still leaves a value here.
+            const VoidValueCheck::StatementCall statement(ctx, body);
+            body->accept(ctx.visitor);
         }
         else if (node->isExpressionLambda())
         {
+            // MYT-748: whether the target method returns void may not be known.
+            std::optional<VoidValueCheck::StatementCall> statement;
+            if (effectiveReturnType().empty())
+            {
+                statement.emplace(ctx, body);
+            }
             compileLambdaResult(body, body);
         }
         else
