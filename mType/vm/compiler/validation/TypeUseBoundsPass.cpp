@@ -1,7 +1,7 @@
 #include "TypeUseBoundsPass.hpp"
 #include <algorithm>
 #include <utility>
-#include "../analysis/AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/GenericTypeParameter.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -72,7 +72,7 @@ namespace vm::compiler::validation
         }
         const size_t enclosing = replaced.size();
         checkOwnTypes(node);
-        analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
+        ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
         leaveParameters(enclosing);
         leaveDeclaration(node);
     }

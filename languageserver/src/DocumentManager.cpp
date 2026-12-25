@@ -350,10 +350,9 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        // MYT-49 — run the unused-variable analyzer. Conservative walker
-        // (gives up on unfamiliar AST shapes so we never produce a false
-        // positive) emits one MT-W2001 per declared-but-never-read local
-        // with rename + remove fixes attached.
+        // MYT-49, MYT-748: one MT-W2001 per variable that is never used, as
+        // the compiler warns. Only for a text that parses: while a use is
+        // still being typed, the variable is not reported.
         if (parseSucceeded && !doc->ast.empty()) {
             auto unusedWarnings = ::analysis::UnusedVariableAnalyzer::analyze(
                 doc->ast.front().get());

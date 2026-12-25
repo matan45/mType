@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
-#include "../analysis/AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/statements/DoWhileNode.hpp"
 #include "../../../ast/nodes/statements/ForEachNode.hpp"
@@ -31,7 +31,7 @@ namespace vm::compiler::visitors
             return true;
         }
         bool found = false;
-        const bool known = analysis::AstChildren::forEach(node, [&](ast::ASTNode* child) {
+        const bool known = ast::utils::AstChildren::forEach(node, [&](ast::ASTNode* child) {
             found = found || hasLoop(child);
         });
         return found || !known;

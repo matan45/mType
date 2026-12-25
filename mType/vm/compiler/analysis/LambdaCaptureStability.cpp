@@ -4,7 +4,7 @@
 #include <deque>
 #include <unordered_map>
 #include <vector>
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -101,7 +101,7 @@ namespace vm::compiler::analysis
                     return;
                 }
                 open.push_back(node);
-                if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     unknownNode = true;
                 }
@@ -228,7 +228,7 @@ namespace vm::compiler::analysis
                     walkFor(forNode);
                     return;
                 }
-                if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     unknownNode = true;
                 }

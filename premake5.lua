@@ -636,6 +636,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericType.cpp",
       "mType/ast/GenericTypeParameter.cpp",
       "mType/ast/nodes/**/*.cpp",
+      "mType/ast/utils/AstChildren.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
       "mType/ast/utils/InterfaceShape.cpp",
 
@@ -677,7 +678,6 @@ project "mtype-language-server-lib"
 
       -- MYT-731: the bound check, shared with the compiler. AST and
       -- Environment only, no code generation.
-      "mType/vm/compiler/analysis/AstChildren.cpp",
       "mType/vm/compiler/types/SupertypeProjector.cpp",
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",

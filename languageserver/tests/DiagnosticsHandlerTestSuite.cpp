@@ -159,7 +159,7 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
     });
 
     harness.addTest("warning diagnostics are published with warning severity", []() {
-        auto docMgr = makeDocManager("file:///test.mt", "int unused = 1;\n");
+        auto docMgr = makeDocManager("file:///test.mt", "int unused = 1;\nprint(2);\n");
         DiagnosticsHandler handler(docMgr.get());
 
         std::vector<Diagnostic> capturedDiags;
@@ -183,6 +183,28 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
 
         require(sawWarning, "expected at least one warning-severity diagnostic");
+    });
+
+    harness.addTest("MYT-748 an unused variable in a function, a method and a lambda", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "interface Task { function run(): void; }\n"
+            "function f(): void {\n    int one = 1;\n}\n"
+            "class A {\n    public function g(int parameter): void {\n        int two = 2;\n    }\n}\n"
+            "Task t = () -> {\n    int three = 3;\n};\n"
+            "t.run();\n");
+        std::string lines;
+        for (const auto& d : docMgr->getDocument("file:///test.mt")->diagnostics) {
+            require(d.code && std::string(d.code->id) == "MT-W2001", "unexpected diagnostic: " + d.message);
+            lines += std::to_string(d.primarySpan.start.getLine()) + " ";
+        }
+        require(lines == "11 3 7 ", "expected the three variables, got lines " + lines);
+    });
+
+    harness.addTest("MYT-748 a variable whose use is being typed is not unused", []() {
+        auto docMgr = makeDocManager("file:///test.mt", "function f(): int {\n    int one = 1;\n    return \n}\n");
+        for (const auto& d : docMgr->getDocument("file:///test.mt")->diagnostics) {
+            require(!d.code || std::string(d.code->id) != "MT-W2001", "reported: " + d.message);
+        }
     });
 
     harness.addTest("a store to a static field is no unused variable", []() {
