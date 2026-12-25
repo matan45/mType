@@ -76,13 +76,17 @@ namespace vm::compiler::types
     std::vector<std::string> TypeInferenceEngine::inferredTypeArguments(
         ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
     {
+        if (!typeValidator) {
+            return {};
+        }
         std::vector<std::string> argumentTypes;
         for (const auto& argument : funcCall->getArguments()) {
             argumentTypes.push_back(argumentTypeName(argument.get()));
         }
         TypeArgumentInference::Bindings bindings;
         try {
-            bindings = TypeArgumentInference::fromArguments(function, argumentTypes, funcCall->getLocation());
+            bindings = TypeArgumentInference(*environment, *typeValidator)
+                           .fromArguments(function, argumentTypes, funcCall->getLocation());
         } catch (const errors::TypeException&) {
             return {};  // Reported when the call itself is compiled.
         }

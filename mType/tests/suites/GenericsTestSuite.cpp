@@ -803,7 +803,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-600 Infer Conflict Between T And T[]",
                     errorPath + "myt600InferConflictScalarArray.mt",
                     TestType::ERROR_EXPECTED,
-                    "Type inference conflict for parameter 'T'");
+                    "Function 'pick' parameter 1 expects Num but got Tag");
         addTestFromFile("MYT-600 Bx<T>[] Does Not Match A Single Bx<Num>",
                     errorPath + "myt600InferBoxArrayFromBox.mt",
                     TestType::ERROR_EXPECTED,
@@ -1686,5 +1686,31 @@ namespace tests::testSuite
                         errorPath + "myt744StaticField.mt",
                         TestType::ERROR_EXPECTED,
                         "myt744StaticField.mt:3:22: Static field 'last' cannot use the type parameter 'T' of its class 'Box'");
+
+        // === MYT-752: the arguments of a call decide its type arguments ===
+        addOutputVerificationTest("MYT-752 Infer Through A Supertype",
+                        passPath + "myt752InferThroughSupertype.mt");
+        addMtcRoundTripTest("MYT-752 Infer Through A Supertype (.mtc)",
+                        passPath + "myt752InferThroughSupertype.mt");
+        addOutputVerificationTest("MYT-752 Infer A Common Supertype",
+                        passPath + "myt752InferCommonSupertype.mt");
+        addMtcRoundTripTest("MYT-752 Infer A Common Supertype (.mtc)",
+                        passPath + "myt752InferCommonSupertype.mt");
+        addTestFromFile("MYT-752 Inferred Result Does Not Fit",
+                        errorPath + "myt752InferResultDoesNotFit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Pear'");
+        addTestFromFile("MYT-752 No Common Type But Object",
+                        errorPath + "myt752InferNoCommonType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' cannot be both 'Dog' and 'Pear'");
+        addTestFromFile("MYT-752 The List Argument Decides",
+                        errorPath + "myt752InferListDecides.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'addTo' parameter 2 expects Dog but got Cat");
+        addTestFromFile("MYT-752 The Target Does Not Widen A Type Argument",
+                        errorPath + "myt752InferTargetDoesNotWiden.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'");
     }
 }

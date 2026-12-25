@@ -1,14 +1,12 @@
 #include "FunctionCallHelper.hpp"
 #include "FunctionArgumentCheck.hpp"
 #include "ParameterValidator.hpp"
-#include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../types/GenericPatternAnalyzer.hpp"
 #include <optional>
 
 namespace vm::compiler::visitors
@@ -44,8 +42,14 @@ namespace vm::compiler::visitors
         {
             argumentTypes.push_back(ctx.typeInference.argumentTypeName(argument.get()));
         }
-        auto bindings = types::TypeArgumentInference::fromArguments(function, argumentTypes, node.getLocation());
-        inferFromReturnType(&function, bindings, node.getLocation());
+        const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
+        auto bindings = inference.fromArguments(function, argumentTypes, node.getLocation());
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        if (expected.isActive && expected.expectedType == value::ValueType::OBJECT &&
+            !expected.expectedClassName.empty())
+        {
+            inference.applyExpectedType(function, expected.expectedClassName, bindings, node.getLocation());
+        }
 
         std::string unbound;
         for (const auto& typeParameter : function.genericTypeParameters)
@@ -63,91 +67,6 @@ namespace vm::compiler::visitors
                                         node.getLocation());
         }
         return bindings;
-    }
-
-    void FunctionCallHelper::inferFromReturnType(
-        const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        std::unordered_map<std::string, std::string>& typeBindings,
-        const ast::SourceLocation& location
-    )
-    {
-        if (!ctx.hasExpectedTypeContext())
-        {
-            return;
-        }
-
-        if (!funcMetadata || funcMetadata->genericTypeParameters.empty())
-        {
-            return;
-        }
-
-        types::ExpectedTypeContext expectedCtx = ctx.getCurrentExpectedTypeContext();
-
-        if (expectedCtx.expectedType != value::ValueType::OBJECT ||
-            expectedCtx.expectedClassName.empty())
-        {
-            return;
-        }
-
-        const std::string& returnType = funcMetadata->returnType;
-
-        std::unordered_set<std::string> declaredTypeParams;
-        for (const auto& param : funcMetadata->genericTypeParameters)
-        {
-            declaredTypeParams.insert(param);
-        }
-
-        types::GenericPatternAnalyzer analyzer;
-        std::vector<types::TypeBinding> returnBindings =
-            analyzer.matchPattern(returnType, expectedCtx.expectedClassName, declaredTypeParams);
-
-        for (const auto& binding : returnBindings)
-        {
-            auto it = typeBindings.find(binding.parameterName);
-            if (it == typeBindings.end())
-            {
-                typeBindings[binding.parameterName] = binding.concreteType;
-            }
-            else if (it->second != binding.concreteType)
-            {
-                // MYT-282: arrays widen to Object (MYT-281). When the argument-side
-                // binding is an array form ("int[]") and the return-context
-                // binding is "Object", keep the more specific argument binding
-                // instead of throwing a conflict — the array satisfies the Object
-                // expectation by subtyping. Suffix-check (not substring): array
-                // forms always end in "[]".
-                auto endsWithArrayBrackets = [](const std::string& s) {
-                    return s.size() >= 2 &&
-                           s.compare(s.size() - 2, 2, "[]") == 0;
-                };
-                const bool argIsArray = endsWithArrayBrackets(it->second);
-                const bool ctxIsArray = endsWithArrayBrackets(binding.concreteType);
-                if (binding.concreteType == "Object" && argIsArray)
-                {
-                    continue;
-                }
-                if (it->second == "Object" && ctxIsArray)
-                {
-                    typeBindings[binding.parameterName] = binding.concreteType;
-                    continue;
-                }
-                // MYT-602: a primitive argument is auto-boxed into its Box
-                // class: `Box::create(true)` for a `Box<Bool>` binds T = Bool.
-                const auto catalog = ctx.env->getTypeCatalog();
-                if (catalog && !it->second.empty() && catalog->getBoxClassName(it->second) == binding.concreteType)
-                {
-                    typeBindings[binding.parameterName] = binding.concreteType;
-                    continue;
-                }
-
-                throw errors::TypeException(
-                    "Type parameter '" + binding.parameterName +
-                    "' inferred as '" + it->second + "' from arguments " +
-                    "but expected type suggests '" + binding.concreteType + "'",
-                    location
-                );
-            }
-        }
     }
 
     std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
