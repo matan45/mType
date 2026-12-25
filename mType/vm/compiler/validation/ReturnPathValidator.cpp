@@ -50,25 +50,16 @@ namespace vm::compiler::validation
 
     bool ReturnPathValidator::pathAlwaysReturns(ast::ASTNode* node)
     {
-        // Only return/throw count as exits — continue/break do not return.
-        return pathAlwaysExits(node, {/*continueExits=*/false, /*breakExits=*/false});
+        return pathAlwaysExits(node, /*continueExits=*/false);
     }
 
-    bool ReturnPathValidator::pathAlwaysExitsLoopIteration(ast::ASTNode* node, bool breakExits)
-    {
-        // continue always ends the iteration; break does so only when it binds
-        // to the loop (breakExits) rather than an enclosing switch.
-        return pathAlwaysExits(node, {/*continueExits=*/true, breakExits});
-    }
-
-    bool ReturnPathValidator::pathAlwaysExits(ast::ASTNode* node, ExitCriteria crit)
+    bool ReturnPathValidator::pathAlwaysExits(ast::ASTNode* node, bool continueExits)
     {
         if (!node)
         {
             return false;
         }
 
-        // return/throw always leave the function; continue/break exit per crit.
         if (dynamic_cast<ast::ReturnNode*>(node))
         {
             return true;
@@ -81,37 +72,32 @@ namespace vm::compiler::validation
 
         if (dynamic_cast<ast::ContinueNode*>(node))
         {
-            return crit.continueExits;
-        }
-
-        if (dynamic_cast<ast::BreakNode*>(node))
-        {
-            return crit.breakExits;
+            return continueExits;
         }
 
         if (auto* block = dynamic_cast<ast::BlockNode*>(node))
         {
-            return anyExits(block->getStatements(), crit);
+            return anyExits(block->getStatements(), continueExits);
         }
 
         if (auto* ifNode = dynamic_cast<ast::IfNode*>(node))
         {
-            return ifAlwaysExits(ifNode, crit);
+            return ifAlwaysExits(ifNode, continueExits);
         }
 
         if (auto* switchNode = dynamic_cast<ast::SwitchNode*>(node))
         {
-            return switchAlwaysExits(switchNode, crit);
+            return switchAlwaysExits(switchNode, continueExits);
         }
 
         if (auto* tryNode = dynamic_cast<ast::TryNode*>(node))
         {
-            return tryAlwaysExits(tryNode, crit);
+            return tryAlwaysExits(tryNode, continueExits);
         }
 
         if (auto* matchNode = dynamic_cast<ast::MatchNode*>(node))
         {
-            return matchAlwaysExits(matchNode, crit);
+            return matchAlwaysExits(matchNode, continueExits);
         }
 
         // Other statements (including loops that may end) don't guarantee an exit
@@ -198,7 +184,7 @@ namespace vm::compiler::validation
         if (auto* tryNode = dynamic_cast<ast::TryNode*>(node))
         {
             // A finally that leaves runs instead of any `break` before it.
-            if (pathAlwaysExits(tryNode->getFinallyBlock(), {/*continueExits=*/true, /*breakExits=*/false}))
+            if (pathAlwaysExits(tryNode->getFinallyBlock(), /*continueExits=*/true))
             {
                 return mayBreak(tryNode->getFinallyBlock());
             }
@@ -220,7 +206,7 @@ namespace vm::compiler::validation
                 return true;
             }
             // What follows is never reached: the `break` of `return 1; break;`.
-            if (pathAlwaysExits(statement.get(), {/*continueExits=*/true, /*breakExits=*/false}))
+            if (pathAlwaysExits(statement.get(), /*continueExits=*/true))
             {
                 return false;
             }
@@ -228,13 +214,13 @@ namespace vm::compiler::validation
         return false;
     }
 
-    bool ReturnPathValidator::anyExits(const Statements& statements, ExitCriteria crit)
+    bool ReturnPathValidator::anyExits(const Statements& statements, bool continueExits)
     {
         return std::any_of(statements.begin(), statements.end(),
-                           [crit](const auto& statement) { return pathAlwaysExits(statement.get(), crit); });
+                           [continueExits](const auto& statement) { return pathAlwaysExits(statement.get(), continueExits); });
     }
 
-    bool ReturnPathValidator::ifAlwaysExits(ast::IfNode* ifNode, ExitCriteria crit)
+    bool ReturnPathValidator::ifAlwaysExits(ast::IfNode* ifNode, bool continueExits)
     {
         if (!ifNode)
         {
@@ -248,8 +234,8 @@ namespace vm::compiler::validation
             return false;
         }
 
-        return pathAlwaysExits(ifNode->getThenStatement(), crit)
-            && pathAlwaysExits(elseBranch, crit);
+        return pathAlwaysExits(ifNode->getThenStatement(), continueExits)
+            && pathAlwaysExits(elseBranch, continueExits);
     }
 
     const ReturnPathValidator::Statements* ReturnPathValidator::caseStatements(ast::ASTNode* arm)
@@ -262,7 +248,7 @@ namespace vm::compiler::validation
         return defaultNode ? &defaultNode->getStatements() : nullptr;
     }
 
-    bool ReturnPathValidator::switchAlwaysExits(ast::SwitchNode* switchNode, ExitCriteria crit)
+    bool ReturnPathValidator::switchAlwaysExits(ast::SwitchNode* switchNode, bool continueExits)
     {
         // Without a default an unmatched value falls past the switch.
         const auto& cases = switchNode->getCases();
@@ -280,10 +266,9 @@ namespace vm::compiler::validation
             return false;
         }
         // A case that does not leave runs into the next one (`case 1: case 2:`),
-        // so only the end of the last one is the end of the switch. A `break`
-        // in it binds to the switch, whatever it means to the caller.
+        // so only the end of the last one is the end of the switch.
         const auto* last = caseStatements(cases.back().get());
-        return last && anyExits(*last, {crit.continueExits, /*breakExits=*/false});
+        return last && anyExits(*last, continueExits);
     }
 
     ast::ASTNode* ReturnPathValidator::matchArmBody(ast::ASTNode* arm)
@@ -296,7 +281,7 @@ namespace vm::compiler::validation
         return defaultNode ? defaultNode->getBody() : nullptr;
     }
 
-    bool ReturnPathValidator::matchAlwaysExits(ast::MatchNode* matchNode, ExitCriteria crit)
+    bool ReturnPathValidator::matchAlwaysExits(ast::MatchNode* matchNode, bool continueExits)
     {
         // As for a switch: every arm exits, and a default takes what no case does.
         const auto& cases = matchNode->getCases();
@@ -304,13 +289,13 @@ namespace vm::compiler::validation
         {
             return dynamic_cast<ast::MatchDefaultNode*>(arm.get()) != nullptr;
         });
-        return hasDefault && std::all_of(cases.begin(), cases.end(), [crit](const auto& arm)
+        return hasDefault && std::all_of(cases.begin(), cases.end(), [continueExits](const auto& arm)
         {
-            return pathAlwaysExits(matchArmBody(arm.get()), crit);
+            return pathAlwaysExits(matchArmBody(arm.get()), continueExits);
         });
     }
 
-    bool ReturnPathValidator::tryAlwaysExits(ast::TryNode* tryNode, ExitCriteria crit)
+    bool ReturnPathValidator::tryAlwaysExits(ast::TryNode* tryNode, bool continueExits)
     {
         if (!tryNode)
         {
@@ -319,20 +304,20 @@ namespace vm::compiler::validation
 
         // finally always runs, so if it exits the whole try exits.
         auto* finallyBlock = tryNode->getFinallyBlock();
-        if (finallyBlock && pathAlwaysExits(finallyBlock, crit))
+        if (finallyBlock && pathAlwaysExits(finallyBlock, continueExits))
         {
             return true;
         }
 
         // Otherwise the try block and every catch block must exit.
-        if (!pathAlwaysExits(tryNode->getTryBlock(), crit))
+        if (!pathAlwaysExits(tryNode->getTryBlock(), continueExits))
         {
             return false;
         }
 
         for (const auto& catchBlock : tryNode->getCatchBlocks())
         {
-            if (!pathAlwaysExits(catchBlock->getBody(), crit))
+            if (!pathAlwaysExits(catchBlock->getBody(), continueExits))
             {
                 return false;
             }

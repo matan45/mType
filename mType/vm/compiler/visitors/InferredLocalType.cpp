@@ -40,7 +40,11 @@ namespace vm::compiler::visitors
             inferred.type = value::ValueType::VOID;
             break;
         }
+        // MYT-749: after `V? k = new V();` `j = k;` declares a V? that holds a
+        // value for now, so `j = null;` stays possible; a null check says more.
+        const bool outer = ctx.nullNarrowing.setChecksOnly(true);
         inferred.nullable = inferred.type != value::ValueType::VOID && ctx.typeInference.inferExpressionNullable(value);
+        ctx.nullNarrowing.setChecksOnly(outer);
         return inferred;
     }
 }

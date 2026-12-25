@@ -2,6 +2,7 @@
 #include "CompilerContext.hpp"
 #include "ExitCompiler.hpp"
 #include "TryStatementHelper.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
 #include "../../../ast/nodes/statements/WhileNode.hpp"
 #include "../../../ast/nodes/statements/DoWhileNode.hpp"
@@ -55,17 +56,26 @@ namespace vm::compiler::visitors
         value::Value compileThrow(ast::ThrowNode* node);
 
     private:
+        // A branch or a loop body: a statement with a scope of its own.
+        void compileBranch(ast::ASTNode* branch);
+        void compileForEachBody(ast::ForEachNode* node);
+        // What is known about null after a `while` or `for` (MYT-749).
+        void leaveLoop(const types::NullFlowState& afterCondition, const types::NullConditionFacts& facts);
+
         // Compile the statement body of a case/default node, emitting per-statement
         // cleanup after each. Shared by the string- and int-switch lowering so the
         // cleanup wiring lives in one place (a missed cleanup on one branch was the
         // exact defect class this consolidation guards against).
-        void compileCaseBody(ast::ASTNode* caseNode);
+        // The body starts from the selector, and from the case above when that
+        // one falls through.
+        void compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected);
 
         // Switch lowering (ControlFlowCompiler_Switch.cpp).
         void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);
         size_t emitStringSwitchTable(ast::SwitchNode* node, size_t stringCaseCount,
                                      std::vector<size_t>& targetOperandByCase, size_t& defaultCaseIndex);
         void compileValueSwitch(ast::SwitchNode* node);
+        types::NullFlowState enterCases();
         std::vector<size_t> emitCaseComparisons(ast::SwitchNode* node, const CaseSubject& subject,
                                                 size_t& defaultCaseIndex);
 

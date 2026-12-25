@@ -10,6 +10,7 @@ class Counter {
     }
 }
 
-Counter? c = new Counter(0);
+function find(): Counter? { return new Counter(0); }
+Counter? c = find();
 c.increment();
 print("Should not reach here");

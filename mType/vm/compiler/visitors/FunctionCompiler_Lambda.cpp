@@ -185,8 +185,7 @@ namespace vm::compiler::visitors
         // Captured variables occupy slots after parameters.
         for (const auto& capture : capturedVars)
         {
-            ctx.variableTracker.declareLocal(capture.name, capture.type, capture.className, capture.isNullable,
-                                             capture.isFinal);
+            ctx.variableTracker.declareCapture(capture);
         }
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -329,7 +328,7 @@ namespace vm::compiler::visitors
         // MYT-611: nor does a fact about a variable that can be assigned
         // before the lambda runs (`if (b != null) { r = () -> b.value; }
         // b = null;` used to compile and fail at run time).
-        ctx.nullNarrowing.hideOuterFacts(std::move(stability.unstableNames), stability.allUnstable);
+        ctx.nullNarrowing.hideOuterFacts(stability.unstableNames, stability.allUnstable);
 
         if (node->isExpressionLambda() && effectiveReturnType() == "void")
         {

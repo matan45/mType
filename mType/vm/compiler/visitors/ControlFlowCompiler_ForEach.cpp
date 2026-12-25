@@ -89,10 +89,22 @@ namespace vm::compiler::visitors
         }
     }
 
+    // MYT-749: the loop can end before its first round, so nothing its body
+    // finds out holds after it.
+    void ControlFlowCompiler::compileForEachBody(ast::ForEachNode* node)
+    {
+        const types::NullFlowState beforeBody = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
+        statementCleanup::compileStatement(ctx, node->getBody());
+        const auto jump = ctx.nullNarrowing.exitJump();
+        ctx.nullNarrowing.setState(beforeBody);
+        ctx.nullNarrowing.join(jump.breaks);
+    }
+
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
     {
         // MYT-608: what the loop assigns is unknown at its next iteration.
-        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getBody()}));
         std::string varName = node->getVariableName();
         value::ValueType varType = node->getVariableType();
         const auto& varTypeInfo = node->getVariableTypeInfo();
@@ -255,9 +267,7 @@ namespace vm::compiler::visitors
 
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             // `continue` inside the body must jump to the counter increment, not to the
             // top of the body — otherwise the counter never advances and we infinite-loop.
@@ -360,9 +370,7 @@ namespace vm::compiler::visitors
 
             iteratorClose.enterLoop(loopStart, ctx.program.getCurrentOffset());
 
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             size_t incrementStart = ctx.program.getCurrentOffset();
             for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
@@ -458,9 +466,7 @@ namespace vm::compiler::visitors
 
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             // `continue` inside the body re-runs the hasNext check at loopStart.
             for (size_t continueJump : ctx.loopManager.getContinueJumps()) {

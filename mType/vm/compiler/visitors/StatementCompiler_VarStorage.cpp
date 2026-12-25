@@ -125,8 +125,10 @@ namespace vm::compiler::visitors
         }
 
         int scopeDepth = ctx.variableTracker.getCurrentScopeDepth();
+        const bool nonNull = ctx.typeInference.isKnownNonNull(node->getValue());
         ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType(),
                                           node->getIsFinal());
+        ctx.nullNarrowing.store(name, nonNull);
 
         std::string typeName = node->getClassName().empty() ? "auto" : node->getClassName();
         vm::bytecode::BytecodeProgram::GlobalVariableMetadata globalMeta;
@@ -175,10 +177,11 @@ namespace vm::compiler::visitors
             }
         }
 
+        // MYT-749: asked while `name` still means what the value reads.
+        const bool nonNull = ctx.typeInference.isKnownNonNull(node->getValue());
         ctx.variableTracker.declareLocal(name, type, className, nullable, node->getIsFinal());
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        // MYT-608: a new variable of that name: no older fact applies to it.
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, nonNull);
 
         const auto& frame = ctx.functionFrameManager.currentFrame();
         size_t relativeSlot = ctx.variableTracker.getNextLocalSlot() - 1 - frame.localStartSlot;
@@ -217,7 +220,7 @@ namespace vm::compiler::visitors
             size_t nameIndex = ctx.program.getConstantPool().addString(node->getVariableName());
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
             // MYT-608: facts about the stored name no longer hold.
-            ctx.nullNarrowing.invalidate(node->getVariableName());
+            ctx.nullNarrowing.store(node->getVariableName(), ctx.typeInference.isKnownNonNull(node->getValue()));
             return;
         }
         case AssignmentTarget::Kind::NewLocal:
@@ -289,7 +292,7 @@ namespace vm::compiler::visitors
                                      static_cast<uint64_t>(target.relativeSlot),
                                      static_cast<uint64_t>(nameIndex), node);
         // MYT-608: facts about the stored name no longer hold.
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
     }
 
     void StatementCompiler::emitFieldStore(ast::AssignmentNode* node)
@@ -313,7 +316,7 @@ namespace vm::compiler::visitors
         FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
                                         node->getValue(), node->getLocation());
         // MYT-608: the bare name is this field's key (`this.f`).
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
 
         if (isStatic)
         {

@@ -5,6 +5,7 @@
 #include "CaseSubject.hpp"
 #include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
+#include "../types/NullFactKey.hpp"
 #include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
 
@@ -51,14 +52,30 @@ namespace vm::compiler::visitors
         validation::DuplicateCaseCheck::requireDistinct(*node);
         subject.store(labels);
 
+        // MYT-749: an arm runs after the ones above it did not fit.
+        const auto subjectKey = types::NullFactKey::ofValue(node->getExpression());
+        types::NullFlowState unmatched = ctx.nullNarrowing.state();
+        types::NullFlowState ends = types::NullFlowState::unreachable();
+
         std::vector<size_t> endJumps;
         for (const auto& entry : node->getCases())
         {
+            ctx.nullNarrowing.setState(unmatched);
             ctx.variableTracker.beginScope();  // what an arm declares is its own
             if (auto* matchCase = dynamic_cast<MatchCaseNode*>(entry.get()))
             {
                 emitPatternTest(matchCase, subject);
                 const size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+                if (subjectKey && matchCase->getPatternKind() == PatternKind::NULL_PATTERN)
+                {
+                    ctx.nullNarrowing.narrowToNonNull(*subjectKey);
+                    unmatched = ctx.nullNarrowing.state();
+                    ctx.nullNarrowing.invalidate(*subjectKey);
+                }
+                else if (subjectKey && matchCase->getPatternKind() == PatternKind::TYPE)
+                {
+                    ctx.nullNarrowing.narrowToNonNull(*subjectKey);
+                }
                 compileMatchBody(matchCase, subject);
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
                 ctx.emitter.patchJump(jumpToNext);
@@ -66,10 +83,14 @@ namespace vm::compiler::visitors
             else if (auto* defaultCase = dynamic_cast<MatchDefaultNode*>(entry.get()))
             {
                 statementCleanup::compileStatement(ctx, defaultCase->getBody());
+                unmatched.leave();
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
             }
+            ends.join(ctx.nullNarrowing.state());
             ctx.variableTracker.endScope();
         }
+        ends.join(unmatched);
+        ctx.nullNarrowing.setState(ends);
         for (const size_t jump : endJumps)
         {
             ctx.emitter.patchJump(jump);

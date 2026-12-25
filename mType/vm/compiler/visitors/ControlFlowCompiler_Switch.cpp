@@ -67,6 +67,7 @@ namespace vm::compiler::visitors
 
         // The cases share one scope.
         ctx.variableTracker.beginScope();
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Switch);
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
         // Two operands a case, after the default target and the count.
         if (stringCaseCount > 0 && 2 + 2 * stringCaseCount <= constants::security::MAX_OPERANDS_PER_INSTR)
@@ -77,6 +78,7 @@ namespace vm::compiler::visitors
         {
             compileValueSwitch(node);
         }
+        ctx.nullNarrowing.join(ctx.nullNarrowing.exitJump().breaks);
         ctx.variableTracker.endScope();
         return std::monostate{};
     }
@@ -88,6 +90,7 @@ namespace vm::compiler::visitors
         size_t defaultCaseIndex = SIZE_MAX;
         const size_t switchOffset = emitStringSwitchTable(node, stringCaseCount, targetOperandByCase,
                                                           defaultCaseIndex);
+        const types::NullFlowState selected = enterCases();
 
         for (size_t i = 0; i < cases.size(); ++i)
         {
@@ -104,12 +107,13 @@ namespace vm::compiler::visitors
                                          static_cast<uint64_t>(bodyStart));
             }
 
-            compileCaseBody(cases[i].get());
+            compileCaseBody(cases[i].get(), selected);
         }
 
         const size_t endOffset = ctx.program.getCurrentOffset();
         if (defaultCaseIndex == SIZE_MAX)
         {
+            ctx.nullNarrowing.join(selected);
             auto& switchInstr = ctx.program.getMutableInstruction(switchOffset);
             switchInstr.setOperandAt(0, static_cast<uint64_t>(endOffset));
         }
@@ -168,6 +172,7 @@ namespace vm::compiler::visitors
         const std::vector<size_t> caseBodyStarts = emitCaseComparisons(node, subject, defaultCaseIndex);
 
         size_t jumpToDefaultOrEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
+        const types::NullFlowState selected = enterCases();
 
         // Second pass: compile case bodies
         for (size_t i = 0; i < cases.size(); ++i) {
@@ -180,7 +185,7 @@ namespace vm::compiler::visitors
             }
 
             // Compile case statements
-            compileCaseBody(cases[i].get());
+            compileCaseBody(cases[i].get(), selected);
         }
 
         size_t implicitEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
@@ -189,6 +194,9 @@ namespace vm::compiler::visitors
         ctx.emitter.patchJump(jumpToDefaultOrEnd);
         if (defaultBodyStart != SIZE_MAX) {
             ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, static_cast<uint64_t>(defaultBodyStart), node);
+        }
+        else {
+            ctx.nullNarrowing.join(selected);
         }
 
         // Patch all break jumps
@@ -220,8 +228,17 @@ namespace vm::compiler::visitors
         return caseBodyStarts;
     }
 
-    void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode)
+    // The state each case is entered with; the first one has none above it.
+    types::NullFlowState ControlFlowCompiler::enterCases()
     {
+        types::NullFlowState selected = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.setState(types::NullFlowState::unreachable());
+        return selected;
+    }
+
+    void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected)
+    {
+        ctx.nullNarrowing.join(selected);
         const std::vector<std::unique_ptr<ast::ASTNode>>* statements = nullptr;
         if (auto* defaultCase = dynamic_cast<ast::DefaultCaseNode*>(caseNode)) {
             statements = &defaultCase->getStatements();

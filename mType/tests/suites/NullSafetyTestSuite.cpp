@@ -377,5 +377,23 @@ namespace tests::testSuite
             addTestFromFile("Operator On A Nullable Value: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
         }
+
+        // === MYT-749: what is known about null follows the ways through the code ===
+        for (const std::string fixture : {"narrowAfterAssignInIf", "narrowBothBranches", "narrowElseReturns",
+                                          "narrowLoopExit", "narrowBreak", "narrowSwitch", "narrowMatch",
+                                          "narrowTryCatchFinally", "narrowFieldPath", "narrowAssignInCondition",
+                                          "narrowShadowed", "narrowHotLoop"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+        }
+        addMtcRoundTripTest("Null Flow: narrowTryCatchFinally (.mtc)", passPath + "narrowTryCatchFinally.mt");
+        for (const std::string fixture : {"guardInNestedIf", "guardInElse", "guardInTry", "guardInCase",
+                                          "guardInMatchArm", "guardInForEach", "narrowLostInLoop",
+                                          "narrowLostInOneBranch", "narrowLostAfterCatch", "narrowLostBySafeStore",
+                                          "narrowMapGetMiss"})
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot access field 'v' on nullable receiver");
+        }
     }
 }

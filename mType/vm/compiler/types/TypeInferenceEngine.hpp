@@ -108,6 +108,11 @@ namespace vm::compiler::types
 
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
+        // MYT-749: whether `node` certainly has a value: stored into a `V?` it
+        // narrows it. Not the opposite of the above, which is false for a value
+        // nothing is known about: an array element (it may never have been set)
+        // and what a type parameter stands for (Map.get gives null for a miss).
+        bool isKnownNonNull(ast::ASTNode* node) const;
 
         // MYT-609: a call whose declared result is void (it has no value), as
         // opposed to an expression of unknown type; both infer as VOID.
@@ -508,6 +513,10 @@ namespace vm::compiler::types
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
+        // The parts of isKnownNonNull: whether the declared type of a variable,
+        // a field or a call says so. A type parameter does not.
+        bool isDeclaredNonNull(ast::ASTNode* node) const;
+        std::optional<DeclaredMember> declaredMemberOf(ast::ASTNode* node) const;
         // MYT-735: a cast changes the class of a value, not whether it is null.
         bool inferCastNullable(ast::CastExpression* castExpr) const;
         // MYT-735: null in either branch, each under what the condition checked.

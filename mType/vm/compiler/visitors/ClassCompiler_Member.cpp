@@ -261,7 +261,7 @@ namespace vm::compiler::visitors
         {
             writeBack.emit(receiverNode, memberName, emitValue, node);
         }
-        invalidateMemberFacts(receiverNode, memberName, false);
+        noteMemberStore(node);
     }
 
     // `array[index].field = value` (ARRAY_SET_FIELD).
@@ -304,11 +304,13 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
             safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
+        // MYT-749: a null receiver skips the value and what it assigns.
+        const types::NullFlowState skipped = ctx.nullNarrowing.state();
 
         const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
         compileFieldValue(receiverType, memberName, node->getValue());
         FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-        invalidateMemberFacts(receiverNode, memberName, safe);
+        noteMemberStore(node);
 
         FieldAccessEmitter fields(ctx);
         fields.emit(bytecode::OpCode::SET_FIELD, memberName, fields.receiverType(receiverNode), node);
@@ -323,15 +325,16 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
             ctx.emitter.patchJump(safeEndJump);
+            ctx.nullNarrowing.join(skipped);
         }
     }
 
     // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
-    void ClassCompiler::invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe)
+    void ClassCompiler::noteMemberStore(ast::MemberAssignmentNode* node)
     {
-        if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
+        if (auto key = types::NullFactKey::ofAssigned(node))
         {
-            ctx.nullNarrowing.invalidate(*key);
+            ctx.nullNarrowing.store(*key, ctx.typeInference.isKnownNonNull(node->getValue()));
         }
     }
 
@@ -351,6 +354,13 @@ namespace vm::compiler::visitors
         else if (types::GetClassIntrinsic::isGetClassCall(*node))
         {
             compileGetClassCall(node);
+        }
+        else if (node->getIsSafe())
+        {
+            // MYT-749: a null receiver skips the arguments and what they assign.
+            const types::NullFlowState skipped = ctx.nullNarrowing.state();
+            compileInstanceCallWithWriteBack(node);
+            ctx.nullNarrowing.join(skipped);
         }
         else
         {

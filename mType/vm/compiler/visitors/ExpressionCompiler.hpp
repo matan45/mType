@@ -36,8 +36,7 @@ namespace vm::compiler::visitors
         value::Value compileInstanceOf(ast::InstanceOfExpression* node);
 
     private:
-        void compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull, const std::string& type,
-                           bool isStatement);
+        void compileBranch(ast::ASTNode* branch, const std::string& type, bool isStatement);
 
         CompilerContext& ctx;
         LiteralCompiler& literalCompiler;

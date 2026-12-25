@@ -170,12 +170,15 @@ namespace vm::compiler::visitors
         const auto skipRight = op == token::TokenType::AND
             ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
         size_t jumpOffset = ctx.emitter.emitJump(skipRight, node);
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 rightNarrowingFacts);
-            node->getRight()->accept(ctx.visitor);
-            ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
-        }
+        // MYT-749: the result comes from the left operand alone or from both.
+        const types::NullFlowState afterLeft = ctx.nullNarrowing.state();
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeTrue(leftFacts) : ctx.nullNarrowing.assumeFalse(leftFacts);
+        node->getRight()->accept(ctx.visitor);
+        ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
+        const types::NullFlowState afterRight = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.setState(afterLeft);
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeFalse(leftFacts) : ctx.nullNarrowing.assumeTrue(leftFacts);
+        ctx.nullNarrowing.join(afterRight);
 
         ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};

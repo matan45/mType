@@ -218,11 +218,16 @@ namespace vm::compiler::types
         {
             return canonicalSuperKey(key);
         }
-        if (root == "this" || variableTracker.existsInFunction(root) || !currentClassFieldNullable(root))
+        if (root == "this")
         {
             return key;
         }
-        return "this." + key;
+        // MYT-749: a variable that hides another of its name is another key.
+        if (const auto* local = variableTracker.findLocalByName(root))
+        {
+            return root + "#" + std::to_string(local->declaration) + key.substr(root.size());
+        }
+        return currentClassFieldNullable(root) ? "this." + key : key;
     }
 
     bool TypeInferenceEngine::inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const

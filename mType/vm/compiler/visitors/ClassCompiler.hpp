@@ -47,7 +47,7 @@ namespace vm::compiler::visitors
         void emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
-        void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
+        void noteMemberStore(ast::MemberAssignmentNode* node);
         value::Value compileMethodCall(ast::MethodCallNode* node);
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);

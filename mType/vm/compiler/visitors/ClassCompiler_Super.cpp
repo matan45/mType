@@ -192,7 +192,8 @@ namespace vm::compiler::visitors
         {
             FieldStoreCheck(ctx).checkStore(parentType, memberName, node->getValue(), node->getLocation());
         }
-        ctx.nullNarrowing.invalidate(types::NullFactKey::ofSuperField(memberName));
+        ctx.nullNarrowing.store(types::NullFactKey::ofSuperField(memberName),
+                                ctx.typeInference.isKnownNonNull(node->getValue()));
         if (ctx.currentStatement != node)
         {
             // SUPER_SET_FIELD consumes the value; something reads it here.

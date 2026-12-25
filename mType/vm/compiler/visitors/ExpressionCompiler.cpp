@@ -109,11 +109,17 @@ namespace vm::compiler::visitors
             ConditionCompiler::compile(ctx, node->getCondition(), "The condition of '?:'");
         }
         const bool isStatement = ctx.currentStatement == node;
+        const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
         const size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-        compileBranch(node->getTrueExpression(), facts.whenTrueNonNull, result.type, isStatement);
+        ctx.nullNarrowing.assumeTrue(facts);
+        compileBranch(node->getTrueExpression(), result.type, isStatement);
+        const types::NullFlowState afterTrue = ctx.nullNarrowing.state();
         const size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
         ctx.emitter.patchJump(falseJump);
-        compileBranch(node->getFalseExpression(), facts.whenFalseNonNull, result.type, isStatement);
+        ctx.nullNarrowing.setState(afterCondition);
+        ctx.nullNarrowing.assumeFalse(facts);
+        compileBranch(node->getFalseExpression(), result.type, isStatement);
+        ctx.nullNarrowing.join(afterTrue);
         ctx.emitter.patchJump(endJump);
         ctx.resolvedTypes[node] = result.type;
         return std::monostate{};
@@ -121,10 +127,8 @@ namespace vm::compiler::visitors
 
     // MYT-609, MYT-744: both branches leave a value of the conditional's type:
     // `c ? 1 : 2.5` a float, `c ? 1 : box` an int, `c ? 1 : null` an Int.
-    void ExpressionCompiler::compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull,
-                                           const std::string& type, bool isStatement)
+    void ExpressionCompiler::compileBranch(ast::ASTNode* branch, const std::string& type, bool isStatement)
     {
-        types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, nonNull);
         if (isStatement)
         {
             // `(c) ? f() : g();` calls a void function and reads nothing.
