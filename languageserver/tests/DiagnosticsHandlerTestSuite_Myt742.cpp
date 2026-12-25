@@ -8,7 +8,6 @@
 #include "TempDir.hpp"
 #include "TestFixtures.hpp"
 #include "../src/handlers/DiagnosticsHandler.hpp"
-#include "../src/utils/LspDiagnosticConverter.hpp"
 #include "../src/utils/UriUtils.hpp"
 
 #include <string>
@@ -16,24 +15,6 @@
 namespace mtype::lsp::test {
 
 namespace {
-
-// The errors of the document, one a line: 1-based line and column, code, message.
-std::string errorsOf(const std::string& source, const std::string& uri = "file:///inherit.mt") {
-    auto docMgr = makeDocManager(uri, source);
-    std::string text;
-    for (const auto& d : docMgr->getDocument(uri)->diagnostics) {
-        const auto lsp = toLspDiagnostic(d, uri);
-        if (lsp.severity != 1) continue;
-        text += std::to_string(lsp.range.start.line + 1) + ":" + std::to_string(lsp.range.start.character + 1) +
-                ": " + lsp.message + "\n";
-    }
-    return text;
-}
-
-void requireErrors(const std::string& source, const std::string& expected) {
-    const std::string errors = errorsOf(source);
-    require(errors == expected, "expected:\n" + expected + "got:\n" + errors);
-}
 
 // `count` types named prefix0 to prefix<count - 1>, each extending the one before.
 std::string chainOf(const std::string& keyword, const std::string& prefix, int count) {

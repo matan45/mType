@@ -1,8 +1,10 @@
 #pragma once
 
+#include "LspTestHarness.hpp"
 #include "../src/DocumentManager.hpp"
 #include "../src/analysis/WorkspaceSymbolIndex.hpp"
 #include "../src/utils/LSPTypes.hpp"
+#include "../src/utils/LspDiagnosticConverter.hpp"
 
 #include <memory>
 #include <string>
@@ -16,6 +18,24 @@ inline std::unique_ptr<DocumentManager> makeDocManager(const std::string& uri, c
     docMgr->openDocument(uri, source, 1);
     docMgr->parseDocument(uri);
     return docMgr;
+}
+
+// The errors of the document, one a line: 1-based line and column, message.
+inline std::string errorsOf(const std::string& source, const std::string& uri = "file:///errors.mt") {
+    auto docMgr = makeDocManager(uri, source);
+    std::string text;
+    for (const auto& d : docMgr->getDocument(uri)->diagnostics) {
+        const auto lsp = toLspDiagnostic(d, uri);
+        if (lsp.severity != 1) continue;
+        text += std::to_string(lsp.range.start.line + 1) + ":" + std::to_string(lsp.range.start.character + 1) +
+                ": " + lsp.message + "\n";
+    }
+    return text;
+}
+
+inline void requireErrors(const std::string& source, const std::string& expected) {
+    const std::string errors = errorsOf(source);
+    require(errors == expected, "expected:\n" + expected + "got:\n" + errors);
 }
 
 // Builds an LSP Diagnostic with a data blob containing the exceptionType.
