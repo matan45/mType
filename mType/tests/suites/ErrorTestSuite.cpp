@@ -1,4 +1,4 @@
-#include "ErrorTestSuite.hpp"
+﻿#include "ErrorTestSuite.hpp"
 
 namespace tests::testSuite
 {
@@ -665,7 +665,8 @@ namespace tests::testSuite
         // === MYT-748 follow-up: errors of a running program are exceptions ===
         for (const auto& [name, file] : {
                  std::pair<const char*, const char*>{"Array Errors Are Caught", "arrayErrorsCaught.mt"},
-                 {"A Throw Of Null Is Caught", "throwNullCaught.mt"}})
+                 {"A Throw Of Null Is Caught", "throwNullCaught.mt"},
+                 {"Arguments A Native Refuses Are Caught", "nativeErrorsCaught.mt"}})
         {
             addOutputVerificationTest(std::string("MYT-748 ") + name, passPath + file);
             addMtcRoundTripTest(std::string("MYT-748 ") + name + " (.mtc)", passPath + file);

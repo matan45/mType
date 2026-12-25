@@ -15,6 +15,7 @@
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include "../../../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../../../vm/runtime/utils/NativeObjectMethods.hpp"
 #include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
 #include "../../../vm/runtime/utils/SameClassEquality.hpp"
@@ -31,6 +32,7 @@
 namespace environment::registry::builtin
 {
     using ::value::Value;
+    using ::vm::runtime::utils::ErrorLocationHelper;
 
     // ---- Math (single-arg numeric → double) -----------------------------
     static double sqrt_fn(double x) { return std::sqrt(x); }
@@ -55,23 +57,27 @@ namespace environment::registry::builtin
         return engine;
     }
 
-    static int64_t randomNextInt_fn(int64_t min, int64_t max)
+    // The generators of Random.nextInt(min, max) and Random.nextFloat(min, max).
+    static void requireRange(const ::environment::NativeContext& ctx, const char* method, bool isRange)
     {
-        if (max <= min)
+        if (!isRange)
         {
-            throw errors::RuntimeException("__random_nextInt: max must be greater than min");
+            ErrorLocationHelper::throwUserException(ctx.env, "IllegalArgumentException",
+                                                    std::string(method) + ": max must be greater than min");
         }
+    }
+
+    static int64_t randomNextInt_fn(::environment::NativeContext& ctx, int64_t min, int64_t max)
+    {
+        requireRange(ctx, "Random.nextInt", min < max);
 
         std::uniform_int_distribution<int64_t> distribution(min, max - 1);
         return distribution(randomEngine());
     }
 
-    static double randomNextFloat_fn(double min, double max)
+    static double randomNextFloat_fn(::environment::NativeContext& ctx, double min, double max)
     {
-        if (max <= min)
-        {
-            throw errors::RuntimeException("__random_nextFloat: max must be greater than min");
-        }
+        requireRange(ctx, "Random.nextFloat", min < max);
 
         std::uniform_real_distribution<double> distribution(min, max);
         return distribution(randomEngine());
@@ -113,16 +119,18 @@ namespace environment::registry::builtin
         return static_cast<int64_t>(pos);
     }
 
-    static std::string substring_fn(const std::string& str, int64_t startIndex, int64_t length)
+    static std::string substring_fn(::environment::NativeContext& ctx, const std::string& str,
+                                    int64_t startIndex, int64_t length)
     {
-        if (startIndex < 0)
-            throw errors::RuntimeException("substring: startIndex cannot be negative");
-        if (length < 0)
-            throw errors::RuntimeException("substring: length cannot be negative");
+        const auto refuse = [&ctx](const char* exceptionClass, const char* message) {
+            ErrorLocationHelper::throwUserException(ctx.env, exceptionClass, message);
+        };
+        if (startIndex < 0) refuse("IndexOutOfBoundsException", "substring: startIndex cannot be negative");
+        if (length < 0) refuse("IllegalArgumentException", "substring: length cannot be negative");
 
         const size_t strLen = str.length();
         if (static_cast<size_t>(startIndex) > strLen)
-            throw errors::RuntimeException("substring: startIndex out of bounds");
+            refuse("IndexOutOfBoundsException", "substring: startIndex out of bounds");
 
         size_t actualLength = static_cast<size_t>(length);
         if (static_cast<size_t>(startIndex) + actualLength > strLen)
