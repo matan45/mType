@@ -73,13 +73,14 @@ namespace reflection
         }
     }
 
-    int64_t TypeMirrorFactory::handleFor(ReflectionContext& context, const ::types::UnifiedTypePtr& type,
+    int64_t TypeMirrorFactory::handleFor(ReflectionContext& context, const ::types::UnifiedTypePtr& declared,
                                          const EnvPtr& env, const TypeScope* scope)
     {
-        if (!type)
+        if (!declared)
         {
             throw errors::RuntimeException("Invalid null type in reflection");
         }
+        const auto type = declared->withoutNullability();
         if (type->isArray())
         {
             return context.getOrCreateArrayClassHandle(intern(type, env));
@@ -108,9 +109,7 @@ namespace reflection
                                            : context.getOrCreateInterfaceHandle(iface);
         }
         // MYT-653: the built-in Promise<T> of an async method has no class or
-        // interface behind it (one the program declares wins above). Rebuilt
-        // from the name and arguments, so a nullable spelling maps to the same
-        // mirror.
+        // interface behind it (one the program declares wins above).
         if (name == BUILTIN_PROMISE_NAME)
         {
             return context.getOrCreatePromiseHandle(

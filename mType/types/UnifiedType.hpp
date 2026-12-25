@@ -232,9 +232,10 @@ namespace types
         UnifiedTypePtr makeNullable() const;
 
         /**
-         * Creates a non-nullable version of this type.
+         * This type without any `?`, those of its type arguments and array
+         * elements included: `Box<A?>?` gives `Box<A>`.
          */
-        UnifiedTypePtr makeNonNullable() const;
+        UnifiedTypePtr withoutNullability() const;
 
         /**
          * Creates a copy with a new source location.

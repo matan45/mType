@@ -212,7 +212,7 @@ Member types are `Class` objects; the declared spelling is under a `*Name()` met
 | `Class.getInterfaces()` | `getInterfaceNames()` | |
 | `Class.getTypeParameters()`, `Method.getTypeParameters()` | `getTypeParameterNames()` | `Method.isGeneric()`: declares type parameters |
 
-Through an open class, a bare type parameter is its own mirror, and a type that mentions one is erased in the `Class` form, as Java's `getReturnType` does: `Holder<T>` gives the raw `Holder`, `T[]` the erasure of `T` plus `[]`. Names are canonical (`"Holder<Int>"`, `"int[]"`), and `Class.toString()` is `getName()`.
+Through an open class, a bare type parameter is its own mirror, and a type that mentions one is erased in the `Class` form, as Java's `getReturnType` does: `Holder<T>` gives the raw `Holder`, `T[]` the erasure of `T` plus `[]`. Names are canonical (`"Holder<Int>"`, `"int[]"`), and `Class.toString()` is `getName()`. A `Class` carries no `?`: a field of type `Holder<Label?>` has the type `Holder<Label>`, the class of every `new Holder<Label?>()`, and its `getTypeName()` is `"Holder<Label?>"`.
 
 An async method's `Promise<X>` result, and a field or parameter of that type, is the built-in `Promise` class: final, a subtype of `Object`, with no members and one type parameter `T`. `Promise<Done>` is closed (`getTypeArguments()` gives `[Done]`, `Class::forName("Promise<Done>")` is the same object), and `Promise<T>` through an open class erases to `Promise`. `isInstance` accepts any promise, since a promise does not record its `T`; `newInstance()` refuses. A promise is an argument like any other object: `invoke`, `Constructor.newInstance` and `Field.set` take one for a `Promise<X>` or an `Object`. A class your program declares named `Promise` takes its place.
 
