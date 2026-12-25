@@ -96,10 +96,12 @@ namespace mtype::lsp
     bool DiagnosticsHandler::importExists(const std::string& uri, const std::string& importPath) const
     {
         // First with the project's search paths and aliases, then next to the file.
-        if (projectConfig_ && projectConfig_->isLoaded())
+        const std::string file = UriUtils::uriToFilePath(uri);
+        const auto rules = projectConfig_ ? projectConfig_->configFor(file) : nullptr;
+        if (rules && rules->isLoaded())
         {
-            const fs::path file = PathText::toPath(UriUtils::uriToFilePath(uri));
-            if (!projectConfig_->resolveImport(PathText::toUtf8(file.parent_path()), importPath).empty()) return true;
+            const std::string baseDir = PathText::toUtf8(PathText::toPath(file).parent_path());
+            if (!rules->resolveImport(baseDir, importPath).empty()) return true;
         }
         return fs::exists(PathText::toPath(resolveImportPath(uri, importPath)));
     }

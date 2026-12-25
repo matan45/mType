@@ -59,11 +59,12 @@ namespace mtype::lsp
             return endsWith(normalizedLowerPathFromUri(uri), ".mt");
         }
 
-        bool isMtpkgJsonUri(const std::string& uri)
+        // A .mtproj, or the manifest of a package in an mt_modules/.
+        bool isProjectConfigUri(const std::string& uri)
         {
             const std::string path = normalizedLowerPathFromUri(uri);
-            return path.find("/mt_modules/") != std::string::npos
-                && endsWith(path, "/mtpkg.json");
+            return endsWith(path, ".mtproj")
+                || (path.find("/mt_modules/") != std::string::npos && endsWith(path, "/mtpkg.json"));
         }
     }
 
@@ -202,7 +203,7 @@ namespace mtype::lsp
                 if (!change.contains("uri") || !change["uri"].is_string()) continue;
                 const std::string uri = change["uri"];
 
-                if (isMtpkgJsonUri(uri))
+                if (isProjectConfigUri(uri))
                 {
                     projectConfigChanged = true;
                 }
@@ -214,19 +215,15 @@ namespace mtype::lsp
             }
         }
 
-        bool projectConfigReloaded = false;
-        if (projectConfigChanged && projectConfig_)
-        {
-            projectConfigReloaded = projectConfig_->reload();
-        }
+        if (!mtFilesChanged && !projectConfigChanged) return;
 
-        if (!mtFilesChanged && !projectConfigReloaded) return;
-
-        // An alias may have moved: every parsed import may now resolve
-        // elsewhere; without this, unresolved-type diagnostics would keep
-        // flagging a type until the server restarted (MYT-440).
-        if (projectConfigReloaded)
+        // An alias may have moved, or a file has another nearest .mtproj:
+        // every parsed import may now resolve elsewhere; without this,
+        // unresolved-type diagnostics would keep flagging a type until the
+        // server restarted (MYT-440).
+        if (projectConfigChanged)
         {
+            projectConfig_->reload();
             documentManager_->clearImportCache();
         }
         refreshOpenDocuments();

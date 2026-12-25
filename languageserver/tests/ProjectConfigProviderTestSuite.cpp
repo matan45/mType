@@ -7,12 +7,12 @@ namespace mtype::lsp::test {
 void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
 
     // .mtproj is XML-based with <SearchPath> and <Alias> elements.
-    // loadFromWorkspace searches for the shortest-path .mtproj in the tree.
+    // configFor gives the rules of the nearest .mtproj upwards from a file.
     // resolveImport uses a 5-step fallback: alias → absolute → baseDir → projectRoot → searchPaths.
 
     harness.addTest("isLoaded returns false before loading", []() {
         ProjectConfigProvider config;
-        require(!config.isLoaded(), "should not be loaded before loadFromWorkspace");
+        require(!config.configFor("main.mt")->isLoaded(), "should not be loaded before loadFromWorkspace");
     });
 
     harness.addTest("no .mtproj file: loadFromWorkspace returns false", []() {
@@ -22,7 +22,7 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         ProjectConfigProvider config;
         bool loaded = config.loadFromWorkspace(tmpDir.path());
         require(!loaded, "should return false when no .mtproj exists");
-        require(!config.isLoaded(), "should not be loaded");
+        require(!config.configFor(tmpDir.path() + "/src/main.mt")->isLoaded(), "should not be loaded");
     });
 
     harness.addTest("loadFromWorkspace with .mtproj file", []() {
@@ -37,12 +37,10 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         ProjectConfigProvider config;
         bool loaded = config.loadFromWorkspace(tmpDir.path());
 
-        if (loaded) {
-            require(config.isLoaded(), "should be loaded after successful load");
-            require(!config.getSearchPaths().empty(),
-                "expected search paths from config");
-        }
-        // If not loaded, the XML format might differ — acceptable
+        require(loaded, "should load the .mtproj of the workspace");
+        const auto rules = config.configFor(tmpDir.path() + "/src/main.mt");
+        require(rules->isLoaded(), "should be loaded after successful load");
+        require(rules->getSearchPaths().size() == 2, "expected search paths from config");
     });
 
     harness.addTest("getProjectRoot returns parent of .mtproj", []() {
@@ -52,17 +50,16 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         ProjectConfigProvider config;
         bool loaded = config.loadFromWorkspace(tmpDir.path());
 
-        if (loaded) {
-            require(!config.getProjectRoot().empty(),
-                "project root should be set");
-        }
+        require(loaded, "should load the .mtproj of the workspace");
+        require(!config.configFor(tmpDir.path() + "/main.mt")->getProjectRoot().empty(),
+            "project root should be set");
     });
 
     harness.addTest("default constructor does not crash", []() {
-        ProjectConfigProvider config;
-        require(!config.isLoaded(), "default state is not loaded");
-        require(config.getSearchPaths().empty(), "no search paths by default");
-        require(config.getProjectRoot().empty(), "no project root by default");
+        const ProjectImports rules;
+        require(!rules.isLoaded(), "default state is not loaded");
+        require(rules.getSearchPaths().empty(), "no search paths by default");
+        require(rules.getProjectRoot().empty(), "no project root by default");
     });
 
     // MYT-309 — mt_modules/@pkg/mtpkg.json should produce a `@pkg` alias.
@@ -79,7 +76,8 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         bool loaded = config.loadFromWorkspace(tmpDir.path());
         require(loaded, "loadFromWorkspace should succeed with a minimal .mtproj");
 
-        const auto& aliases = config.getAliases();
+        const auto rules = config.configFor(tmpDir.path() + "/main.mt");
+        const auto& aliases = rules->getAliases();
         auto it = aliases.find("@somelib");
         require(it != aliases.end(), "expected @somelib alias from mt_modules scan");
         require(it->second.find("@somelib") != std::string::npos,
@@ -104,7 +102,8 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         bool loaded = config.loadFromWorkspace(tmpDir.path());
         require(loaded, "loadFromWorkspace should succeed");
 
-        const auto& aliases = config.getAliases();
+        const auto rules = config.configFor(tmpDir.path() + "/main.mt");
+        const auto& aliases = rules->getAliases();
         auto it = aliases.find("@somelib");
         require(it != aliases.end(), "alias should exist");
         // <Alias> Path="./override" → should land in `override/`, NOT in
@@ -127,7 +126,8 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         bool loaded = config.loadFromWorkspace(tmpDir.path());
         require(loaded, "loadFromWorkspace should succeed");
 
-        std::string resolved = config.resolveImport(tmpDir.path(), "@somelib/Foo.mt");
+        std::string resolved = config.configFor(tmpDir.path() + "/main.mt")
+            ->resolveImport(tmpDir.path(), "@somelib/Foo.mt");
         require(!resolved.empty(), "resolveImport should resolve @somelib/Foo.mt");
         require(resolved.find("Foo.mt") != std::string::npos,
             "resolved path should reference Foo.mt");
@@ -143,7 +143,8 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         ProjectConfigProvider config;
         require(config.loadFromWorkspace(tmpDir.path()),
             "initial load should succeed");
-        require(config.getAliases().find("@latelib") == config.getAliases().end(),
+        const std::string main = tmpDir.path() + "/main.mt";
+        require(config.configFor(main)->getAliases().count("@latelib") == 0,
             "@latelib should not exist before package is added");
 
         // Simulate `mtpm add` after the LSP already loaded the workspace.
@@ -151,10 +152,12 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
             "{\"name\":\"latelib\",\"version\":\"0.0.1\",\"source\":\"src\"}\n");
         tmpDir.createFile("mt_modules/@latelib/src/Bar.mt", "class Bar {}");
 
-        require(config.reload(), "reload should succeed");
-        require(config.getAliases().find("@latelib") != config.getAliases().end(),
+        config.reload();
+        require(config.configFor(main)->getAliases().count("@latelib") == 1,
             "@latelib should be visible after reload");
     });
+
+    registerMyt756ProjectConfigTests(harness);
 }
 
 } // namespace mtype::lsp::test

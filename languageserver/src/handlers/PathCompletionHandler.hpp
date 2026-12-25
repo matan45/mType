@@ -39,7 +39,7 @@ private:
 
     // Emit one completion item per registered alias when the user's typed
     // prefix starts with `@` and has not yet been disambiguated by `/`.
-    std::vector<CompletionItem> listAliasCompletions() const;
+    static std::vector<CompletionItem> listAliasCompletions(const ProjectImports& rules);
 
     // Check if a path is inside an import statement
     bool isInsideImportString(const std::string& content, const Position& position);
