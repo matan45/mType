@@ -48,9 +48,8 @@ namespace vm::jit
 
     // MYT-146: NEW_ARRAY_MULTI. Operands: [typeIdx, totalDims, specifiedDims].
     // Dimension sizes are on the operand stack (specifiedDims of them), with
-    // dim_0 deepest and dim_last on top. Box each into ctx->callArgs[0..N-1],
-    // call helper, push the resulting boxed array as the first dimension-slot's
-    // replacement.
+    // dim_0 deepest and dim_last on top. They are the arguments of the helper;
+    // the array replaces the first of them.
     static bool emitNewArrayMulti(JitEmissionState& s,
                                    const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -62,11 +61,7 @@ namespace vm::jit
                                    ? static_cast<uint32_t>(instr.inlineOperands[2])
                                    : totalDims;
 
-        // emitBoxCallArgs takes the top `specifiedDims` slots in order and
-        // preserves dim_0-deepest → callArgs[0] semantics.
-        emitBoxCallArgs(s, specifiedDims);
-        // Pop the size slots; a size may be boxed (the element of a list).
-        emitPopAndDestroyArgs(s, specifiedDims);
+        emitCallArguments(s, specifiedDims);
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));

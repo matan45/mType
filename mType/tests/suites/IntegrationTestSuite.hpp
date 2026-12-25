@@ -20,5 +20,6 @@ namespace tests::testSuite
         void setupMyt646Tests();  // IntegrationTestSuite_Myt646.cpp
         void setupMyt745Tests();  // IntegrationTestSuite_Myt745.cpp
         void setupLargeFrameTests();  // IntegrationTestSuite_LargeFrames.cpp
+        void setupCallArgumentTests();  // IntegrationTestSuite_CallArguments.cpp
     };
 }

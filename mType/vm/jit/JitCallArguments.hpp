@@ -1,14 +1,16 @@
 #pragma once
 
+#include <cassert>
 #include <cstddef>
 #include <utility>
 #include "JitContext.hpp"
 
 namespace vm::jit
 {
-    // The arguments of a call while it runs; the slots are emptied when it ends.
-    // They belong to the caller's context, so an object passed to one call used
-    // to live on until a later call of the same compiled code needed its slot.
+    // The arguments of a call while it runs; the slots are emptied when it
+    // ends. They are operand slots of the caller, and the first of them is
+    // where an object that is created goes. So a helper stores such a result
+    // with replaceWith() only: one stored earlier would be emptied with them.
     class JitCallArguments
     {
     public:
@@ -19,6 +21,7 @@ namespace vm::jit
 
         void replaceWith(value::Value* dest, value::Value&& result)
         {
+            assert(count == 0 || dest == slots);
             release();
             *dest = std::move(result);
         }

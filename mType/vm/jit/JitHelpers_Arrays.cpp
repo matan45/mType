@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include "JitFieldAccess.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -62,10 +63,8 @@ namespace vm::jit
         return kJitOk;
     }
 
-    // MYT-146: multi-dim array construction. Dimension sizes arrive in
-    // ctx->callArgs[0..specifiedDims-1] as raw int64 variants; the emitter
-    // marshals them in stack order (receiver-deepest is callArgs[0], matching
-    // the interpreter's bottom-to-top dimension order after its reverse).
+    // MYT-146: multi-dim array construction. The sizes are the arguments of the
+    // call, the first dimension first; the array replaces them.
     int64_t jit_new_array_multi(value::Value* dest, JitContext* ctx,
                                 uint32_t typeIndex,
                                 uint32_t totalDims,
@@ -74,6 +73,7 @@ namespace vm::jit
     {
         // MYT-608: errors are stored on ctx->pendingException, never thrown
         // through the JIT frame (which terminated the process).
+        JitCallArguments sizes(ctx, specifiedDims);
         if (!ctx->vm)
         {
             raisePendingException(ctx, "JIT: jit_new_array_multi invoked with null VM");
@@ -97,8 +97,8 @@ namespace vm::jit
             dimensions.push_back(size);
         }
 
-        *dest = ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
-                                                  static_cast<size_t>(totalDims), ctx->program);
+        sizes.replaceWith(dest, ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
+                                                                 static_cast<size_t>(totalDims), ctx->program));
         return kJitOk;
     }
 

@@ -66,23 +66,6 @@ namespace vm::jit
         s.stackDepth++;
     }
 
-    Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType valType)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        Gp addr = cc.new_gp64();
-        if (!isBoxedSlotType(valType))
-        {
-            cc.lea(addr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-            emitBox(s, addr, stackIdx, valType);
-        }
-        else
-        {
-            cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
-        }
-        return addr;
-    }
-
     std::unordered_map<size_t, Label> createJumpLabels(
         Compiler& cc, const bytecode::BytecodeProgram& program,
         size_t startOffset, size_t endOffset,

@@ -73,11 +73,6 @@ namespace vm::jit
     const void* resolveCachedJit(JitEmissionState& s,
                                   const ic::MethodICEntry& entry);
 
-    // Defined in JitCompiler_ObjectCallMethod.cpp. Shared marshal+cleanup
-    // sequence for direct-dispatch sites. Mirrors emitCallMethodOpGeneric's
-    // first half (copy receiver, box args, pop+destroy) without the cc.invoke.
-    void emitMethodCallMarshalAndCleanup(JitEmissionState& s, size_t argCount);
-
     // Per-opcode emitters routed by emitObjectOps in JitCompiler_Objects.cpp.
     // Each is defined in the indicated TU.
 

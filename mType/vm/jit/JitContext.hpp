@@ -31,7 +31,9 @@ namespace vm::jit
      */
     struct JitContext
     {
-        const value::Value* args;
+        // The arguments this function was called with. They are the callee's:
+        // its prologue moves them into its locals.
+        value::Value* args;
         size_t argCount;
 
         value::Value returnValue;
@@ -43,8 +45,10 @@ namespace vm::jit
         vm::runtime::VirtualMachine* vm;
         vm::jit::JitCodeCache* jitCodeCache;
 
-        static constexpr size_t MAX_CALL_ARGS = 16;
-        value::Value callArgs[MAX_CALL_ARGS];
+        // The arguments of the call that is being made, the receiver first:
+        // operand slots of the frame that makes it, or its argument area
+        // (JitCompiler_CallArguments.cpp).
+        value::Value* callArgs = nullptr;
 
         vm::jit::ic::InlineCacheTable* icTable = nullptr;
         // The class whose code runs: this name or, while it is empty, the

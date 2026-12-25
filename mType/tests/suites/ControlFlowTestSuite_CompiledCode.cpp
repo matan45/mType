@@ -59,6 +59,23 @@ namespace tests::testSuite
         // MYT-754: exceptions in compiled code.
         const std::vector<ShapeProgram> kExceptions = {
             {"A Call That Throws", "jitThrowFromCalledCode", {"step/Counter,int", "half/int", "descend/int"}, 0},
+            {"A Call That Overwrites Its Arguments And Throws", "jitThrowWithTakenArguments",
+             {"arg/int", "round/int", "Pair::pick/Node,Node,int", "Pair::st/Node,Node,int$static"}, 1},
+        };
+
+        std::string repeated(const std::string& type, size_t count)
+        {
+            std::string types = type;
+            for (size_t i = 1; i < count; ++i) types += "," + type;
+            return types;
+        }
+
+        // MYT-754: calls and arrays with more operands than JitContext had room for.
+        const std::vector<ShapeProgram> kManyOperands = {
+            {"More Than 16 Arguments", "jitManyArguments",
+             {"addHalves/" + repeated("int", 17), "Sums::of/" + repeated("int", 17) + "$static",
+              "mixed/" + repeated("int,float,string,bool,Item", 8), "count/" + repeated("int", 20)}, 10},
+            {"More Than 16 Array Dimensions", "jitManyDimensions", {}, 2},
         };
 
         // Fixtures other suites compare the output of, with the code each is
@@ -130,6 +147,32 @@ namespace tests::testSuite
             "    return t;\n  }\n}\n"
             "function scaled(int i): int { return Meter::step + i; }\n";
 
+        // A library with functions of more than 16 parameters, called from its
+        // own loop and from one of the program.
+        const std::string kWideParameters =
+            "(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j, int k, int l, int m, int n, int o, int p, string q)";
+        const std::string kWideArguments = "(i, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, \"q\")";
+        const std::string kWideSum = "a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p";
+
+        const std::string kWideLibrary =
+            "import * from \"primitives/String.mt\";\n"
+            "class Wide {\n  public int sum;\n"
+            "  public constructor" + kWideParameters + " { this.sum = " + kWideSum + " + q.length(); }\n"
+            "  public function add" + kWideParameters + ": int { return this.sum + " + kWideSum + "; }\n"
+            "  public static function of" + kWideParameters + ": int { return " + kWideSum + " + q.length(); }\n"
+            "  public static function run(int n): int {\n    int t = 0;\n"
+            "    for (int i = 0; i < n; i++) { t = t + Wide::of" + kWideArguments + " + wide" + kWideArguments + "; }\n"
+            "    return t;\n  }\n}\n"
+            "function wide" + kWideParameters + ": int { return " + kWideSum + "; }\n";
+
+        const std::string kWideProgram =
+            "import lib \"WideLib\";\n"
+            "class App {\n  public static function run(int n): int {\n    int t = 0;\n"
+            "    for (int i = 0; i < n; i++) {\n"
+            "      Wide w = new Wide" + kWideArguments + ";\n"
+            "      t = t + w.add" + kWideArguments + " + Wide::of" + kWideArguments + ";\n    }\n"
+            "    return t;\n  }\n}\n";
+
         void requireCall(ScriptInterpreter& interp, const std::string& className, int64_t expected)
         {
             const value::Value result = interp.callStaticMethod(className, "run", {value::Value(int64_t{2000})});
@@ -147,6 +190,22 @@ namespace tests::testSuite
             loadWithLibraries(interp, projects.program(kMeterProgram, "MeterLib"), {library});
             requireCall(interp, "App", 6003665);
             requireCall(interp, "Meter", 3998000);
+        }
+
+        void checkLibraryWithManyParameters(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jitwide");
+            const auto library = projects.library("WideLib", kWideLibrary);
+            loadWithLibraries(interp, projects.program(kWideProgram, "WideLib"), {library});
+            // Each sum is i + 120, two of the three in the program and one of the
+            // two in the library are one more.
+            requireCall(interp, "App", 3 * (1999000 + 2000 * 120) + 2 * 2000);
+            requireCall(interp, "Wide", 2 * (1999000 + 2000 * 120) + 2000);
+            const auto vm = interp.getVM();
+            if (!vm->isJitEnabled()) return;
+            for (const auto& [id, profile] : vm->getOSRManager()->getLoopProfiler().getProfiles())
+                require(!profile.osrFailed, "a loop failed to compile: " +
+                        std::string(vm::jit::osrBailoutReasonName(profile.bailoutReason)));
         }
     }
 
@@ -210,6 +269,15 @@ namespace tests::testSuite
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
         }
+        for (const auto& shape : kManyOperands)
+        {
+            const std::string path = passPath + shape.file + ".mt";
+            addOutputVerificationTest("MYT-754 " + shape.name + " In Compiled Code", path);
+            addMtcRoundTripTest("MYT-754 " + shape.name + " In Compiled Code (.mtc)", path);
+            addInterpreterCallbackTest("MYT-754 Is Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
+        }
+        addInterpreterCallbackTest("MYT-754 More Than 16 Arguments (.mtcLib)", "", checkLibraryWithManyParameters);
         for (const auto& shape : kExceptions)
         {
             const std::string path = passPath + shape.file + ".mt";

@@ -182,15 +182,14 @@ namespace vm::jit
         // the jit_call_function dispatch overhead — concretely:
         //   - jitCodeCache lookupByIndex (we ARE the lookup target)
         //   - tryJitDispatchResolved's CallFrame push + std::vector grow
-        //   - JitContext nestedCtx{} zero-init (~256 bytes / 16 variant defaults)
+        //   - the JitContext of the callee
         //   - try/catch SEH frame setup
         // The dominant residual cost on recursive.mt's fib (~2.76M non-tail
         // recursive calls) is exactly that overhead, since fib's body is tiny.
         //
-        // Reuses the same JitContext: args are marshalled into ctx->callArgs
-        // by emitBoxCallArgs (mirrors the generic path), then ctx->args is
-        // pointed at &ctx->callArgs[0] for the duration of the nested invoke
-        // and restored afterwards. ctx->returnValue / ctx->hasReturnValue are
+        // Reuses the same JitContext: ctx->args is what emitCallArguments left
+        // in ctx->callArgs (as on the generic path) for the duration of the
+        // nested invoke and is restored afterwards. ctx->returnValue / ctx->hasReturnValue are
         // populated by the callee's RETURN_VALUE.
         //
         // Stack-overflow protection: inline cmp against
@@ -210,7 +209,7 @@ namespace vm::jit
             if (!calleeMeta) return false;
             if (argCount != calleeMeta->parameterCount) return false;
             if (s.currentCompilingFn.empty()) return false;
-            // MYT-211: cc.invoke and emitBoxCallArgs read stack memory.
+            // MYT-211: cc.invoke and emitCallArguments read stack memory.
             flushAllHints(s);
 
             if (!isSelfCall(s, *calleeMeta)) return false;
@@ -225,12 +224,9 @@ namespace vm::jit
 
             auto& cc = s.cc;
 
-            // Marshal args from operand stack → ctx->callArgs[0..argCount-1]
-            // and pop the operand-stack slot types. Same helper the generic
-            // path uses; both the direct invoke and the fallback consume
-            // callArgs.
-            emitBoxCallArgs(s, argCount);
-            emitPopAndDestroyArgs(s, argCount);
+            // As on the generic path; both the direct invoke and the fallback
+            // consume ctx->callArgs.
+            emitCallArguments(s, argCount);
 
             // Load vmPtr once; both the depth-guard and the inc/dec touch it.
             Gp vmPtr = cc.new_gp64();
@@ -259,15 +255,14 @@ namespace vm::jit
 
             // Save current ctx->args / argCount so the outer caller's view is
             // unchanged after the recursive call returns. The callee's
-            // prologue reads ctx->args once (emitArgumentUnboxing) and copies
-            // into its locals; we point at our own callArgs[] for that read.
+            // prologue reads ctx->args once (emitArgumentUnboxing).
             Gp savedArgs = cc.new_gp64();
             Gp savedArgCount = cc.new_gp64();
             cc.mov(savedArgs, Mem(s.ctxPtr, offsetof(JitContext, args)));
             cc.mov(savedArgCount, Mem(s.ctxPtr, offsetof(JitContext, argCount)));
 
             Gp callArgsPtr = cc.new_gp64();
-            cc.lea(callArgsPtr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
+            cc.mov(callArgsPtr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
             cc.mov(Mem(s.ctxPtr, offsetof(JitContext, args)), callArgsPtr);
             Gp argCountReg = cc.new_gp64();
             cc.mov(argCountReg, static_cast<int64_t>(argCount));
@@ -341,12 +336,6 @@ namespace vm::jit
         uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
 
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-
         // Phase 1: self-recursive tail-call optimization. Checked before
         // the inliner because self-recursion is rejected by the inliner
         // (InlineAnalysis.cpp:141-145 SELF_RECURSIVE), so TCO is the only
@@ -389,10 +378,7 @@ namespace vm::jit
             return true;
         }
 
-        // MYT-211: emitBoxCallArgs reads stackBase memory.
-        flushAllHints(s);
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
 
         Gp niReg = cc.new_gp64();
         cc.mov(niReg, static_cast<int64_t>(nameIndex));
@@ -442,12 +428,6 @@ namespace vm::jit
         uint32_t funcIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
 
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-
         const auto* calleeMeta = s.program.getFunctionByIndex(funcIndex);
 
         // Phase 1: self-recursive tail-call optimization. See emitCallOp
@@ -489,10 +469,7 @@ namespace vm::jit
             return true;
         }
 
-        // MYT-211: emitBoxCallArgs reads stackBase memory.
-        flushAllHints(s);
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
 
         Gp fiReg = cc.new_gp64();
         cc.mov(fiReg, static_cast<int64_t>(funcIndex));
