@@ -92,6 +92,13 @@ namespace vm::bytecode
         topLevelLocalNames = in.stringVector();
         topLevelLocalCount = topLevelLocalNames.size();
         sourceFilePath = in.string();
+        // MYT-757 (v23): each has the lengths of two strings and the hash.
+        libraries.resize(in.count(limits::MAX_MTCLIB_DEPENDENCIES, "libraries", 2 * sizeof(size_t) + sizeof(uint64_t)));
+        for (auto& library : libraries) {
+            library.name = in.string();
+            library.version = in.string();
+            library.sourceHash = in.primitive<uint64_t>();
+        }
     }
 
     void BytecodeProgram::readConstantPool(BytecodeReader& in) {

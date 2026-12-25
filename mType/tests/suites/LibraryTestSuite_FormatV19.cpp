@@ -390,12 +390,12 @@ namespace tests::testSuite
                 const std::string bytes = ss.str();
                 uint32_t written = 0;
                 std::memcpy(&written, bytes.data() + 4, sizeof(written));
-                // MYT-737, MYT-743: format v22 (MYT-482 moves to v23).
-                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 22,
-                        "the writer records version 22, got " + std::to_string(written));
+                // MYT-757: format v23 (MYT-482 moves to v24).
+                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 23,
+                        "the writer records version 23, got " + std::to_string(written));
 
                 auto load = [](std::istream& in) { BytecodeProgram::deserialize(in); };
-                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21}})
+                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21}, uint32_t{22}})
                 {
                     const std::string error = loadError(withVersion(bytes, 4, old), load);
                     require(error.find("recompile from source") != std::string::npos,
@@ -406,6 +406,22 @@ namespace tests::testSuite
                 require(newer.find("upgrade the interpreter") != std::string::npos,
                         "version " + std::to_string(next) + ": expected the upgrade message, got '" + newer + "'");
                 require(loadError(bytes, load).empty(), "the current version loads");
+            });
+
+        addCallbackTest("MYT-757 a .mtc keeps the libraries it was compiled with",
+            "",
+            [](ScriptAPI&) {
+                BytecodeProgram prog;
+                prog.emit(vm::bytecode::OpCode::RETURN);
+                prog.setLibraries({{"Basis", "1.0.0", 7}, {"@scope/cells", "", UINT64_MAX}});
+                std::stringstream ss;
+                prog.serialize(ss);
+                const BytecodeProgram loaded = BytecodeProgram::deserialize(ss);
+                const auto& libraries = loaded.getLibraries();
+                require(libraries.size() == 2 && libraries[0].name == "Basis" && libraries[0].version == "1.0.0" &&
+                            libraries[0].sourceHash == 7 && libraries[1].name == "@scope/cells" &&
+                            libraries[1].version.empty() && libraries[1].sourceHash == UINT64_MAX,
+                        "the libraries changed on the way through the file");
             });
 
         addCallbackTest("MYT-545 an .mtcLib with an older bytecode payload is rejected",

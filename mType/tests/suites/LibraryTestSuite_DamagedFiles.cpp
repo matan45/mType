@@ -138,6 +138,7 @@ print(text);
             library.imports.back().name = "Base";
             std::istringstream program(compiledSource());
             library.bytecodeProgram = BytecodeProgram::deserialize(program);
+            library.bytecodeProgram.setLibraries({{"base", "1.0.0", 98}, {"other", "2.1.0", 99}});
             std::ostringstream bytes;
             MtcLibSerializer::serialize(library, bytes);
             return bytes.str();
@@ -340,6 +341,8 @@ print(text);
                 });
                 requireRejected("a static initializer", "has no function 'g'",
                                 [](BytecodeProgram& p) { p.addStaticInitializerFunction("g"); });
+                requireRejected("the libraries", "it cannot have 2000 libraries",
+                                [](BytecodeProgram& p) { p.setLibraries(std::vector<vm::bytecode::LibraryReference>(2000)); });
                 requireRejected("the start", "starts after its last instruction",
                                 [](BytecodeProgram& p) { p.setEntryPoint(9); });
                 requireRejected("a constructor", "declaration of 'A::<init>' does not fit", [](BytecodeProgram& p) {

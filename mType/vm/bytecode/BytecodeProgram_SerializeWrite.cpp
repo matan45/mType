@@ -101,6 +101,12 @@ namespace vm::bytecode
         // Top-level local names enable debugger variable inspection.
         BytecodeIOHelper::writeStringVector(out, topLevelLocalNames);
         BytecodeIOHelper::writeString(out, sourceFilePath);
+        BytecodeIOHelper::writePrimitive(out, libraries.size());
+        for (const auto& library : libraries) {
+            BytecodeIOHelper::writeString(out, library.name);
+            BytecodeIOHelper::writeString(out, library.version);
+            BytecodeIOHelper::writePrimitive(out, library.sourceHash);
+        }
     }
 
     void BytecodeProgram::writeConstantPool(std::ostream& out) const {

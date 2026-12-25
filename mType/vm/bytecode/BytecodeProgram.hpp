@@ -17,6 +17,7 @@
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
 #include "LambdaInterfaceTable.hpp"
+#include "LibraryReference.hpp"
 #include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
 #include "../../value/ValueType.hpp"
@@ -532,6 +533,7 @@ namespace vm::bytecode
         size_t topLevelLocalCount = 0;
         std::vector<std::string> topLevelLocalNames;
         std::string sourceFilePath;
+        std::vector<LibraryReference> libraries;
 
         // One byte per instruction offset (plus one past the end), nonzero
         // where a fused superinstruction must not start or continue.
@@ -858,6 +860,10 @@ namespace vm::bytecode
 
         void setSourceFilePath(const std::string& path);
         const std::string& getSourceFilePath() const;
+
+        // The libraries it was compiled with, dependencies first (MYT-757).
+        void setLibraries(std::vector<LibraryReference> references) { libraries = std::move(references); }
+        const std::vector<LibraryReference>& getLibraries() const { return libraries; }
 
         void registerClass(const ClassMetadata& classMeta);
         const std::vector<ClassMetadata>& getClasses() const;
