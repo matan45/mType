@@ -19,21 +19,15 @@ namespace vm::compiler::overload
         const Bindings& bindings, const TypeParameterNames& typeParameters,
         const ast::SourceLocation& location) const
     {
-        std::vector<const Constructor*> candidates;
-        for (const auto& constructor : classDef.getConstructors())
-        {
-            if (constructor->getParameterCount() == arguments.size())
-            {
-                candidates.push_back(constructor.get());
-            }
-        }
+        const auto candidates = ConstructorRanking::withParameterCount(classDef, arguments.size());
         const auto usable = accepting(candidates, classDef.getName(), arguments, bindings, typeParameters, location);
         if (usable.size() < 2)
         {
             return usable.empty() ? nullptr : usable.front();
         }
 
-        const auto best = bestOf(usable, arguments, bindings, typeParameters);
+        const auto best = ConstructorRanking(*ctx.env, bindings, typeParameters)
+                              .bestOf(usable, ctx.typeInference.inferArgumentParameterTypes(arguments));
         if (best.empty())
         {
             throw errors::NoMatchingOverloadException(classDef.getName(), signatures(usable), argumentNames(arguments),
@@ -82,57 +76,6 @@ namespace vm::compiler::overload
             std::rethrow_exception(mismatch);  // names the parameter and both types
         }
         return usable;
-    }
-
-    std::vector<ConstructorSelector::Ranked> ConstructorSelector::bestOf(
-        const std::vector<const Constructor*>& usable, const Arguments& arguments, const Bindings& bindings,
-        const TypeParameterNames& typeParameters) const
-    {
-        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        std::vector<Ranked> best;
-        for (const auto* constructor : usable)
-        {
-            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
-            if (!ranked.takesLambdas)
-            {
-                continue;
-            }
-            if (best.empty() || ranked.match.isBetterThan(best.front().match))
-            {
-                best.assign(1, std::move(ranked));
-            }
-            else if (!best.front().match.isBetterThan(ranked.match))
-            {
-                best.push_back(std::move(ranked));
-            }
-        }
-        return best;
-    }
-
-    ConstructorSelector::Ranked ConstructorSelector::rank(const Constructor& constructor,
-                                                          const std::vector<value::ParameterType>& argumentTypes,
-                                                          const Bindings& bindings,
-                                                          const TypeParameterNames& typeParameters) const
-    {
-        Ranked ranked{&constructor, {}, true, true};
-        for (size_t i = 0; i < argumentTypes.size(); ++i)
-        {
-            const auto parameter =
-                OverloadResolver::boundParameter(constructor.getParametersWithTypes()[i].second, bindings);
-            auto conversion = OverloadResolver::analyzeParameterConversion(
-                argumentTypes[i], parameter, *ctx.env, &typeParameters);
-            if (!conversion.isValid())
-            {
-                // The checks above accepted it, so it only ranks last; but
-                // they accept a lambda for any type (MYT-744).
-                conversion = ParameterConversion(ConversionType::GENERIC_PARAMETER, 0);
-                ranked.complete = false;
-                ranked.takesLambdas = ranked.takesLambdas && !argumentTypes[i].lambdaParameterCount;
-            }
-            ranked.match.conversions.push_back(conversion);
-        }
-        ranked.match.calculateScore();
-        return ranked;
     }
 
     std::vector<std::string> ConstructorSelector::argumentNames(const Arguments& arguments) const

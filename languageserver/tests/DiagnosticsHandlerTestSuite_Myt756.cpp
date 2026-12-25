@@ -1,7 +1,7 @@
 // MYT-756 — operands an operator does not take, conditions that are no bool,
 // indexing what is no array and case labels that can never match
-// (OperandAnalyzer), with the compiler's texts. Registered into
-// DiagnosticsHandlerTestSuite.
+// (OperandAnalyzer), and calls the compiler refuses (CallAnalyzer), with the
+// compiler's texts. Registered into DiagnosticsHandlerTestSuite.
 
 #include "DiagnosticsHandlerTestSuite.hpp"
 
@@ -43,7 +43,8 @@ void requireOperandErrors(const std::string& source, const std::string& expected
 bool isOperandError(const std::string& message) {
     for (const char* start : {"Invalid operation: cannot apply", "Cannot apply '", "The operand of '", "An operand of '",
                               "Switch case value of type", "Match case value of type", "The condition of '",
-                              "Cannot index a value"}) {
+                              "Cannot index a value", "Cannot access private constructor",
+                              "Cannot access protected constructor", "'this(...)' never ends"}) {
         if (message.rfind(start, 0) == 0) return true;
     }
     return false;
@@ -282,6 +283,65 @@ void registerElementTests(LspTestHarness& harness) {
     });
 }
 
+void registerConstructorCallTests(LspTestHarness& harness) {
+
+    const std::string BASE = "class Base { public constructor(string s) { } private constructor(int n) { }\n"
+                             "             protected constructor(bool a, bool b) { }\n"
+                             "    public static function of(): Base { return new Base(1); } }\n";
+
+    harness.addTest("MYT-751 a constructor that may not be called there is reported", [BASE]() {
+        const std::string hidden = "Cannot access private constructor 'Base constructor' of class 'Base' from ";
+        requireOperandErrors(BASE +
+            "class Kid extends Base { public constructor() : super(5) { } }\n"
+            "Base a = new Base(5);\n"
+            "class Other { public function m(): Base { return new Base(2 + 3); } }\n"
+            "Base b = new Base(true, false);\n",
+            "4:49: " + hidden + "class 'Kid'\n"
+            "5:21: " + hidden + "global scope\n"
+            "6:65: " + hidden + "class 'Other'\n"
+            "7:31: Cannot access protected constructor 'Base constructor' of class 'Base' from global scope\n");
+    });
+
+    harness.addTest("MYT-751 a constructor that may be called, or is not certain, is silent", [BASE]() {
+        requireOperandErrors(BASE +
+            "function <T> same(T t): T { return t; }\n"
+            "class Kid extends Base {\n"
+            "    public constructor() : super(\"s\") { }\n"
+            "    public constructor(int n) : super(true, false) { }\n"
+            "    public function m(): Base { return new Base(true, true); }\n"
+            "}\n"
+            "class Grandkid extends Kid { public function m(): Base { return new Base(true, false); } }\n"
+            "class Bag<T> { protected constructor(T item) { } }\n"
+            "class Sack extends Bag<int[]> { public constructor() : super([1]) { }\n"
+            "    public function m(): Bag<int[]> { return new Bag<int[]>([2]); } }\n"
+            "Base a = new Base(\"s\");\n"
+            "Base b = new Base(same(\"s\"));\n",
+            "");
+    });
+
+    harness.addTest("MYT-751 a generated builder that may not call the constructor is reported at @Builder", []() {
+        requireOperandErrors(
+            "// built\n"
+            "@Builder\n"
+            "class Part { public int z; private constructor(int z) { this.z = z; } }\n",
+            "2:2: Cannot access private constructor 'Part constructor' of class 'Part' from class 'PartBuilder'\n");
+    });
+
+    harness.addTest("MYT-751 this(...) that comes back to where it started is reported", []() {
+        const std::string circle = "'this(...)' never ends: this constructor of '";
+        requireOperandErrors(
+            "class Kid { public constructor(int n) { this(true); }\n"
+            "            public constructor(bool b) { this(5); }\n"
+            "            public constructor(string s) { this(1); } }\n"
+            "class Self { public constructor(int n) { this(n + 1); } }\n"
+            "class Good<T> { public constructor(int n) { this(true); }\n"
+            "                public constructor(bool b) { this(\"s\"); }\n"
+            "                public constructor(string s) { } }\n",
+            "2:42: " + circle + "Kid' calls itself\n"
+            "4:42: " + circle + "Self' calls itself\n");
+    });
+}
+
 void registerCaseLabelTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a case label that can never match is reported", []() {
@@ -343,6 +403,7 @@ void registerMyt756DiagnosticsTests(LspTestHarness& harness) {
     registerElementTests(harness);
     registerCaseLabelTests(harness);
     registerUncertainOperandTests(harness);
+    registerConstructorCallTests(harness);
 
     harness.addTest("MYT-756 no operand of a program that compiles is reported", []() {
         std::size_t files = 0;

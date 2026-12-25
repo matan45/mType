@@ -1,4 +1,5 @@
 #include "AccessValidator.hpp"
+#include "../../../ast/AccessRule.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
 
 namespace vm::runtime::validation
@@ -61,17 +62,8 @@ namespace vm::runtime::validation
     {
         if (!isAccessAllowed(accessModifier, context))
         {
-            std::string callingContext = context.callingClassName.empty() ?
-                "global scope" : context.callingClassName;
-
-            throw errors::AccessViolationException(
-                className + " constructor",
-                "constructor",
-                accessModifier,
-                context.targetClassName,
-                callingContext,
-                context.errorLocation()
-            );
+            throw errors::AccessViolationException::ofConstructor(className, accessModifier,
+                                                                  context.callingClassName, context.errorLocation());
         }
     }
 
@@ -88,25 +80,6 @@ namespace vm::runtime::validation
         const AccessContext& context
     )
     {
-        // Fast path: PUBLIC is always accessible
-        if (modifier == ast::AccessModifier::PUBLIC)
-        {
-            return true;
-        }
-
-        // PRIVATE: Only accessible from same class
-        if (modifier == ast::AccessModifier::PRIVATE)
-        {
-            return context.isSameClass;
-        }
-
-        // PROTECTED: Accessible from same class or subclasses
-        if (modifier == ast::AccessModifier::PROTECTED)
-        {
-            return context.isSameClass || context.isSubclass;
-        }
-
-        // Default: deny access
-        return false;
+        return ast::isAccessAllowed(modifier, context.isSameClass, context.isSubclass);
     }
 }

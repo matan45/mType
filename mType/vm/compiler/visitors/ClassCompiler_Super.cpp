@@ -4,6 +4,7 @@
 #include "ImplicitReceiverCall.hpp"
 #include "../overload/ConstructorSelector.hpp"
 #include "../registration/MemberLinkName.hpp"
+#include "../types/ConstructorAccess.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "../types/DeclaredParent.hpp"
 #include "../types/NullFactKey.hpp"
@@ -46,7 +47,8 @@ namespace vm::compiler::visitors
             constructor = selectConstructor(*target, arguments, bindings, node->getLocation());
             if (constructor)
             {
-                validateConstructorAccess(target->getName(), *constructor, node->getLocation());
+                types::ConstructorAccess::require(*ctx.env, target->getName(), *constructor, currentClassName,
+                                                  node->getLocation());
             }
         }
         emitConstructorArguments(arguments, target.get(), constructor, bindings);
@@ -58,25 +60,6 @@ namespace vm::compiler::visitors
         // MYT-738: a constructor returns `this`, which nobody reads here.
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
         return constructor;
-    }
-
-    void ClassCompiler::requireThisCallEnds(const runtimeTypes::klass::ConstructorDefinition& target,
-                                            const std::string& className, const ast::SourceLocation& location)
-    {
-        const std::string& start = ctx.functionFrameManager.currentFrame().functionName;
-        const std::string first = registration::MemberLinkName::constructor(target.getParametersWithTypes(), className);
-        for (std::string called = first; called != start;)
-        {
-            const auto next = thisCallTargets.find(called);
-            if (next == thisCallTargets.end())
-            {
-                thisCallTargets[start] = first;
-                return;
-            }
-            called = next->second;
-        }
-        throw errors::TypeException("'this(...)' never ends: this constructor of '" + className + "' calls itself",
-                                    location);
     }
 
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
@@ -93,7 +76,12 @@ namespace vm::compiler::visitors
         const auto* called = emitConstructorDelegation(
             bytecode::OpCode::THIS_CONSTRUCTOR, node, node->getArguments(),
             className.empty() ? nullptr : ctx.env->findClass(className), className);
-        if (called) requireThisCallEnds(*called, className, node->getLocation());
+        if (called)
+        {
+            thisCalls.add(ctx.functionFrameManager.currentFrame().functionName,
+                          registration::MemberLinkName::constructor(called->getParametersWithTypes(), className),
+                          className, node->getLocation());
+        }
         return std::monostate{};
     }
 

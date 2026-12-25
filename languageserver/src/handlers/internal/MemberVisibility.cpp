@@ -2,6 +2,7 @@
 
 #include "../../analysis/TypeHierarchy.hpp"
 
+#include "../../../../mType/ast/AccessRule.hpp"
 #include "../../../../mType/environment/registry/ClassDefinition.hpp"
 
 namespace mtype::lsp::internal
@@ -22,14 +23,7 @@ namespace mtype::lsp::internal
     bool isAccessible(ast::AccessModifier access, const std::string& owner,
                       const AccessContext& context)
     {
-        switch (access) {
-            case ast::AccessModifier::PUBLIC:
-                return true;
-            case ast::AccessModifier::PROTECTED:
-                return context.lineage.count(owner) > 0;
-            case ast::AccessModifier::PRIVATE:
-            default:
-                return !context.enclosingClass.empty() && context.enclosingClass == owner;
-        }
+        const bool isSameClass = !context.enclosingClass.empty() && context.enclosingClass == owner;
+        return ast::isAccessAllowed(access, isSameClass, context.lineage.count(owner) > 0);
     }
 }

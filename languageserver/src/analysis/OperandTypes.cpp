@@ -3,6 +3,7 @@
 #include "CompletionScope.hpp"
 #include "DeclaredTypes.hpp"
 #include "OperationTypes.hpp"
+#include "TypeHierarchy.hpp"
 #include "TypeNames.hpp"
 #include "../DocumentManager.hpp"
 
@@ -11,7 +12,9 @@
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/utils/InterfaceShape.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
+#include "../../../mType/vm/compiler/types/ConditionalType.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace mtype::lsp::analysis
@@ -22,7 +25,8 @@ namespace mtype::lsp::analysis
 
     OperandTypes::OperandTypes(const Document& doc, const TypeHierarchy& hierarchy, const Names& importedNames,
                                const CompletionScope& scope)
-        : importedNames_(importedNames),
+        : hierarchy_(hierarchy),
+          importedNames_(importedNames),
           scope_(scope),
           resolver_(doc.environment, &doc.ast, 0, 0, &scope_),
           choice_(*doc.environment, resolver_),
@@ -80,6 +84,28 @@ namespace mtype::lsp::analysis
     {
         const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(expression)));
         return typeParameterBounds(name, scope_.enclosingCallable, scope_.enclosingClass).has_value();
+    }
+
+    std::optional<std::vector<ParameterType>> OperandTypes::ofArguments(
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
+    {
+        std::vector<ParameterType> types;
+        for (const auto& argument : arguments) {
+            const ParameterType type = typeOf(argument.get());
+            if (type.basicType == ValueType::VOID || isOfTypeParameter(argument.get())) return std::nullopt;
+            types.push_back(type);
+        }
+        return types;
+    }
+
+    bool OperandTypes::isSameHere(const std::string& typeName,
+                                  const std::unordered_set<std::string>& typeParameters) const
+    {
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(typeName);
+        return std::all_of(names.begin(), names.end(), [&](const std::string& name) {
+            return typeParameters.contains(name) || vm::compiler::types::ConditionalType::isPrimitive(name) ||
+                   (!importedNames_.contains(name) && hierarchy_.isKnownType(name));
+        });
     }
 
     ParameterType OperandTypes::named(ParameterType type) const
