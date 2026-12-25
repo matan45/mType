@@ -259,6 +259,7 @@ std::string libraryError(const std::string& project, const std::string& source) 
     if (!project.empty()) dir.createFile("app.mtproj", project);
     dir.createFile("src/main.mt", source);
     DocumentManager docMgr;
+    docMgr.setProjectConfig(std::make_shared<ProjectConfigProvider>());
     std::string found;
     for (const auto& diagnostic : openAndParse(docMgr, dir, "src/main.mt", source).diagnostics) {
         found += std::string(diagnostic.code->id) + " " + std::to_string(diagnostic.primarySpan.start.getLine()) + ":" +
@@ -280,6 +281,10 @@ void registerLibraryImportTests(LspTestHarness& harness) {
                "MT-E6002 2:Cannot import library 'Cell': it is not a <Package> of project 'app'\n");
         expect(libraryError("", "import lib \"Cells\";\n"),
                "MT-E6002 1:Cannot import library 'Cells': no project above the script lists it as a <Package>\n");
+        expect(libraryError("<Project Name=\"app\"><!-- <Package Name=\"Cells\" Version=\"1.0.0\" /> --></Project>\n",
+                            "import lib \"Cells\";\n"),
+               "MT-E6002 1:Cannot import library 'Cells': it is not a <Package> of project 'app'\n");
+        expect(libraryError("<Projekt Name=\"app\"></Projekt>", "import lib \"Cells\";\n"), "");  // broken: not known
     });
 }
 

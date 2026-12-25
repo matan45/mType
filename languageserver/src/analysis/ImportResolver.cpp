@@ -256,7 +256,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         reportMissingProxyLibrary(*doc, docPath, visited, summary);
         reportDuplicateTypes(*doc, docPath, visited, summary);
         reportDuplicateFunctions(*doc, docPath, visited, summary);
-        reportUnknownLibrary(*doc, docPath, summary);
+        reportUnknownLibrary(*doc, summary);
         reportCircularImport(*doc, docPath, summary);
     }
     summary.files = std::move(visited);

@@ -67,9 +67,7 @@ namespace project
     std::unique_ptr<ProjectConfig> ProjectConfigParser::parse(const std::string& mtprojPath)
     {
         lexer::FileReader reader;
-        std::string content = reader.readFile(mtprojPath);
-
-        auto config = std::make_unique<ProjectConfig>();
+        auto config = parseText(reader.readFile(mtprojPath), mtprojPath);
 
         std::filesystem::path projPath(mtprojPath);
         std::filesystem::path projectRoot = projPath.parent_path();
@@ -79,7 +77,16 @@ namespace project
         }
         config->projectRoot = std::filesystem::canonical(projectRoot).string();
 
-        auto root = xmlParser.parse(content);
+        resolveSourceFiles(*config);
+        validateConfig(*config);
+
+        return config;
+    }
+
+    std::unique_ptr<ProjectConfig> ProjectConfigParser::parseText(const std::string& content,
+                                                                  const std::string& mtprojPath)
+    {
+        const auto root = xmlParser.parse(content);
 
         if (root.tagName != "Project")
         {
@@ -87,10 +94,8 @@ namespace project
         }
 
         requireNames(root, mtprojPath);
+        auto config = std::make_unique<ProjectConfig>();
         populateConfig(root, *config);
-        resolveSourceFiles(*config);
-        validateConfig(*config);
-
         return config;
     }
 

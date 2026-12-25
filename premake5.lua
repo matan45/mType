@@ -731,6 +731,13 @@ project "mtype-language-server-lib"
       "mType/validation/builtins/BuiltInAnnotations.cpp",
       "mType/project/mtclib/MtcPathResolver.cpp",
 
+      -- MYT-756: the .mtproj, read as the compiler reads it.
+      "mType/project/ProjectConfigParser.cpp",
+      "mType/project/ProjectNames.cpp",
+      "mType/project/GlobMatcher.cpp",
+      "mType/project/XmlParser.cpp",
+      "mType/project/XmlEntityCodec.cpp",
+
       -- Lombok synthesis pass + its minimal optimizer scaffolding. The LSP
       -- runs this single pass on the parsed AST (DocumentManager) so the
       -- members it generates surface in completion/hover/definition. These

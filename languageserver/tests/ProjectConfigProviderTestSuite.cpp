@@ -6,7 +6,7 @@ namespace mtype::lsp::test {
 
 void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
 
-    // .mtproj is XML-based with <SearchPath> and <Alias> elements.
+    // .mtproj is XML-based with <SearchPath> and <Alias> elements in <Imports>.
     // configFor gives the rules of the nearest .mtproj upwards from a file.
     // resolveImport uses a 5-step fallback: alias → absolute → baseDir → projectRoot → searchPaths.
 
@@ -29,8 +29,10 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         TempDir tmpDir;
         tmpDir.createFile(".mtproj",
             "<Project>\n"
-            "  <SearchPath>./src</SearchPath>\n"
-            "  <SearchPath>./lib</SearchPath>\n"
+            "  <Imports>\n"
+            "    <SearchPath>./src</SearchPath>\n"
+            "    <SearchPath>./lib</SearchPath>\n"
+            "  </Imports>\n"
             "</Project>\n");
         tmpDir.createFile("src/main.mt", "class Main {}");
 
@@ -92,7 +94,7 @@ void ProjectConfigProviderTestSuite::registerTests(LspTestHarness& harness) {
         tmpDir.createFile("override/Foo.mt", "class Foo {}");
         tmpDir.createFile(".mtproj",
             "<Project>\n"
-            "  <Alias Name=\"@somelib\" Path=\"./override\" />\n"
+            "  <Imports><Alias Name=\"@somelib\" Path=\"./override\" /></Imports>\n"
             "</Project>\n");
         tmpDir.createFile("mt_modules/@somelib/mtpkg.json",
             "{\"name\":\"somelib\",\"version\":\"0.0.1\",\"source\":\"src\"}\n");
