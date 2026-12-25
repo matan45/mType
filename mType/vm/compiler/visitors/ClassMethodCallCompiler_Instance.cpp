@@ -1,6 +1,7 @@
 #include "ClassCompiler.hpp"
 #include "GenericScopeHelper.hpp"
 #include "InstanceCallee.hpp"
+#include "KeptArguments.hpp"
 #include "ObjectEqualsArgument.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
@@ -35,6 +36,37 @@ namespace vm::compiler::visitors
                                             node.getLocation());
             }
         }
+
+        void compileReceiver(CompilerContext& ctx, const ast::MethodCallNode& node, const CallReceiver* valueReceiver)
+        {
+            if (valueReceiver)
+            {
+                valueReceiver->emit();
+                return;
+            }
+            // MYT-602: the expected type of the whole expression is not the
+            // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
+            // hide it so return-context inference doesn't see it.
+            ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
+            node.getObject()->accept(ctx.visitor);
+            ctx.popExpectedTypeContext();
+        }
+
+        // The arguments are on the stack and may have changed the receiver:
+        // reads it now, and puts it below them.
+        void readReceiverBelowArguments(CompilerContext& ctx, ast::MethodCallNode& node,
+                                        const CallReceiver& valueReceiver)
+        {
+            const KeptArguments kept(ctx, node.getArgumentCount(), &node);
+            // What `?.` tested for null.
+            const size_t tested = node.getIsSafe() ? valueReceiver.depth : 0;
+            for (size_t i = 0; i < tested; ++i)
+            {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::POP, &node);
+            }
+            valueReceiver.emit();
+            kept.load();
+        }
     }
 
     std::string ClassCompiler::instanceReceiverType(const ast::MethodCallNode& node) const
@@ -51,8 +83,10 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
     {
         // MYT-631: see compileInstanceCallWithWriteBack.
-        const bool receiverOnStack = ctx.receiverOnStackCall == node;
-        ctx.receiverOnStackCall = nullptr;
+        const CallReceiver* valueReceiver =
+            ctx.callReceiver && ctx.callReceiver->call == node ? ctx.callReceiver : nullptr;
+        ctx.callReceiver = nullptr;
+        const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
@@ -63,14 +97,10 @@ namespace vm::compiler::visitors
         ctx.pushGenericTypeBindings(callee.bindings());
         validateInstanceCall(node, receiverType, callee);
 
-        // MYT-602: the expected type of the whole expression is not the
-        // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
-        // hide it so return-context inference doesn't see it.
-        if (!receiverOnStack)
+        // `?.` needs the receiver first in any case: null skips the arguments.
+        if (!lateReceiver || node->getIsSafe())
         {
-            ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
-            node->getObject()->accept(ctx.visitor);
-            ctx.popExpectedTypeContext();
+            compileReceiver(ctx, *node, valueReceiver);
         }
 
         // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
@@ -84,7 +114,11 @@ namespace vm::compiler::visitors
 
         TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameterTypes(), !callee.isNative());
         ctx.popGenericTypeBindings();
-        emitInstanceCall(node, callee, callName);
+        if (lateReceiver)
+        {
+            readReceiverBelowArguments(ctx, *node, *valueReceiver);
+        }
+        emitInstanceCall(node, callee, callName, lateReceiver);
 
         if (node->getIsSafe())
         {
@@ -132,7 +166,7 @@ namespace vm::compiler::visitors
     }
 
     void ClassCompiler::emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee,
-                                         const std::string& callName)
+                                         const std::string& callName, bool receiverMayBeNull)
     {
         const std::string& methodName = node->getMethodName();
         const std::string& receiverClass = callee.receiverClass();
@@ -164,6 +198,9 @@ namespace vm::compiler::visitors
         }
         const uint64_t methodNameIndex = ctx.program.getConstantPool().addString(callName);
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD, methodNameIndex, argCount, node);
-        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        if (!receiverMayBeNull)
+        {
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        }
     }
 }

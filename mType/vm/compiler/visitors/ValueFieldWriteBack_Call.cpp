@@ -1,17 +1,15 @@
 #include "ValueFieldWriteBack.hpp"
-#include "FieldAccessEmitter.hpp"
-#include <cstddef>
-#include <cstdint>
+#include <algorithm>
 #include <optional>
 #include <string>
 #include "CompilerContext.hpp"
-#include "IntOperand.hpp"
 #include "TemporaryLocal.hpp"
+#include "../analysis/EffectScan.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
@@ -71,6 +69,13 @@ namespace vm::compiler::visitors
             }
             target = member->getObject();
         }
+        if (auto* field = dynamic_cast<ast::SuperMemberAccessNode*>(target))
+        {
+            const auto current = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+            const auto parent = current ? current->getParentClass() : nullptr;
+            const auto definition = parent ? parent->getFieldInHierarchy(field->getMemberName()) : nullptr;
+            return definition && definition->isFinal() ? "final field '" + field->getMemberName() + "'" : "";
+        }
         auto* variable = dynamic_cast<ast::VariableNode*>(target);
         if (!variable)
         {
@@ -116,27 +121,55 @@ namespace vm::compiler::visitors
         return fieldDef && fieldDef->isFinal();
     }
 
-    bool ValueFieldWriteBack::storable(ast::ASTNode* target) const
+    bool ValueFieldWriteBack::mayChangeState(ast::ASTNode* expression) const
     {
-        if (auto* variable = dynamic_cast<ast::VariableNode*>(target))
-        {
-            return variable->getName() != "this";
-        }
-        if (auto* member = dynamic_cast<ast::MemberAccessNode*>(target))
-        {
-            if (member->getIsStaticAccess() || member->getIsSafe())
-            {
-                return false;
-            }
-            // A field of a value object is stored by replacing that object.
-            return !isValueObject(member->getObject()) || storable(member->getObject());
-        }
-        // An element of something known to be an array (ARRAY_SET stores it).
-        auto* element = dynamic_cast<ast::IndexAccessNode*>(target);
-        return element && ::types::TypeConversionUtils::hasArraySuffix(typeNameOf(element->getCollection()));
+        const auto valueClassOfType = [this](const std::string& typeName) {
+            return ctx.env->findClass(valueClassNamed(ctx, typeName));
+        };
+        return analysis::EffectScan(ctx.typeInference, valueClassOfType).mayChangeState(expression);
     }
 
-    void ValueFieldWriteBack::emitCall(ast::MethodCallNode* call, const Emit& emitCallOnReceiver)
+    bool ValueFieldWriteBack::argumentsMayChange(ast::MethodCallNode* call) const
+    {
+        const auto& arguments = call->getArguments();
+        if (std::none_of(arguments.begin(), arguments.end(),
+                         [this](const auto& argument) { return mayChangeState(argument.get()); }))
+        {
+            return false;
+        }
+        // Other code does not reach a local that no lambda captured: only a
+        // store in the arguments changes it.
+        ast::ASTNode* root = call->getObject();
+        while (auto* member = dynamic_cast<ast::MemberAccessNode*>(root))
+        {
+            if (!isValueObject(member->getObject())) return true;
+            root = member->getObject();
+        }
+        auto* variable = dynamic_cast<ast::VariableNode*>(root);
+        const auto* local = variable ? ctx.variableTracker.findVisibleLocal(variable->getName(), frameStart()) : nullptr;
+        if (!local || local->isCaptured || isCapturedHere(local->name))
+        {
+            return true;
+        }
+        const std::string valueClass = valueClassOf(root);
+        return std::any_of(arguments.begin(), arguments.end(), [&](const auto& argument) {
+            return analysis::EffectScan::mayStoreTo(argument.get(), local->name, valueClass, *ctx.env);
+        });
+    }
+
+    bool ValueFieldWriteBack::isCapturedHere(const std::string& name) const
+    {
+        if (!ctx.functionFrameManager.isInFunction()) return false;
+        const auto& captured = ctx.functionFrameManager.currentFrame().capturedVariableNames;
+        return std::find(captured.begin(), captured.end(), name) != captured.end();
+    }
+
+    bool ValueFieldWriteBack::readsReceiverLate(ast::MethodCallNode* call) const
+    {
+        return isValueObject(call->getObject()) && storable(call->getObject()) && argumentsMayChange(call);
+    }
+
+    void ValueFieldWriteBack::emitCall(ast::MethodCallNode* call, const Emit& compileCall)
     {
         // A result somebody reads waits in a compiler temporary while the
         // receiver is stored back.
@@ -145,28 +178,29 @@ namespace vm::compiler::visitors
         {
             result.emplace(ctx, "$call_result", call);
         }
-
-        const bool left = emitReplace(call->getObject(), [&] {
-            // value object -> instance; one copy is the call's receiver, the
-            // other is turned back into a value object after the call.
+        ast::ASTNode* target = call->getObject();
+        readsLate = argumentsMayChange(call);
+        emitBase(target, call);
+        // value object -> instance; one copy is the call's receiver, the
+        // other is turned back into a value object after the call.
+        const CallReceiver receiver{call, [&] {
+            emitRead(target, call);
             ctx.emitter.emitWithLocation(bytecode::OpCode::VALUE_TO_OBJECT, call);
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, call);
-            emitCallOnReceiver();
-            if (result)
-            {
-                result->store();
-            }
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, call);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, call);
-        }, call);
+        }, readDepth(target) + 1, readsLate};
+        ctx.callReceiver = &receiver;
+        compileCall();
+        if (result)
+        {
+            result->store();
+        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, call);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, call);
+        // A call statement leaves one value: what the store keeps stands in
+        // for the result.
+        const bool left = emitStore(target, call, !result);
         if (!result)
         {
-            // A call statement leaves one value: what the store left stands
-            // in for the result (an array store leaves nothing).
-            if (!left)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, call);
-            }
             return;
         }
         if (left)
@@ -176,72 +210,26 @@ namespace vm::compiler::visitors
         result->load();
     }
 
-    void ValueFieldWriteBack::emitReplaceElement(ast::IndexAccessNode* element, const Emit& emitChanged,
-                                                 ast::ASTNode* site)
+    void ValueFieldWriteBack::emitCallOnLateReceiver(ast::MethodCallNode* call, const Emit& compileCall)
     {
-        const TemporaryLocal array(ctx, "$call_array", site);
-        const TemporaryLocal index(ctx, "$call_index", site);
-        const TemporaryLocal changed(ctx, "$call_element", site);
-
-        // A local store leaves what it stored: array and index stay on the
-        // stack for the read.
-        element->getCollection()->accept(ctx.visitor);
-        array.store();
-        IntOperand::compile(ctx, element->getIndex(), "Array index");
-        index.store();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, site);
-        emitChanged();
-        changed.store();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, site);
-        array.load();
-        index.load();
-        changed.load();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, site);
-    }
-
-    bool ValueFieldWriteBack::emitReplace(ast::ASTNode* target, const Emit& emitChanged, ast::ASTNode* site)
-    {
-        if (auto* variable = dynamic_cast<ast::VariableNode*>(target))
+        ast::ASTNode* target = call->getObject();
+        std::optional<TemporaryLocal> result;
+        if (hasBaseObject(target))
         {
-            const std::string& name = variable->getName();
-            if (ctx.variableTracker.resolveLocal(name, frameStart()) == SIZE_MAX && isInstanceFieldOfCurrentClass(name))
-            {
-                // A bare field name is `this.name`.
-                const size_t thisSlot = ctx.variableTracker.resolveLocal("this", frameStart());
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), site);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(name, site, ctx.currentClassNode->getClassName());
-                emitChanged();
-                emitSetField(name, site, ctx.currentClassNode->getClassName());
-                return true;
-            }
-            variable->accept(ctx.visitor);
-            emitChanged();
-            emitStoreBack(name, site, true);
-            return true;
+            result.emplace(ctx, "$call_result", call);
         }
-        if (auto* member = dynamic_cast<ast::MemberAccessNode*>(target))
+        readsLate = true;
+        emitBase(target, call);
+        const CallReceiver receiver{call, [&] { emitCurrentValue(target, call); }, 1, true};
+        ctx.callReceiver = &receiver;
+        compileCall();
+        releaseBase();
+        if (result)
         {
-            const std::string field = member->getMemberName();
-            const std::string holderType = FieldAccessEmitter(ctx).receiverType(member->getObject());
-            const Emit changeField = [&] {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(field, site, holderType);
-                emitChanged();
-                emitSetField(field, site, holderType);
-            };
-            if (isValueObject(member->getObject()))
-            {
-                // The object holding the field is a value object too: its
-                // changed copy goes back where it came from.
-                return emitReplace(member->getObject(), changeField, site);
-            }
-            member->getObject()->accept(ctx.visitor);
-            changeField();
-            return true;
+            // The object the receiver was reached through is below the result.
+            result->keep();
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, call);
+            result->load();
         }
-        // An array store leaves nothing.
-        emitReplaceElement(dynamic_cast<ast::IndexAccessNode*>(target), emitChanged, site);
-        return false;
     }
 }

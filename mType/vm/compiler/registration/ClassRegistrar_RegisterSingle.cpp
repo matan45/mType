@@ -2,6 +2,7 @@
 #include "AnnotationRetention.hpp"
 #include "MemberLinkName.hpp"
 #include "../../MethodSignature.hpp"
+#include "../analysis/ComputingMembers.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -109,6 +110,9 @@ namespace vm::compiler::registration
         registerSingleClassConstructors(classNode, classDef);
         registerSingleClassMethods(classNode, className, classDef);
         registerSingleClassFields(classNode, classDef);
+        if (classNode->isValueClass()) {
+            analysis::ComputingMembers::mark(*classNode, *classDef, *environment);
+        }
 
         const auto classMetadata = extractClassMetadata(classNode);
         classDef->setOrigin(originOf(*classNode, classMetadata));  // MYT-556

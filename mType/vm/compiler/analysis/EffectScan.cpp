@@ -1,6 +1,10 @@
 #include "EffectScan.hpp"
 
+#include <utility>
 #include "AstChildren.hpp"
+#include "ComputingMembers.hpp"
+#include "ValuePath.hpp"
+#include "ValueThisMutation.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -44,8 +48,8 @@ namespace vm::compiler::analysis
         }
     }
 
-    EffectScan::EffectScan(const types::TypeInferenceEngine& inference)
-        : typeInference(inference)
+    EffectScan::EffectScan(const types::TypeInferenceEngine& inference, ValueClassOf valueClassOf)
+        : typeInference(inference), valueClassOf(std::move(valueClassOf))
     {
     }
 
@@ -55,7 +59,7 @@ namespace vm::compiler::analysis
         {
             return false;
         }
-        if (stores(expression) || runsOtherCode(expression) ||
+        if (stores(expression) || (runsOtherCode(expression) && !onlyComputes(expression)) ||
             callsToString(dynamic_cast<BinaryOpNode*>(expression)))
         {
             return true;
@@ -65,6 +69,52 @@ namespace vm::compiler::analysis
             found = found || mayChangeState(child);
         });
         return found || !known;
+    }
+
+    bool EffectScan::mayStoreTo(ast::ASTNode* expression, const std::string& variable, const std::string& valueClass,
+                                const environment::Environment& environment)
+    {
+        if (!expression)
+        {
+            return false;
+        }
+        const auto startsAtVariable = [&](ASTNode* target) { return ValuePath::of(target).root == variable; };
+        const auto* assignment = dynamic_cast<AssignmentNode*>(expression);
+        const auto* member = dynamic_cast<MemberAssignmentNode*>(expression);
+        const auto* unary = dynamic_cast<UnaryOpNode*>(expression);
+        if ((assignment && assignment->getVariableName() == variable) ||
+            (member && startsAtVariable(member->getObject())) ||
+            (unary && stores(expression) && startsAtVariable(unary->getOperand())))
+        {
+            return true;
+        }
+        if (auto* call = dynamic_cast<MethodCallNode*>(expression); call && startsAtVariable(call->getObject()) &&
+            ValueThisMutation::callChangesVariable(valueClass, ValuePath::of(call->getObject()).fields,
+                                                   call->getMethodName(), environment))
+        {
+            return true;
+        }
+        bool found = false;
+        const bool known = AstChildren::forEach(expression, [&](ASTNode* child) {
+            found = found || mayStoreTo(child, variable, valueClass, environment);
+        });
+        return found || !known;
+    }
+
+    bool EffectScan::onlyComputes(ast::ASTNode* call) const
+    {
+        if (auto* created = dynamic_cast<NewNode*>(call))
+        {
+            const auto valueClass = valueClassOf(created->getClassName());
+            return valueClass && ComputingMembers::constructorsOnlyFill(*valueClass);
+        }
+        auto* method = dynamic_cast<MethodCallNode*>(call);
+        if (!method || method->getIsStaticCall())
+        {
+            return false;
+        }
+        const auto valueClass = valueClassOf(typeInference.inferExpressionClassName(method->getObject()));
+        return valueClass && ComputingMembers::methodsOnlyCompute(*valueClass, method->getMethodName());
     }
 
     bool EffectScan::callsToString(ast::BinaryOpNode* operation) const

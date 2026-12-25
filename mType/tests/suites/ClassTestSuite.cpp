@@ -778,10 +778,10 @@ namespace tests::testSuite
                         errorPath + "myt612ValueFieldOfFinal.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot modify a field of final variable 'p'");
-        addTestFromFile("MYT-612 Field Of A Field Of A Value-Class Array Element",
-                        errorPath + "myt612ValueFieldOfElementField.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Cannot modify a field of a value-class field of an array element in place");
+        addOutputVerificationTest("MYT-747 Field Of A Field Of A Value-Class Array Element",
+                        passPath + "myt612ValueFieldOfElementField.mt");
+        addMtcRoundTripTest("MYT-747 Field Of A Field Of A Value-Class Array Element (.mtc)",
+                        passPath + "myt612ValueFieldOfElementField.mt");
 
         // === MYT-631: a method that changes `this` is written back too (MYT-613 item 2) ===
         addOutputVerificationTest("MYT-631 Value Method Call Writes The Changed Value Back",
@@ -1300,5 +1300,16 @@ namespace tests::testSuite
         addTestFromFile("Minus Of A String",
                         errorPath + "minusOnString.mt", TestType::ERROR_EXPECTED,
                         "The operand of '-' must be a number, not string");
+
+        // === MYT-747: a call on a value object keeps what its arguments changed ===
+        for (const std::string fixture : {"myt747CallSeesArgumentChanges", "myt747ComputingArguments",
+                                          "myt747ReceiverSetToNull", "myt747SuperValueField"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-747 Field Of A Final Value Object Of The Parent",
+                        errorPath + "myt747SuperFinalValueField.mt", TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final field 'v'");
     }
 }

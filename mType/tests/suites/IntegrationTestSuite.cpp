@@ -749,6 +749,8 @@ namespace tests::testSuite
         // MYT-612: value-class element-field writes.
         addOutputVerificationTest("Benchmark: value_class_array_field_write",
                                   benchmarkPath + "value_class_array_field_write.mt");
+        addOutputVerificationTest("Benchmark: value_receiver_argument_hot",
+                                  benchmarkPath + "value_receiver_argument_hot.mt");
         // MYT-655: element fields of an object array of 16+ elements.
         addOutputVerificationTest("Benchmark: object_array_field_hot",
                                   benchmarkPath + "object_array_field_hot.mt");

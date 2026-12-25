@@ -315,15 +315,18 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileInstanceCallWithWriteBack(ast::MethodCallNode* node)
     {
         ValueFieldWriteBack writeBack(ctx);
-        if (!writeBack.appliesToCall(node))
+        const auto compileCall = [this, node] { compileInstanceMethodCall(node); };
+        if (writeBack.appliesToCall(node))
         {
-            compileInstanceMethodCall(node);
-            return;
+            writeBack.emitCall(node, compileCall);
         }
-        writeBack.emitCall(node, [this, node] {
-            // The receiver is on the stack: compile the arguments and the call.
-            ctx.receiverOnStackCall = node;
-            compileInstanceMethodCall(node);
-        });
+        else if (writeBack.readsReceiverLate(node))
+        {
+            writeBack.emitCallOnLateReceiver(node, compileCall);
+        }
+        else
+        {
+            compileCall();
+        }
     }
 }

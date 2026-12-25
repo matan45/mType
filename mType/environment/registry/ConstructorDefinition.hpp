@@ -56,6 +56,10 @@ namespace runtimeTypes::klass
         // instance fields and skip the CallFrame + bytecode interpret loop.
         // Populated by ClassCompiler after constructor analysis.
         bool trivialConstructor = false;
+        // MYT-747: a constructor of a value class that does nothing but store
+        // to the fields of the new object, field initializers included (see
+        // vm/compiler/analysis/ComputingMembers). Known while compiling only.
+        bool fillsObjectOnly = false;
         std::vector<std::pair<std::string, size_t>> trivialFieldAssignments;
 
         // Phase 4 (allocation perf): the same mapping pre-resolved to field
@@ -84,6 +88,9 @@ namespace runtimeTypes::klass
         void setDeclaringClassName(std::string className) { declaringClassName = std::move(className); }
 
         CallTargetCache& getCallTargetCache() const { return callTargetCache; }
+
+        bool onlyFillsObject() const { return fillsObjectOnly; }
+        void setOnlyFillsObject(bool fills) { fillsObjectOnly = fills; }
 
         bool isTrivialConstructor() const { return trivialConstructor; }
         const std::vector<std::pair<std::string, size_t>>& getTrivialFieldAssignments() const

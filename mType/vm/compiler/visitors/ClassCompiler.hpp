@@ -21,6 +21,7 @@
 namespace vm::compiler::visitors
 {
     class InstanceCallee;
+    class ValueFieldWriteBack;
 
     /**
      * Compiles class-related nodes to bytecode
@@ -45,8 +46,9 @@ namespace vm::compiler::visitors
         void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
         void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
         // `valueFirst`: see ValueFieldWriteBack::emitValueFirst.
-        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst);
-        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst);
+        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst,
+                                               ValueFieldWriteBack& writeBack);
+        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, ValueFieldWriteBack* valueFirst);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
         void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
@@ -98,7 +100,8 @@ namespace vm::compiler::visitors
         void validateInstanceCall(ast::MethodCallNode* node, const std::string& receiverType,
                                   const InstanceCallee& callee);
         // The call itself, with the receiver and the arguments on the stack.
-        void emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee, const std::string& callName);
+        void emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee, const std::string& callName,
+                              bool receiverMayBeNull);
         // MYT-631: compileInstanceMethodCall, with the receiver written back
         // when the call changes a value object held in a variable, a field
         // or an array element (ValueFieldWriteBack::emitCall).
