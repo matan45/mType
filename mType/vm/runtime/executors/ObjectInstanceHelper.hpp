@@ -68,7 +68,8 @@ namespace vm::runtime
         // Pushes the frame of `body`, declared by `ownerName`, on the current `this`.
         void enterSuperMethod(const MethodBody& body, const std::string& ownerName,
                               const value::Value& thisValue, std::span<const value::Value> args);
-        void reportSuperMethodEntry(const std::string& qualifiedName, size_t startOffset) const;
+        // Tells the profiler and the debugger of the frame just pushed.
+        void reportSuperEntry(const std::string& qualifiedName, size_t startOffset) const;
 
         // Object creation helpers
         std::string parseGenericTypeArguments(const std::string& fullClassName,

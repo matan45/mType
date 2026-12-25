@@ -115,6 +115,15 @@ namespace vm::runtime
             const auto owner = utils::findFunctionOwner(functionName, targetProgram, targetProgramIndex,
                                                         vm->getLoadedPrograms());
 
+            // MYT-757: a class of the script that a library it was compiled
+            // with has too: the library's initializer has run, and its value
+            // stays, as in a built executable.
+            if (owner.metadata && vm->hasRunStaticInitializer(functionName))
+            {
+                context.stackManager->push(std::monostate{});
+                return;
+            }
+
             // Allocate the IC side-table entry only on first successful resolve —
             // keeps the generic path allocation-free for native-only and
             // missing-function sites.

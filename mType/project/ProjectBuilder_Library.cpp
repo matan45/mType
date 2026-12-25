@@ -33,7 +33,8 @@ namespace project
             }
             for (const auto& package : parsed.packages)
             {
-                text += '\n' + package.name + ' ' + package.version + ' ' + std::to_string(package.sourceHash);
+                const auto& metadata = package.metadata;
+                text += '\n' + metadata.name + ' ' + metadata.version + ' ' + std::to_string(metadata.sourceHash);
             }
             return mtclib::ContentHash::hashBytes(text.data(), text.size());
         }

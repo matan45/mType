@@ -24,6 +24,10 @@ namespace project::mtclib
         // Perform topological sort on the dependency graph
         ResolvedOrder resolve(const std::unordered_map<std::string, MtcLibProgram>& libraries) const;
 
+        // Whether a version is one that a <Package Version="..."> asks for: a
+        // range of version numbers, or else the same text.
+        static bool satisfies(const std::string& version, const std::string& constraint);
+
     private:
         // Detect circular dependencies (returns cycle path or empty)
         std::vector<std::string> detectCycle(

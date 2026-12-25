@@ -1,12 +1,36 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
 #include <sstream>
+#include "../profiler/ProfilerHookHelper.hpp"
+#include "../../debugger/DebugHookHelper.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../../errors/SourceLocation.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // MYT-757: a call from native or compiled code, as the executors
+        // report theirs. Its return is reported, so without this the debugger
+        // takes the caller, at last the script itself, off its stack.
+        // `ip` is the place of the call in `caller`, where there is one.
+        void reportEntry(const bytecode::BytecodeProgram& callee, bytecode::FunctionNameHandle function,
+                         const bytecode::BytecodeProgram* caller, size_t ip, bool debugging)
+        {
+            const std::string& name = callee.getFrameName(function);
+            profiler::ProfilerHookHelper::onFunctionEntry(name);
+            if (!debugging) return;
+            const auto* location = caller ? caller->getSourceLocation(ip) : nullptr;
+            const auto* metadata = location ? nullptr : callee.getFunctionMeta(function);
+            if (metadata) location = callee.getSourceLocation(metadata->startOffset);
+            debugger::DebugHookHelper::enterFunctionHook(
+                name, location ? errors::SourceLocation(location->filename, location->line, location->column)
+                               : errors::SourceLocation());
+        }
+    }
+
     void VirtualMachine::pushCallFrame(CallFrame frame)
     {
         if (callStack.size() >= maxCallStackSize)
@@ -31,6 +55,12 @@ namespace vm::runtime
         }
 
         callStack.push_back(std::move(frame));
+
+        if (debuggingEnabled || profiler::ProfilerHookHelper::isProfilingEnabled())
+        {
+            reportEntry(*programForFrame(callStack.back()), callStack.back().functionName,
+                        executionCtx ? executionCtx->program : nullptr, instructionPointer, debuggingEnabled);
+        }
     }
 
     std::string VirtualMachine::stackOverflowMessage(const CallFrame& overflowing) const
@@ -67,6 +97,14 @@ namespace vm::runtime
     {
         if (!callStack.empty())
         {
+            // The return of a compiled function; an interpreted one reports its own.
+            if (debuggingEnabled || profiler::ProfilerHookHelper::isProfilingEnabled())
+            {
+                const std::string& name = frameName(callStack.back());
+                profiler::ProfilerHookHelper::onFunctionExit(name);
+                debugger::DebugHookHelper::exitFunctionHook(name);
+            }
+
             // MYT-208: release stack-promoted allocations before pop.
             callStack.back().releaseStackObjects();
             callStack.pop_back();

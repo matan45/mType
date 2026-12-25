@@ -120,6 +120,7 @@ namespace
 
         services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
         interpreter.getVM()->setJitEnabled(jitEnabled);
+        interpreter.tryLoadAmbientProject(path);
 
         const auto t0 = std::chrono::high_resolution_clock::now();
         std::ostringstream suppressedOutput;

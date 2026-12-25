@@ -53,6 +53,8 @@ project "mtpm"
         "../mType/project/ProjectConfigParser.hpp",
         "../mType/project/ProjectConfigParser.cpp",
         "../mType/project/ProjectConfig.hpp",
+        "../mType/project/ProjectNames.hpp",
+        "../mType/project/ProjectNames.cpp",
         "../mType/project/XmlParser.hpp",
         "../mType/project/XmlParser.cpp",
         "../mType/project/XmlEntityCodec.hpp",

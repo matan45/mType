@@ -35,8 +35,14 @@ namespace services
     class ParsedFiles;
     class BytecodeService;
     struct ImportConfig;
+    struct LibraryImports;
     class ScriptAPI;
     class ExecutionStrategy;
+}
+
+namespace project
+{
+    struct ProjectConfig;
 }
 
 namespace services
@@ -80,8 +86,29 @@ namespace services
         std::unordered_map<std::string, std::string> pendingAliases_;
         std::string pendingProjectRoot_;
 
+        // MYT-757 (ScriptInterpreter_Packages.cpp): the project that
+        // tryLoadAmbientProject found, and why its packages cannot be used.
+        std::unique_ptr<project::ProjectConfig> ambientProject;
+        std::string packagesProblem;
+
+        using Libraries = std::vector<project::mtclib::MtcLibProgram>;
+        // The compiled packages of the ambient project.
+        Libraries findPackages();
+        // What the program in the file was compiled with: beside the file, in
+        // the project above it, and where libraries are installed.
+        Libraries librariesOf(const vm::bytecode::BytecodeProgram& program, const std::string& file);
+        // The same places for a library that the program loads as it runs.
+        void lookForLibrariesOf(const std::string& programFile);
+        // What an `import lib` in the script may name.
+        LibraryImports libraryImports() const;
+        // Compiles the script as a build of the project does, against an
+        // environment of its own: what runs is the compiled program.
+        vm::bytecode::BytecodeProgram compileWithPackages(const std::string& filename, const Libraries& packages);
+        void runWithLibraries(vm::bytecode::BytecodeProgram program, Libraries libraries);
+        void loadWithLibraries(vm::bytecode::BytecodeProgram program, Libraries libraries);
+        void loadLibraries(Libraries libraries);
+
         void runCachedStaticInitializers();
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
 
     public:
         ScriptInterpreter();
@@ -108,10 +135,7 @@ namespace services
         // Bytecode compilation and execution. The first form also resolves
         // imports through the project tryLoadAmbientProject() found, if any.
         void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                          const std::vector<std::string>& searchPaths,
-                          const std::unordered_map<std::string, std::string>& aliases,
-                          std::shared_ptr<ParsedFiles> parsedFiles = nullptr);
+        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,
@@ -123,6 +147,9 @@ namespace services
         void unloadLibrary(const std::string& libraryName);              // Unload a loaded library
         void loadLibrariesWithDependencies(const std::vector<std::string>& paths);  // Batch load with transitive deps
         void addLibrarySearchPath(const std::string& path);              // Add search path for dep resolution
+        // MYT-757: loads the libraries that the program loadFromProgram(p, false)
+        // took was compiled with; `programFile` is the file it came from.
+        void loadLibrariesOfProgram(const std::string& programFile);
         void runStaticInitializersForLoadedPrograms();
 
         // Execution mode control

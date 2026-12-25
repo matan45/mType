@@ -184,6 +184,7 @@ namespace tests::testSuite
         setupNetErrorTests();
         setupLargeDeclarationTests();
         setupBuildParsingTests();
+        setupPackageTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();
@@ -1092,7 +1093,6 @@ namespace tests::testSuite
                 MtcLibDependency dep;
                 dep.name = "base";
                 dep.versionConstraint = "^1.0.0";
-                dep.contentHash = 99;
                 lib.dependencies.push_back(dep);
 
                 MtcLibExport exp;
@@ -1122,7 +1122,7 @@ namespace tests::testSuite
                 // Verify header
                 require(std::memcmp(deserialized.header.magic, "MTCLIB", 6) == 0,
                     "Magic should be MTCLIB");
-                require(deserialized.header.version == 2, "Version should be 2");
+                require(deserialized.header.version == 3, "Version should be 3");
 
                 // Verify metadata
                 requireEq("testlib", deserialized.metadata.name, "Library name");
@@ -1181,12 +1181,12 @@ namespace tests::testSuite
                 // A depends on B, B depends on C
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"B", "1.0", 0});
+                a.dependencies.push_back({"B", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "1.0", 0});
+                b.dependencies.push_back({"C", "1.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;
@@ -1219,12 +1219,12 @@ namespace tests::testSuite
 
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"B", "1.0", 0});
+                a.dependencies.push_back({"B", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"A", "1.0", 0});
+                b.dependencies.push_back({"A", "1.0"});
                 libs["B"] = std::move(b);
 
                 DependencyResolver resolver;
@@ -1245,12 +1245,12 @@ namespace tests::testSuite
                 // A needs C v1.0, B needs C v2.0
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"C", "1.0", 0});
+                a.dependencies.push_back({"C", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "2.0", 0});
+                b.dependencies.push_back({"C", "2.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;
@@ -1276,12 +1276,12 @@ namespace tests::testSuite
                 // A and B both depend on C v1.0 (same version = no conflict)
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"C", "1.0", 0});
+                a.dependencies.push_back({"C", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "1.0", 0});
+                b.dependencies.push_back({"C", "1.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;

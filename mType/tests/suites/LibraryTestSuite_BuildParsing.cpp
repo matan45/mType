@@ -8,6 +8,7 @@
 #include "../testFramework/InProcessLibraryConsumer.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
+#include "../../services/BytecodeService.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
 // MYT-742: a build parses a file once for all the files that import it. The
@@ -75,8 +76,9 @@ public class Shared {
             for (const std::string name : {"Shared", "A", "B", "C"})
             {
                 const fs::path alone = root / "alone" / (name + ".mtc");
-                services::ScriptInterpreter().compileToFile((root / (name + ".mt")).string(), alone.string(),
-                                                            config.imports.searchPaths, {});
+                services::ImportConfig imports;
+                imports.searchPaths = config.imports.searchPaths;
+                services::ScriptInterpreter().compileToFile((root / (name + ".mt")).string(), alone.string(), imports);
                 if (contentOf(alone) != contentOf(root / "build" / (name + ".mtc")))
                     throw std::runtime_error(name + ".mtc of the build differs from " + name + ".mt compiled alone");
             }

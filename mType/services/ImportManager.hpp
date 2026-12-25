@@ -8,12 +8,21 @@
 #include <optional>
 #include <filesystem>
 #include "../ast/ASTNode.hpp"
+#include "../util/LibraryImportMessage.hpp"
 
 namespace services
 {
     using namespace ast;
 
     class ParsedFiles;
+
+    // MYT-757: the libraries an `import lib` may name, and what the error says
+    // of any other.
+    struct LibraryImports
+    {
+        std::unordered_set<std::string> names;
+        std::string otherwise = util::NO_PROJECT_HAS_PACKAGE;
+    };
 
     class ImportManager
     {
@@ -59,8 +68,7 @@ namespace services
         // Path aliases (e.g., @core -> lib/core)
         std::unordered_map<std::string, std::string> pathAliases;
 
-        // Loaded library names (for deduplication)
-        std::unordered_set<std::string> loadedLibraries;
+        std::optional<LibraryImports> libraryImports;
 
         // A file whose imports are being resolved, and how far that has come.
         struct OpenFile
@@ -174,9 +182,9 @@ namespace services
         // Resolve circular imports instead: the dependency graph shows them.
         void keepCircularImports();
 
-        // Library tracking
-        bool isLibraryLoaded(const std::string& libraryName) const;
-        void markLibraryLoaded(const std::string& libraryName);
+        // Until this is called any library may be named: the dependency graph
+        // is about files.
+        void setLibraryImports(LibraryImports imports);
 
     private:
         // Import resolution helpers. resolveImport returns the file when its

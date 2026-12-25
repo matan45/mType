@@ -56,7 +56,6 @@ namespace project::mtclib
         for (const auto& dep : deps) {
             BytecodeIOHelper::writeString(out, dep.name);
             BytecodeIOHelper::writeString(out, dep.versionConstraint);
-            out.write(reinterpret_cast<const char*>(&dep.contentHash), sizeof(dep.contentHash));
         }
     }
 
@@ -101,7 +100,9 @@ namespace project::mtclib
         }
         try
         {
-            return deserialize(file);
+            MtcLibProgram library = deserialize(file);
+            library.path = path;
+            return library;
         }
         catch (const std::exception& e)
         {
@@ -167,12 +168,11 @@ namespace project::mtclib
     std::vector<MtcLibDependency> MtcLibSerializer::readDependencies(BytecodeReader& in)
     {
         std::vector<MtcLibDependency> deps(in.count<uint32_t>(
-            constants::security::MAX_MTCLIB_DEPENDENCIES, "dependencies", 2 * sizeof(size_t) + sizeof(uint64_t)));
+            constants::security::MAX_MTCLIB_DEPENDENCIES, "dependencies", 2 * sizeof(size_t)));
         for (auto& dep : deps)
         {
             dep.name = in.string();
             dep.versionConstraint = in.string();
-            dep.contentHash = in.primitive<uint64_t>();
         }
         return deps;
     }

@@ -4,8 +4,6 @@
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 
 namespace vm::runtime
 {
@@ -131,21 +129,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc) {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (ctorStartLoc) {
-                        errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                    } else {
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                    }
-                }
-            }
+            reportSuperEntry(constructorName, funcMetadata->startOffset);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {
@@ -248,21 +232,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc) {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (ctorStartLoc) {
-                        errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                    } else {
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                    }
-                }
-            }
+            reportSuperEntry(constructorName, funcMetadata->startOffset);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {

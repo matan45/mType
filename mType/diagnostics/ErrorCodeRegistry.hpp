@@ -79,7 +79,8 @@
     /* ----- warnings ----- */ \
     X(UnusedVariable,               "MT-W2001", ::diagnostics::Severity::Warning, "unused variable") \
     X(MissingOverride,              "MT-W2002", ::diagnostics::Severity::Warning, "missing override keyword") \
-    X(OtherLibraryCode,             "MT-W2003", ::diagnostics::Severity::Warning, "a library was built with another version of a class")
+    X(OtherLibraryCode,             "MT-W2003", ::diagnostics::Severity::Warning, "a library was built with another version of a class") \
+    X(RebuiltLibrary,               "MT-W2004", ::diagnostics::Severity::Warning, "a library has changed since another was built with it")
 
 namespace diagnostics::codes
 {

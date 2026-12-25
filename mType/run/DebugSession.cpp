@@ -88,7 +88,9 @@ namespace
 
         try
         {
-            // Run the script (will pause at breakpoints)
+            // Run the script (will pause at breakpoints), as without the
+            // debugger: with the paths and packages of its project.
+            interpreter.tryLoadAmbientProject(filename);
             interpreter.runScript(filename);
 
             // Pop main script frame after completion

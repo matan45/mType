@@ -1,4 +1,5 @@
 #include "WorkspaceBuilder.hpp"
+#include "OutputFolder.hpp"
 #include <cstddef>
 #include <utility>
 #include "../diagnostics/DiagnosticList.hpp"
@@ -63,6 +64,12 @@ namespace project
 
     void WorkspaceBuilder::clean(const WorkspaceConfig& config)
     {
+        // All of them or none.
+        for (const auto& member : config.members)
+        {
+            if (member.config) (void)OutputFolder::toRemove(*member.config);
+        }
+
         ProjectBuilder builder;
 
         for (const auto& member : config.members)

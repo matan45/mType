@@ -253,6 +253,36 @@ void requireCircularImport(const Files& files, const std::string& expected) {
         "expected " + expected + ", got " + std::to_string(found.size()) + " " + (found.empty() ? "" : found.front()));
 }
 
+// The error for an `import lib` in src/main.mt, as "code line:message".
+std::string libraryError(const std::string& project, const std::string& source) {
+    TempDir dir;
+    if (!project.empty()) dir.createFile("app.mtproj", project);
+    dir.createFile("src/main.mt", source);
+    DocumentManager docMgr;
+    std::string found;
+    for (const auto& diagnostic : openAndParse(docMgr, dir, "src/main.mt", source).diagnostics) {
+        found += std::string(diagnostic.code->id) + " " + std::to_string(diagnostic.primarySpan.start.getLine()) + ":" +
+                 diagnostic.message + "\n";
+    }
+    return found;
+}
+
+void registerLibraryImportTests(LspTestHarness& harness) {
+    harness.addTest("MYT-757 import lib names a package of the project above", []() {
+        const std::string project = "<Project Name=\"app\" Version=\"1.0.0\"><Dependencies>\n"
+                                    "  <Package Name=\"Cells\" Version=\"1.0.0\" />\n"
+                                    "  <Package Version='>=1.0.0' Name='Basis' /></Dependencies></Project>\n";
+        const auto expect = [](const std::string& found, const std::string& expected) {
+            require(found == expected, "expected \"" + expected + "\", got \"" + found + "\"");
+        };
+        expect(libraryError(project, "import lib \"Cells\";\nimport lib \"Basis\";\nclass Mine extends Cell { }\n"), "");
+        expect(libraryError(project, "\nimport lib \"Cell\";\nclass Mine extends Cell { }\n"),
+               "MT-E6002 2:Cannot import library 'Cell': it is not a <Package> of project 'app'\n");
+        expect(libraryError("", "import lib \"Cells\";\n"),
+               "MT-E6002 1:Cannot import library 'Cells': no project above the script lists it as a <Package>\n");
+    });
+}
+
 // The compiler's error, in the document whose compilation meets it.
 void registerCircularImportTests(LspTestHarness& harness) {
 
@@ -612,6 +642,7 @@ void registerFailedParseTests(LspTestHarness& harness) {
 void ImportResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     registerSummaryTests(harness);
+    registerLibraryImportTests(harness);
     registerCircularImportTests(harness);
     registerDiamondTests(harness);
     registerInvalidateTests(harness);

@@ -4,6 +4,7 @@
 #include "ScriptAPI.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
+#include "../project/PackageLinker.hpp"
 #include "../vm/compiler/BytecodeCompiler.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include <filesystem>
@@ -135,18 +136,15 @@ namespace services
             }
             config.aliases = pendingAliases_;
         }
-        compileToFile(sourceFile, outputFile, config);
-    }
-
-    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                          const std::vector<std::string>& searchPaths,
-                                          const std::unordered_map<std::string, std::string>& aliases,
-                                          std::shared_ptr<ParsedFiles> parsedFiles)
-    {
-        ImportConfig config;
-        config.searchPaths = searchPaths;
-        config.aliases = aliases;
-        config.parsedFiles = std::move(parsedFiles);
+        if (ambientProject)
+        {
+            const Libraries packages = findPackages();
+            std::vector<diagnostics::Diagnostic> warnings;
+            project::PackageLinker::registerSymbols(packages, environment, warnings);
+            for (auto& warning : warnings) compiler->addWarning(std::move(warning));
+            config.libraryImports = libraryImports();
+            config.libraries = project::PackageLinker::references(packages);
+        }
         compileToFile(sourceFile, outputFile, config);
     }
 
@@ -161,14 +159,16 @@ namespace services
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)
     {
-        cachedBytecodeProgram = bytecodeService->runCompiledBytecode(bytecodeFile);
+        auto program = BytecodeService::readCompiled(bytecodeFile);
+        Libraries libraries = librariesOf(program, bytecodeFile);
+        runWithLibraries(std::move(program), std::move(libraries));
     }
 
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
     {
-        cachedBytecodeProgram = bytecodeService->loadCompiledBytecodeWithoutExecuting(bytecodeFile);
-        definitionsPending = false;
-        runCachedStaticInitializers();
+        auto program = BytecodeService::readCompiledOrLibrary(bytecodeFile);
+        Libraries libraries = librariesOf(program, bytecodeFile);
+        loadWithLibraries(std::move(program), std::move(libraries));
     }
 
     void ScriptInterpreter::loadFromProgram(vm::bytecode::BytecodeProgram program, bool runStaticInitializers)

@@ -23,15 +23,29 @@ namespace tests::testFramework
     {
         const auto self = util::executablePath();
         if (!self) throw std::runtime_error("SKIP: the path of mType is not known");
-        return captureOutput("\"" + self->string() + "\" " + options + " \"" + path(file).string() + "\" " + optionsAfter);
+        return run("\"" + self->string() + "\" " + options + " \"" + path(file).string() + "\" " + optionsAfter);
+    }
+
+    void CommandLineProject::startIn(const std::string& subfolder)
+    {
+#ifdef _WIN32
+        start = "cd /d \"" + path(subfolder).string() + "\" && ";
+#else
+        start = "cd \"" + path(subfolder).string() + "\" && ";
+#endif
+    }
+
+    std::string CommandLineProject::run(const std::string& command) const
+    {
+        return captureOutput(start + command);
     }
 
     std::string CommandLineProject::runBuilt(const std::string& file) const
     {
 #ifdef _WIN32
-        return captureOutput("\"" + path(file + ".exe").string() + "\"");
+        return run("\"" + path(file + ".exe").string() + "\"");
 #else
-        return captureOutput("\"" + path(file).string() + "\"");
+        return run("\"" + path(file).string() + "\"");
 #endif
     }
 

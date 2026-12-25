@@ -1,5 +1,7 @@
 #include "ProjectConfigParser.hpp"
 #include "ProjectDiscovery.hpp"
+#include "ProjectNames.hpp"
+#include "../errors/FileException.hpp"
 #include "../services/FileReader.hpp"
 #include <stdexcept>
 #include <algorithm>
@@ -7,6 +9,58 @@
 
 namespace project
 {
+    namespace
+    {
+        // Refuses the value of an attribute, at its place in the project file.
+        void requireNoProblem(const std::string& problem, const std::string& what, const XmlElement& element,
+                              const std::string& attribute, const std::string& file)
+        {
+            if (problem.empty()) return;
+            const auto place = element.valuePositions.at(attribute);
+            throw errors::FileException(
+                what + " '" + element.attributes.at(attribute) + "' " + problem,
+                errors::SourceLocation(file, static_cast<int>(place.line), static_cast<int>(place.column)));
+        }
+
+        void requirePackageNames(const XmlElement& dependencies, const std::string& file)
+        {
+            for (const auto& package : dependencies.children)
+            {
+                if (package.tagName != "Package") continue;
+                for (const char* attribute : {"Name", "Version"})
+                {
+                    if (package.attributes.count(attribute)) continue;
+                    throw errors::FileException(
+                        std::string("<Package> has no ") + attribute,
+                        errors::SourceLocation(file, static_cast<int>(package.position.line),
+                                               static_cast<int>(package.position.column)));
+                }
+                requireNoProblem(ProjectNames::problemWithName(package.attributes.at("Name")), "Package name",
+                                 package, "Name", file);
+                requireNoProblem(ProjectNames::problemWithVersionRange(package.attributes.at("Version")),
+                                 "Package version", package, "Version", file);
+            }
+        }
+
+        // MYT-757: names of files and folders come from these.
+        void requireNames(const XmlElement& project, const std::string& file)
+        {
+            if (const auto name = project.attributes.find("Name"); name != project.attributes.end() && !name->second.empty())
+            {
+                requireNoProblem(ProjectNames::problemWithName(name->second), "Project name", project, "Name", file);
+            }
+            if (const auto version = project.attributes.find("Version"); version != project.attributes.end())
+            {
+                requireNoProblem(ProjectNames::problemWithVersion(version->second), "Project version", project,
+                                 "Version", file);
+            }
+            for (const auto& child : project.children)
+            {
+                if (child.tagName == "Dependencies") requirePackageNames(child, file);
+            }
+        }
+    }
+
     ProjectConfigParser::ProjectConfigParser() = default;
     ProjectConfigParser::~ProjectConfigParser() = default;
 
@@ -32,6 +86,7 @@ namespace project
             throw std::runtime_error("Invalid .mtproj file: root element must be <Project>");
         }
 
+        requireNames(root, mtprojPath);
         populateConfig(root, *config);
         resolveSourceFiles(*config);
         validateConfig(*config);
@@ -156,23 +211,17 @@ namespace project
         {
             if (child.tagName == "Package")
             {
-                auto nameIt = child.attributes.find("Name");
-                auto versionIt = child.attributes.find("Version");
+                PackageDependency dep;
+                dep.name = child.attributes.at("Name");  // requirePackageNames
+                dep.versionRange = child.attributes.at("Version");
 
-                if (nameIt != child.attributes.end() && versionIt != child.attributes.end())
+                auto sourceIt = child.attributes.find("Source");
+                if (sourceIt != child.attributes.end())
                 {
-                    PackageDependency dep;
-                    dep.name = nameIt->second;
-                    dep.versionRange = versionIt->second;
-
-                    auto sourceIt = child.attributes.find("Source");
-                    if (sourceIt != child.attributes.end())
-                    {
-                        dep.source = sourceIt->second;
-                    }
-
-                    deps.packages.push_back(dep);
+                    dep.source = sourceIt->second;
                 }
+
+                deps.packages.push_back(dep);
             }
         }
     }

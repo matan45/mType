@@ -71,6 +71,32 @@ namespace tests::testSuite
             requireNoText(benchmark, "Unexpected character", "mType --benchmark");
         }
 
+        // MYT-757: the profiler is told of a return, so also of the call: of a
+        // super constructor, a super method, and a call from native code or
+        // from a compiled function.
+        void checkProfile()
+        {
+            const CommandLineProject project("mtc_profile", {{"main.mt",
+                "class Base {\n    public int b;\n    public constructor(int b) { this.b = b; }\n"
+                "    public function twice(): int { return this.b * 2; }\n}\n"
+                "class Mine extends Base {\n    public constructor() : super(4) { }\n"
+                "    public function twice(): int { return super.twice() + 1; }\n"
+                "    public function toString(): string { return \"mine \" + this.twice(); }\n}\n"
+                "function use(int i): int { Mine mine = new Mine(); return mine.twice() + i; }\n"
+                "int sum = 0;\nfor (int i = 0; i < 300; i++) { sum = sum + use(i); }\nprint(sum);\n"
+                "print(new Mine());\n"}});
+            for (const std::string tier : {"--no-jit", "--jit-threshold=2 --osr-threshold=3"})
+            {
+                const std::string output = project.mType("--profile " + tier, "main.mt");
+                requireText(output, "47550\nmine 9\n", "mType --profile " + tier);
+                requireNoText(output, "mismatched function exit", "mType --profile " + tier);
+                for (const std::string name : {"Base::<init>/int", "Base::twice", "Mine::toString"})
+                {
+                    requireText(output, name, "mType --profile " + tier);
+                }
+            }
+        }
+
         void checkWrongFiles()
         {
             const CommandLineProject project("mtc_wrong", {{"main.mt", "print(1);\n"},
@@ -99,6 +125,7 @@ namespace tests::testSuite
     {
         addCallbackTest("A .mtc File Runs As Its Source (MYT-739)", "", [](auto&) { checkRunsAsItsSource(); });
         addCallbackTest("A .mtc File Takes Every Option (MYT-739)", "", [](auto&) { checkTakesEveryOption(); });
+        addCallbackTest("The Profiler Counts Every Call (MYT-757)", "", [](auto&) { checkProfile(); });
         addCallbackTest("Compiled Files In The Wrong Place (MYT-739)", "", [](auto&) { checkWrongFiles(); });
     }
 }

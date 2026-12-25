@@ -26,8 +26,6 @@ namespace project::mtclib
     class TransitiveDependencyLoader
     {
     public:
-        explicit TransitiveDependencyLoader(const std::string& projectRoot = ".");
-
         // Load a single .mtcLib plus all its transitive dependencies in correct order
         void loadLibraryWithDependencies(
             const std::string& path,
@@ -47,6 +45,12 @@ namespace project::mtclib
             const std::vector<std::string>& paths,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
+
+        // Loads libraries that were read already: all that a compiled program
+        // needs (ProgramLibraries). One that is loaded stays as it is; throws
+        // when that is another version.
+        void loadPrograms(std::vector<MtcLibProgram> libraries, vm::runtime::VirtualMachine& vm,
+                          const std::shared_ptr<environment::Environment>& env);
 
         // Unload a previously loaded library by name.
         // Removes symbols from registries, removes bytecode from VM, frees ownership.
@@ -71,11 +75,17 @@ namespace project::mtclib
         // Get the path resolver (for configuration)
         MtcPathResolver& getPathResolver() { return pathResolver; }
 
+        // MYT-757: the folders where the libraries of the running program are.
+        // Asked when a library that it loads needs another.
+        using ProgramFolders = std::function<std::vector<std::string>()>;
+        void setProgramFolders(ProgramFolders folders) { programFolders = std::move(folders); }
+
     private:
         MtcPathResolver pathResolver;
         DependencyResolver dependencyResolver;
         vm::runtime::LibraryLoader libraryLoader;
         LoadedCallback onLoaded;
+        ProgramFolders programFolders;
 
         // Owns loaded MtcLibPrograms to keep BytecodeProgram pointers alive.
         // The VM stores raw pointers to BytecodePrograms, so these must outlive
@@ -122,7 +132,8 @@ namespace project::mtclib
                                         const std::shared_ptr<environment::Environment>& env);
 
         // Collect a library and its transitive deps into the map (by name)
-        void collectDependencies(
+        static void collectDependencies(
+            const MtcPathResolver& places,
             const std::string& libraryName,
             const std::string& versionConstraint,
             std::unordered_map<std::string, MtcLibProgram>& collected,
@@ -134,5 +145,12 @@ namespace project::mtclib
             std::unordered_map<std::string, MtcLibProgram>& collected,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
+
+        // For a library that a program loaded before by the same host brought.
+        void requireLoadedVersion(const MtcLibMetadata& needed) const;
+
+        // Says which of the loaded libraries was compiled with another build
+        // of one it uses.
+        void warnOfRebuilt(const std::vector<std::string>& loaded) const;
     };
 }

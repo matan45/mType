@@ -119,11 +119,12 @@ namespace services
 
     std::optional<ImportManager::OpenFile> ImportManager::resolveImport(ast::ImportNode& import)
     {
-        // Library imports are resolved by LibraryLinker, not ImportManager.
+        // The compiler has the library's types already: project::PackageLinker.
         if (import.isLibraryImport())
         {
-            markLibraryLoaded(import.getLibraryName());
-            return std::nullopt;
+            if (!libraryImports || libraryImports->names.count(import.getLibraryName())) return std::nullopt;
+            throw errors::FileException(
+                util::libraryImportMessage(import.getLibraryName(), libraryImports->otherwise), import.getLocation());
         }
 
         // A resolved import had the imports of its file resolved with it.
@@ -155,13 +156,8 @@ namespace services
         return OpenFile{importedAST, resolvedPath, ast::utils::importsIn(importedAST)};
     }
 
-    bool ImportManager::isLibraryLoaded(const std::string& libraryName) const
+    void ImportManager::setLibraryImports(LibraryImports imports)
     {
-        return loadedLibraries.count(libraryName) > 0;
-    }
-
-    void ImportManager::markLibraryLoaded(const std::string& libraryName)
-    {
-        loadedLibraries.insert(libraryName);
+        libraryImports = std::move(imports);
     }
 }

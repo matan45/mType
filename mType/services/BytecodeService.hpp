@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <memory>
 #include <vector>
@@ -6,6 +7,8 @@
 #include "../diagnostics/Diagnostic.hpp"
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
+#include "../vm/bytecode/LibraryReference.hpp"
+#include "ImportManager.hpp"
 #include "PendingAnnotationChecks.hpp"
 
 namespace vm::runtime
@@ -24,6 +27,9 @@ namespace services
         std::vector<std::string> searchPaths;
         std::unordered_map<std::string, std::string> aliases;
         std::shared_ptr<ParsedFiles> parsedFiles;  // of a build; else null
+        LibraryImports libraryImports;
+        // The packages whose types the environment has: named in the program.
+        std::vector<vm::bytecode::LibraryReference> libraries;
     };
 
     /**
@@ -97,12 +103,9 @@ namespace services
         std::vector<diagnostics::Diagnostic> compileToFile(const std::string& sourceFile, const std::string& outputFile,
                                                            const ImportConfig& importConfig);
 
-        // Load and execute a bytecode file. The caller keeps the returned program
-        // alive: the VM and the ScriptAPI call into it after the run.
-        std::unique_ptr<vm::bytecode::BytecodeProgram> runCompiledBytecode(const std::string& bytecodeFile);
-
-        // Load bytecode file and register classes without executing
-        std::unique_ptr<vm::bytecode::BytecodeProgram> loadCompiledBytecodeWithoutExecuting(const std::string& bytecodeFile);
+        // The program in a .mtc; readCompiledOrLibrary also takes that of a .mtcLib.
+        static vm::bytecode::BytecodeProgram readCompiled(const std::string& bytecodeFile);
+        static vm::bytecode::BytecodeProgram readCompiledOrLibrary(const std::string& bytecodeFile);
 
         // Load an already-deserialized bytecode program and register classes without executing
         // MYT-719: with `librariesFollow` the caller loads the program's libraries
@@ -127,7 +130,11 @@ namespace services
             return pendingAnnotationChecks;
         }
 
-        // Load and execute an already-deserialized bytecode program
-        std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(vm::bytecode::BytecodeProgram program);
+        // Load and execute an already-deserialized bytecode program. The caller
+        // keeps the returned program alive: the VM and the ScriptAPI call into
+        // it after the run. `loadLibraries` loads what the program was
+        // compiled with, once its own definitions are registered.
+        std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(
+            vm::bytecode::BytecodeProgram program, const std::function<void()>& loadLibraries = {});
     };
 }

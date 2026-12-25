@@ -31,8 +31,9 @@ namespace reflection
      * is prefixed with the intended class name ("NoSuchFieldException: ...")
      * so the failure still says what it was.
      *
-     * Invalid or forged handles, stale ids and embedding misconfiguration
-     * stay plain C++ errors and do not come here.
+     * A stale id (its class was unloaded, MYT-757) is an IllegalState.
+     * Invalid or forged handles, ids of another interpreter and embedding
+     * misconfiguration stay plain C++ errors and do not come here.
      */
     class ReflectionErrors
     {
@@ -47,11 +48,13 @@ namespace reflection
             IllegalArgument,
             UnsupportedOperation,
             IndexOutOfBounds,  // MYT-557: Array.get / Array.set
-            IllegalState       // MYT-556: a Library whose library was unloaded
+            IllegalState       // MYT-556 / MYT-757: a mirror whose library was unloaded
         };
 
         [[noreturn]] static void raise(const std::shared_ptr<environment::Environment>& env,
                                        Kind kind, const std::string& message);
+
+        [[noreturn]] static void raise(const environment::Environment& env, Kind kind, const std::string& message);
 
         /// The lib/exceptions class name of `kind` ("NoSuchFieldException").
         static const char* className(Kind kind);

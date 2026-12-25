@@ -274,6 +274,13 @@ namespace vm::runtime
         value::Value executeFunction(const std::string& functionName, const std::vector<value::Value>& args);
         void runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram);
         void runStaticInitializersForLoadedPrograms();
+        // Those of the libraries only: a script runs its own when it comes to
+        // their classes, except the ones a library has run (MYT-757).
+        void runStaticInitializersOfLibraries();
+        bool hasRunStaticInitializer(const std::string& functionName) const
+        {
+            return executedStaticInitializers.count(functionName) > 0;
+        }
         // Whether a static initializer of `prog` awaits a promise and what
         // runs now is another task: `prog` is not ready, and cannot get
         // ready before this returns.

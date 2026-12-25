@@ -446,5 +446,6 @@ namespace tests::testSuite
         });
 
         setupXmlEntityTests();
+        setupCleanTests();
     }
 }

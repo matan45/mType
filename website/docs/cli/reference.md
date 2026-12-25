@@ -11,7 +11,7 @@ Full flag list of the `mType` executable, grouped by purpose. `mType --help` pri
 
 | Flag | Description |
 |---|---|
-| `mType <script.mt>` | Run a script file. A compiled `.mtc` file runs the same way. |
+| `mType <script.mt>` | Run a script file, with the [packages](projects.md#running-with-packages) of the `.mtproj` above it. A compiled `.mtc` file runs the same way. |
 | `--debug <script.mt>` | Run with the debugger (breakpoints, stepping). |
 | `--gc-stats <script.mt>` | Run and print GC statistics after execution. |
 | `--jit-stats <script.mt>` | Run and print JIT statistics after execution. |
@@ -27,18 +27,18 @@ Full flag list of the `mType` executable, grouped by purpose. `mType --help` pri
 
 | Flag | Description |
 |---|---|
-| `--compile <script.mt>` | Compile to a `.mtc` bytecode file. Uses the search paths and aliases of the `.mtproj` above the script, as a direct run does. |
+| `--compile <script.mt>` | Compile to a `.mtc` bytecode file. Uses the search paths, aliases and packages of the `.mtproj` above the script, as a direct run does. |
 | `--run-cached <file.mtc>` | Run a compiled file. The flag may be left out: `mType <file.mtc>` does the same, and takes every option above. |
 
 ## Build
 
 | Flag | Description |
 |---|---|
-| `--build [project.mtproj]` | Build a project (compile all files to bytecode). |
+| `--build [project.mtproj]` | Compile all files of a project, and write a `.mtc` for each that a run can [start with](projects.md#build). |
 | `--build --lib [.mtproj]` | Build into a single `.mtcLib` library file. |
 | `--build --exe [.mtproj]` | Build a standalone executable with embedded bytecode. |
 | `--build --exe --gui [.mtproj]` | As above, but uses the windowed-subsystem launcher (no console window when launched from Explorer). Windows-only effect; on Linux/macOS behaves the same as `--exe`. |
-| `--clean [project.mtproj]` | Remove compiled bytecode files. |
+| `--clean [project.mtproj]` | Delete the output folder; [refuses](projects.md#clean) one outside the project. |
 
 `--build` refuses an option it does not know: `Error: --build has no option '--mtcLib'; it takes --lib, --exe and --gui.`
 
@@ -105,6 +105,7 @@ Full flag list of the `mType` executable, grouped by purpose. `mType --help` pri
 | Variable | Description |
 |---|---|
 | `MTYPE_LIB` | The standard library folder (it holds `reflect/Class.mt` or `core/reflect/Class.mt`) used by [`getClass()` without an import](../stdlib/reflect.md#getclass-without-an-import) when the program's own imports and project name none. The `lib` folder beside the executable comes last. |
+| `MTCPATH` | Folders with compiled libraries (`.mtcLib`), separated by `;` on Windows and by `:` elsewhere. See [Packages](projects.md#packages). |
 | `NO_COLOR` | Disable colored output. |
 
 ## Examples

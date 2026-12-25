@@ -42,16 +42,20 @@ namespace reflection
      * Lifecycle: Environment::resetForRebuild resets the context (every entry
      * dropped, a new epoch), and a class removed through
      * Environment::removeClass (library unload) takes its entries with it. An
-     * id that no longer resolves (an earlier epoch, an unloaded class, another
-     * interpreter's context) fails with a defined "Stale reflection handle" /
-     * "belongs to another interpreter" error and never resolves to another
-     * definition.
+     * id that no longer resolves never resolves to another definition: that of
+     * an earlier epoch or an unloaded class is an IllegalStateException
+     * "Stale reflection handle: ..." a script can catch (MYT-757), one of
+     * another interpreter's context a plain "belongs to another interpreter"
+     * error (the host mixed two interpreters up).
      *
      * Not thread-safe: reflection natives run on the VM thread.
      */
     class ReflectionContext
     {
     private:
+        // The Environment that holds this context (so it outlives it), whose
+        // IllegalStateException a stale id raises.
+        const environment::Environment& owner;
         uint32_t epoch;
         uint32_t nextSerial = 1;
         // This context's earlier epochs, to tell a stale id from a foreign one.
@@ -215,8 +219,9 @@ namespace reflection
         static std::string closedHandleKey(const void* baseDef, const std::string& canonical);
 
     public:
-        // Takes a fresh epoch from the process-wide epoch source.
-        ReflectionContext();
+        // Takes a fresh epoch from the process-wide epoch source. For
+        // install(): a context belongs to one Environment.
+        explicit ReflectionContext(const environment::Environment& owner);
 
         ReflectionContext(const ReflectionContext&) = delete;
         ReflectionContext& operator=(const ReflectionContext&) = delete;

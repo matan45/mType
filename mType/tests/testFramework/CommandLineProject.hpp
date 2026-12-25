@@ -22,6 +22,9 @@ namespace tests::testFramework
         std::string mType(const std::string& options, const std::string& file,
                           const std::string& optionsAfter = "") const;
 
+        // Starts the commands in this folder of the project, not in the test's.
+        void startIn(const std::string& subfolder);
+
         // Runs a program that was built into the folder; `file` is its path
         // without the system's extension.
         std::string runBuilt(const std::string& file) const;
@@ -31,7 +34,10 @@ namespace tests::testFramework
         std::filesystem::path path(const std::string& file) const;
 
     private:
+        std::string run(const std::string& command) const;
+
         std::filesystem::path folder;
+        std::string start;  // goes before a command
     };
 
     // Throws unless `output`, which `command` printed, contains `expected`.

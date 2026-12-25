@@ -11,11 +11,10 @@ For anything beyond a single script, mType uses an XML project file (`.mtproj`) 
 
 A project file declares:
 
-- `<includes>` and `<excludes>` — glob patterns for source files.
-- `<output>` — output directory for compiled bytecode.
-- `<importPaths>` — extra directories to search for imports.
-- `<importAliases>` — short names mapped to longer paths.
-- `<dependencies>` — package dependencies with name, version range, and git source.
+- `<Source>` with `<Include>` and `<Exclude>` — glob patterns for source files.
+- `<Output Directory="build" />` — the folder compiled files go to.
+- `<Imports>` with `<SearchPath>` and `<Alias>` — extra folders to search for imports, and short names for longer paths.
+- `<Dependencies>` with `<Package>` — [packages](#packages) with name, version range and git source.
 
 A search path or an alias may point outside the project's folder (`<SearchPath>../shared/lib</SearchPath>`, `<Alias Name="@shared" Path="../shared/lib" />`). `--build`, `--compile` and a direct run of a script below the `.mtproj` all use it. Every other import must stay inside the project. In the editor a file has the nearest `.mtproj` above it too; the [language server](language-server.md#projects) reads only what lies inside the opened folder or the project's own folder, so open a folder that holds both.
 
@@ -28,6 +27,16 @@ Project and workspace files follow standard XML escaping. Attribute values may u
 - A bare `&` or an unknown entity such as `&nbsp;` is a parse error. The error names the attribute or element and the line.
 
 For example, a project called `Tom & Jerry's Game` is written as `Name="Tom &amp; Jerry's Game"`. `mType --init`, `--add` and `mtpm add` escape the values they write for you.
+
+### Names
+
+A name is part of file names (`<name>.exe`, `<name>.mtcLib`), so the name of a project and of a `<Package>` must be one that every system can write to a file. It cannot have `/ \ : * ? " < > |` or a control character, start with a space, end with a space or a dot, or be a device of Windows (`CON`, `NUL`, `COM1`, ...). `@scope/name` is allowed: a folder and a file name. A version follows the same rule. The error names the place in the project file:
+
+```text
+app.mtproj:1:16: Project name 'a:b' has ':', which no file name can have
+```
+
+`mType --init` refuses such a name too, and `mtpm` takes letters, digits, `_` and `-` only.
 
 ## Bootstrap a Project
 
@@ -47,7 +56,7 @@ mType --remove "tests/legacy/**" MyApp.mtproj
 ## Build
 
 ```bash
-# Compile all sources to .mtc files
+# Compile all sources, and write a .mtc for each file a run can start with
 mType --build MyApp.mtproj
 
 # Bundle into a single .mtcLib library
@@ -60,9 +69,69 @@ mType --build --exe MyApp.mtproj
 mType --build --exe --gui MyApp.mtproj
 ```
 
+`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The last lines say how many were written:
+
+```text
+Compiled: 26 files
+Written:  1 .mtc
+```
+
+`mType --compile <file>` writes the `.mtc` of any file.
+
+### Clean
+
+`mType --clean MyApp.mtproj` deletes the output folder. A project may build into a folder outside its own (`<Output Directory="../out" />`), but `--clean` deletes only below the project folder: it refuses a folder outside, also when a link leads there, and one that holds `.mt`, `.mtproj` or `.mtworkspace` files, which no build writes. For a workspace it deletes nothing when it refuses the folder of one member.
+
+## Packages
+
+A `<Package>` of a project is there as source or as a compiled library.
+
+- **Source**: `mtpm install` puts it into `mt_modules/@<name>`, and files import it by path, `from "@name/File.mt"`. It is compiled into the program. See [Package Manager](package-manager.md).
+- **Compiled**: a `.mtcLib` that `mType --build --lib` wrote. A file uses it with [`import lib "Name";`](../language/imports.md#compiled-libraries).
+
+```xml
+<Dependencies>
+  <Package Name="Cells" Version="^1.0.0" />
+</Dependencies>
+```
+
+`--build`, `--compile` and a run of a script below the `.mtproj` look for a compiled package, and for the packages it needs itself, in this order:
+
+1. `~/.mtype/registry/<name>/<version>/`
+2. the `libs` folder beside the `.mtproj`
+3. `~/.mtype/libs`
+4. the folders in the environment variable `MTCPATH` (separated by `;` on Windows, by `:` elsewhere)
+5. the project's `<SearchPath>`s
+
+In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the range in the project file. A library found must have a version the project asks for; the error names the file and both versions.
+
+### Running with packages
+
+Every way to run a program has its packages: a direct run, `--debug`, `--profile`, `--benchmark=<script.mt>`, a `.mtc` and an executable.
+
+A script that is run directly may use none of them. When one is missing, the run goes on without the project's packages after a warning on stderr; an `import lib` in the script is then an error.
+
+A `.mtc` lists the libraries it was compiled with by name and version, never by path. Running it looks for them in this order:
+
+1. the `libs` folder beside the `.mtc`
+2. when there is a `.mtproj` above the `.mtc`: the `libs` folder beside that project file, then its `<SearchPath>`s
+3. `~/.mtype/libs`
+4. the folders in `MTCPATH`
+5. `~/.mtype/registry/<name>/<version>/`
+
+An executable looks into the `libs` folder beside it, then into 3, 4 and 5. The current folder is never searched.
+
+[`Library::load`](../stdlib/reflect.md) looks for the libraries that a library needs in the registry first, then in the folder of that library, then in the folders of the list above, also for a script that is run directly.
+
+The version must be the very one the program was compiled with. A library of another version is passed over, and the error for a missing one lists what was found and where. Another build of the same version is used, with a warning: `library 'Cells' (...) has changed since the program was compiled with it: build the program again`. The build of a project warns too, with `MT-W2004`, when one of its libraries was compiled with another build of a library that it uses.
+
+To hand on a compiled program, copy the `.mtc` and a `libs` folder with the libraries it needs.
+
 ## Native Executables
 
 `--build --exe` embeds compiled bytecode into a launcher binary (`mtype-launcher`) and emits a single self-contained executable. End users run it without a separate mType install — the launcher is included in release archives.
+
+A project with compiled packages gets a `libs` folder beside the executable, with all the libraries the program needs; ship it with the executable. The program loads the libraries it was compiled with, and no others in that folder. A program may load more with [`Library::load`](../stdlib/reflect.md).
 
 ### `--gui` (windowed-subsystem launcher)
 

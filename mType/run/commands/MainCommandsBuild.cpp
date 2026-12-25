@@ -235,6 +235,10 @@ namespace runMain::commands
                 runMain::reportWarnings(result.warnings);
                 std::cout << "\nBuild " << (result.success ? "succeeded" : "failed") << "\n";
                 std::cout << "  Compiled: " << result.filesCompiled << " files\n";
+                if (result.filesWritten > 0)
+                {
+                    std::cout << "  Written:  " << result.filesWritten << " .mtc\n";
+                }
                 if (result.filesFailed > 0)
                 {
                     std::cout << "  Failed:   " << result.filesFailed << " files\n";

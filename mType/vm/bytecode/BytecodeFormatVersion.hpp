@@ -51,7 +51,12 @@ namespace vm::bytecode
     //       MYT-739 the program is a SealedBlock (its size and checksum first);
     //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
     //       names in the operand that was the count of an unused list.
-    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 22;
+    //   23: MYT-757 the libraries the program was compiled with;
+    //       MYT-752 type parameters are marked in the type operands that name
+    //       them, and a library's functions keep the bounds of theirs;
+    //       MYT-749 ARRAY_GET may name the element type (its first operand),
+    //       where an element that was never set must not be read.
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 23;
 
     // The first four bytes of a program: "MTYP" (as a little-endian number).
     inline constexpr uint32_t BYTECODE_MAGIC = 0x4D545950;

@@ -766,6 +766,34 @@ namespace tests::testSuite
                 debugger::DebugContext::shutdown();
             });
 
+        // MYT-757: the static initializers of a library are such calls, made
+        // before the first line of the script.
+        addInterpreterCallbackTest(
+            "context: a call from native code is on the stack, and only while it runs",
+            arrayLocalsFixture,
+            [arrayLocalsFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+                ctx.addBreakpoint(arrayLocalsFixture, 18);
+                ctx.pushCallFrame("<main>", errors::SourceLocation(arrayLocalsFixture, 1, 1));
+
+                std::string frames;
+                ctx.setEventCallback([&](const debugger::DebugEvent&) {
+                    for (const auto& frame : ctx.getCallStack()) frames += frame.functionName + " ";
+                    ctx.continueExecution();
+                });
+                interp.enableDebugging();
+                value::Value target = interp.createObject("ArrayLocalsTarget");
+                std::vector<value::Value> args{ value::Value(int64_t{5}) };
+                interp.callMethod(target, "step", args);
+
+                ctx.setEventCallback(nullptr);
+                require(frames == "<main> ArrayLocalsTarget::step/int ", "the stack at the breakpoint was: " + frames);
+                require(ctx.getCurrentDepth() == 1, "the frame of the caller should stay");
+                debugger::DebugContext::shutdown();
+            });
+
         const std::string mapFieldsFixture = "mType/tests/testFiles/debugger/mapFieldsExpansion.mt";
 
         addInterpreterCallbackTest(
