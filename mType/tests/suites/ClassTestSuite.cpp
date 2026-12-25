@@ -1254,6 +1254,11 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED, message);
         }
 
+        // === MYT-750: a private method is not inherited ===
+        addOutputVerificationTest("MYT-750 privateMethodIsNotOverridden", passPath + "privateMethodIsNotOverridden.mt");
+        addMtcRoundTripTest("MYT-750 privateMethodIsNotOverridden (.mtc)",
+                            passPath + "privateMethodIsNotOverridden.mt");
+
         // === A store to a field of a value object keeps what its value changed ===
         addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
         addMtcRoundTripTest("Value Field Store Order (.mtc)", passPath + "valueFieldStoreOrder.mt");

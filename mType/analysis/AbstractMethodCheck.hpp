@@ -27,6 +27,9 @@ namespace analysis
         /// The class first, then its ancestors, nearest first.
         using ClassChain = std::vector<Level>;
 
+        /// Of a class whose parents are linked (the compiler's).
+        static ClassChain linkedChain(const std::shared_ptr<const runtimeTypes::klass::ClassDefinition>& cls);
+
         /// The error to report at the class, if it leaves a method out.
         static std::optional<errors::AbstractClassException> check(const ClassChain& chain,
                                                                    const errors::SourceLocation& location);

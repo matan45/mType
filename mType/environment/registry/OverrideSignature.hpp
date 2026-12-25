@@ -39,8 +39,12 @@ namespace runtimeTypes::klass
         static bool overrides(const MethodDefinition& method, const Bindings& ownBindings,
                               const MethodDefinition& inherited, const Bindings& bindings);
 
+        // Whether a subclass has `method` too. A private one it has not (MYT-750),
+        // but an abstract one, private when it names no access, waits for a body.
+        static bool isInherited(const MethodDefinition& method);
+
         // The method of the nearest ancestor of `owner` that `method`, one of its
-        // own, overrides; null when it overrides none. It may be private.
+        // own, overrides; null when it overrides none.
         static std::shared_ptr<MethodDefinition> findOverridden(const MethodDefinition& method,
                                                                 const ClassDefinition& owner);
 

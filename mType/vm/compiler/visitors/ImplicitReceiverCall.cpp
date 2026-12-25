@@ -33,10 +33,10 @@ namespace vm::compiler::visitors
                 parameters.push_back({std::move(type), isOpen});
             }
             TypedArgumentCompiler::compile(ctx, arguments, parameters);
-            return name;
+            return resolved;
         }
 
-        const auto declared = receiver->findDeclaredMethodForCallName(resolved, arguments.size());
+        const auto declared = receiver->findDeclaredMethodForCallName(resolved, arguments.size(), *ctx.env);
         if (!declared.method)
         {
             // No overload takes this many arguments: the count check says so.

@@ -19,6 +19,11 @@
 #include "../../constants/SecurityConstants.hpp"
 #include "../../types/UnifiedType.hpp"
 
+namespace environment
+{
+    class Environment; // Forward declaration
+}
+
 namespace vm
 {
     class MethodSignature; // Forward declaration
@@ -399,17 +404,25 @@ namespace runtimeTypes::klass
         // stays valid as long as the class.
         const MethodLookupResult& findInstanceMethodCachedEntry(const std::string& methodName, size_t argCount) const;
 
-        // Signature-aware cached instance method lookup for compiler-emitted
-        // call names. If callName contains a type signature, the exact overload
-        // is selected; otherwise this falls back to arg-count lookup.
-        MethodLookupResult findInstanceMethodForCallNameCached(
+        // The method this class runs for a compiled call. The call is named
+        // after a declaration, "Bag::put/T": the class or interface that
+        // declares the method, and its parameter types as declared there
+        // (MYT-750). A bare name ("add") runs the first method with that many
+        // parameters. The cached entry, as above.
+        const MethodLookupResult& findInstanceMethodForCallNameCached(
             const std::string& callName,
-            size_t argCount) const;
+            size_t argCount,
+            const environment::Environment& environment) const;
 
         // The method the compiler checks such a call against. An abstract one
         // declares its parameters as well as any other does; the lookup above
         // is for running a method and passes over it.
-        MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount) const;
+        MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount,
+                                                         const environment::Environment& environment) const;
+
+        // The class as seen from inside itself: "Pair<K,V>", or "Pair" when it
+        // has no type parameters.
+        std::string selfType() const;
 
         // MYT-499: for each ancestor, nearest first, its type parameters as
         // this class binds them (`Leaf extends Shelf<Apple>`, `Shelf<E> extends
@@ -434,7 +447,8 @@ namespace runtimeTypes::klass
         // implements): the nearest non-abstract method with the same name and
         // type signature (generic substitution as compiled calls), else the
         // only one of that arity. `method` is null when neither exists.
-        MethodLookupResult findOverrideOf(const MethodDefinition& declared) const;
+        MethodLookupResult findOverrideOf(const MethodDefinition& declared, const std::string& declaringType,
+                                          const environment::Environment& environment) const;
 
         // Polymorphic field lookup (search in parent classes)
         std::shared_ptr<FieldDefinition> getFieldInHierarchy(const std::string& fieldName) const;

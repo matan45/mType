@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <utility>
+#include "InterfaceCallSignature.hpp"
 #include "OverrideSignature.hpp"
 #include "SignatureUtils.hpp"
+#include "../Environment.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeSubstitutionService.hpp"
 #include "../../vm/MethodSignature.hpp"
@@ -59,18 +62,23 @@ namespace runtimeTypes::klass
             }));
         }
 
-        // "Shelf::take/Bag<Apple>" -> {"take", "Bag<Apple>"}.
-        std::pair<std::string, std::string> nameAndSignature(const std::string& callName)
+        // "Shelf::take/Bag<Apple>": {"Shelf", "take", "Bag<Apple>"}.
+        struct CalledMethod
         {
-            std::string className;
-            std::string methodName;
-            std::string typeSignature;
-            if (!SignatureUtils::parseQualifiedName(callName, className, methodName, typeSignature))
+            std::string declaringType;  // empty for a name without one
+            std::string name;
+            std::string signature;
+
+            explicit CalledMethod(const std::string& callName)
             {
-                SignatureUtils::parseFunctionName(callName, methodName, typeSignature);
+                if (!SignatureUtils::parseQualifiedName(callName, declaringType, name, signature))
+                {
+                    declaringType.clear();
+                    SignatureUtils::parseFunctionName(callName, name, signature);
+                }
+                signature = ::types::TypeConversionUtils::canonicalTypeName(signature);
             }
-            return {methodName, typeSignature};
-        }
+        };
 
         ClassDefinition::MethodLookupResult lookupResult(
             const std::shared_ptr<MethodDefinition>& method, const ClassDefinition& owner)
@@ -100,7 +108,11 @@ namespace runtimeTypes::klass
             using ::types::TypeConversionUtils;
             std::vector<SeenOverload> overloads;
             const auto collect = [&](const ClassDefinition& owner, const OverrideSignature::Bindings& bindings) {
-                for (const auto& method : owner.getAllInstanceMethodOverloads(methodName))
+                auto methods = owner.getAllInstanceMethodOverloads(methodName);
+                // MYT-274: a synthesized equals / hashCode stands beside the declared ones.
+                const auto synthetic = owner.getSyntheticInstanceMethodOverloads(methodName);
+                methods.insert(methods.end(), synthetic.begin(), synthetic.end());
+                for (const auto& method : methods)
                 {
                     if (!method) continue;
                     // The method's own type parameters go by position (MYT-732)
@@ -121,23 +133,19 @@ namespace runtimeTypes::klass
             return overloads;
         }
 
-        // The overload of the nearest class, or of the farthest, whose
-        // `spelling` is `wanted`. A `?` does not count, unless the class has
-        // two that differ in nothing else.
-        const SeenOverload* findSpelled(const std::vector<SeenOverload>& overloads, std::string SeenOverload::*spelling,
-                                        const std::string& wanted, bool farthest, bool abstractToo)
+        // The nearest overload that the receiver sees with the types `wanted`. A
+        // `?` does not count, unless the class has two that differ in nothing else.
+        const SeenOverload* findSeen(const std::vector<SeenOverload>& overloads, const std::string& wanted)
         {
             const std::string plain = SignatureUtils::withoutNullability(wanted);
             const SeenOverload* found = nullptr;
             for (const auto& overload : overloads)
             {
-                if ((overload.method->isAbstract() && !abstractToo) ||
-                    SignatureUtils::withoutNullability(overload.*spelling) != plain)
+                if (overload.method->isAbstract() || SignatureUtils::withoutNullability(overload.seen) != plain)
                 {
                     continue;
                 }
-                const bool sameClass = found && found->owner == overload.owner;
-                if (!found || (sameClass ? overload.*spelling == wanted : farthest))
+                if (!found || (found->owner == overload.owner && overload.seen == wanted))
                 {
                     found = &overload;
                 }
@@ -145,71 +153,96 @@ namespace runtimeTypes::klass
             return found;
         }
 
-        // The method that a call named "put/T" runs, or, with `forDeclaration`,
-        // the one it is checked against, which may be abstract. The call names a
-        // declaration, `put(T)` of Bag<T>, and each class on the way down may
-        // spell its override in its own way: `put(V)` of Mid<V>, `put(Apple)`.
-        // They are the same method when the receiver sees them so.
+        // The declaration a call is named after: the method of the class it
+        // names, with the types it names.
+        const SeenOverload* findDeclaration(const std::vector<SeenOverload>& overloads, const CalledMethod& called)
+        {
+            const std::string plain = SignatureUtils::withoutNullability(called.signature);
+            const SeenOverload* found = nullptr;
+            for (const auto& overload : overloads)
+            {
+                if (overload.owner->getName() == called.declaringType &&
+                    SignatureUtils::withoutNullability(overload.declared) == plain &&
+                    (!found || overload.declared == called.signature))
+                {
+                    found = &overload;
+                }
+            }
+            return found;
+        }
+
+        // The call names a declaration, `put(T)` of Bag<T>, and each class on
+        // the way down may spell its override in its own way: `put(V)` of
+        // Mid<V>, `put(Apple)`. They are the same method when the receiver
+        // sees them so. A class may use the letter T for a type of its own:
+        // the class in the name tells its put(T) from the one of Bag.
         ClassDefinition::MethodLookupResult findOverrideOfCalled(
-            const ClassDefinition& receiver, const std::string& methodName, const std::string& typeSignature,
-            bool forDeclaration)
+            const ClassDefinition& receiver, const CalledMethod& called, const environment::Environment& environment)
         {
             const auto ancestors = receiver.getInheritanceChain();
-            const auto overloads = seenOverloads(receiver, ancestors, methodName);
-            // Two classes may use one letter for different types. The compiler
-            // means the class nearest to the static type of the receiver. The
-            // object may be of a subclass that uses the letter again, so a call
-            // that runs goes by the farthest class.
-            const auto* named = findSpelled(overloads, &SeenOverload::declared,
-                                            ::types::TypeConversionUtils::canonicalTypeName(typeSignature),
-                                            /*farthest=*/!forDeclaration, /*abstractToo=*/true);
-            const auto* found = named ? findSpelled(overloads, &SeenOverload::seen, named->seen, /*farthest=*/false,
-                                                    /*abstractToo=*/forDeclaration)
-                                      : nullptr;
+            const auto overloads = seenOverloads(receiver, ancestors, called.name);
+            const auto* declaration = findDeclaration(overloads, called);
+            // A private method is not inherited, so nothing overrides it.
+            if (declaration && !OverrideSignature::isInherited(*declaration->method))
+            {
+                return lookupResult(declaration->method, *declaration->owner);
+            }
+            const auto seen = declaration
+                ? std::optional<std::string>(declaration->seen)
+                : InterfaceCallSignature::seenBy(receiver, called.declaringType, called.name, called.signature,
+                                                 environment);
+            const auto* found = seen ? findSeen(overloads, *seen) : nullptr;
             return found ? lookupResult(found->method, *found->owner) : ClassDefinition::MethodLookupResult{};
         }
     }
 
-    ClassDefinition::MethodLookupResult ClassDefinition::findInstanceMethodForCallNameCached(
+    const ClassDefinition::MethodLookupResult& ClassDefinition::findInstanceMethodForCallNameCached(
         const std::string& callName,
-        size_t argCount) const
+        size_t argCount,
+        const environment::Environment& environment) const
     {
-        if (!SignatureUtils::hasSignature(callName))
+        const bool namesDeclaration = SignatureUtils::hasSignature(callName) ||
+                                      (argCount == 0 && callName.find("::") != std::string::npos);
+        if (!namesDeclaration)
         {
-            return findInstanceMethodCached(SignatureUtils::extractSimpleName(callName), argCount);
+            return findInstanceMethodCachedEntry(SignatureUtils::extractSimpleName(callName), argCount);
         }
-
-        const auto [methodName, typeSignature] = nameAndSignature(callName);
-        const std::string cacheKey = "sig:" + methodName + "/" + typeSignature;
-        auto cached = instanceMethodCache.find(cacheKey);
+        auto cached = instanceMethodCache.find(callName);
         if (cached != instanceMethodCache.end())
         {
             return cached->second;
         }
-        auto result = findOverrideOfCalled(*this, methodName, typeSignature, /*forDeclaration=*/false);
-        if (!result.method)
+        const CalledMethod called(callName);
+        auto result = findOverrideOfCalled(*this, called, environment);
+        if (!result.method && !called.signature.empty())
         {
-            // No class declares a method spelled so.
-            result = findMethodForSignatures(methodName, callSignatureCandidates(methodName, typeSignature), argCount);
+            // The declaring type is not one of this class: by the spelling.
+            result = findMethodForSignatures(called.name, callSignatureCandidates(called.name, called.signature),
+                                             argCount);
         }
-        instanceMethodCache[cacheKey] = result;
-        return result;
+        if (!result.method && (called.signature.empty() || environment.findInterface(called.declaringType)))
+        {
+            result = findInstanceMethodCached(called.name, argCount);
+        }
+        return instanceMethodCache.emplace(callName, std::move(result)).first->second;
     }
 
     ClassDefinition::MethodLookupResult ClassDefinition::findDeclaredMethodForCallName(
         const std::string& callName,
-        size_t argCount) const
+        size_t argCount,
+        const environment::Environment& environment) const
     {
-        if (SignatureUtils::hasSignature(callName))
+        if (callName.find("::") != std::string::npos)
         {
-            const auto [methodName, typeSignature] = nameAndSignature(callName);
-            if (auto declared = findOverrideOfCalled(*this, methodName, typeSignature, /*forDeclaration=*/true);
-                declared.method)
+            const auto ancestors = getInheritanceChain();
+            const CalledMethod called(callName);
+            const auto overloads = seenOverloads(*this, ancestors, called.name);
+            if (const auto* declaration = findDeclaration(overloads, called))
             {
-                return declared;
+                return lookupResult(declaration->method, *declaration->owner);
             }
         }
-        return findInstanceMethodForCallNameCached(callName, argCount);
+        return findInstanceMethodForCallNameCached(callName, argCount, environment);
     }
 
     std::vector<std::string> ClassDefinition::callSignatureCandidates(

@@ -78,6 +78,19 @@ namespace analysis
         }
     }
 
+    AbstractMethodCheck::ClassChain AbstractMethodCheck::linkedChain(
+        const std::shared_ptr<const runtimeTypes::klass::ClassDefinition>& cls)
+    {
+        ClassChain chain{{cls, {}}};
+        const auto ancestors = cls->getInheritanceChain();
+        const auto bindings = cls->ancestorTypeBindings();
+        for (std::size_t i = 0; i < ancestors.size() && i < bindings.size(); ++i)
+        {
+            chain.push_back({ancestors[i], bindings[i]});
+        }
+        return chain;
+    }
+
     std::optional<errors::AbstractClassException> AbstractMethodCheck::check(const ClassChain& chain,
                                                                             const errors::SourceLocation& location)
     {

@@ -21,7 +21,7 @@ namespace vm::compiler::visitors
 
         // Compiles `arguments` for method `name` of `receiverType` ("Crate<Int>")
         // and returns the name the call instruction carries: the overload's
-        // ("Crate::put/T"), or `name` when it has no parameters or is unknown.
+        // ("Crate::put/T"), or `name` when it is unknown.
         static std::string compileArguments(CompilerContext& ctx, overload::OverloadResolutionHelper& overloads,
                                             const std::string& receiverType, const std::string& name,
                                             const Arguments& arguments, const ast::SourceLocation& location);

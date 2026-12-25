@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <set>
 #include "OverrideSignature.hpp"
+#include "SignatureUtils.hpp"
 #include "../../types/TypeSubstitutionService.hpp"
 #include "../../vm/MethodSignature.hpp"
 
@@ -168,6 +169,9 @@ namespace runtimeTypes::klass
             overridden.insert(OverrideSignature::ignoringNullability(OverrideSignature::of(*overload)));
         }
 
+        // MYT-750: not inherited. Offered only when there is no other, so that
+        // the call is refused for the access.
+        std::vector<std::shared_ptr<MethodDefinition>> hidden;
         auto parent = getParentClass();
         while (parent) {
             const OverrideSignature::Bindings bindings =
@@ -175,10 +179,14 @@ namespace runtimeTypes::klass
             ++level;
             std::vector<std::string> declaredHere;
             for (const auto& overload : parent->getAllInstanceMethodOverloads(methodName)) {
+                if (!OverrideSignature::isInherited(*overload)) {
+                    hidden.push_back(overload);
+                    continue;
+                }
                 const std::string bound =
                     OverrideSignature::ignoringNullability(OverrideSignature::of(*overload, bindings));
                 declaredHere.push_back(bound);
-                if (overridden.count(bound) == 0 && seenSignatures.insert(getSignature(overload)).second) {
+                if (overridden.count(bound) == 0) {
                     allOverloads.push_back(overload);
                 }
             }
@@ -186,7 +194,7 @@ namespace runtimeTypes::klass
             parent = parent->getParentClass();
         }
 
-        return allOverloads;
+        return allOverloads.empty() ? hidden : allOverloads;
     }
 
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllStaticMethodOverloadsInHierarchy(const std::string& methodName) const
@@ -274,19 +282,28 @@ namespace runtimeTypes::klass
         return it != syntheticInstanceMethods.end() ? it->second : std::vector<std::shared_ptr<MethodDefinition>>{};
     }
 
-    ClassDefinition::MethodLookupResult ClassDefinition::findOverrideOf(const MethodDefinition& declared) const
+    ClassDefinition::MethodLookupResult ClassDefinition::findOverrideOf(
+        const MethodDefinition& declared, const std::string& declaringType,
+        const environment::Environment& environment) const
     {
-        // The call name a compiled call to `declared` carries ("m/int,Label"):
-        // findInstanceMethodForCallNameCached compares it with each
-        // candidate's getTypeSignature(), substituting the chain's type
-        // arguments, so `Base<T>.f(T)` finds `Sub extends Base<Int>`'s f(Int).
-        const std::string signature = declared.getTypeSignature();
-        const std::string callName = signature.empty() ? declared.getName() : declared.getName() + "/" + signature;
+        // The name a compiled call of `declared` carries ("Base::m/int,Label").
+        const std::string callName =
+            SignatureUtils::buildQualifiedName(declaringType, declared.getName(), declared.getTypeSignature());
         size_t arity = declared.getParameters().size();
         if (!declared.isStatic() && arity > 0)
         {
             --arity;  // `this`
         }
-        return findInstanceMethodForCallNameCached(callName, arity);
+        return findInstanceMethodForCallNameCached(callName, arity, environment);
+    }
+
+    std::string ClassDefinition::selfType() const
+    {
+        std::string arguments;
+        for (const auto& parameter : genericParameters)
+        {
+            arguments += (arguments.empty() ? "" : ",") + parameter.name;
+        }
+        return arguments.empty() ? name : name + "<" + arguments + ">";
     }
 }

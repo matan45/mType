@@ -199,7 +199,7 @@ namespace vm::runtime
             return resolveDeclaredTarget(declared, declaringClassName);
         }
         const std::string noPrefix;
-        const auto lookup = receiverClass.findOverrideOf(declared);
+        const auto lookup = receiverClass.findOverrideOf(declared, declaringClassName, *environment);
         if (lookup.method)
         {
             utils::UnloadedClass::requireCallable(receiverClass, lookup, environment);

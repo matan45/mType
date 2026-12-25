@@ -24,10 +24,9 @@ namespace vm::compiler::visitors
 
     bool InstanceCallee::isClassMethod() const
     {
-        // MYT-614, MYT-620: a receiver that is no class (an interface, a type
-        // parameter, an unknown type) keeps the bare method name, under which
-        // the program holds only top-level and native functions (`indexOf`, a
-        // script's own `add`): never the callee.
+        // MYT-614, MYT-620: a call on a receiver of unknown type has the bare
+        // method name, under which the program holds only top-level and native
+        // functions (`indexOf`, a script's own `add`): never the callee.
         return !onInterface && declaredName.find("::") != std::string::npos;
     }
 
@@ -43,7 +42,8 @@ namespace vm::compiler::visitors
         // `MyList extends ArrayList<Int>` takes an `Int`.
         if (const auto receiverClass = className.empty() ? nullptr : ctx.env->findClass(className))
         {
-            const auto declared = receiverClass->findDeclaredMethodForCallName(declaredName, node.getArgumentCount());
+            const auto declared = receiverClass->findDeclaredMethodForCallName(declaredName, node.getArgumentCount(),
+                                                                               *ctx.env);
             definition = declared.method;
             if (declared.method && declared.definingClassName != receiverClass->getName())
             {

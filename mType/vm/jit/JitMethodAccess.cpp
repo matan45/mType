@@ -44,7 +44,7 @@ namespace vm::jit
             {
                 return false;
             }
-            const auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount);
+            const auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount, *ctx.environment);
             return declared.method && declared.method->getAccessModifier() != AccessModifier::PRIVATE;
         }
     }

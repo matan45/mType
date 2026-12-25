@@ -307,5 +307,26 @@ namespace tests::testSuite
                         passPath + "nullableTypeParameterOverloads.mt");
         addMtcRoundTripTest("Overloads With A Nullable Type Parameter (.mtc)",
                         passPath + "nullableTypeParameterOverloads.mt");
+
+        // === MYT-750: THE METHOD A CALL IS COMPILED FOR ===
+        for (const std::string fixture : {"ownTypeParameterBesideParents", "nullableArgumentChoosesOverload",
+                                          "boxArgumentPrefersTypeParameter", "isClassOfArgument",
+                                          "boundedArgumentFitsOverload", "ownEqualsBesideParents",
+                                          "typeParameterOfCaller", "accessibleOverloads"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-750 nullableDuplicateMethod", errorPath + "nullableDuplicateMethod.mt",
+                        TestType::ERROR_EXPECTED, "'f(A)' has already been declared in class 'K'");
+        for (const auto& [fixture, message] : {
+                 std::pair<std::string, std::string>{"nullableArgumentFitsNoOverload",
+                     "argument 1 may be null, and no overload takes null there"},
+                 {"nullableConstructorArgument", "argument 2 may be null, and no overload takes null there"},
+                 {"privateOverloadOnly", "Cannot access private method 'open' of class 'Safe'"},
+                 {"privateConstructorOverloadOnly", "Cannot access private constructor"}})
+        {
+            addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
     }
 }

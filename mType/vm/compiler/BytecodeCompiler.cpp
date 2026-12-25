@@ -109,6 +109,9 @@ namespace vm::compiler
                 if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
                 return visitors::typeParamBoundsInScope(context, name);
             });
+        typeInference.setTypeParameterMayBeNull([this](const std::string& name) {
+            return visitors::typeParamInScopeMayBeNullable(context, name);
+        });
         // MYT-600, MYT-752: a type parameter in scope (class, method, function),
         // whatever its spelling, is a type of its own.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {

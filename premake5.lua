@@ -684,8 +684,10 @@ project "mtype-language-server-lib"
 
       -- MYT-744: the choice of an overload, and the type of a conditional
       -- expression, shared the same way.
+      "mType/vm/compiler/overload/AccessibleOverloads.cpp",
       "mType/vm/compiler/overload/OverloadResolver.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Arrays.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_CallSite.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
       "mType/vm/compiler/types/TypeParameterSpelling.cpp",
       "mType/vm/compiler/types/ConditionalType.cpp",
@@ -720,6 +722,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
+      "mType/environment/registry/InterfaceCallSignature.cpp",
       "mType/environment/registry/OverrideSignature.cpp",
       "mType/environment/registry/TypeDeclarationClash.cpp",
 

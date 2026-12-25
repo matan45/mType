@@ -29,6 +29,11 @@ namespace ast::nodes::expressions
     class TernaryExpNode;
 }
 
+namespace vm::compiler::overload
+{
+    struct MethodChoice;
+}
+
 namespace vm::compiler::types
 {
     /**
@@ -206,6 +211,39 @@ namespace vm::compiler::types
         using TypeParameterBounds = std::function<std::optional<std::vector<std::string>>(const std::string&)>;
         void setTypeParameterBounds(TypeParameterBounds bounds) { typeParameterBounds = std::move(bounds); }
 
+        // Whether a type parameter in scope at the current compile point may
+        // stand for a type with null. Set by BytecodeCompiler.
+        using TypeParameterMayBeNull = std::function<bool(const std::string&)>;
+        void setTypeParameterMayBeNull(TypeParameterMayBeNull mayBeNull) { typeParameterMayBeNull = std::move(mayBeNull); }
+        const TypeParameterMayBeNull& getTypeParameterMayBeNull() const { return typeParameterMayBeNull; }
+
+        // MYT-750: the overload of a method that a call in the code being
+        // compiled runs, for the call itself and for the inference of its type.
+        // `receiverType` binds the class's type parameters; "" for a static call.
+        overload::MethodChoice resolveMethodCall(
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef, const std::string& receiverType,
+            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& overloads,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const std::vector<std::string>& typeArguments) const;
+
+        // MYT-750: a call on a value typed by a type parameter is one on the
+        // bound that declares the method: "An" for `t.name()` with `T extends An`.
+        // `receiverType` itself for any other receiver, for a method that no
+        // bound declares, and for one of Object's.
+        std::string receiverByBound(const std::string& receiverType, const std::string& methodName,
+                                    size_t argCount) const;
+
+        // MYT-750: the name of a call that an interface declares, after that
+        // interface: "Sink::put/T". nullopt when the receiver is no interface
+        // or has no such method.
+        std::optional<std::string> interfaceCallName(const std::string& receiverType, const std::string& methodName,
+                                                     size_t argCount) const;
+
+        // The class declaring `method`, walking up from the receiver's class.
+        std::string methodOwnerClassName(
+            const std::string& receiverType,
+            const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const;
+
         // Knows what is assignable, and the type parameters where the code
         // being compiled stands.
         void setTypeValidator(const TypeValidator* validator);
@@ -276,6 +314,7 @@ namespace vm::compiler::types
         const TypeValidator* typeValidator = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedTypes = nullptr;
         TypeParameterBounds typeParameterBounds;
+        TypeParameterMayBeNull typeParameterMayBeNull;
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
         bool inStaticMethod = false;    // MYT-608: whether we're in a static method
@@ -436,10 +475,6 @@ namespace vm::compiler::types
         std::optional<DeclaredMember> calledMethod(ast::MethodCallNode* methodCall, const std::string& receiver) const;
         std::string methodCallReturnType(ast::MethodCallNode* methodCall) const;
 
-        // The class declaring `method`, walking up from the receiver's class.
-        std::string methodOwnerClassName(
-            const std::string& receiverType,
-            const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const;
         // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
         static std::string metadataOwnerClassName(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
         // Classes, interfaces, primitives and type parameters in scope.
@@ -477,13 +512,6 @@ namespace vm::compiler::types
         // static ones and others together: they share the metadata's name.
         bool isOverloadedMethod(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                                 const std::string& methodName) const;
-
-        // The overload the call compiles to; nullptr when none or several fit.
-        std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethodOverload(
-            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
-            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& overloads,
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-            const std::vector<std::string>& typeArguments) const;
 
         static value::ValueType valueTypeOfName(const std::string& typeName);
 

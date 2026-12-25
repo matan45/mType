@@ -518,6 +518,11 @@ namespace tests::testSuite
                                   passPath + "myt651InterfaceMethodConstantArgument.mt");
         addOutputVerificationTest("MYT-651 Interface Method @Override",
                                   passPath + "myt651InterfaceMethodOverride.mt");
+        addTestFromFile("MYT-750 overrideInterfaceOtherTypes", errorPath + "overrideInterfaceOtherTypes.mt",
+                        TestType::ERROR_EXPECTED, "Method 'f' in class 'C' is marked with @Override");
+        addTestFromFile("MYT-750 @Override Of A Private Method", errorPath + "overridePrivateMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "'f' of 'Base' is private; declare it public or protected");
         addOutputVerificationTest("MYT-651 Interface Method @Throw",
                                   passPath + "myt651InterfaceMethodThrow.mt");
 

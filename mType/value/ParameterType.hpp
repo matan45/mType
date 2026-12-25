@@ -30,7 +30,11 @@ namespace value {
         // Set for an array literal argument: the types of its elements. It is
         // built as the array type of the parameter it is passed to.
         std::shared_ptr<const std::vector<ParameterType>> literalElements;
-        bool nullable = false;                     // Whether this parameter accepts null
+        // MYT-750: set for an argument typed by a type parameter: its bounds. It
+        // fits what one of them fits.
+        std::shared_ptr<const std::vector<std::string>> bounds;
+        // Whether this parameter accepts null; for an argument, whether it may be null.
+        bool nullable = false;
 
         // Default constructor for basic types
         explicit ParameterType(ValueType type)

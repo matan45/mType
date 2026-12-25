@@ -1,8 +1,12 @@
 #include "InterfaceRegistrar.hpp"
 #include <cstddef>
 #include <optional>
+#include "../../../analysis/InterfaceClauseCheck.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../environment/registry/InterfaceAncestor.hpp"
+#include "../../../environment/registry/InterfaceCallSignature.hpp"
+#include "../../../environment/registry/OverrideSignature.hpp"
 #include "../../../constants/SecurityConstants.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -62,27 +66,6 @@ namespace vm::compiler::registration
             return viaName.empty() ? std::string() : " (via '" + viaName + "')";
         }
 
-        // The class as seen from inside itself: "Cls<T1,T2>", or "Cls" when
-        // it is not generic. Projecting it onto an ancestor gives the
-        // ancestor's type parameters in the class's own scope.
-        std::string selfType(const runtimeTypes::klass::ClassDefinition& classDef)
-        {
-            const auto& parameters = classDef.getGenericParameters();
-            std::string self = classDef.getName();
-            if (parameters.empty())
-            {
-                return self;
-            }
-            self += '<';
-            for (size_t i = 0; i < parameters.size(); ++i)
-            {
-                if (i > 0) self += ',';
-                self += parameters[i].name;
-            }
-            self += '>';
-            return self;
-        }
-
         // The declaration of `methodName` with `arity` parameters, else the
         // first one with that name, else `fallback`.
         ast::SourceLocation findMethodLocation(
@@ -108,25 +91,6 @@ namespace vm::compiler::registration
         {
             const size_t count = method.getParameters().size();
             return (!method.isStatic() && count > 0) ? count - 1 : count;
-        }
-
-        // The overload of `methodName` declared by `owner` itself (instance
-        // methods first, then static), matching `arity` when one is given.
-        std::shared_ptr<runtimeTypes::klass::MethodDefinition> ownOverload(
-            const runtimeTypes::klass::ClassDefinition& owner,
-            const std::string& methodName,
-            std::optional<size_t> arity)
-        {
-            if (!arity) return owner.getMethod(methodName);
-            for (const auto& overloads : {owner.getAllInstanceMethodOverloads(methodName),
-                                          owner.getAllStaticMethodOverloads(methodName)})
-            {
-                for (const auto& method : overloads)
-                {
-                    if (method && userArity(*method) == *arity) return method;
-                }
-            }
-            return nullptr;
         }
 
         // How many overloads of `methodName` the class and its ancestors declare.
@@ -177,6 +141,8 @@ namespace vm::compiler::registration
         {
             validateRequiredMethods(classDef, classNode, required);
         }
+        if (const auto error = ::analysis::InterfaceClauseCheck::implementsOnce(
+                *environment, ::analysis::AbstractMethodCheck::linkedChain(classDef), classLocation)) throw *error;
     }
 
     InterfaceRegistrar::RequiredInterface InterfaceRegistrar::resolveImplementsEntry(
@@ -255,31 +221,53 @@ namespace vm::compiler::registration
     InterfaceRegistrar::ImplementingMethod InterfaceRegistrar::findImplementingMethod(
         const ClassDefPtr& classDef,
         const std::string& methodName,
-        std::optional<size_t> arity
+        const Fits& fits
     ) const
     {
-        ImplementingMethod found;
         ClassDefPtr current = classDef;
         for (size_t depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
         {
-            if (auto method = ownOverload(*current, methodName, arity)) {
-                found.method = method;
-                found.declaringClass = current;
-                found.inherited = (current != classDef);
-                if (found.inherited) {
-                    // The declaring class's type parameters in the class's
-                    // scope, e.g. ArrayColl<T> extends AbstractColl<T>:
-                    // {E -> T}. A raw `extends` on the way leaves them as
-                    // written (empty scope).
-                    found.classScope = types::SupertypeProjector(*environment)
-                        .ownerBindings(selfType(*classDef), current->getName())
-                        .value_or(SubstitutionMap{});
+            // The declaring class's type parameters in the class's scope, e.g.
+            // ArrayColl<T> extends AbstractColl<T>: {E -> T}. A raw `extends`
+            // on the way leaves them as written (empty scope).
+            const bool inherited = current != classDef;
+            const SubstitutionMap scope = inherited
+                ? types::SupertypeProjector(*environment)
+                      .ownerBindings(classDef->selfType(), current->getName()).value_or(SubstitutionMap{})
+                : SubstitutionMap{};
+            for (const auto& overloads : {current->getAllInstanceMethodOverloads(methodName),
+                                          current->getAllStaticMethodOverloads(methodName)})
+            {
+                for (const auto& method : overloads)
+                {
+                    if (method && fits(*method, scope)) return {method, current, scope, inherited};
                 }
-                return found;
             }
             current = current->getParentClass();
         }
-        return found;
+        return {};
+    }
+
+    InterfaceRegistrar::ImplementingMethod InterfaceRegistrar::implementingMethod(
+        const ClassDefPtr& classDef,
+        const RequiredInterface& required,
+        const runtimeTypes::klass::MethodSignature& signature
+    ) const
+    {
+        using runtimeTypes::klass::MethodDefinition;
+        using runtimeTypes::klass::OverrideSignature;
+        const std::string wanted = OverrideSignature::ignoringNullability(
+            runtimeTypes::klass::InterfaceCallSignature::bound(signature, required.substitutions));
+        const size_t arity = signature.parameters.size();
+        const ImplementingMethod exact = findImplementingMethod(
+            classDef, signature.name, [&](const MethodDefinition& method, const SubstitutionMap& scope) {
+                return userArity(method) == arity &&
+                       OverrideSignature::ignoringNullability(OverrideSignature::of(method, scope)) == wanted;
+            });
+        return exact.method ? exact : findImplementingMethod(
+            classDef, signature.name, [arity](const MethodDefinition& method, const SubstitutionMap&) {
+                return userArity(method) == arity;
+            });
     }
 
     void InterfaceRegistrar::validateRequiredMethods(
@@ -303,12 +291,14 @@ namespace vm::compiler::registration
     {
         const ast::SourceLocation classLocation = classNode ? classNode->getLocation() : ast::SourceLocation();
         const size_t arity = signature.parameters.size();
-        const ast::SourceLocation methodLocation = findMethodLocation(classNode, signature.name, arity, classLocation);
-        ImplementingMethod impl = findImplementingMethod(classDef, signature.name, arity);
+        ImplementingMethod impl = implementingMethod(classDef, required, signature);
+        const ast::SourceLocation methodLocation = impl.method && !impl.inherited
+            ? impl.method->getSourceLocation() : findMethodLocation(classNode, signature.name, arity, classLocation);
 
         // MYT-581: no overload with the interface's parameter count.
         if (!impl.method) {
-            impl = findImplementingMethod(classDef, signature.name, std::nullopt);
+            impl = findImplementingMethod(classDef, signature.name,
+                                          [](const auto&, const SubstitutionMap&) { return true; });
             if (impl.method && overloadCount(classDef, signature.name) > 1) {
                 throw errors::TypeException(
                     "Class '" + classDef->getName() + "' has no overload of method '" + signature.name +

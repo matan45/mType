@@ -133,7 +133,7 @@ namespace vm::runtime
         auto classDef = instance->getClassDefinition();
         size_t argCount = args.size();
 
-        auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+        auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
         if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
         const bool runs = lookupResult.method &&
             !utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
@@ -176,7 +176,7 @@ namespace vm::runtime
             auto classDef = raw->getClassDefinition();
             size_t argCount = args.size();
 
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+            const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
             if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             const bool runs = lookupResult.method &&
                 !utils::EqualsOverload::rejects(methodName, lookupResult, *raw, args, environment);

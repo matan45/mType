@@ -46,6 +46,13 @@ namespace tests::testSuite
             "1.5float 2.5, null true\nfloat 1.5, string b, float 2.5\nfloat 1.5, string c, num 4, sup 9\n"
             "float 3.5, string own, num 4, float 4.5\nsquare 1.5, square s\n3000\n"};
 
+        const CallProject kOverrides{
+            "Overrides of library methods",
+            kProjects + "override-lib/OverrideLib.mtproj",
+            kProjects + "override-consumer/",
+            "Overrides.mtproj",
+            "leaf, A\nstring, string\nKeeper.f, Open.f\n3000\n"};
+
         void requireExpected(const CallProject& project, const std::string& output)
         {
             if (output.find(project.expected) == std::string::npos)
@@ -57,7 +64,7 @@ namespace tests::testSuite
 
     void LibraryTestSuite::setupFunctionCallTests()
     {
-        for (const CallProject& project : {kFunctions, kMethods})
+        for (const CallProject& project : {kFunctions, kMethods, kOverrides})
         {
             addInterpreterCallbackTest("MYT-744 " + project.name, "", [project](ScriptInterpreter& interp) {
                 RemoveOnExit cleanup;

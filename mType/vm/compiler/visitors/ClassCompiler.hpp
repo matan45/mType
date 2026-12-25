@@ -54,6 +54,9 @@ namespace vm::compiler::visitors
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);
         value::Value compileSuperMethodCall(ast::SuperMethodCallNode* node);
+        // Throws when `super.m()` chose a private method.
+        void requireSuperAccess(const std::string& parentType, const std::string& callName,
+                                const ast::SuperMethodCallNode* node) const;
         value::Value compileSuperMemberAccess(ast::SuperMemberAccessNode* node);
         value::Value compileSuperMemberAssignment(ast::SuperMemberAssignmentNode* node);
 

@@ -25,5 +25,9 @@ namespace runtimeTypes::klass
         // Each one once per type, the nearest first.
         static std::vector<InterfaceAncestor> of(const environment::Environment& environment,
                                                  const std::string& interfaceName);
+
+        // The same for the interfaces of a clause, `implements` or `extends`, these included.
+        static std::vector<InterfaceAncestor> ofClause(const environment::Environment& environment,
+                                                       std::vector<std::string> clause);
     };
 }

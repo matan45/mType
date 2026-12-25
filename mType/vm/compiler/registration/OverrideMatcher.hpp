@@ -57,10 +57,14 @@ namespace vm::compiler::registration
         static std::string returnTypeShown(const MethodDefPtr& method, const Bindings& bindings = {});
 
     private:
+        using Methods = std::vector<MethodDefPtr>;
+
         std::shared_ptr<environment::Environment> environment;
         ClassDefPtr childClass;
         std::vector<std::pair<ClassDefPtr, Bindings>> ancestors;  // nearest first
 
+        // The methods of that name that `owner` hands down.
+        static Methods inheritedFrom(const ClassDefPtr& owner, const std::string& name);
         static bool overrides(const MethodDefPtr& childMethod, const Inherited& inherited);
         bool overriddenByAny(const Inherited& inherited) const;
         bool returnTypeAssignable(const std::string& expected, const std::string& actual) const;
