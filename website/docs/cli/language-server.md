@@ -31,12 +31,13 @@ Find references, rename and the callers of the call hierarchy look at every `.mt
 
 - **A call belongs to the class of its receiver.** `list.add(1)` is a reference to `ArrayList.add`, and to the method of a parent or an interface that it overrides or implements, when `list` is an `ArrayList`. Where the server does not know the type of the receiver, the call counts for every class that has a method of that name.
 - **Type names** count in declarations, type annotations, `extends`, `implements`, type arguments, `new` and `Class::member`, but not in comments and texts.
-- **Local variables, parameters and fields** are searched for by name in their own file.
-- **Rename** changes all of these files that use the name, or refuses with a message. It refuses names of the standard library, and names that it cannot tell apart, such as a method that two unrelated classes declare.
+- **Local variables and parameters** are found by their scope: another variable of the same name in another function or block does not count. A variable of the top-level code is also found in the files that import it. While a file does not parse, its variables are searched for by name.
+- **A field** belongs to the class that declares it, and is found in every file by the type of the receiver, like a call.
+- **Rename** changes all of these files that use the name, or refuses with a message. It refuses names of the standard library, and names that it cannot tell apart, such as a method that two unrelated classes declare. A constructor parameter that fills a field by its name (`constructor(int k) {}` sets `this.k`) is renamed with the field.
 
 ## Projects
 
-A file belongs to the `.mtproj` in its own folder or in the nearest folder above it, as for the compiler. So one opened folder may hold several projects, each with its own search paths, aliases and `mt_modules/`, and may itself lie inside of a project. A file below no `.mtproj` has no search paths and no aliases of its own. A changed `.mtproj` is read again at once when the editor reports the change (the VS Code extension does). One that cannot be read counts as a project without entries, and does not affect the others.
+A file belongs to the `.mtproj` in its own folder or in the nearest folder above it, as for the compiler, and the server reads the same entries of it as the compiler. So one opened folder may hold several projects, each with its own search paths, aliases and `mt_modules/`, and may itself lie inside of a project. A file below no `.mtproj` has no search paths and no aliases of its own. A changed `.mtproj` is read again at once when the editor reports the change (the VS Code extension does). One that cannot be read counts as a project without entries, and does not affect the others.
 
 Search paths and aliases that lead outside the opened folder and the project's folder are not read.
 
@@ -58,6 +59,7 @@ The server reads and writes LSP messages on stdin and stdout; stderr carries fre
 
 - **Every request gets one reply.** Malformed params answer `-32602` (InvalidParams), a failure inside the server `-32603` (InternalError), an unknown method `-32601`. Both failures are also sent as `window/logMessage`, so they show in the editor's language-server log. A notification that fails is logged.
 - **Bad input doesn't end the session.** A message that isn't valid JSON, or a frame without a usable `Content-Length`, answers `-32700` with a `null` id, and the server goes on with the next message. Something that isn't a request object answers `-32600`.
+- **Columns** count UTF-16 units, as the protocol says by default. The server offers no other `positionEncoding`.
 - **Order and cancellation.** Messages are handled one after the other, in the order they arrive. `$/cancelRequest` is seen at once, also while a request runs: a request that still waits is not run any more, and find references, rename and incoming calls stop at the next file. Both answer `-32800` (RequestCancelled). Other requests that already run are short and answer as usual.
 - **Lifecycle.** Requests before `initialize` answer `-32002`, and after `shutdown` `-32600`. The server ends with `exit` or when its input ends, after it has answered what came before. The process exit code is 0 after `shutdown`, otherwise 1.
 - **Commands.** Code lenses carry the command `mtype.showReferences` with the document URI, the position and the locations. It is a client-side command: the editor shows the locations itself (the VS Code extension registers it). The server has no commands of its own, so it doesn't advertise `executeCommandProvider`.
