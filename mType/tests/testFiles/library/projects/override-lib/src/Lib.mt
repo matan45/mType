@@ -17,3 +17,11 @@ class Calls {
         return right;
     }
 }
+// The second version of the library declares these another way.
+class Box<T> {
+    public constructor() { }
+    public function put(T x): string { return "an item"; }
+    public function put(int x): string { return "an int"; }
+    public function <U> tag(U x): string { return "a tag"; }
+    public function gone(Apple x): string { return "gone"; }
+}

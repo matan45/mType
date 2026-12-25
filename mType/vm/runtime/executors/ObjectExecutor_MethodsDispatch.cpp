@@ -85,29 +85,24 @@ namespace vm::runtime
 
         const std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
-        const std::string* called = &methodName;
-        std::string definingClassName = classDef->getName();
         bool runsObjectEquals = false;
+        utils::MethodResolution resolution;
 
         // The method of the object's own class that the call name, with or
         // without a class and a signature, dispatches to.
         const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
         if (lookupResult.method) {
-            definingClassName = lookupResult.definingClassName;
-            called = &lookupResult.qualifiedName;
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
             utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
-        } else if (const size_t scope = methodName.find("::");
-                   scope == std::string::npos ? methodName.find('/') == std::string::npos
-                                              : environment->findInterface(methodName.substr(0, scope)) != nullptr) {
+            resolution = utils::MethodResolver::resolve(
+                lookupResult.qualifiedName, lookupResult.definingClassName, simpleMethodName, context, *vm);
+        } else if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
             utils::ErrorLocationHelper::throwRuntimeError(context,
                 "Instance method not found: " + simpleMethodName +
                 " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
         }
 
-        auto resolution = utils::MethodResolver::resolve(
-            *called, definingClassName, simpleMethodName, context, *vm);
         auto funcMetadata = runsObjectEquals ? nullptr : resolution.funcMetadata;
         size_t targetProgramIndex = resolution.programIndex;
         const bytecode::BytecodeProgram* targetProgram = resolution.program;
@@ -162,7 +157,7 @@ namespace vm::runtime
         } else {
             frame.thisInstance = value::asObject(receiverValue);
         }
-        frame.definingClassName = definingClassName;
+        frame.definingClassName = lookupResult.definingClassName;
         frame.programIndex = targetProgramIndex;
 
         context.pushCallFrame(std::move(frame));

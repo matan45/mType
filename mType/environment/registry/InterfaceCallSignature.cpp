@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <vector>
+#include "CalledMethod.hpp"
 #include "ClassDefinition.hpp"
+#include "InterfaceAncestor.hpp"
 #include "InterfaceDefinition.hpp"
 #include "OverrideSignature.hpp"
 #include "SignatureUtils.hpp"
@@ -33,22 +35,29 @@ namespace runtimeTypes::klass
         return ::types::TypeConversionUtils::canonicalTypeName(OverrideSignature::bind(declared(method), bindings));
     }
 
-    std::optional<std::string> InterfaceCallSignature::seenBy(
-        const ClassDefinition& receiver, const std::string& interfaceName, const std::string& methodName,
-        const std::string& typeSignature, const environment::Environment& environment)
+    std::optional<std::string> InterfaceCallSignature::seenBy(const ClassDefinition& receiver,
+                                                              const CalledMethod& called,
+                                                              const environment::Environment& environment)
     {
-        const auto declaring = environment.findInterface(interfaceName);
-        if (!declaring)
+        const auto named = environment.findInterface(called.declaringType);
+        if (!named)
         {
             return std::nullopt;
         }
-        for (const auto& method : declaring->getMethodSignatures())
+        auto interfaces = InterfaceAncestor::of(environment, called.declaringType);
+        interfaces.insert(interfaces.begin(), InterfaceAncestor{called.declaringType, named, {}});
+        for (const auto& ancestor : interfaces)
         {
-            if (method.name == methodName &&
-                ::types::TypeConversionUtils::canonicalTypeName(declared(method)) == typeSignature)
+            for (const auto& method : ancestor.definition->getMethodSignatures())
             {
+                if (method.name != called.name) continue;
+                const std::string spelled = OverrideSignature::bind(declared(method), ancestor.bindings);
+                auto typeParameters = named->getGenericParameters();
+                typeParameters.insert(typeParameters.end(), method.genericParameters.begin(),
+                                      method.genericParameters.end());
+                if (!called.spells(spelled) && !called.renames(spelled, typeParameters, environment)) continue;
                 const auto bindings = vm::compiler::types::SupertypeProjector(environment).ownerBindings(
-                    receiver.selfType(), interfaceName);
+                    receiver.selfType(), ancestor.definition->getName());
                 return bound(method, bindings.value_or(std::unordered_map<std::string, std::string>{}));
             }
         }

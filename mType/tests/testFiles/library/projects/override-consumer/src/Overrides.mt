@@ -23,11 +23,17 @@ class Open extends Keeper {
 
 @EntryPoint
 class App {
+    public static function boxed(): string {
+        Box<Apple> box = new Box<Apple>();
+        return box.put(new Pear()) + ", " + box.put(1) + ", " + box.tag<Apple>(new Apple());
+    }
+    public static function gone(): string { return new Box<Apple>().gone(new Apple()); }
     public static function main(string[] args): void {
         Leaf<Pear> leaf = new Leaf<Pear>();
         print(leaf.put(new Pear()) + ", " + Calls::put(leaf));
         print(Calls::named(new N()) + ", " + Calls::named(new M()));
         print(new Open().go() + ", " + new Open().f(1));
         print(Calls::count(leaf, new M(), 3000));
+        print(App::boxed());
     }
 }

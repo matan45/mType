@@ -8,6 +8,7 @@ namespace environment { class Environment; }
 
 namespace runtimeTypes::klass
 {
+    struct CalledMethod;
     class ClassDefinition;
     struct MethodSignature;
 
@@ -26,11 +27,10 @@ namespace runtimeTypes::klass
         // the method's own ones by position (OverrideSignature::of).
         static std::string bound(const MethodSignature& method, std::unordered_map<std::string, std::string> bindings);
 
-        // The same with the type parameters of `interfaceName` bound as
-        // `receiver` implements it, and the method's own ones by position
-        // (OverrideSignature). nullopt when the interface has no such method.
-        static std::optional<std::string> seenBy(const ClassDefinition& receiver, const std::string& interfaceName,
-                                                 const std::string& methodName, const std::string& typeSignature,
+        // The same for the method that `called` means, bound as `receiver`
+        // implements the interface: one it declares, or inherits now, since a
+        // library may have moved the method. nullopt when there is none.
+        static std::optional<std::string> seenBy(const ClassDefinition& receiver, const CalledMethod& called,
                                                  const environment::Environment& environment);
     };
 }
