@@ -13,4 +13,8 @@ public:
 // (CodeActionHandlerTestSuite_Myt594.cpp).
 void registerMyt594CodeActionTests(LspTestHarness& harness);
 
+// MYT-756 — the stubs of generic and async interface methods
+// (CodeActionHandlerTestSuite_Myt756.cpp).
+void registerMyt756CodeActionTests(LspTestHarness& harness);
+
 } // namespace mtype::lsp::test

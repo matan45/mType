@@ -9,6 +9,7 @@
 #include "../../../mType/types/UnifiedType.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -131,6 +132,67 @@ namespace mtype::lsp::analysis
             }
             return types;
         }
+
+        // The names in a type's text: `Map<K, V[]>` has Map, K and V.
+        void addNames(const std::string& type, std::unordered_set<std::string>& names)
+        {
+            std::string name;
+            for (const char c : type + ' ') {
+                if (std::isalnum(static_cast<unsigned char>(c)) || c == '_') {
+                    name += c;
+                } else if (!name.empty()) {
+                    names.insert(std::move(name));
+                    name.clear();
+                }
+            }
+        }
+
+        std::string unusedName(const std::string& name, const std::unordered_set<std::string>& used)
+        {
+            std::string candidate = name;
+            for (int number = 1; used.count(candidate) > 0; ++number) {
+                candidate = name + std::to_string(number);
+            }
+            return candidate;
+        }
+
+        ::types::UnifiedTypePtr substituted(const ::types::UnifiedTypePtr& type, const TypeArgMap& typeArgs)
+        {
+            if (!type) return nullptr;
+            // MYT-496 — substituteTypeName, not the engine's resolveGenericType
+            // (which mangled `List<T[]>`).
+            return ::types::UnifiedType::classType(substituteTypeName(type->toString(), typeArgs));
+        }
+
+        // The signature as the implementing class sees it. Its own type
+        // parameters may not hide a name that means something else there: the
+        // class's `T` in `implements Repo<T>` is not the method's.
+        runtimeTypes::klass::MethodSignature substitutedSignature(
+            const runtimeTypes::klass::MethodSignature& sig,
+            TypeArgMap typeArgs,
+            std::unordered_set<std::string> usedNames)
+        {
+            for (const auto& [parameter, argument] : typeArgs) addNames(argument, usedNames);
+
+            runtimeTypes::klass::MethodSignature result;
+            result.name = sig.name;
+            result.isAsync = sig.isAsync;
+            result.genericParameters = sig.genericParameters;
+            for (auto& parameter : result.genericParameters) {
+                const std::string name = unusedName(parameter.name, usedNames);
+                usedNames.insert(name);
+                typeArgs[parameter.name] = name;
+                parameter.name = name;
+            }
+            for (auto& parameter : result.genericParameters) {
+                for (auto& bound : parameter.constraints) bound = substituteTypeName(bound, typeArgs);
+            }
+            result.returnType = substituted(sig.returnType, typeArgs);
+            for (const auto& [name, type] : sig.parameters) {
+                result.parameters.emplace_back(name, substituted(type, typeArgs));
+            }
+            return result;
+        }
     }
 
     void collectInterfaceSignatures(
@@ -138,34 +200,18 @@ namespace mtype::lsp::analysis
         const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
         std::vector<runtimeTypes::klass::MethodSignature>& out,
         std::unordered_set<std::string>& emitted,
-        const ::types::TypeSubstitutionService& subst)
+        const ::types::TypeSubstitutionService& subst,
+        const std::unordered_set<std::string>& classTypeParameters)
     {
         walkInterfaceHierarchy(interfaceName, registry, subst,
             [&](const runtimeTypes::klass::InterfaceDefinition& iface,
                 const std::unordered_map<std::string, std::string>& substitutions) {
-                for (const auto& sig : iface.getMethodSignatures()) {
-                    runtimeTypes::klass::MethodSignature substituted;
-                    substituted.name = sig.name;
-                    substituted.genericParameters = sig.genericParameters;
-
-                    // MYT-496 — substituteTypeName, not the engine's
-                    // resolveGenericType (which mangled `List<T[]>`).
-                    if (sig.returnType) {
-                        substituted.returnType = ::types::UnifiedType::classType(
-                            substituteTypeName(sig.returnType->toString(), substitutions));
-                    }
+                for (const auto& declared : iface.getMethodSignatures()) {
+                    auto sig = substitutedSignature(declared, substitutions, classTypeParameters);
                     std::string key = sig.name;
-                    for (const auto& [pname, ptype] : sig.parameters) {
-                        ::types::UnifiedTypePtr newType;
-                        if (ptype) {
-                            newType = ::types::UnifiedType::classType(
-                                substituteTypeName(ptype->toString(), substitutions));
-                        }
-                        key += "," + typeToString(newType);
-                        substituted.parameters.emplace_back(pname, newType);
-                    }
+                    for (const auto& [name, type] : sig.parameters) key += "," + typeToString(type);
 
-                    if (emitted.insert(key).second) out.push_back(std::move(substituted));
+                    if (emitted.insert(key).second) out.push_back(std::move(sig));
                 }
             });
     }

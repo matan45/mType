@@ -350,20 +350,33 @@ std::string buildMethodStub(
     const MethodSignature& sig,
     std::unordered_set<std::string>& referencedTypes)
 {
+    std::unordered_set<std::string> usedNames;
+    std::string typeParameters;
+    for (const auto& parameter : sig.genericParameters) {
+        typeParameters += (typeParameters.empty() ? "" : ", ") + parameter.toString();
+        for (const auto& bound : parameter.constraints) extractTypeNames(bound, usedNames);
+    }
+
     std::stringstream methodBuilder;
-    methodBuilder << "public function " << sig.name << "(";
+    methodBuilder << "public function ";
+    if (sig.isAsync) methodBuilder << "async ";
+    if (!typeParameters.empty()) methodBuilder << "<" << typeParameters << "> ";
+    methodBuilder << sig.name << "(";
 
     for (size_t i = 0; i < sig.parameters.size(); ++i) {
         if (i > 0) methodBuilder << ", ";
         const std::string typeName = typeNameOrVoid(sig.parameters[i].second);
         methodBuilder << typeName << " " << sig.parameters[i].first;
-        extractTypeNames(typeName, referencedTypes);
+        extractTypeNames(typeName, usedNames);
     }
 
     const std::string returnTypeName = typeNameOrVoid(sig.returnType);
     methodBuilder << "): " << returnTypeName;
-    extractTypeNames(returnTypeName, referencedTypes);
+    extractTypeNames(returnTypeName, usedNames);
 
+    // A type parameter is no type to import.
+    for (const auto& parameter : sig.genericParameters) usedNames.erase(parameter.name);
+    referencedTypes.insert(usedNames.begin(), usedNames.end());
     return methodBuilder.str();
 }
 
@@ -872,12 +885,17 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
         return actions;
     }
 
+    std::unordered_set<std::string> classTypeParameters;
+    for (const auto& parameter : target->node->getGenericParameters()) {
+        classTypeParameters.insert(parameter.name);
+    }
+
     std::vector<MethodSignature> requiredMethods;
     std::unordered_set<std::string> emittedMethodKeys;
     ::types::TypeSubstitutionService subst;
     for (const auto& interfaceName : implementedInterfaces) {
-        mtype::lsp::analysis::collectInterfaceSignatures(
-            interfaceName, interfaceRegistry, requiredMethods, emittedMethodKeys, subst);
+        mtype::lsp::analysis::collectInterfaceSignatures(interfaceName, interfaceRegistry,
+            requiredMethods, emittedMethodKeys, subst, classTypeParameters);
     }
 
     const mtype::lsp::analysis::TypeHierarchy hierarchy(*doc->environment);

@@ -26,13 +26,16 @@ namespace mtype::lsp::analysis
     // own signatures plus those of every interface it extends, with generic
     // arguments substituted (e.g. `implements Predicate<Animal>` requires
     // `test(Animal): bool`). Signatures already in `emitted` (by name and
-    // parameter types) are skipped.
+    // parameter types) are skipped. MYT-756 — a method's own type parameters come
+    // with their bounds; one named like a type of the implementing class, or like
+    // one of `classTypeParameters`, is renamed (`T` to `T1`).
     void collectInterfaceSignatures(
         const std::string& interfaceName,
         const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
         std::vector<runtimeTypes::klass::MethodSignature>& out,
         std::unordered_set<std::string>& emitted,
-        const ::types::TypeSubstitutionService& subst);
+        const ::types::TypeSubstitutionService& subst,
+        const std::unordered_set<std::string>& classTypeParameters = {});
 
     // MYT-361 — `candidate` satisfies the (already substituted) interface
     // signature: same parameter types and return type. MYT-742 — as in the
