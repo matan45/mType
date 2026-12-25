@@ -6,10 +6,11 @@
 
 namespace analysis
 {
+    using runtimeTypes::klass::MethodDefinition;
+    using runtimeTypes::klass::OverrideSignature;
+
     namespace
     {
-        using runtimeTypes::klass::MethodDefinition;
-        using runtimeTypes::klass::OverrideSignature;
         using ClassChain = AbstractMethodCheck::ClassChain;
         using Level = AbstractMethodCheck::Level;
 
@@ -89,6 +90,23 @@ namespace analysis
             chain.push_back({ancestors[i], bindings[i]});
         }
         return chain;
+    }
+
+    std::shared_ptr<MethodDefinition> AbstractMethodCheck::overridden(const ClassChain& chain,
+                                                                      const MethodDefinition& method)
+    {
+        for (std::size_t i = 1; i < chain.size(); ++i)
+        {
+            for (const auto& inherited : chain[i].cls->getAllInstanceMethodOverloads(method.getName()))
+            {
+                if (inherited && OverrideSignature::isInherited(*inherited) &&
+                    OverrideSignature::overrides(method, *inherited, chain[i].bindings))
+                {
+                    return inherited;
+                }
+            }
+        }
+        return nullptr;
     }
 
     std::optional<errors::AbstractClassException> AbstractMethodCheck::check(const ClassChain& chain,

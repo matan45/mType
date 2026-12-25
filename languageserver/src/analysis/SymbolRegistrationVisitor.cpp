@@ -65,6 +65,7 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
     // does not implement an interface method for a concrete class.
     method->setAbstract(node.isAbstract());
     method->setGenerated(node.isGenerated());
+    method->setSourceLocation(node.getLocation());
     for (const auto& annotation : node.getAnnotations()) method->addAnnotation(annotation);
     return method;
 }

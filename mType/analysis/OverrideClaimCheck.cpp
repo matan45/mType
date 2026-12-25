@@ -34,22 +34,6 @@ namespace analysis
             });
         }
 
-        bool overridesAncestor(const AbstractMethodCheck::ClassChain& chain, const MethodDefinition& method)
-        {
-            for (std::size_t i = 1; i < chain.size(); ++i)
-            {
-                for (const auto& inherited : chain[i].cls->getAllInstanceMethodOverloads(method.getName()))
-                {
-                    if (inherited && OverrideSignature::isInherited(*inherited) &&
-                        OverrideSignature::overrides(method, *inherited, chain[i].bindings))
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
         // The class above whose private method has the parameter types of `method`; "" when none has.
         std::string ownerOfPrivate(const AbstractMethodCheck::ClassChain& chain, const MethodDefinition& method)
         {
@@ -72,7 +56,7 @@ namespace analysis
         const MethodDefinition& method, const errors::SourceLocation& location)
     {
         const auto& declaring = *chain.front().cls;
-        if (overridesAncestor(chain, method) ||
+        if (AbstractMethodCheck::overridden(chain, method) ||
             isDeclaredByInterface(environment, declaring.getImplementedInterfaces(), method.getName(),
                                   OverrideSignature::of(method)))
         {

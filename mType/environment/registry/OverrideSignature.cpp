@@ -67,25 +67,6 @@ namespace runtimeTypes::klass
         return method.isAbstract() || method.getAccessModifier() != ast::AccessModifier::PRIVATE;
     }
 
-    std::shared_ptr<MethodDefinition> OverrideSignature::findOverridden(const MethodDefinition& method,
-                                                                        const ClassDefinition& owner)
-    {
-        const auto ancestors = owner.getInheritanceChain();
-        const auto levels = owner.ancestorTypeBindings();
-        for (std::size_t i = 0; i < ancestors.size() && i < levels.size(); ++i)
-        {
-            for (const auto& inherited : ancestors[i]->getAllInstanceMethodOverloads(method.getName()))
-            {
-                if (inherited && isInherited(*inherited) &&
-                    overrides(method, *inherited, levels[i]))
-                {
-                    return inherited;
-                }
-            }
-        }
-        return nullptr;
-    }
-
     std::string OverrideSignature::bind(const std::string& typeSignature, const Bindings& bindings)
     {
         if (bindings.empty() || typeSignature.empty())

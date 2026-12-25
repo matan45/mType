@@ -380,8 +380,7 @@ void registerMemberTests(LspTestHarness& harness) {
     });
 
     harness.addTest("queries never link ClassDefinition parents", []() {
-        // The @Override checker (MT-W2002) stays quiet in the LSP only
-        // because getParentClass() is null; TypeHierarchy must keep it so.
+        // The documents that import a class share its definition.
         auto docMgr = openFixture(kClassSource);
         auto hierarchy = hierarchyOf(*docMgr);
         for (const char* type : {"Puppy", "AppleBox", "Base", "Square"}) {

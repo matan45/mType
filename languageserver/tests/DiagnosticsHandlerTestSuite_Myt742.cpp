@@ -11,6 +11,7 @@
 #include "../src/utils/LspDiagnosticConverter.hpp"
 #include "../src/utils/UriUtils.hpp"
 
+#include <set>
 #include <string>
 
 namespace mtype::lsp::test {
@@ -140,6 +141,37 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
                     "expected:\n" + rule.error + "\ngot:\n" + errors);
         });
     }
+
+    harness.addTest("MYT-750 overrides without @Override are warned of as by the compiler", []() {
+        TempDir dir;
+        dir.createFile("shelf.mt",
+            "public abstract class Shelf<T> {\n"
+            "    public function put(T item): void { }\n"
+            "    protected abstract function size(): int;\n"
+            "    private function sort(): void { }\n"
+            "}\n");
+        const std::string uri = UriUtils::filePathToUri(dir.path() + "/main.mt");
+        auto docMgr = makeDocManager(uri,
+            "import * from \"./shelf.mt\";\n"
+            "class Apple { }\n"
+            "interface Named { function name(): string; }\n"
+            "class Apples extends Shelf<Apple> implements Named {\n"
+            "    public function put(Apple item): void { }\n"             // 5: warned
+            "    public function put(int count): void { }\n"
+            "    @Override protected function size(): int { return 0; }\n"
+            "    public function sort(): void { }\n"
+            "    public function name(): string { return \"apples\"; }\n"
+            "    public function toString(): string { return \"\"; }\n"    // 10: warned
+            "}\n");
+        std::set<std::string> found;
+        for (const auto& d : docMgr->getDocument(uri)->diagnostics) {
+            const auto lsp = toLspDiagnostic(d, uri);
+            found.insert(std::to_string(lsp.range.start.line + 1) + ": " + lsp.message);
+        }
+        const std::string text = " overrides parent method without '@Override' annotation";
+        require(found == std::set<std::string>{"5: method 'put'" + text, "10: method 'toString'" + text},
+                "got:\n" + (found.empty() ? "" : *found.begin()) + "\nof " + std::to_string(found.size()));
+    });
 
     harness.addTest("MYT-742 a concrete class with an abstract method of its own", []() {
         requireErrors("class Shape { public abstract function area(): float; }\n",

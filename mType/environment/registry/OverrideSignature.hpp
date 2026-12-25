@@ -43,11 +43,6 @@ namespace runtimeTypes::klass
         // but an abstract one, private when it names no access, waits for a body.
         static bool isInherited(const MethodDefinition& method);
 
-        // The method of the nearest ancestor of `owner` that `method`, one of its
-        // own, overrides; null when it overrides none.
-        static std::shared_ptr<MethodDefinition> findOverridden(const MethodDefinition& method,
-                                                                const ClassDefinition& owner);
-
         // "Two<T, T>,int" with the types bound, one parameter at a time.
         static std::string bind(const std::string& typeSignature, const Bindings& bindings);
 

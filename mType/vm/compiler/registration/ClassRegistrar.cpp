@@ -82,7 +82,8 @@ namespace vm::compiler::registration
         if (compiler_)
         {
             // MYT-50: missing-@Override warnings.
-            for (auto& warning : ::analysis::OverrideAnnotationChecker::check(*classDef))
+            for (auto& warning : ::analysis::OverrideAnnotationChecker::check(
+                     ::analysis::AbstractMethodCheck::linkedChain(classDef)))
             {
                 compiler_->addWarning(std::move(warning));
             }

@@ -12,7 +12,6 @@
 #include "../../mType/diagnostics/ExceptionConverter.hpp"
 #include "../../mType/diagnostics/ErrorCodeRegistry.hpp"
 #include "../../mType/diagnostics/SourceFileCache.hpp"
-#include "../../mType/analysis/OverrideAnnotationChecker.hpp"
 #include "../../mType/analysis/UnusedVariableAnalyzer.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/types/TypeSubstitutionService.hpp"
@@ -328,25 +327,6 @@ void DocumentManager::parseDocument(const std::string& uri) {
             // The last good AST's registration errors were reported by its own parse.
             if (parseSucceeded) {
                 doc->diagnostics.push_back(diagnostics::fromException(e));
-            }
-        }
-
-        // MYT-50 LSP parity — run the missing-@Override checker against
-        // every class registered in the document's environment. The check
-        // is read-only and pure, identical to what ClassRegistrar runs on
-        // the bytecode-compile path. Catches the case where a method
-        // shadows a parent without `@Override` and surfaces an MT-W2002
-        // warning in VS Code.
-        if (doc->environment) {
-            if (auto classRegistry = doc->environment->getClassRegistry()) {
-                for (const auto& className : classRegistry->getAllItemNames()) {
-                    auto cls = classRegistry->findClass(className);
-                    if (!cls) continue;
-                    auto warns = ::analysis::OverrideAnnotationChecker::check(*cls);
-                    for (auto& w : warns) {
-                        doc->diagnostics.push_back(std::move(w));
-                    }
-                }
             }
         }
 

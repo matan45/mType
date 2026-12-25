@@ -5,6 +5,7 @@
 
 #include "../../../mType/analysis/AbstractMethodCheck.hpp"
 #include "../../../mType/analysis/InterfaceClauseCheck.hpp"
+#include "../../../mType/analysis/OverrideAnnotationChecker.hpp"
 #include "../../../mType/analysis/OverrideClaimCheck.hpp"
 #include "../../../mType/analysis/ParentConstructorCheck.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
@@ -18,6 +19,7 @@
 #include "../../../mType/errors/InheritanceException.hpp"
 
 #include <string>
+#include <utility>
 
 namespace mtype::lsp {
 
@@ -89,6 +91,8 @@ void checkClass(const ClassNode& node, const analysis::TypeHierarchy& hierarchy,
             out.push_back(diagnostics::fromException(*error));
         }
         checkOverrides(node, environment, chain, out);
+        // MYT-50: the methods that override one without saying so (MT-W2002).
+        for (auto& warning : ::analysis::OverrideAnnotationChecker::check(chain)) out.push_back(std::move(warning));
     } else if (static_cast<int>(chain.size()) > analysis::TypeHierarchy::kMaxDepth && hierarchy.isKnownType(next)) {
         out.push_back(diagnostics::fromException(
             errors::InheritanceException::tooDeep(node.getClassName(), node.getLocation())));

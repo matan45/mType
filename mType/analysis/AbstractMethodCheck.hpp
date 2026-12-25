@@ -30,6 +30,11 @@ namespace analysis
         /// Of a class whose parents are linked (the compiler's).
         static ClassChain linkedChain(const std::shared_ptr<const runtimeTypes::klass::ClassDefinition>& cls);
 
+        /// The nearest method above the first class of `chain` that `method`,
+        /// one of its own, overrides; null when it overrides none.
+        static std::shared_ptr<runtimeTypes::klass::MethodDefinition> overridden(
+            const ClassChain& chain, const runtimeTypes::klass::MethodDefinition& method);
+
         /// The error to report at the class, if it leaves a method out.
         static std::optional<errors::AbstractClassException> check(const ClassChain& chain,
                                                                    const errors::SourceLocation& location);
