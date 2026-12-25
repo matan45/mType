@@ -64,7 +64,8 @@ namespace vm::jit
                 ctx->vm->getEnvironment(), ctx->returnValue);
         if (!answered)
         {
-            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver), std::span<value::Value>(ctx->callArgs + 1, argCount));
+            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver),
+                                                     std::span<value::Value>(ctx->callArgs + 1, argCount));
         }
         ctx->hasReturnValue = true;
         return true;

@@ -958,5 +958,6 @@ namespace tests::testSuite
         setupMyt745Tests();
         setupLargeFrameTests();
         setupCallArgumentTests();
+        setupHostFunctionTests();
     }
 }

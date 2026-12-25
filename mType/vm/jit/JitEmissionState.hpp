@@ -508,6 +508,14 @@ namespace vm::jit
 
     void emitLocalsWriteBack(JitEmissionState& s);
 
+    // The declared return type of the function a CALL or CALL_FAST names. Empty
+    // when this program does not know the function, one of the embedding
+    // program, a plugin or another loaded program: the result can be any Value.
+    std::string calledReturnType(const bytecode::BytecodeProgram& program,
+                                 const bytecode::BytecodeProgram::Instruction& instr);
+    // Whether a frame without boxed slots can take a result of this type.
+    bool isUnboxedResult(const std::string& returnType);
+
     // MYT-316: `selfFnName` lets the scan ask "would the inliner reject
     // self-recursive calls in this function?" Pass the function being
     // compiled (mangled name preferred, plain name fallback) at function-

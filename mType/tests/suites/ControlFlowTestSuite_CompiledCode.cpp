@@ -77,12 +77,14 @@ namespace tests::testSuite
             return types;
         }
 
-        // MYT-754: calls and arrays with more operands than JitContext had room for.
-        const std::vector<ShapeProgram> kManyOperands = {
+        // MYT-754: calls the JIT used to refuse. It had room for 16 arguments and
+        // took no object from a call in a function that has none itself.
+        const std::vector<ShapeProgram> kCalls = {
             {"More Than 16 Arguments", "jitManyArguments",
              {"addHalves/" + repeated("int", 17), "Sums::of/" + repeated("int", 17) + "$static",
               "mixed/" + repeated("int,float,string,bool,Item", 8), "count/" + repeated("int", 20)}, 10},
             {"More Than 16 Array Dimensions", "jitManyDimensions", {}, 2},
+            {"Object Results In A Function Of Ints", "jitObjectResultInIntFunction", {"objectResult/int", "textResult/int"}, 1},
         };
 
         // Fixtures other suites compare the output of, with the code each is
@@ -177,7 +179,7 @@ namespace tests::testSuite
             "class App {\n  public static function run(int n): int {\n    int t = 0;\n"
             "    for (int i = 0; i < n; i++) {\n"
             "      Wide w = new Wide" + kWideArguments + ";\n"
-            "      t = t + w.add" + kWideArguments + " + Wide::of" + kWideArguments + ";\n    }\n"
+            "      t = t + w.add" + kWideArguments + " + Wide::of" + kWideArguments + " + wide" + kWideArguments + ";\n    }\n"
             "    return t;\n  }\n}\n";
 
         void requireCall(ScriptInterpreter& interp, const std::string& className, int64_t expected)
@@ -204,9 +206,9 @@ namespace tests::testSuite
             TempProjects projects("jitwide");
             const auto library = projects.library("WideLib", kWideLibrary);
             loadWithLibraries(interp, projects.program(kWideProgram, "WideLib"), {library});
-            // Each sum is i + 120, two of the three in the program and one of the
-            // two in the library are one more.
-            requireCall(interp, "App", 3 * (1999000 + 2000 * 120) + 2 * 2000);
+            // Each call adds i + 120, two of the four in the program and one of
+            // the two in the library one more.
+            requireCall(interp, "App", 4 * (1999000 + 2000 * 120) + 2 * 2000);
             requireCall(interp, "Wide", 2 * (1999000 + 2000 * 120) + 2000);
             const auto vm = interp.getVM();
             if (!vm->isJitEnabled()) return;
@@ -312,7 +314,7 @@ namespace tests::testSuite
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
         }
-        for (const auto& shape : kManyOperands)
+        for (const auto& shape : kCalls)
         {
             const std::string path = passPath + shape.file + ".mt";
             addOutputVerificationTest("MYT-754 " + shape.name + " In Compiled Code", path);

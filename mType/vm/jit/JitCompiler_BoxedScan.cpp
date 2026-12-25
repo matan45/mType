@@ -9,6 +9,37 @@ namespace vm::jit
 {
     using OpCode = bytecode::OpCode;
 
+    // The function a CALL or CALL_FAST names; null when this program has no
+    // metadata of it.
+    static const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(
+        const bytecode::BytecodeProgram& program,
+        const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        const auto operand = static_cast<uint32_t>(instr.inlineOperands[0]);
+        if (instr.opcode == OpCode::CALL_FAST) return program.getFunctionByIndex(operand);
+        const auto& constants = program.getConstantPool();
+        return operand < constants.strings.size() ? program.getFunction(constants.getString(operand)) : nullptr;
+    }
+
+    std::string calledReturnType(const bytecode::BytecodeProgram& program,
+                                 const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        if (const auto* callee = calledFunction(program, instr)) return callee->returnType;
+        const auto& constants = program.getConstantPool();
+        const auto operand = static_cast<uint32_t>(instr.inlineOperands[0]);
+        if (instr.opcode == OpCode::CALL && operand < constants.strings.size())
+        {
+            const std::string& name = constants.getString(operand);
+            if (name == "print" || name == "println") return "void";
+        }
+        return "";
+    }
+
+    bool isUnboxedResult(const std::string& returnType)
+    {
+        return returnType == "int" || returnType == "float" || returnType == "bool" || returnType == "void";
+    }
+
     // MYT-316: cheap eligibility pre-check used by the scan below to decide
     // whether a plain CALL / CALL_FAST should trigger boxed-mode emission.
     // The scan runs once per JIT/OSR compile, BEFORE emission, so this must
@@ -25,22 +56,9 @@ namespace vm::jit
     static bool calleeMightBeInlineable(
         const bytecode::BytecodeProgram& program,
         const bytecode::BytecodeProgram::Instruction& instr,
-        bool isCallFast,
         const std::string& selfFnName)
     {
-        const bytecode::BytecodeProgram::FunctionMetadata* callee = nullptr;
-        if (isCallFast)
-        {
-            callee = program.getFunctionByIndex(
-                static_cast<size_t>(instr.inlineOperands[0]));
-        }
-        else
-        {
-            const auto idx = static_cast<uint32_t>(instr.inlineOperands[0]);
-            if (idx >= program.getConstantPool().strings.size()) return false;
-            const std::string& name = program.getConstantPool().getString(idx);
-            callee = program.getFunction(name);
-        }
+        const auto* callee = calledFunction(program, instr);
         if (!callee) return false;
         if (callee->isNative || callee->isAsync) return false;
         if (!callee->genericTypeParameters.empty()) return false;  // MYT-601
@@ -113,13 +131,13 @@ namespace vm::jit
         {
             const auto& si = program.getInstruction(ip);
             // MYT-316: CALL / CALL_FAST trigger boxed mode only when the
-            // callee is a plausible inline candidate. Self-recursive
-            // functions (fib/ack/gcd) keep their unboxed-mode TCO and
-            // direct-call optimizations.
+            // callee is a plausible inline candidate or leaves a Value.
+            // Self-recursive functions (fib/ack/gcd) keep their unboxed-mode
+            // TCO and direct-call optimizations.
             if (si.opcode == OpCode::CALL || si.opcode == OpCode::CALL_FAST)
             {
-                if (calleeMightBeInlineable(program, si,
-                        si.opcode == OpCode::CALL_FAST, selfFnName))
+                if (!isUnboxedResult(calledReturnType(program, si)) ||
+                    calleeMightBeInlineable(program, si, selfFnName))
                     return true;
                 continue;
             }
@@ -194,23 +212,6 @@ namespace vm::jit
                 case OpCode::TRY_BEGIN: case OpCode::CATCH: case OpCode::FINALLY: case OpCode::RETHROW:
                     return true;
                 default: break;
-            }
-        }
-        for (size_t ip = startOffset; ip < endOffset; ++ip)
-        {
-            const auto& si = program.getInstruction(ip);
-            if (si.opcode == OpCode::CALL && si.numOperands() >= 2)
-            {
-                uint32_t fnIdx = static_cast<uint32_t>(si.inlineOperands[0]);
-                if (fnIdx >= program.getConstantPool().strings.size())
-                    continue;
-                const std::string& fn = program.getConstantPool().getString(fnIdx);
-                const auto* cm = program.getFunction(fn);
-                if (cm && cm->returnType != "int" && cm->returnType != "float" &&
-                    cm->returnType != "bool" && cm->returnType != "void")
-                {
-                    return true;
-                }
             }
         }
         return false;

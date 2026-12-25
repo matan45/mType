@@ -15,28 +15,6 @@ namespace vm::jit
 
     namespace
     {
-        std::string resolveCallReturnType(JitEmissionState& s,
-                                           const bytecode::BytecodeProgram::Instruction& instr)
-        {
-            uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-            if (nameIndex >= s.program.getConstantPool().strings.size())
-            {
-                s.compileFailed = true;
-                return "";
-            }
-            const std::string& funcName = s.program.getConstantPool().getString(nameIndex);
-            const auto* calleeMeta = s.program.getFunction(funcName);
-
-            if (calleeMeta)
-                return calleeMeta->returnType;
-
-            if (funcName == "print" || funcName == "println")
-                return "void";
-
-            s.compileFailed = true;
-            return "";
-        }
-
         // Compares the full key: `f/int` shares its plain name with the
         // overload `f()`, whose key is that name.
         bool isSelfCall(const JitEmissionState& s, const bytecode::BytecodeProgram::FunctionMetadata& callee)
@@ -218,9 +196,7 @@ namespace vm::jit
             // outer emit-path's check at emitCallOp / emitCallFastOp). Non-
             // primitive returns require boxed-frame plumbing which v1 defers.
             const std::string& returnType = calleeMeta->returnType;
-            const bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                                       returnType == "bool" || returnType == "void");
-            if (!isPrimReturn) return false;
+            if (!isUnboxedResult(returnType)) return false;
 
             auto& cc = s.cc;
 
@@ -367,11 +343,8 @@ namespace vm::jit
             }
         }
 
-        std::string returnType = resolveCallReturnType(s, instr);
-        if (s.compileFailed) return true;
-
-        bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                             returnType == "bool" || returnType == "void");
+        const std::string returnType = calledReturnType(s.program, instr);
+        const bool isPrimReturn = isUnboxedResult(returnType);
         if (!isPrimReturn && !s.usesBoxedTypes)
         {
             s.compileFailed = true;
@@ -386,12 +359,14 @@ namespace vm::jit
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
         InvokeNode* callInv;
-        if (calleeMeta && calleeMeta->isNative)
+        if (!calleeMeta || calleeMeta->isNative)
         {
             // MYT-659: a native callee (Method.invoke and the other lib/reflect
             // forwarders compile to one) is cached per call site, as
             // CALL_STATIC does: jit_call_function looks the name up in the JIT
             // code cache and twice in the native registry on every call.
+            // MYT-754: so is a callee this program does not know, a function
+            // of the embedding program or a plugin.
             Gp ipReg = cc.new_gp64();
             cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
             cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function_ic),
@@ -461,8 +436,7 @@ namespace vm::jit
 
         const std::string& returnType = calleeMeta->returnType;
 
-        bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                             returnType == "bool" || returnType == "void");
+        const bool isPrimReturn = isUnboxedResult(returnType);
         if (!isPrimReturn && !s.usesBoxedTypes)
         {
             s.compileFailed = true;
