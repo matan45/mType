@@ -37,6 +37,10 @@ namespace vm::compiler::visitors
     {
         requireNonNull(value, location);
         requirePromise(value, location);
+        if (types::TypeInferenceEngine::isEffectivelyNullLiteral(value))
+        {
+            return;  // `null` has no type of its own: an `int[]?` takes it too.
+        }
         const value::ValueType actual = ctx.typeInference.inferExpressionType(value);
         const value::ValueType expected = valueTypeOf(target.value);
         if (actual == value::ValueType::VOID || expected == value::ValueType::VOID)

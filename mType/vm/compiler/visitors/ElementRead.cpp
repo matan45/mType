@@ -5,6 +5,7 @@
 #include "../types/NullableSpelling.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -22,6 +23,17 @@ namespace vm::compiler::visitors
             setTakesNull(conditional->getTrueExpression(), takesNull);
             setTakesNull(conditional->getFalseExpression(), takesNull);
         }
+    }
+
+    void ElementRead::compileArray(CompilerContext& ctx, ast::ASTNode* array)
+    {
+        if (ctx.typeInference.inferExpressionNullable(array))
+        {
+            throw errors::TypeException("Cannot index an array that may be null. Add a null check "
+                                        "(if (x != null) { ... }) or change its declared type to non-nullable.",
+                                        array->getLocation());
+        }
+        array->accept(ctx.visitor);
     }
 
     void ElementRead::emit(CompilerContext& ctx, const ast::IndexAccessNode* element, ast::ASTNode* site)
@@ -52,6 +64,7 @@ namespace vm::compiler::visitors
     {
         // MYT-599, MYT-600: one trailing `[]` only, so "Box<Int[]>[]" gives
         // "Box<Int[]>" and "Num[][]" gives "Num[]".
-        return TypeConversionUtils::hasArraySuffix(arrayType) ? TypeConversionUtils::peelArrayDimension(arrayType) : "";
+        const std::string array = TypeConversionUtils::stripNullable(arrayType);
+        return TypeConversionUtils::hasArraySuffix(array) ? TypeConversionUtils::peelArrayDimension(array) : "";
     }
 }

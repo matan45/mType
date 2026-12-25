@@ -22,6 +22,10 @@ namespace vm::compiler::visitors
         // Concerns an element, and a branch of a conditional that is one.
         static void setTakesNull(ast::ASTNode* value, bool takesNull);
 
+        // Compiles the array of `array[index]`. One that may be null is
+        // refused, as the receiver of a member is.
+        static void compileArray(CompilerContext& ctx, ast::ASTNode* array);
+
         // Emits the read of `element`; its array and index are on the stack.
         static void emit(CompilerContext& ctx, const ast::nodes::expressions::IndexAccessNode* element,
                          ast::ASTNode* site);

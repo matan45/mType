@@ -186,7 +186,7 @@ namespace vm::compiler::visitors
 
         // A local store leaves what it stored: array and index stay on the
         // stack for the read.
-        element->getCollection()->accept(ctx.visitor);
+        ElementRead::compileArray(ctx, element->getCollection());
         array.store();
         IntOperand::compile(ctx, element->getIndex(), "Array index");
         index.store();

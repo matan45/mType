@@ -210,8 +210,7 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
-        // Compile array/collection expression
-        node->getCollection()->accept(ctx.visitor);  // Will need visitor delegation
+        ElementRead::compileArray(ctx, node->getCollection());
 
         // Compile index expression
         IntOperand::compile(ctx, node->getIndex(), "Array index");
@@ -227,8 +226,7 @@ namespace vm::compiler::visitors
             ElementRead::emit(ctx, dynamic_cast<ast::IndexAccessNode*>(read), read);
         });
 
-        // Compile array/collection expression
-        node->getObject()->accept(ctx.visitor);  // Will need visitor delegation
+        ElementRead::compileArray(ctx, node->getObject());
         target.keepArray();
 
         // Compile index expression

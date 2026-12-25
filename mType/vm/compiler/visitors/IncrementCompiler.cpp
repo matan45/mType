@@ -285,7 +285,7 @@ namespace vm::compiler::visitors
 
         // The array and the index are evaluated once. A local store leaves
         // what it stored: [array, index] stay for the store.
-        element->getCollection()->accept(ctx.visitor);
+        ElementRead::compileArray(ctx, element->getCollection());
         array.store();
         IntOperand::compile(ctx, element->getIndex(), "Array index");
         index.store();

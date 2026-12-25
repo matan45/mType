@@ -100,7 +100,7 @@ namespace vm::compiler::visitors
             else if (!node->getIsSafe() && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))
             {
                 auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
-                indexAccessNode->getCollection()->accept(ctx.visitor);
+                ElementRead::compileArray(ctx, indexAccessNode->getCollection());
                 IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
 
                 FieldAccessEmitter fields(ctx);
@@ -268,7 +268,7 @@ namespace vm::compiler::visitors
         const ElementTarget target(ctx, node, read, [&] {
             fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), read);
         });
-        indexAccessNode->getCollection()->accept(ctx.visitor);
+        ElementRead::compileArray(ctx, indexAccessNode->getCollection());
         target.keepArray();
         IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
         target.keepIndex();

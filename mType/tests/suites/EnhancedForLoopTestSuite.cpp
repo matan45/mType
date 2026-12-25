@@ -234,7 +234,8 @@ namespace tests::testSuite
 
         addTestFromFile("For-Each on Null Collection",
                        errorPath + "forEachNullCollection.mt",
-                       TestType::ERROR_EXPECTED);
+                       TestType::ERROR_EXPECTED,
+                       "Cannot iterate over a value that may be null");
 
         // === ADDED ERROR PATHS ===
         addTestFromFile("For-Each Final Loop Var Rejects Reassignment",
@@ -277,7 +278,8 @@ namespace tests::testSuite
         // JIT iterator helper.
         addTestFromFile("MYT-614 ForEach On Null Interface-Typed Collection",
                        errorPath + "forEachNullInterfaceCollection.mt",
-                       TestType::ERROR_EXPECTED);
+                       TestType::ERROR_EXPECTED,
+                       "Cannot iterate over null");
 
         // === MYT-619: A SOURCE'S SHAPE DOES NOT OVERRIDE ITS TYPE ===
         // A call named toArray() and an indexed source (`lists[0]`) used to be

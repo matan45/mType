@@ -114,6 +114,8 @@ for (String word : list) {
 }
 ```
 
+The source must not be `null`: one that may be needs a check before the loop (compile error).
+
 When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
 
 An exception that leaves the loop, from its body or from `hasNext()` or `next()`, closes the iterator too, before a `catch` or `finally` around the loop runs. If `close()` throws as well, the first exception goes on and the one of `close()` is dropped.

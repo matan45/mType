@@ -119,7 +119,7 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.beginScope();
 
-        // Evaluate collection
+        foreachSource::requireNonNull(ctx, node->getCollection());
         node->getCollection()->accept(ctx.visitor);
 
         // Determine if we're iterating over an array or a collection.
