@@ -1,5 +1,4 @@
 #include "CallTypeArguments.hpp"
-#include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -21,20 +20,10 @@ namespace vm::compiler::visitors
             inference.applyExpectedType(callee, expected.expectedClassName, bindings, call.location);
         }
 
-        std::string unbound;
-        for (const auto& typeParameter : callee.genericTypeParameters)
+        const auto open = types::TypeArgumentInference::openIn(callee, bindings);
+        if (!open.empty())
         {
-            if (!bindings.contains(typeParameter))
-            {
-                unbound += (unbound.empty() ? "'" : ", '") + typeParameter + "'";
-            }
-        }
-        if (!unbound.empty())
-        {
-            throw errors::TypeException("Cannot infer type parameter(s) " + unbound + " for " + call.kind + " '" +
-                                            call.name + "'. Provide explicit type arguments like '" + call.name +
-                                            "<Type>(...)'",
-                                        call.location);
+            throw types::TypeArgumentInference::notInferred(open, call.kind, call.name, call.location);
         }
         return bindings;
     }

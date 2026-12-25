@@ -12,16 +12,16 @@ namespace vm::compiler::visitors
 {
     using ::types::TypeConversionUtils;
 
-    void ConditionCompiler::compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& place)
+    void ConditionCompiler::compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& statement)
     {
+        const std::string place = types::OperatorErrorText::conditionOf(statement);
         condition->accept(ctx.visitor);
         const value::ValueType type = ctx.typeInference.inferExpressionType(condition);
         const std::string className =
             type == value::ValueType::OBJECT ? ctx.typeInference.inferExpressionClassName(condition) : "";
         if (requireBool(ctx, condition, type, className, place) && ctx.typeInference.inferExpressionNullable(condition))
         {
-            throw errors::TypeException(place + " may be null. Add a null check, or compare it with 'true'.",
-                                        condition->getLocation());
+            throw errors::TypeException(types::OperatorErrorText::conditionMayBeNull(place), condition->getLocation());
         }
         BoxUnboxing::unboxTo(ctx, value::ValueType::BOOL, condition, type,
                              TypeConversionUtils::stripNullable(className));

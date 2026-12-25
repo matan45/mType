@@ -2,10 +2,8 @@
 #include <exception>
 #include <memory>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
-#include "OverloadResolver.hpp"
+#include "ConstructorRanking.hpp"
 #include "../visitors/CompilerContext.hpp"
 #include "../visitors/ParameterValidator.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -16,7 +14,7 @@ namespace vm::compiler::overload
      * MYT-721: which constructor `new X(...)`, `super(...)` and `this(...)` run.
      *
      * Of the constructors taking that many arguments, the ones that accept
-     * them, ranked by conversion like method overloads (OverloadResolver).
+     * them, ranked by ConstructorRanking.
      * `new` used to take the first that accepted them, super/this checked
      * nothing, and the VM chose again by value tags: `new C(new B())` ran
      * C(A) when C(A) came first. The instruction now names the choice
@@ -27,9 +25,9 @@ namespace vm::compiler::overload
     {
     public:
         using Arguments = std::vector<std::unique_ptr<ast::ASTNode>>;
-        using Constructor = runtimeTypes::klass::ConstructorDefinition;
-        using Bindings = std::unordered_map<std::string, std::string>;
-        using TypeParameterNames = std::unordered_set<std::string>;
+        using Constructor = ConstructorRanking::Constructor;
+        using Bindings = ConstructorRanking::Bindings;
+        using TypeParameterNames = ConstructorRanking::TypeParameterNames;
 
         ConstructorSelector(visitors::CompilerContext& context, visitors::ParameterValidator& validator);
 
@@ -48,14 +46,6 @@ namespace vm::compiler::overload
                                     const Constructor* constructor);
 
     private:
-        struct Ranked
-        {
-            const Constructor* constructor;
-            CandidateMatch match;
-            bool complete;  // every argument's conversion is known
-            bool takesLambdas;
-        };
-
         visitors::CompilerContext& ctx;
         visitors::ParameterValidator& validator;
 
@@ -79,11 +69,8 @@ namespace vm::compiler::overload
         const Constructor* choose(const std::string& className, const std::vector<const Constructor*>& usable,
                                   const Arguments& arguments, const Bindings& bindings,
                                   const TypeParameterNames& typeParameters, const ast::SourceLocation& location) const;
-        // The best of them, several when they tie; none when a lambda fits none.
-        std::vector<Ranked> bestOf(const std::vector<const Constructor*>& usable, const Arguments& arguments,
-                                   const Bindings& bindings, const TypeParameterNames& typeParameters) const;
-        Ranked rank(const Constructor& constructor, const std::vector<value::ParameterType>& argumentTypes,
-                    const Bindings& bindings, const TypeParameterNames& typeParameters) const;
+        // Borrows both. A T of the code around the call may stand for null.
+        ConstructorRanking ranking(const Bindings& bindings, const TypeParameterNames& typeParameters) const;
         std::vector<std::string> argumentNames(const Arguments& arguments) const;
         static std::vector<std::string> signatures(const std::vector<const Constructor*>& constructors);
     };

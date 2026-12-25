@@ -56,7 +56,7 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "if");
         const size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
         // MYT-749: each branch starts with what the condition says there; after

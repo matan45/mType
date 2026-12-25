@@ -26,6 +26,7 @@
 #include "analysis/InheritanceAnalyzer.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BoundAnalyzer.hpp"
+#include "analysis/CallAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "analysis/DuplicateCaseAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
@@ -403,6 +404,11 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
             // MYT-756 — operands and case labels of a wrong type.
             for (auto& d : OperandAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-751, 752 — constructors that may not be called, this(...) in a
+            // circle, type arguments that nothing says.
+            for (auto& d : CallAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
             // MYT-742 — abstract methods left out, hierarchies too deep.

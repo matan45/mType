@@ -1,6 +1,7 @@
-// MYT-756 — operands an operator does not take and case labels that can never
-// match (OperandAnalyzer), with the compiler's texts. Registered into
-// DiagnosticsHandlerTestSuite.
+// MYT-756 — operands an operator does not take, conditions that are no bool,
+// indexing what is no array and case labels that can never match
+// (OperandAnalyzer), and calls the compiler refuses (CallAnalyzer), with the
+// compiler's texts. Registered into DiagnosticsHandlerTestSuite.
 
 #include "DiagnosticsHandlerTestSuite.hpp"
 
@@ -41,7 +42,10 @@ void requireOperandErrors(const std::string& source, const std::string& expected
 
 bool isOperandError(const std::string& message) {
     for (const char* start : {"Invalid operation: cannot apply", "Cannot apply '", "The operand of '", "An operand of '",
-                              "Switch case value of type", "Match case value of type"}) {
+                              "Switch case value of type", "Match case value of type", "The condition of '",
+                              "Cannot index a value", "Cannot access private constructor",
+                              "Cannot access protected constructor", "'this(...)' never ends",
+                              "Cannot infer type parameter(s)", "Type parameter '"}) {
         if (message.rfind(start, 0) == 0) return true;
     }
     return false;
@@ -193,6 +197,220 @@ void registerNullableOperandTests(LspTestHarness& harness) {
     });
 }
 
+void registerConditionTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-756 a condition that is no bool is reported", []() {
+        const std::string isNull = ". Use '!= null' to ask whether it is null.\n";
+        requireOperandErrors(BOXES +
+            "class Door { }\n"
+            "Door d = new Door();\n"
+            "if (d) { print(1); }\n"
+            "string s = d ? \"a\" : \"b\";\n"
+            "while (s) { print(2); }\n"
+            "do { print(3); } while (1);\n"
+            "for (int i = 0; i; i++) { print(new Int(4) ? 1 : 2); }\n"
+            "class Bag<T> { public T item; public constructor(T item) { this.item = item; }\n"
+            "    public function m(): void { if (this.item) { print(5); } } }\n",
+            "4:5: The condition of 'if' must be a bool, not Door" + isNull +
+            "5:12: The condition of '?:' must be a bool, not Door" + isNull +
+            "6:8: The condition of 'while' must be a bool, not string.\n"
+            "7:25: The condition of 'do ... while' must be a bool, not int.\n"
+            "8:17: The condition of 'for' must be a bool, not int.\n"
+            "8:44: The condition of '?:' must be a bool, not Int" + isNull +
+            "10:42: The condition of 'if' must be a bool, not T" + isNull);
+    });
+
+    harness.addTest("MYT-756 a condition that may be null is reported when nothing checks it", []() {
+        requireOperandErrors(BOXES +
+            "function open(Bool? b): void { if (b) { print(1); } }\n"
+            "function wait(Bool? b): int { while (b) { return 1; } return 2; }\n"
+            "function safe(Bool? b): int { if (b != null && b) { return 1; } return b == true ? 2 : 3; }\n"
+            "function left(Bool? b): int { if (b == null) { return 0; } return b ? 1 : 2; }\n",
+            "2:36: The condition of 'if' may be null. Add a null check, or compare it with 'true'.\n"
+            "3:38: The condition of 'while' may be null. Add a null check, or compare it with 'true'.\n");
+    });
+
+    harness.addTest("MYT-756 a bool, a Bool and what is not certain are conditions", []() {
+        requireOperandErrors(BOXES +
+            "function pick(int n): bool { return n == 1; }\n"
+            "for (bool on = true; on; on = false) { print(on ? 1 : 2); }\n"
+            "if (pick(1)) { print(3); } else if (new Bool(false)) { print(4); }\n"
+            "for (;;) { break; }\n"
+            "do { print(5); } while (!true);\n",
+            "");
+    });
+}
+
+void registerElementTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-748 indexing something that is no array is reported", []() {
+        const std::string only = "': only arrays have elements";
+        requireOperandErrors(BOXES +
+            "class Door { public int[] f = [1]; public function m(): void { print(this[0]); print(this.f[0]); } }\n"
+            "class Row<T> { public function get(int i): int { return i; } public function set(int i, T v): void { } }\n"
+            "class Dict { public function get(string k): int { return 1; } public function put(string k, int v): void { } }\n"
+            "string s = \"a\";\n"
+            "Row<Int> row = new Row<Int>();\n"
+            "Dict dict = new Dict();\n"
+            "int[] cells = [1];\n"
+            "print(s[0]);\n"
+            "row[0] = new Int(1);\n"
+            "row[0] += 1;\n"
+            "print(dict[1] + 1);\n"
+            "print(cells[0][1]);\n"
+            "s[0]++;\n"
+            "print(new Int(5)[0]);\n",
+            "2:70: Cannot index a value of type 'Door" + only + "\n"
+            "9:7: Cannot index a value of type 'string" + only + "\n"
+            "10:1: Cannot index a value of type 'Row<Int>" + only + ". Use get(...) and set(...)\n"
+            "11:1: Cannot index a value of type 'Row<Int>" + only + ". Use get(...) and set(...)\n"
+            "12:7: Cannot index a value of type 'Dict" + only + ". Use get(...) and put(...)\n"
+            "13:12: Cannot index a value of type 'int" + only + "\n"
+            "14:1: Cannot index a value of type 'string" + only + "\n"
+            "15:17: Cannot index a value of type 'Int" + only + "\n");
+    });
+
+    harness.addTest("MYT-748 indexing an array and what may be one is silent", []() {
+        requireOperandErrors(BOXES +
+            "class Door { }\n"
+            "Door[][] doors = new Door[2][2];\n"
+            "print(doors[0][1] == null);\n"
+            "Object o = new int[2];\n"
+            "print(o[0]);\n"
+            "function <T> first(T t): Object { return t[0]; }\n"
+            "function <T extends Int> bound(T t): Object { return t[0]; }\n"
+            "print([1, 2][0]);\n",
+            "");
+    });
+}
+
+void registerConstructorCallTests(LspTestHarness& harness) {
+
+    const std::string BASE = "class Base { public constructor(string s) { } private constructor(int n) { }\n"
+                             "             protected constructor(bool a, bool b) { }\n"
+                             "    public static function of(): Base { return new Base(1); } }\n";
+
+    harness.addTest("MYT-751 a constructor that may not be called there is reported", [BASE]() {
+        const std::string hidden = "Cannot access private constructor 'Base constructor' of class 'Base' from ";
+        requireOperandErrors(BASE +
+            "class Kid extends Base { public constructor() : super(5) { } }\n"
+            "Base a = new Base(5);\n"
+            "class Other { public function m(): Base { return new Base(2 + 3); } }\n"
+            "Base b = new Base(true, false);\n",
+            "4:49: " + hidden + "class 'Kid'\n"
+            "5:21: " + hidden + "global scope\n"
+            "6:65: " + hidden + "class 'Other'\n"
+            "7:31: Cannot access protected constructor 'Base constructor' of class 'Base' from global scope\n");
+    });
+
+    harness.addTest("MYT-751 a constructor that may be called, or is not certain, is silent", [BASE]() {
+        requireOperandErrors(BASE +
+            "function <T> same(T t): T { return t; }\n"
+            "class Kid extends Base {\n"
+            "    public constructor() : super(\"s\") { }\n"
+            "    public constructor(int n) : super(true, false) { }\n"
+            "    public function m(): Base { return new Base(true, true); }\n"
+            "}\n"
+            "class Grandkid extends Kid { public function m(): Base { return new Base(true, false); } }\n"
+            "class Bag<T> { protected constructor(T item) { } }\n"
+            "class Sack extends Bag<int[]> { public constructor() : super([1]) { }\n"
+            "    public function m(): Bag<int[]> { return new Bag<int[]>([2]); } }\n"
+            "class Pen { private constructor(Kid k) { } public constructor(Base b) { } }\n"
+            "Pen pen = new Pen(new Kid());\n"
+            "Base a = new Base(\"s\");\n"
+            "Base b = new Base(same(\"s\"));\n",
+            "");
+    });
+
+    harness.addTest("MYT-751 a generated builder that may not call the constructor is reported at @Builder", []() {
+        requireOperandErrors(
+            "// built\n"
+            "@Builder\n"
+            "class Part { public int z; private constructor(int z) { this.z = z; } }\n",
+            "2:2: Cannot access private constructor 'Part constructor' of class 'Part' from class 'PartBuilder'\n");
+    });
+
+    harness.addTest("MYT-751 this(...) that comes back to where it started is reported", []() {
+        const std::string circle = "'this(...)' never ends: this constructor of '";
+        requireOperandErrors(
+            "class Kid { public constructor(int n) { this(true); }\n"
+            "            public constructor(bool b) { this(5); }\n"
+            "            public constructor(string s) { this(1); } }\n"
+            "class Self { public constructor(int n) { this(n + 1); } }\n"
+            "class Good<T> { public constructor(int n) { this(true); }\n"
+            "                public constructor(bool b) { this(\"s\"); }\n"
+            "                public constructor(string s) { } }\n",
+            "2:42: " + circle + "Kid' calls itself\n"
+            "4:42: " + circle + "Self' calls itself\n");
+    });
+}
+
+void registerTypeArgumentTests(LspTestHarness& harness) {
+
+    const std::string GENERIC =
+        "interface Step<A, B> { function run(A a): B; }\n"
+        "class Door { }\n"
+        "class Bag<T> { public T item; public constructor(T item) { this.item = item; }\n"
+        "    public function <R> make(): R? { return null; }\n"
+        "    public function <R> map(Step<T, R> step): R { return step.run(this.item); }\n"
+        "    public function <R> both(R a, R b): R { return a; } }\n"
+        "function <T> none(int n): void { }\n"
+        "function <T> made(): T? { return null; }\n"
+        "function <T> pick(T a, T b): T { return a; }\n"
+        "Bag<Int> bag = new Bag<Int>(new Int(1));\n";
+
+    harness.addTest("MYT-752 a call for which nothing says the type arguments is reported", [GENERIC]() {
+        const auto open = [](const std::string& name, const std::string& typeParameter, const std::string& kind) {
+            return "Cannot infer type parameter(s) '" + typeParameter + "' for " + kind + " '" + name +
+                   "'. Provide explicit type arguments like '" + name + "<Type>(...)'\n";
+        };
+        requireOperandErrors(BOXES + GENERIC +
+            "none(1);\n"
+            "made();\n"
+            "bag.make();\n"
+            "bag.map(n -> n + 1);\n"
+            "pick(new Int(1), new Door());\n"
+            "Object o = bag.both(new Door(), new Int(1));\n",
+            "12:8: " + open("none", "T", "function") +
+            "13:7: " + open("made", "T", "function") +
+            "14:5: " + open("make", "R", "method") +
+            "15:5: " + open("map", "R", "method") +
+            "16:29: Type parameter 'T' cannot be both 'Int' and 'Door'\n"
+            "17:16: Type parameter 'R' cannot be both 'Door' and 'Int'\n");
+    });
+
+    harness.addTest("MYT-752 a call whose use or arguments may say the type arguments is silent", [GENERIC]() {
+        requireOperandErrors(BOXES + GENERIC +
+            "function door(): Door { return new Door(); }\n"
+            "Door? d = made();\n"
+            "Int? i = bag.make();\n"
+            "print(bag.map<Int>(n -> n + 1));\n"
+            "pick(new Int(1), new Int(2));\n"
+            "pick(door(), new Door());\n"
+            "pick(5, new Int(1));\n"
+            "none<Int>(1);\n"
+            "class Own { public function made(): int { return 1; } public function m(): void { made(); } }\n",
+            "");
+    });
+}
+
+// A type that a signature names by an import alias.
+void registerAliasCallTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-752 a parameter whose type is written with an import alias is silent", []() {
+        requireOperandErrors(
+            "import {Int as Num} from \"../../lib/primitives/Int.mt\";\n"
+            "import {ArrayList as Vec} from \"../../lib/collections/ArrayList.mt\";\n"
+            "function <T> count(Vec<T> items): int { return items.size(); }\n"
+            "class Pack { public constructor(Vec<Num> items) { } private constructor(Object o) { } }\n"
+            "Vec<Num> nums = new Vec<Num>();\n"
+            "print(count(nums));\n"
+            "Pack p = new Pack(nums);\n"
+            "if (nums) { }\n",
+            "8:5: The condition of 'if' must be a bool, not ArrayList<Int>. Use '!= null' to ask whether it is null.\n");
+    });
+}
+
 void registerCaseLabelTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a case label that can never match is reported", []() {
@@ -250,13 +468,19 @@ void registerUncertainOperandTests(LspTestHarness& harness) {
 void registerMyt756DiagnosticsTests(LspTestHarness& harness) {
     registerOperandTests(harness);
     registerNullableOperandTests(harness);
+    registerConditionTests(harness);
+    registerElementTests(harness);
     registerCaseLabelTests(harness);
     registerUncertainOperandTests(harness);
+    registerConstructorCallTests(harness);
+    registerTypeArgumentTests(harness);
+    registerAliasCallTests(harness);
 
     harness.addTest("MYT-756 no operand of a program that compiles is reported", []() {
         std::size_t files = 0;
         std::string found;
-        for (const char* folder : {"typeChecking/pass", "nullSafety/pass", "numerics/pass", "import/pass/alias"}) {
+        for (const char* folder : {"typeChecking/pass", "nullSafety/pass", "numerics/pass", "import/pass/alias",
+                                   "class/pass", "controlFlow/pass", "generics/pass"}) {
             found += operandErrorsBelow(testFiles() / folder, files);
         }
         require(files > 200, "expected at least 200 files, found " + std::to_string(files));

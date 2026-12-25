@@ -56,6 +56,13 @@ namespace errors
             const std::string& callingFrom,
             const SourceLocation& loc);
 
+        /**
+         * @brief The violation of code in the class `callingClass` ("" for code
+         * outside of classes) that runs a constructor of `className`
+         */
+        static AccessViolationException ofConstructor(const std::string& className, ast::AccessModifier modifier,
+                                                      const std::string& callingClass, const SourceLocation& loc);
+
         // Getters for detailed error information
         const std::string& getMemberName() const { return memberName; }
         const std::string& getMemberType() const { return memberType; }

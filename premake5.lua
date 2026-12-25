@@ -704,6 +704,17 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/TypeValidator_Operators.cpp",
       "mType/vm/compiler/types/OperandKind.cpp",
 
+      -- MYT-748, 751, 752: indexing, the choice of a constructor and who may
+      -- use it, type arguments, shared the same way.
+      "mType/vm/compiler/overload/ConstructorRanking.cpp",
+      "mType/vm/compiler/registration/MemberLinkName.cpp",
+      "mType/vm/compiler/types/ConstructorAccess.cpp",
+      "mType/vm/compiler/types/DeclaredMethods.cpp",
+      "mType/vm/compiler/types/ElementAccess.cpp",
+      "mType/vm/compiler/types/GenericPatternAnalyzer.cpp",
+      "mType/vm/compiler/types/ThisCallChain.cpp",
+      "mType/vm/compiler/types/TypeArgumentInference.cpp",
+
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
       "mType/vm/compiler/types/TypeParameterNullability.cpp",
