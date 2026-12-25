@@ -828,7 +828,8 @@ namespace tests::testSuite
     void ArrayTestSuite::setupNullElementTests()
     {
         for (const std::string name : {"nullableElements", "nullableElementsThroughGeneric", "nullableElementsHotLoop",
-                                       "arrayWidensToNullableElements", "unsetElementCaught", "unsetElementAllowedPlaces"})
+                                       "nullableElementsInTypes", "arrayWidensToNullableElements", "unsetElementCaught",
+                                       "unsetElementAllowedPlaces"})
         {
             addOutputVerificationTest("Null Elements: " + name, passPath + name + ".mt");
             addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");
@@ -839,6 +840,11 @@ namespace tests::testSuite
                  {"nullInLiteral", "Cannot store a value that may be null in an element of 'Int[]'. Declare the array as 'Int?[]'"},
                  {"nullableElementOperand", "Cannot apply '+' to a nullable operand"},
                  {"nullableElementReceiver", "on nullable receiver"},
+                 {"nullableElementField", "Cannot access field 'x' on nullable receiver"},
+                 {"nullableElementFieldStore", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableElementFieldStep", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableRowLength", "Cannot access field 'length' on nullable receiver"},
+                 {"nullableArrayLength", "Cannot access field 'length' on nullable receiver"},
                  {"nullableElementForEach", "Cannot assign nullable value to non-nullable type 'Int'"},
                  {"nullableArrayToNonNull", "Cannot assign 'Int?[]' to 'Int[]': its elements may be null"},
                  {"primitiveNullableElement", "Primitive types cannot be nullable"},

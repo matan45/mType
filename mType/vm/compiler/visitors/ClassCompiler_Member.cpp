@@ -66,6 +66,12 @@ namespace vm::compiler::visitors
             {
                 FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
             }
+            // Safe navigation (obj?.field) permits a nullable receiver and
+            // short-circuits to null.
+            if (!node->getIsSafe())
+            {
+                requireNonNullFieldReceiver(node->getObject(), "access", memberName, node->getLocation());
+            }
             if (isLength)
             {
                 ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
@@ -104,21 +110,7 @@ namespace vm::compiler::visitors
             {
                 // Regular instance field access: object.fieldName
                 ast::ASTNode* receiverNode = node->getObject();
-                bool nonNullReceiver = isReceiverNonNullable(receiverNode);
                 bool safe = node->getIsSafe();
-
-                // Safe navigation (obj?.field) permits a nullable receiver and
-                // short-circuits to null; only a plain '.' on a nullable
-                // receiver is a hard error.
-                if (!nonNullReceiver && !safe)
-                {
-                    throw errors::TypeException(
-                        "Cannot access field '" + memberName + "' on nullable receiver. "
-                        "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                        node->getLocation()
-                    );
-                }
-
                 ElementRead::setTakesNull(receiverNode, safe);
                 receiverNode->accept(ctx.visitor);
 
@@ -176,6 +168,12 @@ namespace vm::compiler::visitors
         const bool safe = node->getIsSafe();
         ElementRead::setTakesNull(node->getObject(), safe);
         FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
+        // Safe navigation (obj?.field = value) permits a nullable receiver
+        // and skips the write (yielding null) when it is null.
+        if (!safe)
+        {
+            requireNonNullFieldReceiver(node->getObject(), "assign", memberName, node->getLocation());
+        }
 
         // array[index].field = value — one instruction, ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular
@@ -188,17 +186,6 @@ namespace vm::compiler::visitors
 
         // Regular member assignment: object.field = value
         ast::ASTNode* receiverNode = node->getObject();
-        // Safe navigation (obj?.field = value) permits a nullable receiver
-        // and skips the write (yielding null) when it is null.
-        if (!isReceiverNonNullable(receiverNode) && !safe)
-        {
-            throw errors::TypeException(
-                "Cannot assign field '" + memberName + "' on nullable receiver. "
-                "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                node->getLocation()
-            );
-        }
-
         const bool isValueObject = ValueFieldWriteBack(ctx).applies(receiverNode);
         const bool valueFirst = isValueObject &&
             analysis::EffectScan(ctx.typeInference).mayChangeState(node->getValue());

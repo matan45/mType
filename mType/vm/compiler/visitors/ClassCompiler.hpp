@@ -125,6 +125,10 @@ namespace vm::compiler::visitors
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
+        // A plain `.` needs a receiver that is not null, an element of an
+        // `Int?[]` too (MYT-749). `access`: "access" or "assign".
+        void requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,
+                                         const std::string& fieldName, const ast::SourceLocation& location);
 
         // MYT-606: compiles a value stored into `receiverType`'s field; an
         // array literal takes the field's element type.

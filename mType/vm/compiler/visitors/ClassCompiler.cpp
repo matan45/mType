@@ -323,4 +323,17 @@ namespace vm::compiler::visitors
     {
         return !ctx.typeInference.inferExpressionNullable(receiverNode);
     }
+
+    void ClassCompiler::requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,
+                                                    const std::string& fieldName, const ast::SourceLocation& location)
+    {
+        if (isReceiverNonNullable(receiver))
+        {
+            return;
+        }
+        throw errors::TypeException(
+            "Cannot " + access + " field '" + fieldName + "' on nullable receiver. "
+            "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
+            location);
+    }
 }
