@@ -379,9 +379,28 @@ namespace project::mtclib
         std::unordered_map<std::string, MtcLibProgram> collected;
         for (auto& library : libraries) {
             const std::string name = library.metadata.name;
-            if (!env->isLibraryLoaded(name)) collected.emplace(name, std::move(library));
+            if (env->isLibraryLoaded(name)) {
+                requireLoadedVersion(library.metadata);
+            } else {
+                collected.emplace(name, std::move(library));
+            }
         }
         if (!collected.empty()) (void)loadInOrder(collected, vm, env);
+    }
+
+    void TransitiveDependencyLoader::requireLoadedVersion(const MtcLibMetadata& needed) const
+    {
+        const auto owned = findOwned(needed.name);
+        if (!owned) return;
+        const auto& loaded = ownedPrograms[*owned]->metadata;
+        if (loaded.version != needed.version) {
+            throw std::runtime_error("The program needs library '" + needed.name + "' " + needed.version + ", but " +
+                                     loaded.version + " is loaded");
+        }
+        if (loaded.sourceHash != needed.sourceHash) {
+            std::cerr << "[mType] Warning: library '" << needed.name
+                      << "' was built again since it was loaded: the program runs with the loaded one\n";
+        }
     }
 
     void TransitiveDependencyLoader::collectDependencies(

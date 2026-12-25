@@ -1,5 +1,4 @@
 #include "PackageLinker.hpp"
-#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <unordered_map>

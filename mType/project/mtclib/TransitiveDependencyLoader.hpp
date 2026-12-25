@@ -47,7 +47,8 @@ namespace project::mtclib
             std::shared_ptr<environment::Environment> env);
 
         // Loads libraries that were read already: all that a compiled program
-        // needs (ProgramLibraries).
+        // needs (ProgramLibraries). One that is loaded stays as it is; throws
+        // when that is another version.
         void loadPrograms(std::vector<MtcLibProgram> libraries, vm::runtime::VirtualMachine& vm,
                           const std::shared_ptr<environment::Environment>& env);
 
@@ -144,6 +145,9 @@ namespace project::mtclib
             std::unordered_map<std::string, MtcLibProgram>& collected,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
+
+        // For a library that a program loaded before by the same host brought.
+        void requireLoadedVersion(const MtcLibMetadata& needed) const;
 
         // Says which of the loaded libraries was compiled with another build
         // of one it uses.

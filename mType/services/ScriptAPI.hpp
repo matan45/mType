@@ -110,8 +110,8 @@ namespace services
         // `new Box<Int>(..).getClass()`. A rebuild (resetForRebuild) or the
         // unload of the library that declares the type retires that mirror
         // (using it then throws an IllegalStateException, "Stale reflection
-        // handle"); the next lookup builds a new one. Classes, interfaces, arrays and primitives
-        // all have mirrors (MYT-544).
+        // handle"); the next lookup builds a new one. Classes, interfaces,
+        // arrays and primitives all have mirrors (MYT-544).
         // ================================================================
 
         /**

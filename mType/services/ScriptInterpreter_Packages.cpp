@@ -92,7 +92,7 @@ namespace services
             // As a broken .mtproj: no error for a script that uses no package.
             // An `import lib` gives the whole text, with the places.
             packagesProblem = e.what();
-            std::cerr << "[mType] Warning: running without the packages of project '" << ambientProject->name
+            std::cerr << "[mType] Warning: going on without the packages of project '" << ambientProject->name
                       << "': " << packagesProblem.substr(0, packagesProblem.find('\n')) << "\n";
             return {};
         }

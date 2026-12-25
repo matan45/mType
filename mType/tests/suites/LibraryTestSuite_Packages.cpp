@@ -1,9 +1,14 @@
 #include "LibraryTestSuite.hpp"
 
+#include <cstdint>
+#include <exception>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 
 #include "../testFramework/CommandLineProject.hpp"
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../value/ValueShim.hpp"
 
 // MYT-757: a script and a compiled program of a project have the packages that
 // the project lists, as its executable has.
@@ -280,6 +285,56 @@ namespace tests::testSuite
             requireText(project.mType("", "build/src/Main.mtc"), "runs 1\n1\n", "mType Main.mtc");
         }
 
+        // As a game that loads its scripts again: the packages stay loaded, and
+        // the new program runs with them.
+        void checkReload()
+        {
+            PackagedApp app("packages_reload");
+            const auto program = [&app](const std::string& factor) {
+                app.projects.add("app/src/Main.mt", "import lib \"Cells\";\n"
+                    "class Mine extends Cell { public constructor() : super(4) { } }\n"
+                    "function run(): int {\n    int t = 0;\n"
+                    "    for (int i = 0; i < 3000; i++) { t = t + cellSum(new Mine().twice(), " + factor + "); }\n"
+                    "    return t;\n}\n");
+            };
+            const auto requireRun = [](services::ScriptInterpreter& host, int64_t expected, const std::string& what) {
+                for (int i = 0; i < 2; ++i)
+                {
+                    const value::Value result = host.callFunction("run");
+                    if (!value::isInt(result) || value::asInt(result) != expected) throw std::runtime_error(what);
+                }
+            };
+            const std::string script = app.projects.path("app/src/Main.mt").string();
+            const std::string compiled = app.projects.path("app/src/Main.mtc").string();
+            services::ScriptInterpreter host;
+            services::ScriptInterpreter compiledHost;
+            for (const int factor : {1, 2, 1})
+            {
+                program(std::to_string(factor));
+                host.tryLoadAmbientProject(script);
+                host.parseAndRegisterClasses(script);
+                requireRun(host, 3000 * (8 + factor), "the script, factor " + std::to_string(factor));
+                requireText(app.projects.mType("--compile", "app/src/Main.mt"), "Successfully compiled", "mType --compile");
+                compiledHost.loadCompiledBytecode(compiled);
+                requireRun(compiledHost, 3000 * (8 + factor), "the .mtc, factor " + std::to_string(factor));
+            }
+
+            app.projects.add("cells/Cells.mtproj", projectText("Cells", "2.0.0", package("Basis", "1.0.0")));
+            app.install("cells/Cells.mtproj", "cells/build/Cells.mtcLib", {"app/libs"});
+            app.projects.add("app/App.mtproj", projectText("App", "1.0.0", package("Cells", "2.0.0")));
+            requireText(app.projects.mType("--compile", "app/src/Main.mt"), "Successfully compiled", "mType --compile");
+            try
+            {
+                compiledHost.loadCompiledBytecode(compiled);
+            }
+            catch (const std::exception& e)
+            {
+                requireText(e.what(), "needs library 'Cells' 2.0.0, but 1.0.0 is loaded", "loadCompiledBytecode");
+                return;
+            }
+            throw std::runtime_error("a program ran with another version of its library");
+        }
+
         const std::string kKept = "class Kept {\n    public Class c; public Field f; public Method m; public Constructor k;\n"
                                   "    public Library lib;\n    public constructor() { }\n}\n"
                                   "function fill(Kept kept, string path): void {\n    Library::load(path);\n"
@@ -334,6 +389,7 @@ namespace tests::testSuite
         add("An executable has the pinned version of a scoped package", checkPinnedExecutable);
         add("A library compiled with another build of its package is reported", checkRebuiltPackage);
         add("No library is taken from the current folder", checkCurrentFolder);
+        add("A host loads a program with packages again", checkReload);
         add("import lib names a package of the project", checkImportNames);
         add("A package has the version the project asks for", checkVersions);
         add("The name of a project is a file name", checkProjectNames);
