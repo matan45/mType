@@ -193,17 +193,26 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
     harness.addTest("MYT-750 null and the receiver's type arguments choose the overload", []() {
         const std::string head = "class Int { public constructor(int v) {} }\n"
                                  "class Row<T> {\n"
+                                 "    public Int? size;\n"
                                  "    public function remove(int i): Pear { return new Pear(); }\n"
                                  "    public function remove(T x): Apple { return new Apple(); }\n"
                                  "    public function put(Pear p): Pear { return p; }\n"
                                  "    public function put(Object? o): Apple { return new Apple(); }\n"
+                                 "    public function add(Int i): Pear { return new Pear(); }\n"
+                                 "    public function add(Object? o): Apple { return new Apple(); }\n"
                                  "}\n"
                                  "Row<Int> row = new Row<Int>();\nPear pear = new Pear();\n"
-                                 "function none(): Pear? { return null; }\n";
+                                 "function none(): Pear? { return null; }\n"
+                                 "bool ready = true;\nInt n = new Int(1);\n";
         requireResult(head, "row.remove(new Int(1))", true);
         requireResult(head, "row.remove(1)", false);
         requireResult(head, "row.put(none())", true);
         requireResult(head, "row.put(pear)", false);
+        requireResult(head, "row.put(ready ? pear : null)", true);
+        requireResult(head, "row.put(ready ? none() : pear)", true);
+        requireResult(head, "row.put(ready ? pear : pear)", false);
+        requireResult(head, "row.add(row.size)", true);
+        requireResult(head, "row.add(n + row.size)", false);  // no operator makes a null
     });
 }
 

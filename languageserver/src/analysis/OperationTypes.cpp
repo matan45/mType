@@ -81,6 +81,13 @@ namespace mtype::lsp::analysis
             return type ? type->basicType : ValueType::VOID;
         }
 
+        // What an operator makes is never null, also where an operand may be.
+        Type nonNull(Type type)
+        {
+            if (type) type->nullable = false;
+            return type;
+        }
+
         Type binaryType(const nodes::BinaryExpNode& operation, const OperandType& typeOf, const OperandKinds& kinds)
         {
             const Op op = operation.getOperator();
@@ -89,7 +96,7 @@ namespace mtype::lsp::analysis
             }
             const Type left = typeOf(operation.getLeft());
             const Type right = typeOf(operation.getRight());
-            const Type box = calledBox(operation, left, right);
+            const Type box = nonNull(calledBox(operation, left, right));
             if (OperatorTable::isOrdering(op)) return box ? ParameterType::forClass("Bool") : ParameterType(ValueType::BOOL);
             if (box) return box;
 
@@ -113,18 +120,29 @@ namespace mtype::lsp::analysis
             return counts || !operand ? operand : ParameterType(numberIn(operand));
         }
 
+        // The type of `c ? first : second`, but for its `?`.
+        Type commonType(const ParameterType& first, const ParameterType& second)
+        {
+            if (first.basicType == ValueType::NULL_TYPE) return second;
+            if (second.basicType == ValueType::NULL_TYPE || first.toString() == second.toString()) return first;
+            // Objects of two classes, or arrays of two types.
+            if (first.basicType == second.basicType) return ParameterType(first.basicType);
+            const auto isNumber = [](ValueType type) { return type == ValueType::INT || type == ValueType::FLOAT; };
+            const bool numbers = isNumber(first.basicType) && isNumber(second.basicType);
+            return numbers ? Type(ParameterType(ValueType::FLOAT)) : std::nullopt;
+        }
+
         Type ternaryType(const nodes::TernaryExpNode& operation, const OperandType& typeOf)
         {
             const Type first = typeOf(operation.getTrueExpression());
             const Type second = typeOf(operation.getFalseExpression());
             if (!first || !second) return std::nullopt;
-            if (first->basicType == ValueType::NULL_TYPE) return second;
-            if (second->basicType == ValueType::NULL_TYPE || first->toString() == second->toString()) return first;
-            // Objects of two classes, or arrays of two types.
-            if (first->basicType == second->basicType) return ParameterType(first->basicType);
-            const auto isNumber = [](ValueType type) { return type == ValueType::INT || type == ValueType::FLOAT; };
-            const bool numbers = isNumber(first->basicType) && isNumber(second->basicType);
-            return numbers ? Type(ParameterType(ValueType::FLOAT)) : std::nullopt;
+            Type common = commonType(*nonNull(first), *nonNull(second));
+            if (common && (common->basicType == ValueType::OBJECT || common->basicType == ValueType::ARRAY)) {
+                common->nullable = first->nullable || second->nullable || first->basicType == ValueType::NULL_TYPE ||
+                                   second->basicType == ValueType::NULL_TYPE;
+            }
+            return common;
         }
     }
 
