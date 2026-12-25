@@ -20,6 +20,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace vm::jit
@@ -233,7 +234,7 @@ namespace vm::jit
                         instance->setFieldByIndex(fieldIdx, ctx->callArgs[paramIdx]);
                     }
                 }
-                *dest = value::Value(instance);
+                *dest = value::Value(std::move(instance));
                 return true;
             }
 
@@ -241,7 +242,7 @@ namespace vm::jit
             {
                 auto instance = acquire();
                 instance->initializeFields();
-                *dest = value::Value(instance);
+                *dest = value::Value(std::move(instance));
                 return true;
             }
 
