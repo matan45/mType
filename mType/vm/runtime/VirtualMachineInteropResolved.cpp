@@ -1,8 +1,11 @@
 #include "VirtualMachine.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <memory>
 #include <optional>
+#include <span>
+#include <type_traits>
 #include <utility>
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/InteropCallShell.hpp"
@@ -15,6 +18,7 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/PromiseValue.hpp"
+#include "../../value/SmallArgsBuffer.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -61,9 +65,10 @@ namespace vm::runtime
         return controlFlowExecutor && entry.depth > 0 && !isAsync ? entry.ip : program->getInstructionCount();
     }
 
+    template <typename Argument>
     size_t VirtualMachine::enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                               const value::Value* receiver,
-                                              std::span<const value::Value> args,
+                                              std::span<Argument> args,
                                               size_t returnAddress)
     {
         const size_t frameBase = stackManager->size();
@@ -73,9 +78,10 @@ namespace vm::runtime
             push(*receiver);
             ++pushed;
         }
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            push(arg);
+            if constexpr (std::is_const_v<Argument>) push(arg);
+            else stackManager->push(std::move(arg));
         }
         // The callee's other locals, as every other call path pushes them.
         for (size_t i = pushed; i < target.function->localCount; ++i)
@@ -180,7 +186,7 @@ namespace vm::runtime
     void VirtualMachine::runResolvedConstructor(const NestedEntry& entry,
                                                 const utils::ResolvedCallTarget& target,
                                                 const value::Value& instance,
-                                                std::span<const value::Value> args,
+                                                std::span<value::Value> args,
                                                 std::optional<std::exception_ptr>& escaped)
     {
         if (!target.function || !target.program)
@@ -262,8 +268,14 @@ namespace vm::runtime
                 throw errors::NullPointerException("Cannot run constructor '" + targetName(target) + "' on null object");
             }
             const value::Value receiver(instance);
-            runResolvedConstructor(entry, target, receiver, args, escaped);
+            value::SmallArgsBuffer owned(args.size());
+            std::copy(args.begin(), args.end(), owned.begin());
+            runResolvedConstructor(entry, target, receiver, owned.span(), escaped);
             return receiver;
         });
     }
+
+    // For the static initializers (VirtualMachineStaticInit.cpp).
+    template size_t VirtualMachine::enterResolvedFrame<const value::Value>(
+        const utils::ResolvedCallTarget&, const value::Value*, std::span<const value::Value>, size_t);
 }

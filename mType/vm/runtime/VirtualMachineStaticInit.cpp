@@ -160,7 +160,7 @@ namespace vm::runtime
 
         (void)utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped) {
             requireNativeStackForInterop();  // MYT-642
-            enterResolvedFrame(target, nullptr, {}, entry.ip);
+            enterResolvedFrame(target, nullptr, std::span<const value::Value>{}, entry.ip);
             if (!runInitializerFrame(entry.depth, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers

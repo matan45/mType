@@ -283,14 +283,15 @@ namespace vm::runtime
         bool isInitializationUnfinished(const bytecode::BytecodeProgram& prog) const;
 
         // C++ Interop API - Object creation and method invocation.
-        // MYT-208: takes a span so JIT helpers (jit_new_object, jit_new_stack)
-        // pass `callArgs` + count without heap-allocating a per-call vector.
-        // External callers passing std::vector<Value> work via std::span's
-        // implicit construction from a contiguous range.
+        // MYT-208: takes a span, which a std::vector<Value> converts to.
         // MYT-721: `constructorSignature` names the constructor the compiler
         // chose; null selects one by the argument values.
         value::Value createObject(const std::string& className, std::span<const value::Value> args,
                                   const std::string* constructorSignature = nullptr);
+        // The same for compiled code: takes the values out of `args`, so that
+        // the constructor ends the life of an argument it overwrites.
+        value::Value createObjectFromJit(const std::string& className, std::span<value::Value> args,
+                                         const std::string* constructorSignature = nullptr);
 
         // MYT-551: a new instance of `classDef` built by exactly `constructor`
         // (one of the class's own; null only when it declares none) with
@@ -308,7 +309,7 @@ namespace vm::runtime
         // Value. Non-trivial ctors fall back to createObject (heap) to keep
         // the v1 implementation small — the dominant `class { int F = a }`
         // pattern hits the trivial-ctor fast path here.
-        value::Value createStackObject(const std::string& className, std::span<const value::Value> args,
+        value::Value createStackObject(const std::string& className, std::span<value::Value> args,
                                        const std::string* constructorSignature = nullptr);
 
         struct NestedEntry;
@@ -345,9 +346,9 @@ namespace vm::runtime
                                         std::span<const value::Value> args);
         value::Value invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
                                   const std::vector<value::Value>& args);
+        // Takes the values out of `args`.
         value::Value invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
-                                  const value::Value* args,
-                                  size_t argCount);
+                                  std::span<value::Value> args);
 
         // ---- MYT-549: interop calls on already-resolved targets ----
         // invokeMethod / invokeStaticMethod / createObject resolve by name
@@ -631,10 +632,11 @@ namespace vm::runtime
         bool isICEnabled() const { return icEnabled; }
 
         // JIT helper: run the function `owner` names, called as `funcName`,
-        // in the interpreter and in its own program (MYT-719).
+        // in the interpreter and in its own program (MYT-719). Takes the
+        // values out of `args`, as the method calls below do.
         value::Value callFunctionFromJit(const std::string& funcName,
                                          const utils::FunctionOwner& owner,
-                                         std::span<const value::Value> args);
+                                         std::span<value::Value> args);
 
     private:
         // Shared mini-interpret loop used by callFunctionFromJit and the two
@@ -677,7 +679,7 @@ namespace vm::runtime
         // JIT helper: execute a method call from JIT code via interpreter (avoids re-entrant interpretLoop)
         value::Value callMethodFromJit(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                        const std::string& methodName,
-                                       const std::vector<value::Value>& args);
+                                       std::span<value::Value> args);
 
         // Value-class overload: dispatches without materialising a temp ObjectInstance.
         // The Value receiver carries either an ObjectInstance bridge or a ValueObject
@@ -686,7 +688,7 @@ namespace vm::runtime
         // shared_ptr<ObjectInstance> overload is what gets pushed as local-0.
         value::Value callMethodFromJit(const value::Value& receiver,
                                        const std::string& methodName,
-                                       const std::vector<value::Value>& args);
+                                       std::span<value::Value> args);
 
         // JIT IC fast-path: skip method resolution by accepting pre-resolved metadata.
         // qualifiedName must include defining class prefix (e.g. "Shape::area"); funcMetadata
@@ -698,7 +700,7 @@ namespace vm::runtime
         value::Value callMethodFromJitDirect(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                              const std::string& qualifiedName,
                                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                             const std::vector<value::Value>& args,
+                                             std::span<value::Value> args,
                                              const bytecode::BytecodeProgram* calleeProgram = nullptr);
 
     private:
@@ -713,7 +715,7 @@ namespace vm::runtime
         value::Value callMethodFromJitDirect(const value::Value& receiver,
                                              const std::string& qualifiedName,
                                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                             const std::vector<value::Value>& args,
+                                             std::span<value::Value> args,
                                              const bytecode::BytecodeProgram* calleeProgram = nullptr);
 
         // MYT-208: STACK_OBJECT-receiver direct dispatch. Same body as the
@@ -724,7 +726,7 @@ namespace vm::runtime
         value::Value callMethodFromJitDirectStack(const value::Value& receiverValue,
                                                   const std::string& qualifiedName,
                                                   const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                                  const std::vector<value::Value>& args,
+                                                  std::span<value::Value> args,
                                                   const bytecode::BytecodeProgram* calleeProgram = nullptr);
 
         // JIT helper (MYT-146): allocate a multi-dimensional array. Mirrors
@@ -938,9 +940,11 @@ namespace vm::runtime
         // callee's program index), and switches execution to the callee's
         // program at its first instruction. Returns the frame base.
         // `returnAddress` is the frame's: see interopReturnAddress.
+        // Moves the arguments when their type is not const.
+        template <typename Argument>
         size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                   const value::Value* receiver,
-                                  std::span<const value::Value> args,
+                                  std::span<Argument> args,
                                   size_t returnAddress);
         // Runs the frame enterResolvedFrame pushed until it returns (an async
         // body: until its first await, returning the Promise), then puts the
@@ -958,7 +962,7 @@ namespace vm::runtime
         void runResolvedConstructor(const NestedEntry& entry,
                                     const utils::ResolvedCallTarget& target,
                                     const value::Value& instance,
-                                    std::span<const value::Value> args,
+                                    std::span<value::Value> args,
                                     std::optional<std::exception_ptr>& escaped);
         // MYT-551: createObject's and constructWith's shared half: a new
         // instance of `classDef` with `typeBindings` (the native store
@@ -969,7 +973,7 @@ namespace vm::runtime
                                   const std::string& className,
                                   const std::unordered_map<std::string, std::string>& typeBindings,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                  std::span<const value::Value> args,
+                                  std::span<value::Value> args,
                                   std::optional<std::exception_ptr>& escaped);
     };
 

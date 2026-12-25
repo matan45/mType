@@ -97,5 +97,26 @@ namespace vm::jit
         // it, so a recursion of large frames falls back to the interpreter
         // before the native stack runs out. Set for the constructing thread.
         std::uintptr_t nativeStackFloor = vm::runtime::utils::nativeStack::jitFloor();
+
+        // The context of a function that compiled code calls with its current
+        // call arguments, on the same thread.
+        static JitContext calledFrom(const JitContext& caller, const vm::bytecode::BytecodeProgram* program,
+                                     vm::bytecode::FunctionNameHandle function, size_t argCount)
+        {
+            return JitContext{
+                .args = caller.callArgs,
+                .argCount = argCount,
+                .returnValue = {},
+                .hasReturnValue = false,
+                .program = program,
+                .stackManager = caller.stackManager,
+                .environment = caller.environment,
+                .vm = caller.vm,
+                .jitCodeCache = caller.jitCodeCache,
+                .icTable = caller.icTable,
+                .callingFunction = function,
+                .nativeStackFloor = caller.nativeStackFloor,
+            };
+        }
     };
 }

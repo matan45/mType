@@ -64,7 +64,7 @@ namespace vm::jit
                 ctx->vm->getEnvironment(), ctx->returnValue);
         if (!answered)
         {
-            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver), &ctx->callArgs[1], argCount);
+            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver), std::span<value::Value>(ctx->callArgs + 1, argCount));
         }
         ctx->hasReturnValue = true;
         return true;
@@ -131,11 +131,7 @@ namespace vm::jit
                 return;
             }
 
-            std::vector<value::Value> args;
-            for (size_t i = 1; i <= argCount; i++)
-            {
-                args.push_back(ctx->callArgs[i]);
-            }
+            const std::span<value::Value> args(ctx->callArgs + 1, argCount);
 
             // STACK_OBJECT receivers go through the Value-receiver overload so VM
             // dispatch tag-branches frame.thisInstance vs thisInstanceRaw correctly.
@@ -226,17 +222,7 @@ namespace vm::jit
         frame.thisInstance = nullptr;
         ctx->vm->pushCallFrame(std::move(frame));
 
-        JitContext nestedCtx{};
-        nestedCtx.args = ctx->callArgs;
-        nestedCtx.argCount = args.argCount;
-        nestedCtx.hasReturnValue = false;
-        nestedCtx.program = args.calleeProgram;
-        nestedCtx.stackManager = ctx->stackManager;
-        nestedCtx.environment = ctx->environment;
-        nestedCtx.vm = ctx->vm;
-        nestedCtx.jitCodeCache = ctx->jitCodeCache;
-        nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingFunction = args.frameName;
+        JitContext nestedCtx = JitContext::calledFrom(*ctx, args.calleeProgram, args.frameName, args.argCount);
 
         ctx->vm->incrementJitNativeDepth();
         try {

@@ -249,69 +249,49 @@ namespace vm::jit
         }
     }
 
+    namespace
+    {
+        // Runs `create` on the arguments of the call; the object replaces them.
+        template <typename Create>
+        void createInto(value::Value* dest, JitContext* ctx, size_t argCount, const Create& create)
+        {
+            JitCallArguments arguments(ctx, argCount);
+            if (ctx->pendingException) return;
+            value::Value created;
+            try
+            {
+                if (!ctx->vm) throw errors::RuntimeException("JIT: cannot create an object without a VM");
+                create(created, std::span<value::Value>(ctx->callArgs, argCount));
+            }
+            catch (...)
+            {
+                keepPendingException(ctx);
+                return;
+            }
+            arguments.replaceWith(dest, std::move(created));
+        }
+    }
+
     void jit_new_object(value::Value* dest, JitContext* ctx,
                          uint32_t classIndex, size_t argCount)
     {
-        if (ctx->pendingException)
-            return;
-        const JitCallArguments released(ctx, argCount);
-
-        try
-        {
-            if (tryCreateObjectFromCachedConstruction(dest, ctx, classIndex, argCount))
+        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
+            if (tryCreateObjectFromCachedConstruction(&created, ctx, classIndex, argCount))
                 return;
-
-            const std::string& className = ctx->program->getConstantPool().getString(classIndex);
-            // Pass a span over ctx->callArgs directly — no per-call heap alloc.
-            std::span<const value::Value> args(ctx->callArgs, argCount);
-
-            if (ctx->vm)
-            {
-                *dest = ctx->vm->createObject(className, args);
-                return;
-            }
-
-            throw errors::RuntimeException("JIT: cannot create object '" + className + "'");
-        }
-        catch (...)
-        {
-            keepPendingException(ctx);
-        }
+            created = ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
+        });
     }
 
     void jit_new_value_object(value::Value* dest, JitContext* ctx,
                               uint32_t classIndex, size_t argCount)
     {
-        if (ctx->pendingException)
-            return;
-        const JitCallArguments released(ctx, argCount);
-
-        try
-        {
-            std::span<const value::Value> args(ctx->callArgs, argCount);
-
-            value::Value direct;
+        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
             if (vm::runtime::utils::tryCreatePrimitiveValueObjectCached(
-                    ctx->program, classIndex, args, ctx->environment, direct))
-            {
-                *dest = std::move(direct);
+                    ctx->program, classIndex, args, ctx->environment, created))
                 return;
-            }
-
-            const std::string& className = ctx->program->getConstantPool().getString(classIndex);
-            if (ctx->vm)
-            {
-                *dest = ctx->vm->createObject(className, args);
-                jit_object_to_value(dest);
-                return;
-            }
-
-            throw errors::RuntimeException("JIT: cannot create value object '" + className + "'");
-        }
-        catch (...)
-        {
-            keepPendingException(ctx);
-        }
+            created = ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
+            jit_object_to_value(&created);
+        });
     }
 
     // Per-scope NEW_STACK release helpers. Hot path: JIT calls these once per
@@ -358,59 +338,27 @@ namespace vm::jit
     void jit_new_stack(value::Value* dest, JitContext* ctx,
                         uint32_t classIndex, size_t argCount)
     {
-        if (ctx->pendingException)
-            return;
-        const JitCallArguments released(ctx, argCount);
-
-        try
-        {
-            const std::string& className = ctx->program->getConstantPool().getString(classIndex);
-            std::span<const value::Value> args(ctx->callArgs, argCount);
-
-            if (ctx->vm)
-            {
-                *dest = ctx->vm->createStackObject(className, args);
-                return;
-            }
-
-            throw errors::RuntimeException("JIT: cannot create stack object '" + className + "'");
-        }
-        catch (...)
-        {
-            keepPendingException(ctx);
-        }
+        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
+            created = ctx->vm->createStackObject(ctx->program->getConstantPool().getString(classIndex), args);
+        });
     }
 
     void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
                                   uint32_t signatureIndex, uint32_t opcode)
     {
-        if (ctx->pendingException)
-            return;
-        const JitCallArguments released(ctx, argCount);
-
-        try
-        {
+        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
             const auto& constants = ctx->program->getConstantPool();
             const std::string& className = constants.getString(classIndex);
             const std::string& signature = constants.getString(signatureIndex);
-            const std::span<const value::Value> args(ctx->callArgs, argCount);
-            if (!ctx->vm)
-                throw errors::RuntimeException("JIT: cannot create object '" + className + "'");
-
             const auto kind = static_cast<bytecode::OpCode>(opcode);
             if (kind == bytecode::OpCode::NEW_STACK)
             {
-                *dest = ctx->vm->createStackObject(className, args, &signature);
+                created = ctx->vm->createStackObject(className, args, &signature);
                 return;
             }
-            *dest = ctx->vm->createObject(className, args, &signature);
-            if (kind == bytecode::OpCode::NEW_VALUE_OBJECT)
-                jit_object_to_value(dest);
-        }
-        catch (...)
-        {
-            keepPendingException(ctx);
-        }
+            created = ctx->vm->createObjectFromJit(className, args, &signature);
+            if (kind == bytecode::OpCode::NEW_VALUE_OBJECT) jit_object_to_value(&created);
+        });
     }
 
     void jit_value_to_object(value::Value* val)

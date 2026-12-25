@@ -1,5 +1,7 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <span>
+#include <utility>
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -15,16 +17,16 @@ namespace vm::runtime
 {
     value::Value VirtualMachine::callFunctionFromJit(const std::string& funcName,
                                                       const utils::FunctionOwner& owner,
-                                                      std::span<const value::Value> args)
+                                                      std::span<value::Value> args)
     {
         const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
         size_t savedIP = instructionPointer;
         size_t savedCallStackDepth = callStack.size();
         size_t savedStackSize = stackManager->size();
 
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         for (size_t i = args.size(); i < owner.metadata->localCount; ++i)
         {
@@ -95,7 +97,7 @@ namespace vm::runtime
         bool tryNativeObjectMethod(const value::Value& receiver,
                                    const runtimeTypes::klass::ObjectInstance& instance,
                                    const std::string& methodName,
-                                   const std::vector<value::Value>& args,
+                                   std::span<const value::Value> args,
                                    const std::shared_ptr<environment::Environment>& environment,
                                    VirtualMachine* vm,
                                    const bytecode::BytecodeProgram* program,
@@ -123,7 +125,7 @@ namespace vm::runtime
     value::Value VirtualMachine::callMethodFromJit(
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& methodName,
-        const std::vector<value::Value>& args)
+        std::span<value::Value> args)
     {
         if (!program || !instance)
         {
@@ -155,7 +157,7 @@ namespace vm::runtime
     value::Value VirtualMachine::callMethodFromJit(
         const value::Value& receiver,
         const std::string& methodName,
-        const std::vector<value::Value>& args)
+        std::span<value::Value> args)
     {
         if (value::isObject(receiver))
         {
@@ -228,7 +230,7 @@ namespace vm::runtime
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         if (!program || !instance || !funcMetadata)
@@ -262,9 +264,9 @@ namespace vm::runtime
         size_t savedStackSize = stackManager->size();
 
         stackManager->push(instance);
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         size_t pushedSlots = 1 + args.size();
         for (size_t i = pushedSlots; i < funcMetadata->localCount; ++i)
@@ -307,7 +309,7 @@ namespace vm::runtime
         const value::Value& receiver,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         if (value::isObject(receiver))
@@ -350,7 +352,7 @@ namespace vm::runtime
         const value::Value& receiverValue,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         // MYT-208: STACK_OBJECT-receiver counterpart to callMethodFromJitDirect:
@@ -386,9 +388,9 @@ namespace vm::runtime
         // tag for the callee's LOAD_LOCAL and keeps the operand stack
         // refcount-free. Then args, then null-fill remaining locals.
         stackManager->push(receiverValue);
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         size_t pushedSlots = 1 + args.size();
         for (size_t i = pushedSlots; i < funcMetadata->localCount; ++i)

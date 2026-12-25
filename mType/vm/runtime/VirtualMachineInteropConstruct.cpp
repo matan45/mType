@@ -17,6 +17,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
+#include "../../value/SmallArgsBuffer.hpp"
 #include "../../value/ValueShim.hpp"  // MYT-208: makeStackObjectValue
 
 namespace vm::runtime
@@ -109,7 +110,7 @@ namespace vm::runtime
                                               const std::string& className,
                                               const std::unordered_map<std::string, std::string>& typeBindings,
                                               const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                              std::span<const value::Value> args,
+                                              std::span<value::Value> args,
                                               std::optional<std::exception_ptr>& escaped)
     {
         auto instance = typeBindings.empty()
@@ -167,6 +168,14 @@ namespace vm::runtime
 
     value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args,
                                               const std::string* constructorSignature)
+    {
+        value::SmallArgsBuffer owned(args.size());
+        std::copy(args.begin(), args.end(), owned.begin());
+        return createObjectFromJit(className, owned.span(), constructorSignature);
+    }
+
+    value::Value VirtualMachine::createObjectFromJit(const std::string& className, std::span<value::Value> args,
+                                                     const std::string* constructorSignature)
     {
         // MYT-643: what to put back when the constructor ends (see
         // NestedEntry). This used to copy the whole call stack, also for
@@ -229,12 +238,14 @@ namespace vm::runtime
                                                    classDef->getName() + "'");
                 }
             }
-            return constructNew(entry, classDef, classDef->getName(), typeBindings, constructor, args, escaped);
+            value::SmallArgsBuffer owned(args.size());
+            std::copy(args.begin(), args.end(), owned.begin());
+            return constructNew(entry, classDef, classDef->getName(), typeBindings, constructor, owned.span(), escaped);
         });
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,
-                                                   std::span<const value::Value> args,
+                                                   std::span<value::Value> args,
                                                    const std::string* constructorSignature)
     {
         // MYT-208: trivial-ctor fast path is what JIT-emitted NEW_STACK
@@ -262,7 +273,7 @@ namespace vm::runtime
         if (callStack.empty() ||
             callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
-            return createObject(className, args, constructorSignature);
+            return createObjectFromJit(className, args, constructorSignature);
         }
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
@@ -298,7 +309,7 @@ namespace vm::runtime
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args, constructorSignature);
+                return createObjectFromJit(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
@@ -313,13 +324,13 @@ namespace vm::runtime
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args, constructorSignature);
+                return createObjectFromJit(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
 
         // Non-trivial ctor — heap fallback. Correct, but doesn't realise the
         // STACK_OBJECT perf win for this allocation.
-        return createObject(className, args, constructorSignature);
+        return createObjectFromJit(className, args, constructorSignature);
     }
 }
