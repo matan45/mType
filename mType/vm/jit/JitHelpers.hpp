@@ -155,6 +155,8 @@ namespace vm::jit
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
     int64_t jit_throw_value(JitContext* ctx, const value::Value* exception);
+    // RETHROW, at the end of a finally block; always returns kJitFault.
+    int64_t jit_rethrow_value(JitContext* ctx, const value::Value* exception);
     // At every exit of a compiled async function: a script exception still
     // pending becomes the function's result, a rejected promise, as in the
     // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.

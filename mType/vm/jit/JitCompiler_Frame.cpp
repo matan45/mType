@@ -286,6 +286,8 @@ namespace vm::jit
             size_t instrCount = funcMeta.instructionCount;
             auto labels = createJumpLabels(cc, program, startOffset, startOffset + instrCount);
             auto backEdges = collectBackEdgeTargets(program, startOffset, startOffset + instrCount);
+            JitHandlerPads handlerPads(funcMeta.exceptionTable, startOffset, startOffset + instrCount);
+            for (const size_t handler : handlerPads.handlerOffsets()) labels.try_emplace(handler, cc.new_label());
 
             JitEmissionState s{cc, ctxPtr, frame.localsBase, frame.stackBase,
                                frame.boxedBase, frame.progPtr,
@@ -309,7 +311,9 @@ namespace vm::jit
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
             s.joinFacts = &joinFacts;
             s.frameExtent = std::move(frame.extent);
-            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount);
+            s.handlerPads = std::move(handlerPads);
+            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount,
+                                                       joinFacts.enteredHandlers);
             s.returnsVoid = funcMeta.returnType == "void";
             s.isAsyncFunction = funcMeta.isAsync;
 
@@ -340,6 +344,11 @@ namespace vm::jit
             }
 
             emitCodegenLoop(s, startOffset, instrCount, program);
+            finishHandlers(s, startOffset, startOffset, startOffset + instrCount);
+            // A finally block that no way leaves at its end: the last test of
+            // how it was entered still has a way there.
+            if (const auto end = s.labels.find(startOffset + instrCount); end != s.labels.end())
+                bindJoin(s, startOffset + instrCount, end->second);
 
             if (joinFacts.changed)
                 return OSRBailoutReason::CODEGEN_FAILURE;
@@ -360,6 +369,7 @@ namespace vm::jit
             // emitCleanup's jit_value_destroy invokes). The hasAwaitDeoptExit
             // guard avoids binding an unreferenced label in functions with
             // no AWAIT.
+            const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
             if (s.hasAwaitDeoptExit)
             {
                 cc.ret();
@@ -368,6 +378,7 @@ namespace vm::jit
                 emitCleanup(s);
                 cc.ret();
             }
+            s.handlerPads.emit(s, leave);
             return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
                 ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
         }

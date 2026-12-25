@@ -38,6 +38,9 @@ namespace vm::jit
         // The compile needs the boxed operand stack (null, or two kinds of
         // primitive in one slot) although no opcode in its range says so.
         bool needsBoxedMode = false;
+        // The handlers that an instruction can enter; the loops in them are
+        // known once they are.
+        std::set<size_t> enteredHandlers;
         // This emission added a fact: its code is discarded.
         bool changed = false;
     };

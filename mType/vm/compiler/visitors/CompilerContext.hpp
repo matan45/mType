@@ -37,10 +37,10 @@ namespace vm::compiler
     // Runtime cap on CallFrame::stackObjectScopeStack. MUST match
     // CallFrame::kStackObjectScopeStackCap in vm/runtime/context/
     // ExecutionContext.hpp — the compiler suppresses ENTER/LEAVE emission
-    // once the live compile-time scope depth would push past this cap, so
-    // a silently-skipped ENTER can't desynchronise the runtime stack on
-    // the next LEAVE. Mirrored as a compiler-local constant to avoid
-    // dragging the runtime header into every compiler TU.
+    // once the live compile-time scope depth would push past this cap,
+    // where the runtime releases nothing at a LEAVE. Mirrored as a
+    // compiler-local constant to avoid dragging the runtime header into
+    // every compiler TU.
     inline constexpr uint32_t kCompilerStackObjectScopeStackCap = 8;
 }
 

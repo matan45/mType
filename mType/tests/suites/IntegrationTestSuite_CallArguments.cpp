@@ -56,8 +56,9 @@ namespace tests::testSuite
         }
 
         // once<Name>(i, mode) calls with new objects. mode 1 throws from the
-        // callee, mode 2 while the third argument is evaluated. run<Name>
-        // counts the objects that outlive their call.
+        // callee, mode 2 while the third argument is evaluated. guard<Name>
+        // catches what once<Name> throws, direct<Name> what it calls throws.
+        // run<Name> counts the objects that outlive their call.
         std::string source()
         {
             const std::string parameters = "(Node n, int mode, Node m, int i, Node o)";
@@ -89,9 +90,14 @@ namespace tests::testSuite
                         "  public static function guard" + callee.name + "(int i): int {\n"
                         "    try { return App::once" + callee.name + "(i, i % 3); }\n"
                         "    catch (Exception e) { App::thrown = App::thrown + 1; }\n    return App::alive();\n  }\n"
+                        "  public static function direct" + callee.name + "(int i): int {\n"
+                        "    try { return " + callee.call +
+                        "(App::make(i), i % 3, App::third(i, i % 3), i, App::make(i))" + callee.result + "; }\n"
+                        "    catch (Exception e) { App::thrown = App::thrown + 1; }\n    return App::alive();\n  }\n"
                         "  public static function run" + callee.name + "(int rounds): int {\n    int alive = 0;\n"
                         "    for (int i = 0; i < rounds; i++) { alive = alive + App::once" + callee.name + "(i, 0); }\n"
                         "    for (int i = 0; i < rounds; i++) { alive = alive + App::guard" + callee.name + "(i); }\n"
+                        "    for (int i = 0; i < rounds; i++) { alive = alive + App::direct" + callee.name + "(i); }\n"
                         "    return alive;\n  }\n";
             return text + "}\n";
         }
@@ -120,11 +126,16 @@ namespace tests::testSuite
             loadWithLibraries(interp, projects.program(source()), {});
             setThresholds(interp);
             const value::Value alive = interp.callStaticMethod("App", "run" + callee.name, {value::Value(kRounds)});
-            require(value::isInt(alive) && value::asInt(alive) == 0,
-                    "arguments that outlive their call: " + std::to_string(value::isInt(alive) ? value::asInt(alive) : -1));
+            // direct<Name> watches the last argument, which the callee keeps:
+            // one is alive in each call that returns.
+            require(value::isInt(alive) && value::asInt(alive) == kRounds / 3,
+                    "arguments that outlive their call: " +
+                        std::to_string(value::isInt(alive) ? value::asInt(alive) - kRounds / 3 : -1));
             const value::Value thrown = interp.getStaticField("App", "thrown");
-            require(value::isInt(thrown) && value::asInt(thrown) == 2 * kRounds / 3, "two of three calls should throw");
+            require(value::isInt(thrown) && value::asInt(thrown) == 2 * (2 * kRounds / 3), "two of three calls should throw");
             requireCompiled(interp, "App::once" + callee.name + "/int,int$static");
+            requireCompiled(interp, "App::guard" + callee.name + "/int$static");
+            requireCompiled(interp, "App::direct" + callee.name + "/int$static");
             requireCompiled(interp, callee.compiled);
         }
 

@@ -301,35 +301,16 @@ namespace vm::jit
     // and falling back to heap allocation.
     void jit_stack_scope_enter(JitContext* ctx)
     {
-        if (vm::runtime::RuntimeFlags::disableStackScopeRelease) return;
-        if (!ctx->vm) return;
+        if (vm::runtime::RuntimeFlags::disableStackScopeRelease || !ctx->vm) return;
         auto& callStack = ctx->vm->getCallStackMutable();
-        if (callStack.empty()) return;
-        auto& f = callStack.back();
-        if (f.stackObjectScopeDepth < vm::runtime::CallFrame::kStackObjectScopeStackCap)
-        {
-            f.stackObjectScopeStack[f.stackObjectScopeDepth++] =
-                static_cast<uint16_t>(f.stackObjectsCount);
-        }
+        if (!callStack.empty()) callStack.back().enterStackObjectScope();
     }
 
     void jit_stack_scope_leave(JitContext* ctx)
     {
-        if (vm::runtime::RuntimeFlags::disableStackScopeRelease) return;
-        if (!ctx->vm) return;
+        if (vm::runtime::RuntimeFlags::disableStackScopeRelease || !ctx->vm) return;
         auto& callStack = ctx->vm->getCallStackMutable();
-        if (callStack.empty()) return;
-        auto& f = callStack.back();
-        if (f.stackObjectScopeDepth == 0) return;
-        size_t saved = static_cast<size_t>(
-            f.stackObjectScopeStack[--f.stackObjectScopeDepth]);
-        if (saved >= f.stackObjectsCount) return;
-        auto& pool = value::ObjectInstancePool::getInstance();
-        for (size_t i = saved; i < f.stackObjectsCount; ++i)
-        {
-            if (f.stackObjects[i]) pool.releaseRaw(f.stackObjects[i]);
-        }
-        f.stackObjectsCount = saved;
+        if (!callStack.empty()) callStack.back().leaveStackObjectScope();
     }
 
     // Calls VirtualMachine::createStackObject which hits the trivial-ctor fast
