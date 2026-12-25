@@ -7,6 +7,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -162,15 +163,16 @@ namespace vm::runtime
         context.stats.functionCalls++;
         context.program = body.program;
 
-        reportSuperMethodEntry(body.qualifiedName, body.function->startOffset);
+        reportSuperEntry(body.qualifiedName, body.function->startOffset);
         context.instructionPointer = body.function->startOffset - 1;
     }
 
-    void ObjectInstanceHelper::reportSuperMethodEntry(const std::string& qualifiedName, size_t startOffset) const {
+    void ObjectInstanceHelper::reportSuperEntry(const std::string& qualifiedName, size_t startOffset) const {
+        profiler::ProfilerHookHelper::onFunctionEntry(qualifiedName);
         if (!debugger::DebugHookHelper::isDebuggingEnabled()) {
             return;
         }
-        // The call's own location, else the method's first instruction's.
+        // The call's own location, else the first instruction's.
         auto location = context.program->getSourceLocation(context.instructionPointer);
         if (!location) {
             location = context.program->getSourceLocation(startOffset);

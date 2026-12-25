@@ -2,6 +2,7 @@
 #include "ObjectExecutor.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../errors/RuntimeException.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
 {
@@ -49,6 +50,13 @@ namespace vm::runtime
         if (target.program && target.program != context.program)
         {
             context.program = target.program;
+        }
+
+        // MYT-757: the return is reported, so the call is too. (While a
+        // debugger is attached the inline caches are off.)
+        if (profiler::ProfilerHookHelper::isProfilingEnabled())
+        {
+            profiler::ProfilerHookHelper::onFunctionEntry(context.program->getFrameName(target.qualifiedName));
         }
 
         // Push 'this' as first local.
