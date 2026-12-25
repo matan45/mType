@@ -150,9 +150,9 @@ namespace vm::compiler
     {
         // MYT-612: an argument that is a void call has no value.
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
-        // MYT-718: a bare call of an inherited method is `this.m(...)`.
-        if (auto* onThis = types::UnqualifiedCallTarget::inheritedCall(context.currentClassNode, context.inInstanceMethod,
-                                                                       *context.env, *node))
+        // MYT-718: a bare call of an inherited or generic method is `this.m(...)`.
+        if (auto* onThis = types::UnqualifiedCallTarget::callOnThis(context.currentClassNode, context.inInstanceMethod,
+                                                                    *context.env, *node))
         {
             return classCompiler.compileMethodCall(onThis);
         }

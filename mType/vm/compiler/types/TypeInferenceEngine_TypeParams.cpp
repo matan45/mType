@@ -7,6 +7,7 @@
 #include <vector>
 #include "SupertypeProjector.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -90,6 +91,56 @@ namespace vm::compiler::types
             arguments += (arguments.empty() ? "" : ",") + parameter.name;
         }
         return receiver + "<" + arguments + ">";
+    }
+
+    std::optional<bytecode::BytecodeProgram::FunctionMetadata> TypeInferenceEngine::genericMethodSignature(
+        ast::MethodCallNode* methodCall, const std::string& receiver) const
+    {
+        const std::string receiverType = withOwnTypeArguments(receiver);
+        const auto classDef =
+            environment ? environment->findClass(TypeConversionUtils::extractBaseTypeName(receiverType)) : nullptr;
+        if (!classDef || methodCall->getIsStaticCall() || isOverloadedMethod(classDef, methodCall->getMethodName()))
+        {
+            return std::nullopt;
+        }
+        const auto method = calledMethod(methodCall, receiver);
+        if (!method || method->typeParameters.empty())
+        {
+            return std::nullopt;
+        }
+        bytecode::BytecodeProgram::FunctionMetadata signature;
+        for (std::string name : method->typeParameters)
+        {
+            // `<T> f(Box<T> box) { box.map(x); }` with a `<T> map`: two types T.
+            while (mentionsAny(receiverType, {name}))
+            {
+                name += "_of_" + methodCall->getMethodName();
+            }
+            signature.genericTypeParameters.push_back(std::move(name));
+        }
+        const auto seen = [&](const std::string& type) {
+            return typeSeenByCaller({type, method->ownerType, method->typeParameters}, receiver,
+                                    signature.genericTypeParameters).value_or("");
+        };
+        signature.returnType = seen(method->type);
+        for (const std::string& type : method->parameterTypes)
+        {
+            signature.parameterTypes.push_back(seen(type));
+        }
+        return signature;
+    }
+
+    std::vector<std::string> TypeInferenceEngine::typeArgumentsOf(ast::MethodCallNode* methodCall,
+                                                                  const DeclaredMember& method,
+                                                                  const std::string& receiver) const
+    {
+        if (methodCall->hasGenericTypeArguments() || method.typeParameters.empty())
+        {
+            return methodCall->getGenericTypeArguments();
+        }
+        const auto signature = genericMethodSignature(methodCall, receiver);
+        return signature ? inferredTypeArguments(methodCall->getArguments(), *signature, methodCall->getLocation())
+                         : std::vector<std::string>{};
     }
 
     bool TypeInferenceEngine::mentionsAny(const std::string& typeName, const std::vector<std::string>& names)

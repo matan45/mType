@@ -240,6 +240,8 @@ namespace vm::compiler::types
             std::string type;
             std::string ownerType;
             std::vector<std::string> typeParameters;
+            // Of a method with type parameters, without `this`.
+            std::vector<std::string> parameterTypes = {};
         };
         // The type of a member in the names of the code that uses it: "T" on a
         // Bx<Num> is "Num", also for a member inherited from Bx<Num> (MYT-603),
@@ -251,6 +253,14 @@ namespace vm::compiler::types
                                                     const std::vector<std::string>& typeArguments) const;
         // `this` in a generic class is a "Bx<T>", although it is spelled "Bx".
         std::string withOwnTypeArguments(const std::string& receiverType) const;
+
+        // MYT-752: the generic method of a class that the call names, in the
+        // names of the caller, to infer its type arguments from. nullopt for
+        // any other method, and for one of several with its name: which of them
+        // runs may depend on the type arguments. A type parameter with the name
+        // of one of the caller's in the receiver's type gets another name.
+        std::optional<bytecode::BytecodeProgram::FunctionMetadata> genericMethodSignature(
+            ast::MethodCallNode* methodCall, const std::string& receiver) const;
 
     private:
         // The same as a value type, and as a class or array name ("" for a primitive).
@@ -332,7 +342,11 @@ namespace vm::compiler::types
                                        const bytecode::BytecodeProgram::FunctionMetadata& function) const;
         // In the order of its type parameters; none when one is not known.
         std::vector<std::string> inferredTypeArguments(
-            ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location) const;
+        // The written ones, or the inferred ones.
+        std::vector<std::string> typeArgumentsOf(ast::MethodCallNode* methodCall, const DeclaredMember& method,
+                                                 const std::string& receiver) const;
 
         // Resolves a "Class::FIELD" scope-qualified name to its static field
         // definition. Returns nullptr when varName is not qualified, names an

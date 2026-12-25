@@ -1,15 +1,17 @@
 #include "InstanceCallee.hpp"
 #include <optional>
+#include "CallTypeArguments.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
     using ::types::TypeConversionUtils;
 
-    InstanceCallee::InstanceCallee(const CompilerContext& context, const ast::MethodCallNode& call,
+    InstanceCallee::InstanceCallee(const CompilerContext& context, ast::MethodCallNode& call,
                                    const std::string& receiverType, const std::string& callName)
         : ctx(context)
         , node(call)
@@ -79,13 +81,14 @@ namespace vm::compiler::visitors
             declared = ctx.typeInference.interfaceMethodTypeParameters(receiver, node.getMethodName(),
                                                                        node.getArgumentCount());
         }
-        if (declared)
+        const bool isInferred = declared && !declared->empty() && !node.hasGenericTypeArguments();
+        if (declared && !isInferred)
         {
             requireTypeArgumentCount(declared->size());
         }
 
-        const auto& typeArguments = node.getGenericTypeArguments();
-        requireObjectTypeArguments(typeArguments, node.getLocation());
+        requireObjectTypeArguments(node.getGenericTypeArguments(), node.getLocation());
+        const auto typeArguments = isInferred ? inferTypeArguments() : node.getGenericTypeArguments();
         for (size_t i = 0; declared && i < declared->size() && i < typeArguments.size(); ++i)
         {
             // A method's type parameter cannot hide one of the class
@@ -111,16 +114,32 @@ namespace vm::compiler::visitors
                                             "' is not generic but used with type arguments",
                                         node.getLocation());
         }
-        if (written == 0)
-        {
-            throw errors::TypeException("Generic method '" + node.getMethodName() +
-                                            "' requires explicit type arguments. " +
-                                            "Phase 1 does not support type inference for method calls.",
-                                        node.getLocation());
-        }
         throw errors::TypeException("Method '" + node.getMethodName() + "' expects " + std::to_string(declared) +
                                         " type argument(s), but got " + std::to_string(written),
                                     node.getLocation());
+    }
+
+    // MYT-752: as for a function, where it is certain what the method's type
+    // parameters are.
+    std::vector<std::string> InstanceCallee::inferTypeArguments()
+    {
+        const std::string& name = node.getMethodName();
+        const auto signature = ctx.typeInference.genericMethodSignature(&node, receiver);
+        if (!signature)
+        {
+            throw errors::TypeException("Generic method '" + name + "' requires explicit type arguments here, like '" +
+                                            name + "<Type>(...)'",
+                                        node.getLocation());
+        }
+        const Bindings inferred =
+            CallTypeArguments::infer(ctx, {"method", name, node.getArguments(), node.getLocation()}, *signature);
+        resultType = ::types::TypeSubstitutionService().resolveGenericType(signature->returnType, inferred);
+        std::vector<std::string> typeArguments;
+        for (const std::string& typeParameter : signature->genericTypeParameters)
+        {
+            typeArguments.push_back(inferred.at(typeParameter));
+        }
+        return typeArguments;
     }
 
     std::vector<types::ExpectedParameter> InstanceCallee::parameters() const
