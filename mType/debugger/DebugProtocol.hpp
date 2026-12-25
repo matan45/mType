@@ -224,11 +224,11 @@ namespace vm::runtime {
 namespace debugger {
 
     /**
-     * Debug server that reads commands from stdin and sends responses/events to stdout
+     * Debug server that reads commands from a client and sends responses/events to it
      */
     class DebugServer {
     private:
-        bool running;
+        std::atomic<bool> running;
         DebugContext* debugContext;
         std::unique_ptr<VariableInspector> variableInspector;
         std::unique_ptr<VMVariableInspector> vmVariableInspector;
@@ -250,13 +250,8 @@ namespace debugger {
         void setVM(std::shared_ptr<vm::runtime::VirtualMachine> vm);
 
         /**
-         * Start the debug server loop
-         * This will block and process commands from stdin
-         */
-        void run();
-
-        /**
          * Start the debug server loop using a caller-provided line reader.
+         * This will block and process the lines it gives.
          * The callback returns false when the transport is closed.
          */
         void run(const std::function<bool(std::string&)>& readLine);

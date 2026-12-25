@@ -836,5 +836,6 @@ namespace tests::testSuite
             });
 
         setupStopTests();
+        setupSessionTests();
     }
 }

@@ -15,5 +15,6 @@ namespace tests::testSuite
 
     private:
         void setupStopTests();
+        void setupSessionTests();
     };
 }

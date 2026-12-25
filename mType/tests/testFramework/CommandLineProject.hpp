@@ -22,6 +22,12 @@ namespace tests::testFramework
         std::string mType(const std::string& options, const std::string& file,
                           const std::string& optionsAfter = "") const;
 
+        // Runs `mType --debug <file>` for a debugger that sends `commands` and
+        // then keeps the program's input open, or closes it. Gives what the
+        // program printed, stderr included, and "ended with <0 or 1>".
+        enum class Input { Open, Closed };
+        std::string debug(const std::string& file, const std::string& commands, Input after = Input::Open) const;
+
         // Starts the commands in this folder of the project, not in the test's.
         void startIn(const std::string& subfolder);
 
@@ -35,6 +41,7 @@ namespace tests::testFramework
 
     private:
         std::string run(const std::string& command) const;
+        std::string textOf(const std::string& file) const;
 
         std::filesystem::path folder;
         std::string start;  // goes before a command
