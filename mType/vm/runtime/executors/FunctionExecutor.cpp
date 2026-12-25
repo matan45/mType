@@ -204,7 +204,7 @@ namespace vm::runtime
             return;
         }
 
-        throw errors::RuntimeException("Function not found: " + functionName);
+        utils::throwFunctionNotFound(functionName, environment);
     }
 
     void FunctionExecutor::handleCallFast(const bytecode::BytecodeProgram::Instruction& instr)
