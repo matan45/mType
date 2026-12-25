@@ -21,6 +21,7 @@
 #include "../../../value/ValueType.hpp"
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace vm::compiler::visitors
@@ -60,6 +61,11 @@ namespace vm::compiler::visitors
         // cleanup wiring lives in one place (a missed cleanup on one branch was the
         // exact defect class this consolidation guards against).
         void compileCaseBody(ast::ASTNode* caseNode);
+
+        void compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull, bool runs = true);
+        void narrowAfterGuard(ast::ASTNode* guarded, const std::vector<std::string>& nonNull);
+        // The `for` without its initialization and scope.
+        void compileForLoop(ast::ForNode* node);
 
         // Switch lowering (ControlFlowCompiler_Switch.cpp).
         void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);

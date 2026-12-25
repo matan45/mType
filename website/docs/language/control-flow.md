@@ -221,6 +221,10 @@ function sign(int n): int {
 }
 ```
 
+## Code that never runs
+
+Statements behind a `return`, `throw`, `break` or `continue`, and the branch or loop that the literal `true` or `false` rules out, are checked like all other code: a type error in them is a compile error. They are left out of the compiled program.
+
 ## See Also
 
 - [Pattern Matching](pattern-matching.md)

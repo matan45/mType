@@ -62,10 +62,10 @@ namespace vm::compiler::validation
          */
         static bool pathAlwaysExitsLoopIteration(ast::ASTNode* node, bool breakExits);
 
-        // Whether the body ends in a loop that never does, also in a branch of
-        // its last statement: the loop's exit is a jump behind the last
-        // instruction, which the JIT cannot place.
-        static bool endsInEndlessLoop(ast::ASTNode* node);
+        // Whether a loop of the body never ends, also in a branch. When no code
+        // follows it, the loop's exit is a jump behind the last instruction,
+        // which the JIT cannot place.
+        static bool hasEndlessLoop(ast::ASTNode* node);
 
     private:
         using Statements = std::vector<std::unique_ptr<ast::ASTNode>>;

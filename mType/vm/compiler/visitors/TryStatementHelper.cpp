@@ -153,18 +153,10 @@ namespace vm::compiler::visitors
 
     void TryStatementHelper::addHandler(const bytecode::ExceptionTableEntry& handler)
     {
-        const std::string functionName = ctx.functionFrameManager.getCurrentFunctionName();
-        if (functionName.empty())
+        // A function is registered before its body compiles.
+        if (auto* handlers = ctx.program.exceptionTableOf(ctx.functionFrameManager.getCurrentFunctionName()))
         {
-            ctx.program.getGlobalExceptionTable().addEntry(handler);
-            return;
-        }
-        // Registered before its body compiles.
-        auto* metadata = const_cast<bytecode::BytecodeProgram::FunctionMetadata*>(
-            ctx.program.getFunction(functionName));
-        if (metadata)
-        {
-            metadata->exceptionTable.addEntry(handler);
+            handlers->addEntry(handler);
         }
     }
 }

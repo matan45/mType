@@ -565,6 +565,7 @@ namespace tests::testSuite
                                   passPath + "jitCallsKeepInnerCatch.mt");
 
         addCompiledCodeTests();
+        addUnreachableCodeTests();
 
         // === MYT-637: deep recursion under the JIT stays on the native stack ===
         // The JIT bounded its native recursion by a frame count (256), not by

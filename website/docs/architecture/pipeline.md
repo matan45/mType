@@ -16,7 +16,6 @@ AST Optimizer (optional, by optimization level)
     ├─ Lombok Synthesis Pass
     ├─ Structural Equality Synthesis Pass
     ├─ Constant Folding Pass
-    ├─ Dead Code Elimination Pass
     └─ Escape Analysis Pass
     ↓
 Bytecode Compiler
@@ -45,7 +44,6 @@ Optional, pluggable passes:
 - **Lombok Synthesis** — generates the members `@Getter`, `@Setter`, `@ToString`, `@Data`, `@Builder` and the constructor annotations ask for.
 - **Structural Equality Synthesis** — generates `equals` / `hashCode` for structural classes, and default ones for a subclass that would otherwise inherit a pair ignoring its fields.
 - **Constant Folding** — reduces `1 + 2` to `3` at compile time. The bytecode compiler does the same for the literals of a text in every body: `"a" + 1 + x` is the text `"a1"` and `x`.
-- **Dead Code Elimination** — removes unreachable branches. Preserves `@Script` and `@Throw` annotations.
 - **Escape Analysis** — allocates objects that never escape their function on the frame instead of the heap.
 
 Optimization level selects which passes run. Debug compiles skip optimization to keep source-line mapping faithful.

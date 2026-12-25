@@ -1,13 +1,16 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include "../types/NullConditionFacts.hpp"
@@ -23,79 +26,79 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
-
-        // Jump to else/end if condition is false
-        size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
         // Analyze condition for null narrowing (smart casts). Compound
         // short-circuit conditions contribute only facts guaranteed by the
         // selected branch.
-        types::NullConditionFacts conditionFacts =
-            types::analyzeNullCondition(node->getCondition());
+        const types::NullConditionFacts conditionFacts = types::analyzeNullCondition(node->getCondition());
+        auto* elseStatement = node->getElseStatement();
 
-        // Compile then branch with its own scope so its variables don't leak.
+        if (const auto decided = ast::utils::decidedCondition(node->getCondition()))
+        {
+            compileBranch(node->getThenStatement(), conditionFacts.whenTrueNonNull, *decided);
+            compileBranch(elseStatement, conditionFacts.whenFalseNonNull, !*decided);
+            return std::monostate{};
+        }
+
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
+        const size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+        compileBranch(node->getThenStatement(), conditionFacts.whenTrueNonNull);
+        if (elseStatement)
+        {
+            const size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
+            ctx.emitter.patchJump(elseJump);
+            compileBranch(elseStatement, conditionFacts.whenFalseNonNull);
+            ctx.emitter.patchJump(endJump);
+            return std::monostate{};
+        }
+        ctx.emitter.patchJump(elseJump);
+        narrowAfterGuard(node->getThenStatement(), conditionFacts.whenFalseNonNull);
+        return std::monostate{};
+    }
+
+    // A branch has its own scope, so its variables don't leak. One that the
+    // literal condition never takes (`runs` is false) leaves no code.
+    void ControlFlowCompiler::compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull, bool runs)
+    {
         ctx.variableTracker.beginScope();
         {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 conditionFacts.whenTrueNonNull);
-            // MYT-271: braceless then-bodies (`if (cond) stmt;`) need the same
-            // operand-stack cleanup that compileBlock applies after each braced
-            // statement. Without this, an assignment body leaks the STORE_LOCAL
-            // re-push and a function-call body leaks the return value.
-            statementCleanup::compileStatement(ctx, node->getThenStatement());
+            std::optional<UnreachableCode> neverRuns;
+            if (!runs)
+            {
+                neverRuns.emplace(ctx);
+            }
+            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, nonNull);
+            // MYT-271: a branch without braces (`if (cond) stmt;`) needs the same
+            // operand-stack cleanup that a block applies after each statement.
+            // Without this, an assignment body leaks the STORE_LOCAL re-push and
+            // a function-call body leaks the return value.
+            statementCleanup::compileStatement(ctx, branch);
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+    }
 
-        if (node->getElseStatement()) {
-            // Jump over else branch
-            size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
-            // Patch else jump
-            ctx.emitter.patchJump(elseJump);
-
-            // Compile else branch with its own scope
-            ctx.variableTracker.beginScope();
-            {
-                types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                     conditionFacts.whenFalseNonNull);
-                // MYT-271: braceless else-bodies need the same cleanup as braced.
-                statementCleanup::compileStatement(ctx, node->getElseStatement());
-            }
-            ctx.variableTracker.endScope();
-            ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-            // Patch end jump
-            ctx.emitter.patchJump(endJump);
-        } else {
-            // No else branch, patch jump to end
-            ctx.emitter.patchJump(elseJump);
-        }
-
-        // Guard-clause narrowing: `if (x == null) { return/throw; }` narrows x
-        // to non-null for all subsequent code in the enclosing scope.
-        // MYT-381: inside a loop, `continue`/`break` also exit the guarded
-        // path; break narrows only when it binds to the loop (not a switch).
-        if (!conditionFacts.whenFalseNonNull.empty() && !node->getElseStatement())
+    // Guard-clause narrowing: `if (x == null) { return/throw; }` narrows x
+    // to non-null for all subsequent code in the enclosing scope.
+    // MYT-381: inside a loop, `continue`/`break` also exit the guarded
+    // path; break narrows only when it binds to the loop (not a switch).
+    void ControlFlowCompiler::narrowAfterGuard(ast::ASTNode* guarded, const std::vector<std::string>& nonNull)
+    {
+        if (nonNull.empty())
         {
-            const bool inLoop = ctx.loopManager.isInLoop();
-            const bool breakExits = exits.breakBindsToLoop();   // MYT-384: was inLoop && !isInSwitch()
-            const bool thenExits = inLoop
-                ? validation::ReturnPathValidator::pathAlwaysExitsLoopIteration(
-                      node->getThenStatement(), breakExits)
-                : validation::ReturnPathValidator::pathAlwaysReturns(node->getThenStatement());
-            if (thenExits)
+            return;
+        }
+        const bool breakExits = exits.breakBindsToLoop();   // MYT-384: was inLoop && !isInSwitch()
+        const bool leaves = ctx.loopManager.isInLoop()
+            ? validation::ReturnPathValidator::pathAlwaysExitsLoopIteration(guarded, breakExits)
+            : validation::ReturnPathValidator::pathAlwaysReturns(guarded);
+        if (leaves)
+        {
+            ctx.nullNarrowing.ensureScope();
+            for (const auto& varName : nonNull)
             {
-                ctx.nullNarrowing.ensureScope();
-                for (const auto& varName : conditionFacts.whenFalseNonNull)
-                {
-                    ctx.nullNarrowing.narrowToNonNull(varName);
-                }
+                ctx.nullNarrowing.narrowToNonNull(varName);
             }
         }
-
-        return std::monostate{};
     }
 
     value::Value ControlFlowCompiler::compileCase(ast::CaseNode* node)

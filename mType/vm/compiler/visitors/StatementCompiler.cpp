@@ -203,11 +203,7 @@ namespace vm::compiler::visitors
             ctx.loopManager.notifyStackScopeEnter();
         }
 
-        const auto& statements = node->getStatements();
-        for (auto& stmt : statements)
-        {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, node->getStatements());
 
         if (emitStackScope)
         {
@@ -234,11 +230,7 @@ namespace vm::compiler::visitors
             ctx.variableTracker.beginScope();
         }
 
-        const auto& statements = node->getStatements();
-        for (auto& stmt : statements)
-        {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, node->getStatements());
 
         if (shouldManageScope) {
             ctx.variableTracker.endScope();

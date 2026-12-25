@@ -1,4 +1,5 @@
 #include "NullAssignmentScan.hpp"
+#include <cstddef>
 #include <memory>
 #include "NullFactKey.hpp"
 #include "NullNarrowingTracker.hpp"
@@ -19,6 +20,7 @@
 #include "../../../ast/nodes/statements/SwitchNode.hpp"
 #include "../../../ast/nodes/statements/TryNode.hpp"
 #include "../../../ast/nodes/statements/WhileNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 
 namespace vm::compiler::types
 {
@@ -28,9 +30,11 @@ namespace vm::compiler::types
 
         void collectAll(const std::vector<std::unique_ptr<ast::ASTNode>>& statements, std::vector<std::string>& keys)
         {
-            for (const auto& statement : statements)
+            // What never runs assigns nothing.
+            const size_t reachable = ast::utils::reachableCount(statements);
+            for (size_t i = 0; i < reachable; ++i)
             {
-                NullAssignmentScan::collect(statement.get(), keys);
+                NullAssignmentScan::collect(statements[i].get(), keys);
             }
         }
 

@@ -27,6 +27,9 @@ namespace vm::bytecode
 
         const Name& at(uint64_t position) const { return names[position]; }
         bool contains(uint64_t position) const { return position < names.size(); }
+        size_t size() const { return names.size(); }
+        // Forgets the types added after the first `count`.
+        void shrinkTo(size_t count) { names.resize(count); }
 
         void write(std::ostream& out) const;
         void read(BytecodeReader& in);

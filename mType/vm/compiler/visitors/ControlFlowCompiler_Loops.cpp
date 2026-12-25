@@ -1,20 +1,37 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // A loop on the literal `false` is checked and leaves no code.
+        void leaveOutIfNeverRun(std::optional<UnreachableCode>& loop, CompilerContext& ctx, ast::ASTNode* condition)
+        {
+            if (ast::utils::decidedCondition(condition) == false)
+            {
+                loop.emplace(ctx);
+            }
+        }
+    }
+
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
     {
+        std::optional<UnreachableCode> neverRuns;
+        leaveOutIfNeverRun(neverRuns, ctx, node->getCondition());
         // MYT-608: what the loop assigns is unknown at its condition.
         types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         // Emit LOOP_START marker for optimization passes
@@ -123,6 +140,18 @@ namespace vm::compiler::visitors
         if (node->getInitialization()) {
             statementCleanup::compileStatement(ctx, node->getInitialization());
         }
+        compileForLoop(node);
+
+        ctx.variableTracker.endScope();
+        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+
+        return std::monostate{};
+    }
+
+    void ControlFlowCompiler::compileForLoop(ast::ForNode* node)
+    {
+        std::optional<UnreachableCode> neverRuns;
+        leaveOutIfNeverRun(neverRuns, ctx, node->getCondition());
 
         // MYT-608: what the loop assigns is unknown at its condition.
         types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getUpdate(), node->getBody()});
@@ -185,10 +214,5 @@ namespace vm::compiler::visitors
             ctx.program.patchJump(continueJump, static_cast<uint64_t>(incrementStart));
         }
         ctx.loopManager.exitLoop();
-
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-        return std::monostate{};
     }
 }
