@@ -30,6 +30,7 @@ namespace vm::jit
         // Checked after the fact: the code is dropped, so nothing it writes past
         // the operand stack's end is ever written.
         if (!handled || !checkOpStackHeadroom(s, 0)) s.compileFailed = true;
+        emitMissedExitCheck(s);
         notePlaceOfCalls(s, before, instruction);
     }
 

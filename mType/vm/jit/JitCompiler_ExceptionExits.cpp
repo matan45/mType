@@ -85,6 +85,31 @@ namespace vm::jit
         return true;
     }
 
+    namespace
+    {
+#ifdef NDEBUG
+        constexpr bool kFindMissedExits = false;
+#else
+        constexpr bool kFindMissedExits = true;
+#endif
+    }
+
+    void emitMissedExitCheck(JitEmissionState& s)
+    {
+        if (!kFindMissedExits || s.compileFailed || s.unreachable) return;
+        auto& cc = s.cc;
+        Label nothingPending = cc.new_label();
+        emitJumpIfPendingException(s, nothingPending, false);
+        Gp instruction = cc.new_gp64();
+        cc.mov(instruction, static_cast<int64_t>(s.currentIP));
+        InvokeNode* inv = nullptr;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_missed_exit),
+                  FuncSignature::build<void, const JitContext*, uint64_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, instruction);
+        cc.bind(nothingPending);
+    }
+
     void emitPendingExceptionExit(JitEmissionState& s)
     {
         emitJumpIfPendingException(s, pendingExceptionExitLabel(s));

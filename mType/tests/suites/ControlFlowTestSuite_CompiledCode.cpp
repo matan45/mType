@@ -56,6 +56,11 @@ namespace tests::testSuite
               "endInSwitch/int", "tailCalls/int,int", "throwInFor/int", "leaveEarly/int[],int", "callsSmall/int,Small"}, 4},
         };
 
+        // MYT-754: exceptions in compiled code.
+        const std::vector<ShapeProgram> kExceptions = {
+            {"A Call That Throws", "jitThrowFromCalledCode", {"step/Counter,int", "half/int", "descend/int"}, 0},
+        };
+
         // Fixtures other suites compare the output of, with the code each is
         // about. Their other loops hold a `try`, or share a frame with lambdas,
         // and stay in the interpreter.
@@ -204,6 +209,14 @@ namespace tests::testSuite
             addOutputVerificationTest("MYT-738 Compiled Loop With " + shape.name, path);
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
+        }
+        for (const auto& shape : kExceptions)
+        {
+            const std::string path = passPath + shape.file + ".mt";
+            addOutputVerificationTest("MYT-754 " + shape.name + " In Compiled Code", path);
+            addMtcRoundTripTest("MYT-754 " + shape.name + " In Compiled Code (.mtc)", path);
+            addInterpreterCallbackTest("MYT-754 Is Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
         }
         for (const auto& shape : kOfOtherSuites)
         {

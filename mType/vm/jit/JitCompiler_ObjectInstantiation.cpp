@@ -75,6 +75,7 @@ namespace vm::jit
             inv->set_arg(2, ciReg);
             inv->set_arg(3, acReg);
         }
+        emitPendingExceptionExit(s);  // MYT-754: a constructor may throw
         s.slotTypes.push_back(instr.opcode == OpCode::NEW_VALUE_OBJECT
                                   ? SlotType::VALUE_OBJECT
                                   : SlotType::OBJECT);
@@ -121,6 +122,7 @@ namespace vm::jit
             inv->set_arg(2, ciReg);
             inv->set_arg(3, acReg);
         }
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::STACK_OBJECT);
         s.stackDepth++;
         return true;

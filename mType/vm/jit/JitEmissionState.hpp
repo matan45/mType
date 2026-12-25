@@ -374,6 +374,9 @@ namespace vm::jit
     // JitCompiler_ExceptionExits.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
+    // MYT-754: debug builds stop after an instruction that raised an exception
+    // and went on, because its emitter has no exit after the helper.
+    void emitMissedExitCheck(JitEmissionState& s);
     // MYT-613: jumps to `target` when ctx->pendingException is set
     // (`whenPending`) or when it is not. One compare against the context
     // where the exception pointer's layout allows it

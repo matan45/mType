@@ -66,6 +66,8 @@ namespace vm::jit
         // though it can't throw, so asmjit's invoke matches it as a
         // standard C function.
         int64_t jit_has_pending_exception(const JitContext* ctx);
+        // MYT-754: see emitMissedExitCheck.
+        void jit_missed_exit(const JitContext* ctx, uint64_t instruction);
 
         int64_t jit_unbox_int(const value::Value* val);
         void jit_set_return_int(JitContext* ctx, int64_t val);

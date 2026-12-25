@@ -1,8 +1,11 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <iostream>
+#include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -43,6 +46,14 @@ namespace vm::jit
         int64_t jit_has_pending_exception(const JitContext* ctx)
         {
             return (ctx && ctx->pendingException) ? 1 : 0;
+        }
+
+        void jit_missed_exit(const JitContext* ctx, uint64_t instruction)
+        {
+            const auto& instr = ctx->program->getInstruction(static_cast<size_t>(instruction));
+            std::cerr << "JIT: " << bytecode::getOpCodeName(instr.opcode) << " at " << instruction
+                      << " raised an exception and compiled code went on\n";
+            std::abort();
         }
 
         void jit_osr_write_local(JitContext* ctx, size_t slot, const value::Value* val)
