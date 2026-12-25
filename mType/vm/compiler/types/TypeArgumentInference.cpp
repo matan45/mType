@@ -65,10 +65,14 @@ namespace vm::compiler::types
     {
         const std::unordered_set<std::string> declared(function.genericTypeParameters.begin(),
                                                        function.genericTypeParameters.end());
-        const std::string seen = SupertypeProjector(environment).project(
-            function.returnType, TypeConversionUtils::extractBaseTypeName(expectedType)).value_or(function.returnType);
+        // `Dog? d = find();` of `function <T> find(): T?` is a `find<Dog>()`.
+        const std::string wanted = TypeConversionUtils::stripNullable(expectedType);
+        const std::string result = TypeConversionUtils::stripNullable(function.returnType);
+        const std::string seen = SupertypeProjector(environment)
+                                     .project(result, TypeConversionUtils::extractBaseTypeName(wanted))
+                                     .value_or(result);
         std::vector<TypeBinding> conflicts;
-        for (const auto& binding : GenericPatternAnalyzer().matchPattern(seen, expectedType, declared))
+        for (const auto& binding : GenericPatternAnalyzer().matchPattern(seen, wanted, declared))
         {
             const auto [bound, isNew] = bindings.try_emplace(binding.parameterName, binding.concreteType);
             if (isNew || bound->second == binding.concreteType)

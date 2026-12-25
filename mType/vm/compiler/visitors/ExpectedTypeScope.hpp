@@ -30,7 +30,8 @@ namespace vm::compiler::visitors
 
         // MYT-744: the same for a target declared in the code being compiled,
         // whose type parameters are its own: `return v -> v;` as an `Fn<T>`.
-        // In an argument they may be the callee's.
+        // In an argument they may be the callee's. MYT-752: also for a function
+        // call, whose type parameters it can bind: `this.names = empty();`.
         static types::ExpectedTypeContext forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
                                                        const std::string& targetType);
 
@@ -51,6 +52,9 @@ namespace vm::compiler::visitors
         // A target that does not say what the lambda's method takes and returns
         // hides the outer context, which is not the lambda's.
         static types::ExpectedTypeContext forLambda(const CompilerContext& context, const std::string& targetType);
+
+        // Hides the outer context, too, when the target is not known.
+        static types::ExpectedTypeContext forCall(const CompilerContext& context, const std::string& targetType);
 
         CompilerContext& ctx;
         bool pushed;

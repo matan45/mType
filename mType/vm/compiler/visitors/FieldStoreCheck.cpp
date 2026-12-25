@@ -114,9 +114,9 @@ namespace vm::compiler::visitors
         return target ? target->typeName : "";
     }
 
-    types::ExpectedTypeContext FieldStoreCheck::literalContext(const std::string& receiverType,
-                                                               const std::string& fieldName,
-                                                               ast::ASTNode* value) const
+    types::ExpectedTypeContext FieldStoreCheck::valueContext(const std::string& receiverType,
+                                                             const std::string& fieldName,
+                                                             ast::ASTNode* value) const
     {
         return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
     }

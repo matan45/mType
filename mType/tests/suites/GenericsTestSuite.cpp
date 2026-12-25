@@ -1727,7 +1727,13 @@ namespace tests::testSuite
                         passPath + "myt752ObjectOfUnknownArgument.mt");
         addMtcRoundTripTest("MYT-752 An Object Of An Unknown Type Argument (.mtc)",
                         passPath + "myt752ObjectOfUnknownArgument.mt");
+        addOutputVerificationTest("MYT-752 A Target Binds An Open Parameter",
+                        passPath + "myt752TargetBindsParameter.mt");
+        addMtcRoundTripTest("MYT-752 A Target Binds An Open Parameter (.mtc)",
+                        passPath + "myt752TargetBindsParameter.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752TargetOfNoUse", "Cannot infer type parameter(s) 'T' for function 'empty'"},
                  {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
                  {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},
                  {"myt752ParamPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'five' and may be any type)"},

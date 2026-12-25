@@ -173,7 +173,7 @@ namespace vm::compiler::visitors
                     FieldStoreCheck storeCheck(ctx);
                     {
                         // MYT-606: a literal initializer takes the field's type.
-                        ExpectedTypeScope scope(ctx, storeCheck.literalContext(
+                        ExpectedTypeScope scope(ctx, storeCheck.valueContext(
                             enclosingClassName, fieldNode->getName(), fieldNode->getInitialValue()));
                         fieldNode->getInitialValue()->accept(ctx.visitor);
                     }

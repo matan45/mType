@@ -45,8 +45,9 @@ namespace vm::compiler::visitors
         const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
         auto bindings = inference.fromArguments(function, argumentTypes, node.getLocation());
         const auto expected = ctx.getCurrentExpectedTypeContext();
-        if (expected.isActive && expected.expectedType == value::ValueType::OBJECT &&
-            !expected.expectedClassName.empty())
+        const bool isReference = expected.expectedType == value::ValueType::OBJECT ||
+            expected.expectedType == value::ValueType::ARRAY;
+        if (expected.isActive && isReference && !expected.expectedClassName.empty())
         {
             inference.applyExpectedType(function, expected.expectedClassName, bindings, node.getLocation());
         }
