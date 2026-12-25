@@ -371,7 +371,7 @@ namespace vm::jit
     void emitCleanup(JitEmissionState& s);
     // MYT-601: post-invoke jump to the compile's pending-exception exit
     // (function and OSR loop compiles; defined in
-    // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
+    // JitCompiler_ExceptionExits.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
     // MYT-613: jumps to `target` when ctx->pendingException is set
