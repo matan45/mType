@@ -2,7 +2,9 @@
 
 #include <string>
 
+#include "ErrorLocationHelper.hpp"
 #include "FrameTrace.hpp"
+#include "NullCheckUtils.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/UserException.hpp"
 #include "../VirtualMachine.hpp"
@@ -33,6 +35,18 @@ namespace vm::runtime::utils
     {
         const FrameTrace trace(vm);
         const auto throwLocation = trace.place().value_or(errors::SourceLocation());
+
+        if (isNullValue(exceptionValue))
+        {
+            const std::string message = "Cannot throw null";
+            const auto raised = ErrorLocationHelper::makeUserExceptionInstance(
+                vm.getEnvironment(), "NullPointerException", message);
+            if (!raised)
+            {
+                throw errors::RuntimeException(message, throwLocation);
+            }
+            throwUserValue(vm, raised->value);
+        }
 
         // Only Exception objects (or subclasses) can be thrown.
         if (!value::isObject(exceptionValue))

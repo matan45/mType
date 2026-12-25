@@ -1,15 +1,11 @@
-// Error: Attempting to throw null value
+// Error: a `throw` of null that nothing catches (error/pass/throwNullCaught.mt catches one)
 import * from "../../lib/exceptions/Exception.mt";
 
 function testThrowNull(): void {
     Exception? nullException = null;
 
-    try {
-        // ERROR: Cannot throw null
-        throw nullException;
-    } catch (Exception e) {
-        print("Caught exception");
-    }
+    // ERROR: Cannot throw null
+    throw nullException;
 }
 
 testThrowNull();
