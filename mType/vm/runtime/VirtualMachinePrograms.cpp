@@ -153,6 +153,17 @@ namespace vm::runtime
         return found;
     }
 
+    std::vector<const bytecode::BytecodeProgram*> VirtualMachine::getPrograms() const
+    {
+        std::vector<const bytecode::BytecodeProgram*> programs = loadedPrograms;
+        std::erase(programs, nullptr);
+        if (program && std::find(programs.begin(), programs.end(), program) == programs.end())
+        {
+            programs.push_back(program);
+        }
+        return programs;
+    }
+
     size_t VirtualMachine::indexOfProgram(const bytecode::BytecodeProgram* prog) const
     {
         for (size_t i = 0; i < loadedPrograms.size(); ++i)

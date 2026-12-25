@@ -43,13 +43,7 @@ namespace vm::jit
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t classIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         Gp ciReg = cc.new_gp64();
@@ -94,13 +88,7 @@ namespace vm::jit
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t classIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         Gp ciReg = cc.new_gp64();

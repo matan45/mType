@@ -177,6 +177,42 @@ namespace tests::testSuite
             }
             return false;
         }
+
+        // MYT-754: `text` is in none of the program's functions.
+        void requireNoText(const vm::bytecode::BytecodeProgram& program, const std::string& text)
+        {
+            for (const auto& [key, meta] : program.getFunctions())
+            {
+                for (size_t i = 0; i < meta.instructionCount; ++i)
+                {
+                    const auto& instr = program.getInstruction(meta.startOffset + i);
+                    if (instr.opcode != OpCode::PUSH_STRING) continue;
+                    const auto constant = static_cast<uint32_t>(instr.inlineOperands[0]);
+                    require(program.getConstantPool().getString(constant) != text, key + " contains " + text);
+                }
+            }
+        }
+
+        // MYT-754: the literals of `name` stand on both sides of one variable,
+        // so its texts are constants or have three parts. Only `sums` texts are
+        // an ADD: a sum of numbers in front (`1 + 2 + "x"`) is no literal.
+        void requireJoinedLiterals(const vm::bytecode::BytecodeProgram& program, const std::string& name,
+                                   size_t sums)
+        {
+            const auto& meta = functionNamed(program, name);
+            size_t builds = 0;
+            size_t adds = 0;
+            for (size_t i = 0; i < meta.instructionCount; ++i)
+            {
+                const auto& instr = program.getInstruction(meta.startOffset + i);
+                if (instr.opcode == OpCode::ADD) ++adds;
+                if (instr.opcode != OpCode::STRING_BUILD) continue;
+                ++builds;
+                require(instr.inlineOperands[0] == 3, name + ": neighbouring literals should be joined");
+            }
+            require(builds == 1, name + ": expected one text with a variable");
+            require(adds == sums, name + ": expected " + std::to_string(sums) + " ADD, got " + std::to_string(adds));
+        }
     }
 
     void BytecodeOptimizationTestSuite::setupTests()
@@ -260,6 +296,16 @@ namespace tests::testSuite
                 require(contains(size, OpCode::GET_FIELD) || contains(size, OpCode::GET_FIELD_TYPED),
                         "Rope::size: this.length should read the field");
             });
+
+        addCallbackTest("MYT-754 literals of a text are joined in every body", "", [](ScriptAPI&) {
+            const auto program = compileFile("mType/tests/testFiles/controlFlow/pass/constantTextInBodies.mt");
+            requireJoinedLiterals(program, "inSwitch", 1);
+            requireJoinedLiterals(program, "Label::<init>", 0);
+        });
+
+        addCallbackTest("MYT-754 dead code is removed in every body", "", [](ScriptAPI&) {
+            requireNoText(compileFile("mType/tests/testFiles/controlFlow/pass/deadCodeInBodies.mt"), "never");
+        });
 
         // BytecodeOptimizer · pipeline gating
         //

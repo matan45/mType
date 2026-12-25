@@ -209,7 +209,7 @@ namespace environment::registry::builtin
             Running(std::vector<const void*>& l, const void* id) : list(l) { list.push_back(id); }
             ~Running() { list.pop_back(); }
         } guard(running, identity);
-        const Value result = vm->callMethodFromJit(receiver, "hashCode", std::vector<Value>{});
+        const Value result = vm->callMethodFromJit(receiver, "hashCode", {});
         if (!value::isInt(result))
         {
             return std::nullopt;

@@ -232,7 +232,7 @@ namespace vm::runtime
             requireNativeStackForInterop();  // MYT-642
 
             auto* funcMetadata = program->getFunction(functionName);
-            if (!funcMetadata)
+            if (!funcMetadata || funcMetadata->isNative)  // MYT-754: a native has no code here
             {
                 // MYT-46: typed throw → MT-E1010 NameFunctionNotFound.
                 throw errors::FunctionNotFoundException(functionName);

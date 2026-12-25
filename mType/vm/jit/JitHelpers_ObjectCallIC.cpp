@@ -329,12 +329,7 @@ namespace vm::jit
                         return;
                     }
 
-                    std::vector<value::Value> args;
-                    args.reserve(argCount);
-                    for (size_t i = 1; i <= argCount; ++i)
-                    {
-                        args.push_back(ctx->callArgs[i]);
-                    }
+                    const std::span<value::Value> args(ctx->callArgs + 1, argCount);
                     ctx->returnValue = ctx->vm->callMethodFromJitDirect(
                         receiverValue, entry->qualifiedName, funcMeta, args,
                         entry->program);

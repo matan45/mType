@@ -329,7 +329,7 @@ namespace vm::jit
                 if (directTarget)
                 {
                     const auto& directEntry = cache.entries[i];
-                    emitMethodCallMarshalAndCleanup(s, argCount);
+                    emitCallArguments(s, argCount + 1);
                     {
                         Gp cjReg = cc.new_gp64();
                         cc.mov(cjReg, reinterpret_cast<uint64_t>(directTarget));

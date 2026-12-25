@@ -23,8 +23,8 @@
 #include "../../constants/StdlibContract.hpp"
 
 // MYT-147: Shape-A runtime helpers for the iterator protocol. Each helper is
-// invoked from JIT-compiled code; the JIT emitter marshals the receiver into
-// ctx->callArgs[0] before calling. Helpers mirror the interpreter behavior in
+// invoked from JIT-compiled code with the receiver in the operand slot its
+// result goes to. Helpers mirror the interpreter behavior in
 // ObjectExecutor::handleGetIterator / handleIteratorHasNext / handleIteratorNext /
 // handleIteratorClose exactly.
 
@@ -230,13 +230,13 @@ namespace vm::jit
         }
     }
 
-    // GET_ITERATOR: pop collection from callArgs[0], push iterator via *dest.
+    // GET_ITERATOR: the iterator replaces the collection in *dest.
     void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
 
             if (vm::runtime::utils::isNullValue(receiver))
             {
@@ -279,14 +279,13 @@ namespace vm::jit
         g_iteratorSlotCache.clear();
     }
 
-    // ITERATOR_HAS_NEXT: receiver is in callArgs[0] (emitter copies it from the
-    // operand-stack receiver slot then pops, MYT-156). Push bool via *dest.
+    // ITERATOR_HAS_NEXT: the bool replaces the iterator in *dest.
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
 
             if (value::isNullType(receiver) ||
                 value::isVoid(receiver))
@@ -314,14 +313,13 @@ namespace vm::jit
         }
     }
 
-    // ITERATOR_NEXT: receiver is in callArgs[0] (emitter copies and pops,
-    // MYT-156). Push next element via *dest.
+    // ITERATOR_NEXT: the element replaces the iterator in *dest.
     void jit_iterator_next(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
 
             if (value::isNullType(receiver) ||
                 value::isVoid(receiver))
@@ -348,14 +346,15 @@ namespace vm::jit
         }
     }
 
-    // ITERATOR_CLOSE: receiver is in callArgs[0]. MYT-738: an exception of
-    // close() goes to the script, as in the interpreter; it was lost here.
+    // ITERATOR_CLOSE: the result replaces the iterator in *dest. MYT-738: an
+    // exception of close() goes to the script, as in the interpreter; it was
+    // lost here.
     void jit_iterator_close(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
 
             if (value::isNullType(receiver))
             {

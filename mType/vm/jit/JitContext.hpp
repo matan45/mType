@@ -31,7 +31,9 @@ namespace vm::jit
      */
     struct JitContext
     {
-        const value::Value* args;
+        // The arguments this function was called with. They are the callee's:
+        // its prologue moves them into its locals.
+        value::Value* args;
         size_t argCount;
 
         value::Value returnValue;
@@ -43,8 +45,10 @@ namespace vm::jit
         vm::runtime::VirtualMachine* vm;
         vm::jit::JitCodeCache* jitCodeCache;
 
-        static constexpr size_t MAX_CALL_ARGS = 16;
-        value::Value callArgs[MAX_CALL_ARGS];
+        // The arguments of the call that is being made, the receiver first:
+        // operand slots of the frame that makes it, or its argument area
+        // (JitCompiler_CallArguments.cpp).
+        value::Value* callArgs = nullptr;
 
         vm::jit::ic::InlineCacheTable* icTable = nullptr;
         // The class whose code runs: this name or, while it is empty, the
@@ -101,5 +105,26 @@ namespace vm::jit
         // it, so a recursion of large frames falls back to the interpreter
         // before the native stack runs out. Set for the constructing thread.
         std::uintptr_t nativeStackFloor = vm::runtime::utils::nativeStack::jitFloor();
+
+        // The context of a function that compiled code calls with its current
+        // call arguments, on the same thread.
+        static JitContext calledFrom(const JitContext& caller, const vm::bytecode::BytecodeProgram* program,
+                                     vm::bytecode::FunctionNameHandle function, size_t argCount)
+        {
+            return JitContext{
+                .args = caller.callArgs,
+                .argCount = argCount,
+                .returnValue = {},
+                .hasReturnValue = false,
+                .program = program,
+                .stackManager = caller.stackManager,
+                .environment = caller.environment,
+                .vm = caller.vm,
+                .jitCodeCache = caller.jitCodeCache,
+                .icTable = caller.icTable,
+                .callingFunction = function,
+                .nativeStackFloor = caller.nativeStackFloor,
+            };
+        }
     };
 }

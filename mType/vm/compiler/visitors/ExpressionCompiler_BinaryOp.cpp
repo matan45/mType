@@ -42,12 +42,6 @@ namespace vm::compiler::visitors
         {
             return dynamic_cast<ast::NullNode*>(operand) ? value::ValueType::NULL_TYPE : type;
         }
-
-        bool isEmptyText(ast::ASTNode* node)
-        {
-            const auto* text = dynamic_cast<ast::StringNode*>(node);
-            return text && text->getValue().empty();
-        }
     }
 
     void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
@@ -282,41 +276,60 @@ namespace vm::compiler::visitors
         }
 
         // Flatten the concatenation chain
-        std::vector<ast::ASTNode*> segments;
-        flattenStringConcat(node, segments);
+        std::vector<ast::ASTNode*> operands;
+        flattenStringConcat(node, operands);
+        auto segments = joinLiterals(operands);
 
-        // Only use STRING_BUILD for 3+ segments (2 segments is just one ADD)
-        if (segments.size() < 3)
+        // Two operands are just one ADD
+        if (operands.size() < 3 && segments.size() == operands.size())
         {
             return false;
         }
-        // It only makes the chain a text. An interpolated string that starts
-        // with a hole has one (`$"{a}{b}"`).
-        if (isEmptyText(segments.front()))
+        // An empty text only makes the chain a text. An interpolated string
+        // that starts with a hole has one (`$"{a}{b}"`).
+        if (segments.size() > 1 && segments.front().text && segments.front().text->empty())
         {
             segments.erase(segments.begin());
         }
-        const bool isOneAdd = segments.size() == 2 &&
-            (ctx.typeInference.inferExpressionType(segments[0]) == value::ValueType::STRING ||
-             ctx.typeInference.inferExpressionType(segments[1]) == value::ValueType::STRING);
+        emitConcatenation(segments, node);
+        return true;
+    }
+
+    void ExpressionCompiler::emitConcatenation(const std::vector<ConcatSegment>& segments, ast::ASTNode* node)
+    {
+        const auto isText = [&](const ConcatSegment& segment) {
+            return segment.text || ctx.typeInference.inferExpressionType(segment.node) == value::ValueType::STRING;
+        };
+        const bool isOneAdd = segments.size() == 2 && (isText(segments[0]) || isText(segments[1]));
 
         // Compile each segment and push onto stack. None is an operation the
         // kept inferences are for, so they end here.
         TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
-        for (auto* seg : segments)
+        for (const auto& segment : segments)
         {
-            ElementRead::setTakesNull(seg, true);  // null is the text "null"
-            seg->accept(ctx.visitor);
+            compileSegment(segment);
         }
+        if (segments.size() == 1 && segments[0].text) return;
         if (isOneAdd)
         {
             ctx.emitter.emitWithLocation(bytecode::OpCode::ADD, node);
-            return true;
+            return;
         }
 
         // Emit STRING_BUILD with segment count
         ctx.emitter.emitWithLocation(bytecode::OpCode::STRING_BUILD,
                                      static_cast<uint64_t>(segments.size()), node);
-        return true;
+    }
+
+    void ExpressionCompiler::compileSegment(const ConcatSegment& segment)
+    {
+        if (!segment.text)
+        {
+            ElementRead::setTakesNull(segment.node, true);  // null is the text "null"
+            segment.node->accept(ctx.visitor);
+            return;
+        }
+        const size_t index = ctx.program.getConstantPool().addString(*segment.text);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_STRING, static_cast<uint64_t>(index), segment.node);
     }
 }

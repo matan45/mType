@@ -28,6 +28,10 @@
 #include "../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/MethodNode.hpp"
+#include "../../ast/nodes/classes/ConstructorNode.hpp"
+#include "../../ast/nodes/statements/MatchNode.hpp"
+#include "../../ast/nodes/statements/MatchCaseNode.hpp"
+#include "../../ast/nodes/statements/MatchDefaultNode.hpp"
 
 namespace optimizer::base {
 
@@ -92,6 +96,14 @@ namespace optimizer::base {
 			result = visitCaseNode(node);
 		} else if (auto* node = dynamic_cast<ast::DefaultCaseNode*>(child)) {
 			result = visitDefaultCaseNode(node);
+		} else if (auto* node = dynamic_cast<ast::MatchNode*>(child)) {
+			result = visitMatchNode(node);
+		} else if (auto* node = dynamic_cast<ast::MatchCaseNode*>(child)) {
+			result = visitMatchCaseNode(node);
+		} else if (auto* node = dynamic_cast<ast::MatchDefaultNode*>(child)) {
+			result = visitMatchDefaultNode(node);
+		} else if (auto* node = dynamic_cast<ast::ConstructorNode*>(child)) {
+			result = visitConstructorNode(node);
 		} else if (auto* node = dynamic_cast<ast::AssignmentNode*>(child)) {
 			result = visitAssignmentNode(node);
 		} else if (auto* node = dynamic_cast<ast::TryNode*>(child)) {

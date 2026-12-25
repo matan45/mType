@@ -72,22 +72,6 @@ namespace vm::jit
                     runtimeTypes::klass::SignatureUtils::extractSimpleName(frameName), ctx->vm->getEnvironment());
             }
         }
-
-        void initNestedContext(JitContext& nestedCtx, JitContext* ctx,
-                               const bytecode::BytecodeProgram* calleeProgram,
-                               bytecode::FunctionNameHandle frameName, size_t argCountPlusReceiver)
-        {
-            nestedCtx.args = ctx->callArgs;
-            nestedCtx.argCount = argCountPlusReceiver;
-            nestedCtx.hasReturnValue = false;
-            nestedCtx.program = calleeProgram;
-            nestedCtx.stackManager = ctx->stackManager;
-            nestedCtx.environment = ctx->environment;
-            nestedCtx.vm = ctx->vm;
-            nestedCtx.jitCodeCache = ctx->jitCodeCache;
-            nestedCtx.icTable = ctx->icTable;
-            nestedCtx.callingFunction = frameName;
-        }
     }
 
     uint32_t jitFrameNameId(const bytecode::BytecodeProgram& program, const void* funcMetadata)
@@ -125,8 +109,7 @@ namespace vm::jit
         const bytecode::FunctionNameHandle frameName{ frameNameId };
         std::string definingClassName = JitCallerClass::ofFunction(frameNameOf(*funcMeta));
 
-        JitContext nestedCtx{};
-        initNestedContext(nestedCtx, ctx, calleeProgram, frameName, argCountPlusReceiver);
+        JitContext nestedCtx = JitContext::calledFrom(*ctx, calleeProgram, frameName, argCountPlusReceiver);
         if (definingClassName.empty())
             nestedCtx.callingClassName = JitCallerClass::of(*ctx);
 
