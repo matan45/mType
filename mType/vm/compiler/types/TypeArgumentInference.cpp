@@ -6,7 +6,6 @@
 #include "GenericPatternAnalyzer.hpp"
 #include "SupertypeProjector.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
-#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -97,6 +96,34 @@ namespace vm::compiler::types
                                         bindings[conflict.parameterName] + "' from arguments but expected type suggests '" +
                                         conflict.concreteType + "'",
                                     location);
+    }
+
+    std::vector<std::string> TypeArgumentInference::openIn(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                           const Bindings& bindings)
+    {
+        std::vector<std::string> open;
+        for (const std::string& typeParameter : function.genericTypeParameters)
+        {
+            if (!bindings.contains(typeParameter))
+            {
+                open.push_back(typeParameter);
+            }
+        }
+        return open;
+    }
+
+    errors::TypeException TypeArgumentInference::notInferred(const std::vector<std::string>& typeParameters,
+                                                             const std::string& kind, const std::string& name,
+                                                             const errors::SourceLocation& location)
+    {
+        std::string names;
+        for (const std::string& typeParameter : typeParameters)
+        {
+            names += (names.empty() ? "'" : ", '") + typeParameter + "'";
+        }
+        return errors::TypeException("Cannot infer type parameter(s) " + names + " for " + kind + " '" + name +
+                                         "'. Provide explicit type arguments like '" + name + "<Type>(...)'",
+                                     location);
     }
 
     std::string TypeArgumentInference::projectedTo(const std::string& pattern, const std::string& type) const

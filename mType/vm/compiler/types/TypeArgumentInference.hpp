@@ -6,6 +6,7 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../errors/SourceLocation.hpp"
+#include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::types
 {
@@ -17,7 +18,7 @@ namespace vm::compiler::types
      * An argument for a `List<T>` or a `T[]` says exactly what T is. Without
      * one, an argument for a plain `T` says that T is its type or a supertype:
      * two of them give their nearest common supertype, unless that is only
-     * Object.
+     * Object. The language server asks it too.
      */
     class TypeArgumentInference
     {
@@ -38,6 +39,16 @@ namespace vm::compiler::types
         void applyExpectedType(const bytecode::BytecodeProgram::FunctionMetadata& function,
                                const std::string& expectedType, Bindings& bindings,
                                const errors::SourceLocation& location) const;
+
+        // The type parameters of `function` that `bindings` leaves open.
+        static std::vector<std::string> openIn(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                               const Bindings& bindings);
+
+        // The error for them. `kind` is "function" or "method", `name` the
+        // callee as the call names it.
+        static errors::TypeException notInferred(const std::vector<std::string>& typeParameters,
+                                                 const std::string& kind, const std::string& name,
+                                                 const errors::SourceLocation& location);
 
     private:
         const environment::Environment& environment;

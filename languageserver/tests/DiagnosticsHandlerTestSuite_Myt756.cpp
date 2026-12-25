@@ -44,7 +44,8 @@ bool isOperandError(const std::string& message) {
     for (const char* start : {"Invalid operation: cannot apply", "Cannot apply '", "The operand of '", "An operand of '",
                               "Switch case value of type", "Match case value of type", "The condition of '",
                               "Cannot index a value", "Cannot access private constructor",
-                              "Cannot access protected constructor", "'this(...)' never ends"}) {
+                              "Cannot access protected constructor", "'this(...)' never ends",
+                              "Cannot infer type parameter(s)", "Type parameter '"}) {
         if (message.rfind(start, 0) == 0) return true;
     }
     return false;
@@ -342,6 +343,72 @@ void registerConstructorCallTests(LspTestHarness& harness) {
     });
 }
 
+void registerTypeArgumentTests(LspTestHarness& harness) {
+
+    const std::string GENERIC =
+        "interface Step<A, B> { function run(A a): B; }\n"
+        "class Door { }\n"
+        "class Bag<T> { public T item; public constructor(T item) { this.item = item; }\n"
+        "    public function <R> make(): R? { return null; }\n"
+        "    public function <R> map(Step<T, R> step): R { return step.run(this.item); }\n"
+        "    public function <R> both(R a, R b): R { return a; } }\n"
+        "function <T> none(int n): void { }\n"
+        "function <T> made(): T? { return null; }\n"
+        "function <T> pick(T a, T b): T { return a; }\n"
+        "Bag<Int> bag = new Bag<Int>(new Int(1));\n";
+
+    harness.addTest("MYT-752 a call for which nothing says the type arguments is reported", [GENERIC]() {
+        const auto open = [](const std::string& name, const std::string& typeParameter, const std::string& kind) {
+            return "Cannot infer type parameter(s) '" + typeParameter + "' for " + kind + " '" + name +
+                   "'. Provide explicit type arguments like '" + name + "<Type>(...)'\n";
+        };
+        requireOperandErrors(BOXES + GENERIC +
+            "none(1);\n"
+            "made();\n"
+            "bag.make();\n"
+            "bag.map(n -> n + 1);\n"
+            "pick(new Int(1), new Door());\n"
+            "Object o = bag.both(new Door(), new Int(1));\n",
+            "12:8: " + open("none", "T", "function") +
+            "13:7: " + open("made", "T", "function") +
+            "14:5: " + open("make", "R", "method") +
+            "15:5: " + open("map", "R", "method") +
+            "16:29: Type parameter 'T' cannot be both 'Int' and 'Door'\n"
+            "17:16: Type parameter 'R' cannot be both 'Door' and 'Int'\n");
+    });
+
+    harness.addTest("MYT-752 a call whose use or arguments may say the type arguments is silent", [GENERIC]() {
+        requireOperandErrors(BOXES + GENERIC +
+            "function door(): Door { return new Door(); }\n"
+            "Door? d = made();\n"
+            "Int? i = bag.make();\n"
+            "print(bag.map<Int>(n -> n + 1));\n"
+            "pick(new Int(1), new Int(2));\n"
+            "pick(door(), new Door());\n"
+            "pick(5, new Int(1));\n"
+            "none<Int>(1);\n"
+            "class Own { public function made(): int { return 1; } public function m(): void { made(); } }\n",
+            "");
+    });
+}
+
+// A type that a signature names by an import alias.
+void registerAliasCallTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-752 a parameter whose type is written with an import alias is silent", []() {
+        requireOperandErrors(
+            "import {Int as Num} from \"../../lib/primitives/Int.mt\";\n"
+            "import {ArrayList as Vec} from \"../../lib/collections/ArrayList.mt\";\n"
+            "function <T> count(Vec<T> items): int { return items.size(); }\n"
+            "class Pack { public constructor(Vec<Num> items) { } private constructor(Object o) { } }\n"
+            "Vec<Num> nums = new Vec<Num>();\n"
+            "print(count(nums));\n"
+            "Pack p = new Pack(nums);\n"
+            "if (nums) { }\n",
+            "8:5: The condition of 'if' must be a bool, not ArrayList<Int>. Use '!= null' to ask whether it is null.\n");
+    });
+}
+
 void registerCaseLabelTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a case label that can never match is reported", []() {
@@ -404,6 +471,8 @@ void registerMyt756DiagnosticsTests(LspTestHarness& harness) {
     registerCaseLabelTests(harness);
     registerUncertainOperandTests(harness);
     registerConstructorCallTests(harness);
+    registerTypeArgumentTests(harness);
+    registerAliasCallTests(harness);
 
     harness.addTest("MYT-756 no operand of a program that compiles is reported", []() {
         std::size_t files = 0;

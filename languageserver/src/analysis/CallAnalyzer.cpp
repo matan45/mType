@@ -1,13 +1,17 @@
 #include "CallAnalyzer.hpp"
 
+#include "OpenTypeArguments.hpp"
 #include "TypedWalk.hpp"
 #include "../DocumentManager.hpp"
 
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
+#include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperConstructorCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/ThisConstructorCallNode.hpp"
+#include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../mType/ast/nodes/statements/BlockNode.hpp"
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/optimizer/passes/shared/GeneratedCodePlace.hpp"
@@ -46,10 +50,11 @@ std::string ownType(const classes::ClassNode& cls) {
 class CallWalk final : public analysis::TypedWalk {
 public:
     explicit CallWalk(const Document& doc)
-        : TypedWalk(doc), environment_(*doc.environment) {}
+        : TypedWalk(doc), environment_(*doc.environment), openTypeArguments_(environment_, hierarchy()) {}
 
 private:
     const environment::Environment& environment_;
+    const analysis::OpenTypeArguments openTypeArguments_;
     vm::compiler::types::ThisCallChain thisCalls_;
 
     void judge(const ast::ASTNode* node) override {
@@ -59,7 +64,18 @@ private:
             check(node, [&] { checkSuper(*call); });
         } else if (auto* call = dynamic_cast<const classes::ThisConstructorCallNode*>(node)) {
             check(node, [&] { checkThis(*call); });
+        } else if (auto* call = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(node)) {
+            if (openTypeArguments_.isCandidate(*call)) check(node, [&] { openTypeArguments_.check(*call, place()); });
+        } else if (auto* call = dynamic_cast<const classes::MethodCallNode*>(node)) {
+            if (openTypeArguments_.isCandidate(*call)) check(node, [&] { openTypeArguments_.check(*call, place()); });
         }
+    }
+
+    analysis::OpenTypeArguments::Place place() {
+        const ast::ASTNode* parent = path().size() > 1 ? path()[path().size() - 2] : nullptr;
+        const bool isStatement = dynamic_cast<const ast::nodes::statements::BlockNode*>(parent) ||
+                                 dynamic_cast<const ast::nodes::statements::ProgramNode*>(parent);
+        return {typesHere(), scopeHere(), isStatement};
     }
 
     void checkNew(const classes::NewNode& creation) {

@@ -427,7 +427,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
             for (auto& d : OperandAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
-            // MYT-751 — constructors that may not be called, this(...) in a circle.
+            // MYT-751, 752 — constructors that may not be called, this(...) in a
+            // circle, type arguments that nothing says.
             for (auto& d : CallAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
