@@ -323,7 +323,7 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
     });
 
-    harness.addTest("rejects rename when a local is declared twice in one file", []() {
+    harness.addTest("renames one of two locals of the same name in one file", []() {
         const std::string src =
             "function f(): void { int x = 1; }\n"
             "function g(): void { int x = 2; }\n";
@@ -331,10 +331,11 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         RenameHandler handler(docMgr.get());
 
         // Cursor on the first `x` (col 25 of the line "function f(): void
-        // { int x = 1; }"). The handler should refuse because `x` has two
-        // declaration sites and v1 doesn't do scope resolution.
+        // { int x = 1; }"). MYT-756: the other one is in another scope.
         auto res = handler.rename("file:///t.mt", {0, 25}, "y");
-        require(!res.ok, "rename should reject ambiguous local declared in two scopes");
+        require(res.ok, "rename should succeed: " + res.error);
+        const auto* edits = editsFor(res.edit, "file:///t.mt");
+        require(edits && edits->size() == 1 && edits->front().range.start.line == 0, "only the x of f");
     });
 
     harness.addTest("rejects rename when the same top-level name exists in another file", []() {

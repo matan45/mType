@@ -10,12 +10,15 @@
 // DeclarationNodes.hpp only for src/handlers.
 namespace mtype::lsp::callhier {
 
-// The nodes from the program down to a call, both included. Borrows the AST.
+// The nodes from the program down to one node, both included. Borrows the AST.
 using AstPath = std::vector<const ::ast::ASTNode*>;
 
-// Visits every call: of a function or method, `new C(...)`, `this(...)`,
-// `super(...)` and `super.m(...)`; an outer call before those in its
-// arguments. The path is only valid during the visit; copy it to keep it.
+// Visits every node, an outer one before those in it. The path is only valid
+// during the visit; copy it to keep it.
+void forEachNode(const Document& doc, const std::function<void(const AstPath&)>& visit);
+
+// The same for the calls: of a function or method, `new C(...)`, `this(...)`,
+// `super(...)` and `super.m(...)`.
 void forEachCall(const Document& doc, const std::function<void(const AstPath&)>& visit);
 
 // The class or interface around a call; false in top-level code.

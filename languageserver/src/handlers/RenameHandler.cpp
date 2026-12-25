@@ -6,11 +6,9 @@
 #include <utility>
 
 #include "CallResolver.hpp"
-#include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
+#include "NameAtCursor.hpp"
 #include "../../../mType/token/TokenType.hpp"
-#include "../analysis/AstPositionIndex.hpp"
 #include "../analysis/DeclarationAtCursor.hpp"
-#include "../analysis/ScopeResolver.hpp"
 #include "../analysis/TypeReferenceCollector.hpp"
 #include "../utils/LSPUtils.hpp"
 
@@ -18,6 +16,7 @@ namespace mtype::lsp {
 
 using Kind = RenameTarget::Kind;
 using TT = token::TokenType;
+using callhier::NameUse;
 
 RenameHandler::RenameHandler(DocumentManager* docMgr,
                              std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex)
@@ -101,28 +100,64 @@ bool calledSymbol(const Document& doc, const std::vector<callhier::ResolvedTarge
     return true;
 }
 
-// Whether the `index`-th token is a variable that hides every other symbol of
-// its name: a use that its scope binds, or its declaration.
-bool isVariable(const Document& doc, std::size_t index, const std::string& name) {
-    const auto& at = doc.tokens[index].location;
-    const auto use = findPathTo(doc.ast, [&](const ast::ASTNode* node) {
-        const auto* variable = dynamic_cast<const ast::nodes::expressions::VariableNode*>(node);
-        return variable && variable->getName() == name && variable->getLocation().getLine() == at.getLine()
-            && variable->getLocation().getColumn() == at.getColumn();
-    });
-    if (!use.empty()) return analysis::resolveScope(use, doc.environment).find(name) != nullptr;
-
-    // `c ? f() : 0` has a name behind a `?` as well, but no `=`, `;`, ... behind it.
-    static const std::unordered_set<TT> typeEnds = {TT::INT, TT::FLOAT, TT::BOOL, TT::STRING_TYPE, TT::IDENTIFIER,
-                                                    TT::GREATER, TT::RBRACKET, TT::QUESTION};
-    static const std::unordered_set<TT> nameEnds = {TT::ASSIGN, TT::SEMICOLON, TT::COMMA, TT::RPAREN, TT::COLON};
-    return doc.lastParseSucceeded && typeEnds.count(previousType(doc, index)) > 0
-        && index + 1 < doc.tokens.size() && nameEnds.count(doc.tokens[index + 1].type) > 0;
+void setVariable(const Document& doc, RenameTarget& target) {
+    target.kind = callhier::declaresScriptVariable(doc, target.name) ? Kind::ScriptVariable : Kind::Local;
+    target.declaringFile = doc.uri;
 }
 
-void setVariable(const Document& doc, RenameTarget& target) {
-    target.kind = declaresScriptVariable(doc, target.name) ? Kind::ScriptVariable : Kind::Local;
+// The same for the variable or field that the scopes find at the cursor.
+bool setFromScope(const Document& doc, const callhier::NameAtCursor& found, RenameTarget& target) {
+    if (!found.scriptVariableFile.empty()) {
+        target.kind = Kind::ScriptVariable;
+        target.declaringFile = found.scriptVariableFile;
+        return true;
+    }
+    const auto& use = found.use;
+    if (use.kind == NameUse::Kind::Unbound) return false;
+    if (use.kind == NameUse::Kind::Field) {
+        const auto it = doc.symbolLocations.find(use.owner + "." + target.name);
+        if (it == doc.symbolLocations.end()) return false;
+        target.kind = Kind::Member;
+        target.declaringClass = use.owner;
+        target.declaringFile = it->second.uri;
+        return true;
+    }
+    target.kind = Kind::Local;
     target.declaringFile = doc.uri;
+    // `while ((x = f()) != null) {}` declares `x` as a statement `x = f();`
+    // does, but the scopes know only the latter: then all `x` are edited.
+    const bool isClear = !use.isDeclaredWithoutType() || std::none_of(found.uses.begin(), found.uses.end(),
+        [](const NameUse& other) { return other.kind == NameUse::Kind::Unbound; });
+    if (isClear) target.use = use;
+    return true;
+}
+
+// The names in `doc` that mean the target, in the order of the text.
+std::vector<std::size_t> tokensToEdit(const Document& doc, const RenameTarget& target) {
+    std::vector<std::size_t> tokens;
+    if (isKnownByScope(doc, target)) {
+        const bool isScriptVariable = target.kind == Kind::ScriptVariable;
+        for (const auto& use : isScriptVariable ? callhier::usesOfScriptVariable(doc, target.name, target.declaringFile)
+                                                : callhier::usesOf(doc, target.name)) {
+            if (isScriptVariable || callhier::meansTheSame(use, *target.use)) tokens.push_back(use.token);
+        }
+        std::sort(tokens.begin(), tokens.end());
+        return tokens;
+    }
+    std::unordered_set<std::size_t> variables;  // that hide a type, function or member
+    if (doc.lastParseSucceeded && (target.kind == Kind::TopLevel || target.kind == Kind::Member)) {
+        for (const auto& use : callhier::usesOf(doc, target.name)) {
+            const bool isField = target.kind == Kind::Member && callhier::fillsFieldByName(doc, use, target.name);
+            if (use.kind == NameUse::Kind::Variable && !isField) variables.insert(use.token);
+        }
+    }
+    for (std::size_t i = 0; i < doc.tokens.size(); ++i) {
+        if (!utils::isNamed(doc, doc.tokens[i], target.name) || variables.count(i)) continue;
+        // `list.size()` has nothing to do with a variable `size`.
+        if (target.kind != Kind::Member && isMemberPosition(previousType(doc, i))) continue;
+        tokens.push_back(i);
+    }
+    return tokens;
 }
 
 } // namespace
@@ -167,6 +202,10 @@ bool RenameHandler::classifyTarget(const std::string& uri,
         error = "cannot rename '" + target.name + "': its declaration was not found";
         return false;
     }
+    if (target.use && callhier::fillsFieldByName(*doc, *target.use, target.name)) {
+        error = "cannot rename '" + target.name + "': the constructor fills the field of that name with it; rename the field";
+        return false;
+    }
     if (isUnderLib(target.declaringFile)) {
         error = "cannot rename built-in symbol '" + target.name + "' (defined in lib/)";
         return false;
@@ -179,6 +218,8 @@ bool RenameHandler::findDeclaration(const Document& doc,
                                     std::size_t index,
                                     RenameTarget& target) const
 {
+    const auto found = callhier::nameAtCursor(*documentManager_, doc, target.name, position);
+    if (found && setFromScope(doc, *found, target)) return true;
     // On a declaration. The locations of symbols know one overload only.
     if (const auto declared = callhier::declarationAt(doc, position)) {
         target.kind = declared->className.empty() ? Kind::TopLevel : Kind::Member;
@@ -188,23 +229,27 @@ bool RenameHandler::findDeclaration(const Document& doc,
     }
     if (symbolOnLine(doc, doc.uri, doc.tokens[index].location.getLine() - 1, target)) return true;
 
-    const TT previous = previousType(doc, index);
-    if (!isMemberPosition(previous) && isVariable(doc, index, target.name)) {
-        setVariable(doc, target);
-        return true;
+    if (!doc.lastParseSucceeded) {  // a variable, as far as the last text that parsed tells
+        const auto uses = callhier::usesOf(doc, target.name);
+        const auto* use = callhier::useAt(doc, uses, position);
+        if (use && use->kind == NameUse::Kind::Variable) {
+            setVariable(doc, target);
+            return true;
+        }
     }
     if (const auto call = callhier::callAt(doc, position, target.name); !call.empty()) {
         const callhier::CallResolver resolver(*documentManager_, {doc.uri}, nullptr);
         if (calledSymbol(doc, resolver.resolve(doc, call), target)) return true;
     }
-    if (const auto found = documentManager_->findDefinition(doc.uri, position.line, position.character)) {
-        return symbolOnLine(doc, found->uri, found->line, target);
+    if (const auto defined = documentManager_->findDefinition(doc.uri, position.line, position.character)) {
+        return symbolOnLine(doc, defined->uri, defined->line, target);
     }
 
+    const TT previous = previousType(doc, index);
     if (isMemberPosition(previous) || previous == TT::NEW || previous == TT::AT) return false;
     const TypeReferences names = TypeReferenceCollector::collect(doc.ast);
     if (!names.genericParams.count(target.name)) {
-        target.declaringFile = importedVariableFile(doc, target.name);
+        target.declaringFile = callhier::importedVariableFile(*documentManager_, doc, target.name);
         target.kind = Kind::ScriptVariable;
         if (!target.declaringFile.empty()) return true;
         if (!names.valueNames.count(target.name)) return false;
@@ -213,29 +258,14 @@ bool RenameHandler::findDeclaration(const Document& doc,
     return true;
 }
 
-std::string RenameHandler::importedVariableFile(const Document& doc, const std::string& name) const {
-    const auto& files = doc.importSummary.files;
-    analysis::ReferenceCandidates imports(*documentManager_, nullptr);
-    imports.addFilesWith(name, {files.begin(), files.end()});
-    for (const auto& uri : imports.uris()) {
-        const bool isImported = uri != doc.uri && files.count(analysis::canonicalPath(uri)) > 0;
-        if (isImported && declaresScriptVariable(*documentManager_->getDocument(uri), name)) return uri;
-    }
-    return "";
-}
-
 std::vector<TextEdit> RenameHandler::editsIn(const Document& doc,
                                              const RenameTarget& target,
                                              const std::string& newName) const
 {
     std::vector<TextEdit> edits;
-    for (std::size_t i = 0; i < doc.tokens.size(); ++i) {
-        const auto& tok = doc.tokens[i];
-        if (!utils::isNamed(doc, tok, target.name)) continue;
-        // `list.size()` has nothing to do with a variable `size`.
-        if (target.kind != Kind::Member && isMemberPosition(previousType(doc, i))) continue;
+    for (const std::size_t index : tokensToEdit(doc, target)) {
         TextEdit edit;
-        edit.range = rangeOf(tok);
+        edit.range = rangeOf(doc.tokens[index]);
         edit.newText = newName;
         edits.push_back(std::move(edit));
     }

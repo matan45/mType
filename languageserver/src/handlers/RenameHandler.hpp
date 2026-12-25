@@ -13,13 +13,15 @@ namespace mtype::lsp {
 
 // MYT-294 — Safe symbol rename.
 //
-// Two design rules separate this from ReferencesHandler:
+// Three design rules:
 //   1. Occurrences come from the lexer's already-produced token stream
 //      (Document::tokens) and only IDENTIFIER tokens are considered.
 //      This excludes comments (the lexer drops them), string/number
 //      literals, keywords, and operators by construction — no regex
 //      over raw source text.
-//   2. prepareRename rejects keywords, builtins (anything defined under
+//   2. A variable is found by its scope (callhier::NameUse), so another one
+//      of the same name is left alone.
+//   3. prepareRename rejects keywords, builtins (anything defined under
 //      `/lib/`), tokens whose source span is a non-IDENTIFIER type, and
 //      symbols whose identity cannot be made unambiguous in v1
 //      (e.g., a member name shared by two unrelated classes).
@@ -71,10 +73,7 @@ private:
                          std::size_t index,
                          RenameTarget& target) const;
 
-    // The imported file that declares the script variable `name`, "" for none.
-    std::string importedVariableFile(const Document& doc, const std::string& name) const;
-
-    // The edits in one document: each IDENTIFIER token that is the target's name.
+    // The edits in one document: each IDENTIFIER token that names the target.
     std::vector<TextEdit> editsIn(const Document& doc,
                                   const RenameTarget& target,
                                   const std::string& newName) const;

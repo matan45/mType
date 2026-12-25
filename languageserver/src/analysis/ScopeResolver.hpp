@@ -7,6 +7,7 @@
 #include "CompletionScope.hpp"
 
 namespace ast { class ASTNode; }
+namespace ast::nodes::statements { class AssignmentNode; }
 namespace environment { class Environment; }
 
 namespace mtype::lsp::analysis
@@ -52,6 +53,10 @@ namespace mtype::lsp::analysis
 
         // The same object every time; the next call changes what is in it.
         const CompletionScope& at(const std::vector<const ast::ASTNode*>& path);
+
+        // Whether the assignment without a type that the last path led to, a
+        // statement, declares its variable.
+        bool declares(const ast::nodes::statements::AssignmentNode& assignment) const;
 
     private:
         class Collector;

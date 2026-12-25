@@ -698,6 +698,7 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/TypeValidator_Generics.cpp",
       "mType/vm/compiler/types/TypeValidator_Operators.cpp",
       "mType/vm/compiler/types/OperandKind.cpp",
+      "mType/vm/compiler/visitors/ConstructorAutoBind.cpp",
 
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",

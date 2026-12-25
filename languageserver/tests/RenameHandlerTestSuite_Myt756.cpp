@@ -192,8 +192,6 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
         const std::vector<std::string> expected =
             {"config.mt:0:4", "config.mt:1:42", "main.mt:1:6", "main.mt:2:0"};
         const std::string config = f.open("config.mt");
-        requireRefused(f, config, {0, 5}, "declared in multiple scopes");
-        f.write("shadow.mt", "import * from \"./config.mt\";\n");
         requireSameSet(renamed(f, config, {0, 5}), expected, "from the declaration");
         f.docMgr.openDocument(f.uriOf("main.mt"), f.files.at("main.mt"), 1);
         requireSameSet(renamed(f, f.uriOf("main.mt"), {1, 7}), expected, "from a use in another file");

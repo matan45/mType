@@ -81,6 +81,17 @@ namespace mtype::lsp::analysis
             return scope_;
         }
 
+        // StatementCompiler_VarStorage emitVariableReassignment: a new
+        // type-inferred local only in a real function frame (a callable or
+        // a lambda) for a name that is no local, global or field.
+        bool declaresUntyped(const AssignmentNode& assignment) const
+        {
+            const auto& name = assignment.getVariableName();
+            if (!scope_.enclosingCallable && !insideLambda_) return false;
+            if (name.empty() || scope_.find(name) || readsItself(assignment)) return false;
+            return !isFieldOfEnclosingClass(name);
+        }
+
     private:
         // One node of the path, with what to put back when the path leaves it.
         struct Step
@@ -268,17 +279,6 @@ namespace mtype::lsp::analysis
                  assignment.isNullableType(), global, &assignment, nullptr});
         }
 
-        // StatementCompiler_VarStorage emitVariableReassignment: a new
-        // type-inferred local only in a real function frame (a callable or
-        // a lambda) for a name that is no local, global or field.
-        bool declaresUntyped(const AssignmentNode& assignment) const
-        {
-            const auto& name = assignment.getVariableName();
-            if (!scope_.enclosingCallable && !insideLambda_) return false;
-            if (name.empty() || scope_.find(name) || readsItself(assignment)) return false;
-            return !isFieldOfEnclosingClass(name);
-        }
-
         bool isFieldOfEnclosingClass(const std::string& name) const
         {
             const auto* cls = scope_.enclosingClass;
@@ -338,6 +338,11 @@ namespace mtype::lsp::analysis
     const CompletionScope& ScopeResolver::at(const std::vector<const ast::ASTNode*>& path)
     {
         return collector_->at(path);
+    }
+
+    bool ScopeResolver::declares(const AssignmentNode& assignment) const
+    {
+        return collector_->declaresUntyped(assignment);
     }
 
     CompletionScope resolveScope(const std::vector<const ast::ASTNode*>& path,

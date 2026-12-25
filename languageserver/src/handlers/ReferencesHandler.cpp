@@ -1,5 +1,6 @@
 #include "ReferencesHandler.hpp"
 #include "CallResolver.hpp"
+#include "NameAtCursor.hpp"
 #include "../analysis/ReferenceCandidates.hpp"
 #include "../utils/LSPUtils.hpp"
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
@@ -25,7 +26,7 @@ bool isWordBoundary(char c) {
 }
 
 // The symbol at the cursor, as far as its own document tells. At most one of
-// `declared`, `call` and `isType` is set; none is for a variable.
+// `declared`, `call` and `isType` is set; none is for a type parameter.
 struct SymbolAtCursor {
     std::string name;                        // every reference has it in its text
     std::optional<ResolvedTarget> declared;  // the cursor is on its declaration
@@ -168,10 +169,10 @@ void appendTypeNames(const std::string& uri, const Document& doc, const std::str
     }
 }
 
-// Textual whole-word scan for variables. Variable scope inference is
-// deferred to rename; for references we accept the same line-scoped
-// approximation the original handler used.
-std::vector<Location> variableReferences(const std::string& uri, const Document& doc, const std::string& name,
+// Every whole word `name` in the text, for a name whose meaning is not known:
+// the document does not parse, or it is a type parameter or a method that no
+// class declares.
+std::vector<Location> textualReferences(const std::string& uri, const Document& doc, const std::string& name,
                                          bool includeDeclaration) {
     std::vector<Location> refs;
     static const std::regex typeBefore(R"(\w+\s+$)");
@@ -183,6 +184,37 @@ std::vector<Location> variableReferences(const std::string& uri, const Document&
         }
         refs.push_back(wordLocation(uri, lineNumber, column, name.size()));
     });
+    return refs;
+}
+
+// Variables by their scope, fields by their class; those of a local variable
+// are all in its own document.
+std::vector<Location> nameReferences(DocumentManager& documents, analysis::ReferenceCandidates& candidates,
+                                     const Document& doc, const NameAtCursor& target, bool includeDeclaration,
+                                     const CancellationToken& cancellation) {
+    const std::string& name = target.name;
+    std::vector<Location> refs;
+    const auto append = [&](const Document& in, const std::string& uri, const std::vector<NameUse>& uses, bool isMeant) {
+        for (const auto& use : uses) {
+            if (!isMeant && !meansTheSame(use, target.use)) continue;
+            if (use.isDeclaration && !includeDeclaration) continue;
+            refs.push_back(locationOf(uri, tokenRange(in.tokens[use.token].location, name.size())));
+        }
+    };
+    const bool isScriptVariable = !target.scriptVariableFile.empty();
+    if (!isScriptVariable && target.use.kind != NameUse::Kind::Field) {
+        append(doc, doc.uri, target.uses, false);
+        return refs;
+    }
+    candidates.addFilesWith(name);
+    if (isScriptVariable) candidates.addFile(target.scriptVariableFile);  // it may be outside of the workspace
+    for (const auto& uri : candidates.uris()) {
+        cancellation.throwIfCancelled();
+        const Document& in = *documents.getDocument(uri);
+        if (!analysis::mentions(in.content, name)) continue;
+        append(in, uri, isScriptVariable ? usesOfScriptVariable(in, name, target.scriptVariableFile) : usesOf(in, name),
+               isScriptVariable);
+    }
     return refs;
 }
 
@@ -220,16 +252,21 @@ std::vector<Location> ReferencesHandler::handleReferences(
     const std::string word = documentManager_->getWordAtPosition(uri, position.line, position.character);
     if (word.empty()) return {};
 
-    const SymbolAtCursor symbol = symbolAt(*doc, word, position);
-    if (!symbol.isSearchable()) return variableReferences(uri, *doc, word, includeDeclaration);
-
     analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get(), cancellation);
+    if (const auto name = nameAtCursor(*documentManager_, *doc, word, position)) {
+        auto refs = nameReferences(*documentManager_, candidates, *doc, *name, includeDeclaration, cancellation);
+        sortAndDeduplicate(refs);
+        return refs;
+    }
+    const SymbolAtCursor symbol = symbolAt(*doc, word, position);
+    if (!symbol.isSearchable()) return textualReferences(uri, *doc, word, includeDeclaration);
+
     candidates.addFilesWith(symbol.name);
     const CallResolver resolver(*documentManager_, candidates.uris(),
                                 workspaceIndex_ ? &workspaceIndex_->typeGraph() : nullptr);
     const Targets targets = targetsOf(symbol, *doc, resolver);
     // A method that no class declares, on a receiver of unknown type.
-    if (targets.declarations.empty()) return variableReferences(uri, *doc, word, includeDeclaration);
+    if (targets.declarations.empty()) return textualReferences(uri, *doc, word, includeDeclaration);
 
     std::vector<Location> results;
     for (const auto& candidateUri : candidates.uris()) {

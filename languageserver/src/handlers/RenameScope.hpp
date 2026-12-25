@@ -1,8 +1,10 @@
 #pragma once
 
+#include "NameUses.hpp"
 #include "../analysis/ReferenceCandidates.hpp"
 #include "../protocol/CancellationToken.hpp"
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -25,20 +27,24 @@ struct RenameTarget {
     Kind kind = Kind::Local;
     std::string declaringClass;  // for Member
     std::string declaringFile;   // a path or a URI
+
+    // For Local: the use at the cursor, nothing when the scopes don't tell
+    // (a type parameter, or a file that does not parse).
+    std::optional<callhier::NameUse> use;
 };
+
+// Whether the scopes in `doc` tell which of its names are `target`, a variable.
+bool isKnownByScope(const Document& doc, const RenameTarget& target);
 
 // Built-in heuristic: a file whose path has a "/lib/" segment is one of the
 // standard library, whose names can't be renamed.
 bool isUnderLib(const std::string& file);
 
-// Whether the top-level code of `doc` declares the variable `name`.
-bool declaresScriptVariable(const Document& doc, const std::string& name);
-
 // MYT-756 — the documents that a rename has to edit: those that see the
 // declaration or use the name without importing it. Closed files of the
-// workspace are searched like open ones. A name can't be told apart from the
-// same name of something else in one document, so a document that sees both
-// fails the rename instead of being edited wrongly or left out.
+// workspace are searched like open ones. Only a variable can be told apart from
+// the same name of something else in one document. For the others a document
+// that sees both fails the rename instead of being edited wrongly or left out.
 class RenameScope {
 public:
     // Closed files stay loaded as long as this object lives.

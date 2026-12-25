@@ -7,7 +7,6 @@
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../utils/LSPUtils.hpp"
 #include "../utils/UriUtils.hpp"
-#include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 
 #include <algorithm>
 #include <map>
@@ -77,17 +76,9 @@ bool isUnderLib(const std::string& file) {
     return normalized.find("/lib/") != std::string::npos;
 }
 
-bool declaresScriptVariable(const Document& doc, const std::string& name) {
-    const auto* program = callhier::getProgram(&doc);
-    if (!program) return false;
-    for (const auto& statement : program->getStatements()) {
-        const auto* variable = dynamic_cast<const ast::nodes::statements::AssignmentNode*>(statement.get());
-        // Without a type it writes a variable that is declared elsewhere.
-        if (variable && variable->getVariableName() == name && variable->getVariableType() != value::ValueType::VOID) {
-            return true;
-        }
-    }
-    return false;
+bool isKnownByScope(const Document& doc, const RenameTarget& target) {
+    if (!doc.lastParseSucceeded) return false;
+    return target.kind == Kind::ScriptVariable || (target.kind == Kind::Local && target.use.has_value());
 }
 
 RenameScope::RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target,
@@ -229,6 +220,7 @@ bool RenameScope::collectFamily(std::string& error) {
 }
 
 bool RenameScope::isUnambiguous(const Document& doc, std::string& error) const {
+    if (isKnownByScope(doc, target_)) return true;
     const bool isVariable = target_.kind == Kind::Local || target_.kind == Kind::ScriptVariable;
     if (isVariable && !variableIsUnambiguous(doc, error)) return false;
     for (const auto& [key, info] : doc.symbolLocations) {
