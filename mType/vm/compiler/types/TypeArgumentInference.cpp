@@ -134,8 +134,9 @@ namespace vm::compiler::types
     bool TypeArgumentInference::fits(const std::string& target, const std::string& source) const
     {
         const std::string wanted = TypeConversionUtils::stripNullable(target);
+        const std::string given = TypeConversionUtils::stripNullable(source);
         return !ConditionalType::isPrimitive(source) &&
-               (wanted == "Object" || validator.classifyObjectAssignment(wanted, TypeConversionUtils::stripNullable(source)) ==
+               (wanted == "Object" || validator.classifyObjectAssignment(wanted, given) ==
                                           TypeValidator::ObjectAssignability::Ok);
     }
 
