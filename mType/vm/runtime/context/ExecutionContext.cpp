@@ -27,12 +27,15 @@ namespace vm::runtime
     void CallFrame::unwindStackObjectScopes(size_t depth) noexcept
     {
         if (stackObjectScopeDepth <= depth) return;
+        stackObjectScopeDepth = static_cast<uint16_t>(depth);
+        if (depth >= kStackObjectScopeStackCap) return;
+        const size_t kept = stackObjectScopeStack[depth];
+        if (stackObjectsCount <= kept) return;
         auto& pool = value::ObjectInstancePool::getInstance();
-        for (const size_t kept = stackObjectScopeStack[depth]; stackObjectsCount > kept; --stackObjectsCount)
+        for (; stackObjectsCount > kept; --stackObjectsCount)
         {
             if (auto* object = stackObjects[stackObjectsCount - 1]) pool.releaseRaw(object);
         }
-        stackObjectScopeDepth = static_cast<uint8_t>(depth);
     }
 
 

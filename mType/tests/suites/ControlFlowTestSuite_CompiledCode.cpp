@@ -218,6 +218,7 @@ namespace tests::testSuite
             addInterpreterCallbackTest("MYT-754 Is Compiled: " + shape.name, "",
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
         }
+        addOutputVerificationTest("MYT-754 Objects On The Frame Over A Compiled Call", passPath + "jitStackScopesOverCall.mt");
         for (const auto& shape : kOfOtherSuites)
         {
             const std::string path = kFixtures + shape.file + ".mt";
