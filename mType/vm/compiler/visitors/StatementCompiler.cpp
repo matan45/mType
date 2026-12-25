@@ -148,9 +148,8 @@ namespace vm::compiler::visitors
         // MYT-352 follow-up: also gate on the runtime cap
         // (kCompilerStackObjectScopeStackCap, mirroring
         // CallFrame::kStackObjectScopeStackCap). At depth >= cap the runtime
-        // ENTER is silently skipped while the matching LEAVE would still
-        // pop, desynchronising the scope stack and double-releasing pool
-        // slots. Opting out at compile time falls back to frame-teardown
+        // only counts the scope and releases nothing with it. Opting out at
+        // compile time falls back to frame-teardown
         // cleanup (the cap-then-heap fallback path documented in
         // ExecutionContext.hpp) — correct, just no per-scope reclamation
         // for the over-deep nest.

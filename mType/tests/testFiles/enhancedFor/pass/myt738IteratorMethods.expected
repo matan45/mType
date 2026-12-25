@@ -4,14 +4,14 @@ none: 15, bodies 5,[closed at 5] after
 list none: 15, bodies 5,[closed at 5] after
 iterator: iterator failed, bodies 0,
 iterator: iterator failed, bodies 0,
-hasNext: hasNext failed, bodies 2,
-list hasNext: hasNext failed, bodies 2,
-hasNext: hasNext failed, bodies 2,
-list hasNext: hasNext failed, bodies 2,
-next: next failed, bodies 1,
-list next: next failed, bodies 1,
-next: next failed, bodies 1,
-list next: next failed, bodies 1,
+hasNext: hasNext failed, bodies 2,[closed at 2]
+list hasNext: hasNext failed, bodies 2,[closed at 2]
+hasNext: hasNext failed, bodies 2,[closed at 2]
+list hasNext: hasNext failed, bodies 2,[closed at 2]
+next: next failed, bodies 1,[closed at 2]
+list next: next failed, bodies 1,[closed at 2]
+next: next failed, bodies 1,[closed at 2]
+list next: next failed, bodies 1,[closed at 2]
 close: close failed, bodies 5,[closed at 5]
 list close: close failed, bodies 5,[closed at 5]
 close: close failed, bodies 5,[closed at 5]

@@ -241,9 +241,12 @@ namespace vm::runtime
         // frame itself spans the whole script. 8 nesting levels is enough
         // for realistic code; deeper nests opt out of emission at compile
         // time so behavior reverts to the cap-then-heap fallback path.
+        // MYT-754: compiled and inlined callees open theirs in their caller's
+        // frame. Past the cap such a scope is only counted, and what is made
+        // in it is released with the next scope around it that has a place.
         static constexpr size_t kStackObjectScopeStackCap = 8;
         std::array<uint16_t, kStackObjectScopeStackCap> stackObjectScopeStack{};
-        uint8_t stackObjectScopeDepth = 0;
+        uint16_t stackObjectScopeDepth = 0;
         // MYT-743: the host or the event loop runs this call: the frame below
         // is not its caller, and a stack trace names no place.
         bool startedNatively = false;
@@ -274,8 +277,17 @@ namespace vm::runtime
         // ObjectInstancePool full type.
         void releaseStackObjects() noexcept;
 
-        // Closes the scopes above `depth` that an exception left without
-        // their STACK_SCOPE_LEAVE, and releases what was made in them.
+        void enterStackObjectScope() noexcept {
+            if (stackObjectScopeDepth < kStackObjectScopeStackCap)
+                stackObjectScopeStack[stackObjectScopeDepth] = static_cast<uint16_t>(stackObjectsCount);
+            ++stackObjectScopeDepth;
+        }
+        void leaveStackObjectScope() noexcept {
+            if (stackObjectScopeDepth > 0) unwindStackObjectScopes(stackObjectScopeDepth - 1u);
+        }
+
+        // Closes the scopes above `depth`, and releases what was made in them.
+        // An exception leaves them without their STACK_SCOPE_LEAVE.
         void unwindStackObjectScopes(size_t depth) noexcept;
 
         // MYT-208: append a raw pointer; returns false if the inline array is

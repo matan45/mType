@@ -37,8 +37,19 @@ namespace vm::jit
     // these can be reached from code that is emitted later. A jump that no path
     // from `entry` leads to does not count: it is not emitted. In
     // `for (...) { return x; }` that is the jump to the step of the loop.
+    // The handlers in `handlers` are entries as well.
     std::unordered_set<size_t> collectBackwardTargets(
-        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset);
+        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset,
+        const std::set<size_t>& handlers = {});
+
+    // An instruction being emitted can enter the handler at `handler`, which
+    // comes later: with the exception as the only operand and the locals as
+    // they are now.
+    void noteHandlerEntry(JitEmissionState& s, size_t handler);
+
+    // Call after the last instruction. The compile runs again when a handler
+    // that was entered has loops.
+    void finishHandlers(JitEmissionState& s, size_t entry, size_t startOffset, size_t endOffset);
 
     // The compile has to run again with the boxed operand stack.
     void requestBoxedMode(JitEmissionState& s);

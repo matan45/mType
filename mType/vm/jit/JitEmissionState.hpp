@@ -1,6 +1,7 @@
 #pragma once
 #include "SlotType.hpp"
 #include "JitFrameExtent.hpp"
+#include "JitHandlerPads.hpp"
 #include "JitJoinState.hpp"
 #include "JitOperandDepth.hpp"
 #include <cstddef>
@@ -55,6 +56,8 @@ namespace vm::jit
         // inlined for (noteInlinedCallee).
         bytecode::FunctionNameHandle calleeName = bytecode::INVALID_FN_HANDLE;
         const JitPlaceNote* calledAt = nullptr;
+        // The instruction of that call.
+        size_t callIP = 0;
     };
 
     // MYT-211: virtual-register operand-stack cache. The interpreter's JIT
@@ -258,6 +261,8 @@ namespace vm::jit
         const ExitHandler* osrExit = nullptr;
         // What the frame is cut down to once the body is emitted.
         JitFrameExtent frameExtent;
+        // Compiled `try`: where a failed instruction goes on.
+        JitHandlerPads handlerPads;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -371,19 +376,25 @@ namespace vm::jit
     void emitCleanup(JitEmissionState& s);
     // MYT-601: post-invoke jump to the compile's pending-exception exit
     // (function and OSR loop compiles; defined in
-    // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
+    // JitCompiler_ExceptionExits.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
+    // MYT-754: debug builds stop after an instruction that raised an exception
+    // and went on, because its emitter has no exit after the helper.
+    void emitMissedExitCheck(JitEmissionState& s);
     // MYT-613: jumps to `target` when ctx->pendingException is set
     // (`whenPending`) or when it is not. One compare against the context
     // where the exception pointer's layout allows it
     // (pendingExceptionReadsAsFirstWord), the helper call otherwise.
     void emitJumpIfPendingException(JitEmissionState& s, const asmjit::Label& target,
                                     bool whenPending = true);
-    // The compile's pending-exception exit label (created on first use; bound
-    // by the function and OSR compiles). MYT-606: jumped to directly by
-    // helpers that report an error through their return value.
+    // Where the instruction being emitted goes when it has failed: the pad of
+    // the `try` around it, else exceptionLeaveLabel. MYT-606: jumped to
+    // directly by helpers that report an error through their return value.
     asmjit::Label pendingExceptionExitLabel(JitEmissionState& s);
+    // The exit for an exception that the compiled code does not handle (created
+    // on first use; bound by the function and OSR compiles).
+    asmjit::Label exceptionLeaveLabel(JitEmissionState& s);
     // MYT-608: leave through the pending-exception exit when a helper's
     // returned status is kJitFault (it already stored the error).
     void emitStatusExit(JitEmissionState& s, asmjit::x86::Gp status);

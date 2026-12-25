@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include "../../bytecode/ExceptionTable.hpp"
 #include "../../../ast/nodes/statements/TryNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../value/ValueType.hpp"
@@ -55,7 +54,6 @@ namespace vm::compiler::visitors
         Region compileCatch(ast::CatchNode* clause, const Region& body, uint32_t nestingLevel);
         void requireException(ast::CatchNode* clause) const;
         size_t declareCatchVariable(ast::CatchNode* clause);
-        void addHandler(const bytecode::ExceptionTableEntry& handler);
 
         // TryStatementHelper_Finally.cpp.
         static bool hasLoop(ast::ASTNode* node);

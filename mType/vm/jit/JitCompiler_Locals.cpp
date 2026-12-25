@@ -248,6 +248,7 @@ namespace vm::jit
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
         inv->set_arg(2, niReg);
+        emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);
         s.stackDepth++;
@@ -277,6 +278,7 @@ namespace vm::jit
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, niReg);
         inv->set_arg(2, valAddr);
+        emitPendingExceptionExit(s);
     }
 
     // MYT-208: DECLARE_VAR — pop the top-of-stack value and register a new
@@ -311,6 +313,7 @@ namespace vm::jit
         inv->set_arg(2, typeReg);
         inv->set_arg(3, valAddr);
         inv->set_arg(4, finalReg);
+        emitPendingExceptionExit(s);
 
         if (isBoxedSlotType(valType))
         {

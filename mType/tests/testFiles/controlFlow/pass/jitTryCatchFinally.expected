@@ -1,0 +1,7 @@
+abfc 315 2 returned 7 none
+a[1 lowest]fc 1003 111 caught from finally 7 again lowest true
+a[2 low]fc 1003 111 low low 7 again low true
+a[3 other]f{other} 1003 111 caught from finally 7 other false
+af{any} 1003 111 caught any 7 not again any
+1300 112 569 75 2 -33 any
+300

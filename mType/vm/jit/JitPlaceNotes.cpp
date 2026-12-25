@@ -64,6 +64,7 @@ namespace vm::jit
     {
         const std::size_t depth = s.inlineStack.size();
         InlineFrame& callee = s.inlineStack.back();
+        callee.callIP = s.currentIP;
         callee.calledAt = newNote(s.cc, s.currentIP, depth > 1 ? &s.inlineStack[depth - 2] : nullptr);
         callee.calleeName = bytecode::FunctionNameHandle{jitFrameNameId(s.program, callee.calleeMeta)};
     }
