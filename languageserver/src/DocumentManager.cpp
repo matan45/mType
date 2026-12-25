@@ -332,13 +332,17 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
+        // MYT-756 — nobody sees the diagnostics of a copy read for a search,
+        // and these checks take most of its time.
+        const bool isReported = !doc->diskSnapshot;
+
         // MYT-50 LSP parity — run the missing-@Override checker against
         // every class registered in the document's environment. The check
         // is read-only and pure, identical to what ClassRegistrar runs on
         // the bytecode-compile path. Catches the case where a method
         // shadows a parent without `@Override` and surfaces an MT-W2002
         // warning in VS Code.
-        if (doc->environment) {
+        if (isReported && doc->environment) {
             if (auto classRegistry = doc->environment->getClassRegistry()) {
                 for (const auto& className : classRegistry->getAllItemNames()) {
                     auto cls = classRegistry->findClass(className);
@@ -355,7 +359,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // (gives up on unfamiliar AST shapes so we never produce a false
         // positive) emits one MT-W2001 per declared-but-never-read local
         // with rename + remove fixes attached.
-        if (parseSucceeded && !doc->ast.empty()) {
+        if (isReported && parseSucceeded && !doc->ast.empty()) {
             auto unusedWarnings = ::analysis::UnusedVariableAnalyzer::analyze(
                 doc->ast.front().get());
             for (auto& w : unusedWarnings) {
@@ -377,7 +381,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        if (parseSucceeded && !doc->ast.empty() && doc->environment) {
+        if (isReported && parseSucceeded && !doc->ast.empty() && doc->environment) {
             auto missingInterfaceDiagnostics =
                 findMissingInterfaceMethodDiagnostics(*doc);
             for (auto& d : missingInterfaceDiagnostics) {
@@ -401,7 +405,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // imports all resolved: otherwise a type might come from a file the
         // LS couldn't read, and a false squiggle is worse than none. It
         // places them by token, so it needs every token (MYT-535).
-        if (parseSucceeded && registrationOk && doc->importSummary.complete
+        if (isReported && parseSucceeded && registrationOk && doc->importSummary.complete
             && doc->tokensCoverContent()) {
             for (auto& d : UnresolvedTypeAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
@@ -423,7 +427,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        if (parseSucceeded) {
+        if (isReported && parseSucceeded) {
             for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }

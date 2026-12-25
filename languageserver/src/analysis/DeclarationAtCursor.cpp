@@ -71,6 +71,7 @@ namespace mtype::lsp::analysis
             if (k == 0) return kNoToken;
             --k;
         }
+        if (tokens[k].type == TokenType::ASYNC && k > 0) --k;
         return tokens[k].type == TokenType::FUNCTION ? k : kNoToken;
     }
 

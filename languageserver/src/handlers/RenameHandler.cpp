@@ -2,23 +2,29 @@
 
 #include <algorithm>
 #include <cctype>
-#include <set>
 #include <sstream>
-#include <unordered_map>
+#include <string_view>
 #include <unordered_set>
+#include <utility>
 
-#include "../../../mType/environment/registry/ClassRegistry.hpp"
-#include "../../../mType/environment/registry/ClassDefinition.hpp"
+#include "CallResolver.hpp"
+#include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/token/TokenType.hpp"
-#include "../analysis/ImplicitObjectClass.hpp"
-#include "../analysis/TypeHierarchy.hpp"
+#include "../analysis/AstPositionIndex.hpp"
+#include "../analysis/DeclarationAtCursor.hpp"
+#include "../analysis/ScopeResolver.hpp"
+#include "../analysis/TypeReferenceCollector.hpp"
 #include "../utils/LSPUtils.hpp"
-#include "../utils/UriUtils.hpp"
 
 namespace mtype::lsp {
 
-RenameHandler::RenameHandler(DocumentManager* docMgr)
+using Kind = RenameTarget::Kind;
+using TT = token::TokenType;
+
+RenameHandler::RenameHandler(DocumentManager* docMgr,
+                             std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex)
     : documentManager_(docMgr)
+    , workspaceIndex_(std::move(workspaceIndex))
 {}
 
 bool RenameHandler::isValidIdentifier(const std::string& s) {
@@ -60,49 +66,97 @@ bool RenameHandler::isAsciiLine(const std::string& line) {
     return true;
 }
 
-bool RenameHandler::isUriUnderLib(const std::string& uri) {
-    std::string normalized = uri;
-    std::replace(normalized.begin(), normalized.end(), '\\', '/');
-    return normalized.find("/lib/") != std::string::npos;
-}
-
-Range RenameHandler::tokenRange(const token::Token& tok) {
-    Range r{};
-    r.start.line = tok.location.getLine() - 1;
-    r.start.character = tok.location.getColumn() - 1;
-    r.end.line = r.start.line;
-    r.end.character = r.start.character + static_cast<int>(tok.length);
-    return r;
-}
-
 namespace {
-using utils::tokenText;
-} // namespace
 
-const token::Token* RenameHandler::findIdentifierTokenAt(
-    const std::vector<token::Token>& tokens,
-    int line,
-    int character) const
-{
-    for (const auto& tok : tokens) {
-        if (tok.type != token::TokenType::IDENTIFIER) continue;
-        int tokLine = tok.location.getLine() - 1;
-        int tokCol = tok.location.getColumn() - 1;
-        if (tokLine != line) continue;
-        int tokEnd = tokCol + static_cast<int>(tok.length);
-        if (character >= tokCol && character <= tokEnd) {
-            return &tok;
-        }
+// LSP counts a line in UTF-16 units, the lexer in bytes.
+int utf16Length(std::string_view utf8) {
+    int units = 0;
+    for (const char c : utf8) {
+        const auto byte = static_cast<unsigned char>(c);
+        if ((byte & 0xC0) == 0x80) continue;  // not the first byte of its character
+        units += byte >= 0xF0 ? 2 : 1;
     }
-    return nullptr;
+    return units;
 }
+
+Range rangeOf(const Document& doc, const token::Token& tok) {
+    const auto columnInBytes = static_cast<std::size_t>(tok.location.getColumn() - 1);
+    const std::size_t start = doc.tokenOffsets->start(tok);
+    const Position from{tok.location.getLine() - 1,
+                        utf16Length(std::string_view(doc.content).substr(start - columnInBytes, columnInBytes))};
+    return Range{from, Position{from.line, from.character + static_cast<int>(tok.length)}};
+}
+
+// The type of the token before the `index`-th.
+TT previousType(const Document& doc, std::size_t index) {
+    return index > 0 ? doc.tokens[index - 1].type : TT::END;
+}
+
+bool isMemberPosition(TT previous) {
+    return previous == TT::DOT || previous == TT::QUESTION_DOT || previous == TT::SCOPE;
+}
+
+// Fills `target` from the symbol of its name that `file` declares on `line`.
+bool symbolOnLine(const Document& doc, const std::string& file, int line, RenameTarget& target) {
+    for (const auto& [key, info] : doc.symbolLocations) {
+        if (info.line != line || info.uri != file) continue;
+        const std::size_t dot = key.find('.');
+        const bool isMember = dot != std::string::npos;
+        if ((isMember ? key.substr(dot + 1) : key) != target.name) continue;
+        target.kind = isMember ? Kind::Member : Kind::TopLevel;
+        target.declaringClass = isMember ? key.substr(0, dot) : "";
+        target.declaringFile = info.uri;
+        return true;
+    }
+    return false;
+}
+
+// The same for what a call means, when there is only one answer.
+bool calledSymbol(const Document& doc, const std::vector<callhier::ResolvedTarget>& called, RenameTarget& target) {
+    if (called.size() != 1) return false;
+    const auto& symbol = called.front();
+    const bool isMember = symbol.kind == callhier::kKindMethod;
+    const auto it = doc.symbolLocations.find(isMember ? symbol.className + "." + symbol.name : target.name);
+    if (it == doc.symbolLocations.end()) return false;
+    target.kind = isMember ? Kind::Member : Kind::TopLevel;
+    target.declaringClass = isMember ? symbol.className : "";
+    target.declaringFile = it->second.uri;
+    return true;
+}
+
+// Whether the `index`-th token is a variable that hides every other symbol of
+// its name: a use that its scope binds, or its declaration.
+bool isVariable(const Document& doc, std::size_t index, const std::string& name) {
+    const auto& at = doc.tokens[index].location;
+    const auto use = findPathTo(doc.ast, [&](const ast::ASTNode* node) {
+        const auto* variable = dynamic_cast<const ast::nodes::expressions::VariableNode*>(node);
+        return variable && variable->getName() == name && variable->getLocation().getLine() == at.getLine()
+            && variable->getLocation().getColumn() == at.getColumn();
+    });
+    if (!use.empty()) return analysis::resolveScope(use, doc.environment).find(name) != nullptr;
+
+    // `c ? f() : 0` has a name behind a `?` as well, but no `=`, `;`, ... behind it.
+    static const std::unordered_set<TT> typeEnds = {TT::INT, TT::FLOAT, TT::BOOL, TT::STRING_TYPE, TT::IDENTIFIER,
+                                                    TT::GREATER, TT::RBRACKET, TT::QUESTION};
+    static const std::unordered_set<TT> nameEnds = {TT::ASSIGN, TT::SEMICOLON, TT::COMMA, TT::RPAREN, TT::COLON};
+    return doc.lastParseSucceeded && typeEnds.count(previousType(doc, index)) > 0
+        && index + 1 < doc.tokens.size() && nameEnds.count(doc.tokens[index + 1].type) > 0;
+}
+
+void setVariable(const Document& doc, RenameTarget& target) {
+    target.kind = declaresScriptVariable(doc, target.name) ? Kind::ScriptVariable : Kind::Local;
+    target.declaringFile = doc.uri;
+}
+
+} // namespace
 
 bool RenameHandler::classifyTarget(const std::string& uri,
                                     const Position& position,
-                                    TargetInfo& out,
-                                    std::string& error)
+                                    RenameTarget& target,
+                                    Range& range,
+                                    std::string& error) const
 {
-    auto* doc = documentManager_->getDocument(uri);
+    const Document* doc = documentManager_->getDocument(uri);
     if (!doc) {
         error = "document not open";
         return false;
@@ -118,350 +172,110 @@ bool RenameHandler::classifyTarget(const std::string& uri,
         return false;
     }
 
-    // Find the identifier token under the cursor. If the cursor sits on
-    // a literal, keyword, operator, or whitespace, findIdentifierTokenAt
-    // returns null — those are exactly the cases the AC asks us to
-    // reject up front.
-    const token::Token* tok = findIdentifierTokenAt(
-        doc->tokens, position.line, position.character);
-    if (!tok) {
+    // A literal, keyword, operator or whitespace is no IDENTIFIER token:
+    // exactly the cases to reject up front.
+    const std::size_t index = analysis::identifierTokenAt(doc->tokens, position.line, position.character);
+    target.name = index == analysis::kNoToken ? "" : utils::tokenText(doc, doc->tokens[index]);
+    if (target.name.empty()) {
         error = "cursor is not on a renameable identifier";
         return false;
     }
-
-    std::string name = tokenText(doc, *tok);
-    if (name.empty()) {
-        error = "cursor is not on a renameable identifier";
-        return false;
-    }
-
-    if (isReservedKeyword(name)) {
+    if (isReservedKeyword(target.name)) {
         error = "cannot rename a reserved keyword";
         return false;
     }
 
-    // ASCII guard — v1 does not implement UTF-8 ↔ UTF-16 column
-    // translation, so any non-ASCII byte on the cursor line means we
-    // cannot produce a spec-correct LSP Range and must reject.
-    {
-        std::istringstream stream(doc->content);
-        std::string ln;
-        int n = 0;
-        while (std::getline(stream, ln)) {
-            if (n == position.line) {
-                if (!isAsciiLine(ln)) {
-                    error = "non-ASCII identifiers are not supported in v1";
-                    return false;
-                }
-                break;
-            }
-            n++;
-        }
+    // `position` counts UTF-16 units and the tokens bytes: on a line with
+    // other than ASCII text the name found may be a wrong one.
+    std::istringstream stream(doc->content);
+    std::string line;
+    for (int n = 0; std::getline(stream, line) && n < position.line; ++n) {}
+    if (!isAsciiLine(line)) {
+        error = "non-ASCII identifiers are not supported in v1";
+        return false;
     }
 
-    out.name = name;
-    out.cursorRange = tokenRange(*tok);
-
-    // SymbolRegistrationVisitor stores positions as 0-based; tokens
-    // carry 1-based locations.
-    int tokLine = tok->location.getLine() - 1;
-
-    auto applyEntry = [&](const std::string& key, const SymbolLocationInfo& info) {
-        auto dotPos = key.find('.');
-        if (dotPos == std::string::npos) {
-            out.kind = SymbolKind::TopLevel;
-        } else {
-            out.kind = SymbolKind::Member;
-            out.declaringClass = key.substr(0, dotPos);
-        }
-        out.defUri = info.uri;
-    };
-
-    // Match by (same line, key name == cursor identifier). The visitor
-    // anchors method/field locations to whichever sub-token the parser
-    // assigned to the declaration node — often the name itself, but
-    // sometimes the `function` keyword or access modifier. Comparing
-    // line-and-name is robust to that choice and is unambiguous because
-    // mType cannot declare two same-named symbols on the same line.
-    auto findEntryByName = [&](const Document* d, int ln, const std::string& nm) -> bool {
-        if (!d) return false;
-        for (const auto& [key, info] : d->symbolLocations) {
-            if (info.line != ln) continue;
-            auto dotPos = key.find('.');
-            const std::string keyName = (dotPos == std::string::npos)
-                ? key : key.substr(dotPos + 1);
-            if (keyName == nm) {
-                applyEntry(key, info);
-                return true;
-            }
-        }
+    range = rangeOf(*doc, doc->tokens[index]);
+    if (!findDeclaration(*doc, position, index, target)) {
+        error = "cannot rename '" + target.name + "': its declaration was not found";
         return false;
-    };
+    }
+    if (isUnderLib(target.declaringFile)) {
+        error = "cannot rename built-in symbol '" + target.name + "' (defined in lib/)";
+        return false;
+    }
+    return true;
+}
 
-    // Case 1 — the cursor is on a declaration site (e.g., the user
-    // pressed F2 on `class Foo`). findDefinition only resolves
-    // *usage*-side cursors, so we check the current doc's
-    // symbolLocations directly first.
-    if (findEntryByName(doc, tokLine, name)) {
-        if (isUriUnderLib(out.defUri)) {
-            out.isBuiltin = true;
-            error = "cannot rename built-in symbol '" + name + "' (defined in lib/)";
-            return false;
-        }
+bool RenameHandler::findDeclaration(const Document& doc,
+                                    const Position& position,
+                                    std::size_t index,
+                                    RenameTarget& target) const
+{
+    // On a declaration. The locations of symbols know one overload only.
+    if (const auto declared = callhier::declarationAt(doc, position)) {
+        target.kind = declared->className.empty() ? Kind::TopLevel : Kind::Member;
+        target.declaringClass = declared->className;
+        target.declaringFile = doc.uri;
         return true;
     }
+    if (symbolOnLine(doc, doc.uri, doc.tokens[index].location.getLine() - 1, target)) return true;
 
-    // Case 2 — the cursor is on a usage. findDefinition resolves to
-    // the declaration in the same or another open document; we then
-    // classify by looking up the entry at that resolved position.
-    auto defOpt = documentManager_->findDefinition(
-        uri, position.line, position.character);
-    if (defOpt) {
-        if (isUriUnderLib(defOpt->uri)) {
-            out.isBuiltin = true;
-            error = "cannot rename built-in symbol '" + name + "' (defined in lib/)";
-            return false;
-        }
-        const Document* defDoc = documentManager_->getDocument(defOpt->uri);
-        if (findEntryByName(defDoc, defOpt->line, name)) {
-            return true;
-        }
-        // Has a def site but no indexed entry — defensive fall-through
-        // to Local below.
+    const TT previous = previousType(doc, index);
+    if (!isMemberPosition(previous) && isVariable(doc, index, target.name)) {
+        setVariable(doc, target);
+        return true;
+    }
+    if (const auto call = callhier::callAt(doc, position, target.name); !call.empty()) {
+        const callhier::CallResolver resolver(*documentManager_, {doc.uri}, nullptr);
+        if (calledSymbol(doc, resolver.resolve(doc, call), target)) return true;
+    }
+    if (const auto found = documentManager_->findDefinition(doc.uri, position.line, position.character)) {
+        return symbolOnLine(doc, found->uri, found->line, target);
     }
 
-    // Case 3 — no symbol entry anywhere. Treat as a local/parameter.
-    // The localIsUnambiguous gate later enforces single-declaration
-    // safety before any edits are produced.
-    out.kind = SymbolKind::Local;
-    out.defUri = uri;
+    if (isMemberPosition(previous) || previous == TT::NEW || previous == TT::AT) return false;
+    const TypeReferences names = TypeReferenceCollector::collect(doc.ast);
+    if (!names.genericParams.count(target.name)) {
+        target.declaringFile = importedVariableFile(doc, target.name);
+        target.kind = Kind::ScriptVariable;
+        if (!target.declaringFile.empty()) return true;
+        if (!names.valueNames.count(target.name)) return false;
+    }
+    setVariable(doc, target);
     return true;
 }
 
-namespace {
-using ParentLinks = std::unordered_map<std::string, std::string>;
-
-// child -> parent over every open document's registry, by base name. The LSP
-// never links parents (no registerInheritance, so the InheritanceTracker
-// can't answer) and a raw getParentClassName() keeps `Box<Int>`, which never
-// matched `Box` (MYT-496): resolve through analysis::TypeHierarchy. Implicit
-// Object parents are left out — Object is always in the override set.
-ParentLinks parentLinks(const DocumentManager& documents) {
-    ParentLinks childToParent;
-    for (const auto& fileUri : documents.getAllOpenUris()) {
-        const Document* doc = documents.getDocument(fileUri);
-        if (!doc || !doc->environment) continue;
-        auto reg = doc->environment->getClassRegistry();
-        if (!reg) continue;
-        const analysis::TypeHierarchy hierarchy(*doc->environment);
-        for (const auto& name : reg->getAllItemNames()) {
-            std::string parent = hierarchy.parentOf(name);
-            if (!parent.empty() && parent != analysis::kObjectClassName) {
-                childToParent[name] = std::move(parent);
-            }
-        }
+std::string RenameHandler::importedVariableFile(const Document& doc, const std::string& name) const {
+    const auto& files = doc.importSummary.files;
+    analysis::ReferenceCandidates imports(*documentManager_, nullptr);
+    imports.addFilesWith(name, {files.begin(), files.end()});
+    for (const auto& uri : imports.uris()) {
+        const bool isImported = uri != doc.uri && files.count(analysis::canonicalPath(uri)) > 0;
+        if (isImported && declaresScriptVariable(*documentManager_->getDocument(uri), name)) return uri;
     }
-    return childToParent;
+    return "";
 }
 
-// declaringClass -> parent -> grandparent, with a cycle guard.
-void addAncestors(const ParentLinks& links, const std::string& start, std::set<std::string>& out) {
-    std::string cur = start;
-    std::unordered_set<std::string> seen;
-    while (!cur.empty() && seen.insert(cur).second) {
-        auto it = links.find(cur);
-        if (it == links.end()) break;
-        out.insert(it->second);
-        cur = it->second;
-    }
-}
-
-// DFS over the inverted links.
-void addDescendants(const ParentLinks& links, const std::string& start, std::set<std::string>& out) {
-    std::unordered_map<std::string, std::vector<std::string>> parentToChildren;
-    for (const auto& [child, parent] : links) parentToChildren[parent].push_back(child);
-    std::vector<std::string> stack = { start };
-    while (!stack.empty()) {
-        auto cur = std::move(stack.back());
-        stack.pop_back();
-        auto it = parentToChildren.find(cur);
-        if (it == parentToChildren.end()) continue;
-        for (const auto& child : it->second) {
-            if (out.insert(child).second) stack.push_back(child);
-        }
-    }
-}
-
-}  // namespace
-
-std::vector<std::string> RenameHandler::collectOverrideSet(
-    const std::string& declaringClass) const
+std::vector<TextEdit> RenameHandler::editsIn(const Document& doc,
+                                             const RenameTarget& target,
+                                             const std::string& newName) const
 {
-    if (declaringClass.empty()) return {};
-    // Every class implicitly extends Object, so a method in Object's chain is
-    // always a "this-class" rename, never a cross-class collision.
-    std::set<std::string> set = { declaringClass, analysis::kObjectClassName };
-    const ParentLinks links = parentLinks(*documentManager_);
-    addAncestors(links, declaringClass, set);
-    addDescendants(links, declaringClass, set);
-    return { set.begin(), set.end() };
-}
-
-bool RenameHandler::memberIsUnambiguous(const std::string& memberName,
-                                         const std::string& declaringClass,
-                                         std::string& error) const
-{
-    auto overrideSet = collectOverrideSet(declaringClass);
-    std::unordered_set<std::string> okClasses(overrideSet.begin(), overrideSet.end());
-    if (okClasses.empty()) okClasses.insert(declaringClass);
-
-    // Scan every open document's symbolLocations. Two rejections:
-    //   (a) A "OtherClass.memberName" key whose OtherClass is outside
-    //       the override set — cross-class collision within Member kind.
-    //   (b) A top-level key == memberName — cross-kind collision with a
-    //       top-level function/class. The token-only rename would
-    //       rewrite both, which is almost never what the user wants.
-    std::string suffix = "." + memberName;
-    for (const auto& fileUri : documentManager_->getAllOpenUris()) {
-        const Document* doc = documentManager_->getDocument(fileUri);
-        if (!doc) continue;
-        for (const auto& [key, _] : doc->symbolLocations) {
-            if (key == memberName) {
-                error = "cannot rename '" + memberName +
-                        "': also declared as a top-level symbol "
-                        "(rename manually to avoid ambiguous edits)";
-                return false;
-            }
-            if (key.size() <= suffix.size()) continue;
-            if (key.compare(key.size() - suffix.size(), suffix.size(), suffix) != 0) {
-                continue;
-            }
-            std::string owner = key.substr(0, key.size() - suffix.size());
-            if (okClasses.count(owner) == 0) {
-                error = "cannot rename '" + memberName + "': also declared in '" + owner +
-                        "' (rename manually to avoid ambiguous edits)";
-                return false;
-            }
-        }
+    std::vector<TextEdit> edits;
+    for (std::size_t i = 0; i < doc.tokens.size(); ++i) {
+        const auto& tok = doc.tokens[i];
+        if (!utils::isNamed(doc, tok, target.name)) continue;
+        // `list.size()` has nothing to do with a variable `size`.
+        if (target.kind != Kind::Member && isMemberPosition(previousType(doc, i))) continue;
+        TextEdit edit;
+        edit.range = rangeOf(doc, tok);
+        edit.newText = newName;
+        edits.push_back(std::move(edit));
     }
-    return true;
-}
-
-bool RenameHandler::topLevelIsUnambiguous(const std::string& name,
-                                           const std::string& defUri,
-                                           std::string& error) const
-{
-    (void)defUri;  // Not needed — we identify the def doc by symbolLocations
-                   // membership rather than URI comparison (URI normalisation
-                   // between the visitor's stored URI and findDefinition's
-                   // return value is not guaranteed to match exactly).
-
-    // Walk every open document's symbolLocations. Two rejections:
-    //   (a) More than one file declares a top-level symbol with this
-    //       name — cross-file collision within TopLevel kind.
-    //   (b) Any class declares a member with this same name — cross-kind
-    //       collision. The token-only rename would rewrite both the
-    //       top-level decl and the unrelated method declaration in the
-    //       class, which is almost never what the user wants.
-    std::string memberSuffix = "." + name;
-    int filesWithDecl = 0;
-    for (const auto& fileUri : documentManager_->getAllOpenUris()) {
-        const Document* doc = documentManager_->getDocument(fileUri);
-        if (!doc) continue;
-        for (const auto& [key, _] : doc->symbolLocations) {
-            if (key == name) {
-                filesWithDecl++;
-                continue;
-            }
-            if (key.size() > memberSuffix.size()
-                && key.compare(key.size() - memberSuffix.size(),
-                               memberSuffix.size(), memberSuffix) == 0) {
-                error = "cannot rename '" + name +
-                        "': also declared as a class member "
-                        "(rename manually to avoid ambiguous edits)";
-                return false;
-            }
-        }
-        if (filesWithDecl > 1) {
-            error = "cannot rename '" + name + "': also declared as a top-level symbol in another file";
-            return false;
-        }
-    }
-    return true;
-}
-
-bool RenameHandler::localIsUnambiguous(const Document* doc,
-                                        const std::string& name,
-                                        std::string& error) const
-{
-    // Count plausible declaration sites: an IDENTIFIER token of `name`
-    // immediately preceded by a type token (primitive type keyword or
-    // another IDENTIFIER, which covers `ClassName x` variable decls and
-    // typed parameters). Declarations split by whitespace only, so we
-    // walk the token list and inspect the previous IDENTIFIER/type token.
-    int decls = 0;
-    const auto& toks = doc->tokens;
-    for (size_t i = 1; i < toks.size(); ++i) {
-        const auto& cur = toks[i];
-        if (cur.type != token::TokenType::IDENTIFIER) continue;
-        if (cur.length != name.size()) continue;
-        if (tokenText(doc, cur) != name) continue;
-        const auto& prev = toks[i - 1];
-        using TT = token::TokenType;
-        switch (prev.type) {
-            case TT::INT:
-            case TT::FLOAT:
-            case TT::BOOL:
-            case TT::STRING_TYPE:
-            case TT::VOID:
-            case TT::IDENTIFIER:
-            case TT::FINAL:
-                decls++;
-                break;
-            default:
-                break;
-        }
-        if (decls > 1) break;
-    }
-    if (decls > 1) {
-        error = "cannot rename '" + name + "': declared in multiple scopes in this file";
-        return false;
-    }
-    return true;
-}
-
-std::vector<Range> RenameHandler::collectOccurrencesInDoc(
-    const Document* doc,
-    const std::string& name) const
-{
-    std::vector<Range> out;
-    if (!doc) return out;
-    for (const auto& tok : doc->tokens) {
-        if (tok.type != token::TokenType::IDENTIFIER) continue;
-        // Cheap length-prefilter via Token::length (formally safe;
-        // stringValue.size() reads a view whose data is dangling here).
-        if (tok.length != name.size()) continue;
-        if (tokenText(doc, tok) != name) continue;
-        out.push_back(tokenRange(tok));
-    }
-    return out;
-}
-
-bool RenameHandler::scannedDocumentsLexFully(
-    const std::vector<std::string>& uris,
-    const std::string& name,
-    std::string& error) const
-{
-    for (const auto& u : uris) {
-        const Document* d = documentManager_->getDocument(u);
-        if (!d || d->tokensCoverContent()) continue;
-        // A broken file that never mentions the name can't hide an occurrence.
-        if (d->content.find(name) == std::string::npos) continue;
-        error = "cannot rename '" + name + "': " + UriUtils::uriToFilePath(u) +
-                " has a syntax error that hides part of its text; fix it first";
-        return false;
-    }
-    return true;
+    // Last position first, so a client that applies edits in array order
+    // does not shift later ranges: the LSP spec leaves that order open.
+    std::reverse(edits.begin(), edits.end());
+    return edits;
 }
 
 RenameHandler::PrepareResult RenameHandler::prepareRename(
@@ -469,15 +283,8 @@ RenameHandler::PrepareResult RenameHandler::prepareRename(
     const Position& position)
 {
     PrepareResult res;
-    TargetInfo info;
-    std::string err;
-    if (!classifyTarget(uri, position, info, err)) {
-        res.ok = false;
-        res.error = err;
-        return res;
-    }
-    res.ok = true;
-    res.range = info.cursorRange;
+    RenameTarget target;
+    res.ok = classifyTarget(uri, position, target, res.range, res.error);
     return res;
 }
 
@@ -487,110 +294,30 @@ RenameHandler::RenameResult RenameHandler::rename(
     const std::string& newName)
 {
     RenameResult res;
-    TargetInfo info;
-    std::string err;
-    if (!classifyTarget(uri, position, info, err)) {
-        res.ok = false;
-        res.error = err;
-        return res;
-    }
-
+    RenameTarget target;
+    Range range;
+    if (!classifyTarget(uri, position, target, range, res.error)) return res;
     if (!isValidIdentifier(newName)) {
-        res.ok = false;
         res.error = "'" + newName + "' is not a valid identifier";
         return res;
     }
     if (isReservedKeyword(newName)) {
-        res.ok = false;
         res.error = "'" + newName + "' is a reserved keyword";
         return res;
     }
-    if (newName == info.name) {
+    if (newName == target.name) {
         res.ok = true;  // no-op rename, return empty edit
         return res;
     }
 
-    auto* originDoc = documentManager_->getDocument(uri);
-    if (!originDoc) {
-        res.ok = false;
-        res.error = "document not open";
-        return res;
-    }
-
-    // Ambiguity gates per kind.
-    switch (info.kind) {
-        case SymbolKind::TopLevel:
-            if (!topLevelIsUnambiguous(info.name, info.defUri, err)) {
-                res.ok = false;
-                res.error = err;
-                return res;
-            }
-            break;
-        case SymbolKind::Member:
-            if (!memberIsUnambiguous(info.name, info.declaringClass, err)) {
-                res.ok = false;
-                res.error = err;
-                return res;
-            }
-            break;
-        case SymbolKind::Local:
-            if (!localIsUnambiguous(originDoc, info.name, err)) {
-                res.ok = false;
-                res.error = err;
-                return res;
-            }
-            break;
-    }
-
-    // Gather the URI set to scan. Locals stay in the current file;
-    // TopLevel/Member range over every open document (the workspace
-    // symbol index only tracks files that *declare* top-level symbols,
-    // so leaning on it would miss files that only *use* the symbol
-    // being renamed).
+    RenameScope scope(*documentManager_, workspaceIndex_.get(), target);
     std::vector<std::string> uris;
-    if (info.kind == SymbolKind::Local) {
-        uris.push_back(uri);
-    } else {
-        std::set<std::string> set;
-        set.insert(uri);
-        for (const auto& u : documentManager_->getAllOpenUris()) {
-            set.insert(u);
-        }
-        uris.assign(set.begin(), set.end());
+    if (!scope.collect(uri, uris, res.error)) return res;
+    for (const auto& edited : uris) {
+        auto edits = editsIn(*documentManager_->getDocument(edited), target, newName);
+        if (!edits.empty()) res.edit.changes[edited] = std::move(edits);
     }
-    if (!scannedDocumentsLexFully(uris, info.name, err)) {
-        res.ok = false;
-        res.error = err;
-        return res;
-    }
-
-    WorkspaceEdit edit;
-    for (const auto& u : uris) {
-        const Document* d = documentManager_->getDocument(u);
-        if (!d) continue;
-        auto ranges = collectOccurrencesInDoc(d, info.name);
-        if (ranges.empty()) continue;
-        // Sort by reverse (line, character) so a client that applies
-        // edits in array order does not shift later ranges. The LSP
-        // spec leaves apply order unspecified, so be defensive.
-        std::sort(ranges.begin(), ranges.end(),
-            [](const Range& a, const Range& b) {
-                if (a.start.line != b.start.line) return a.start.line > b.start.line;
-                return a.start.character > b.start.character;
-            });
-        std::vector<TextEdit> edits;
-        edits.reserve(ranges.size());
-        for (const auto& r : ranges) {
-            TextEdit te;
-            te.range = r;
-            te.newText = newName;
-            edits.push_back(std::move(te));
-        }
-        edit.changes[u] = std::move(edits);
-    }
-
     res.ok = true;
-    res.edit = std::move(edit);
     return res;
 }
 

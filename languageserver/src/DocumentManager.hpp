@@ -87,7 +87,7 @@ struct Document {
     // (MYT-440). Unresolved-type diagnostics only run when it's complete.
     ImportSummary importSummary;
 
-    // MYT-426 — a copy loaded from disk by Find References, not an editor
+    // MYT-426 — a copy loaded from disk for a search, not an editor
     // buffer: it never stands in for the file's disk text in imports.
     bool diskSnapshot = false;
 
@@ -112,8 +112,9 @@ public:
     // An editor buffer: its text also replaces the file's disk text for
     // every document that imports it (MYT-426).
     void openDocument(const std::string& uri, const std::string& content, int version);
-    // A file loaded from disk for a workspace-wide scan (Find References).
-    // It is parsed like any document but never shadows disk in imports.
+    // A file loaded from disk for a workspace-wide search (analysis::ReferenceCandidates).
+    // It is parsed like any document but never shadows disk in imports, and
+    // is not checked for problems.
     void openDiskSnapshot(const std::string& uri, const std::string& content);
     // Applies a full-content change. LSP versions only increase, so a version that is not newer
     // than the stored one (a stale or duplicate change) is ignored and reported as Stale. didOpen

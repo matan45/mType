@@ -245,6 +245,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         reportDuplicateFunctions(*doc, docPath, visited, summary);
         reportCircularImport(*doc, docPath, summary);
     }
+    summary.files = std::move(visited);
     return summary;
 }
 

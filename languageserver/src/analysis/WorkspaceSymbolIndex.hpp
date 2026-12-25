@@ -169,10 +169,12 @@ namespace mtype::lsp::analysis
         std::vector<WorkspaceSymbol> listAll(std::size_t maxResults) const;
 
         /**
-         * Return the URIs of all files currently in the index.
-         * Used by the references handler to search across the workspace.
+         * MYT-756 — the URIs of all files of the workspace, sorted, whether
+         * or not they declare a symbol, parse, or are indexed yet. Waits
+         * while the initial scan walks over the directories; it knows the
+         * files before it reads the first one.
          */
-        std::vector<std::string> getAllIndexedFiles() const;
+        std::vector<std::string> workspaceFiles() const;
 
         /**
          * MYT-432 — supertype/subtype edges and member locations for every
@@ -202,6 +204,8 @@ namespace mtype::lsp::analysis
         std::unordered_map<std::string, std::vector<std::string>> byFile_; // fileUri → names
         std::unordered_set<std::string> indexedFiles_; // every key with committed entries
         std::unordered_set<std::string> bufferOwned_;  // keys opened by the editor (openFile)
+        std::unordered_set<std::string> workspaceFiles_; // every file on disk, indexed or not
+        std::atomic<bool> filesListed_{false};           // the scan has filled workspaceFiles_
         // Contents are numbered as they come in; the number of the one that
         // each file's entries are from, or of its removal.
         std::uint64_t lastVersion_ = 0;

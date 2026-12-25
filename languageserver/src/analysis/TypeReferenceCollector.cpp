@@ -20,6 +20,7 @@
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/CatchNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
+#include "../../../mType/ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../mType/value/ParameterType.hpp"
 
 #include <cctype>
@@ -134,6 +135,10 @@ bool visitStatement(const ast::ASTNode* node, TypeReferences& out) {
     if (const auto* each = dynamic_cast<const statements::ForEachNode*>(node)) {
         out.valueNames.insert(each->getVariableName());
         addTypeExpr(out, each->getVariableTypeInfo().className);
+        return true;
+    }
+    if (const auto* arm = dynamic_cast<const statements::MatchCaseNode*>(node)) {
+        if (arm->getPatternKind() == statements::PatternKind::TYPE) out.valueNames.insert(arm->getBindingName());
         return true;
     }
     return false;

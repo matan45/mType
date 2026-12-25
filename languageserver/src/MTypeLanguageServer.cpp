@@ -96,12 +96,8 @@ namespace mtype::lsp
         formattingHandler_ = std::make_unique<FormattingHandler>();
         referencesHandler_ = std::make_unique<ReferencesHandler>(
             documentManager_.get(), workspaceIndex_);
-        // rename walks every open document via documentManager_; it
-        // does not consult the workspace index because the index only
-        // tracks files that *declare* top-level symbols, missing files
-        // that only *use* the symbol being renamed.
         renameHandler_ = std::make_unique<RenameHandler>(
-            documentManager_.get());
+            documentManager_.get(), workspaceIndex_);
         signatureHelpHandler_ = std::make_unique<SignatureHelpHandler>(documentManager_.get());
         semanticTokensHandler_ = std::make_unique<SemanticTokensHandler>(documentManager_.get());
         inlayHintHandler_ = std::make_unique<InlayHintHandler>(documentManager_.get());
@@ -110,9 +106,6 @@ namespace mtype::lsp
         // at initialise so cross-file symbol search sees the same pool
         // as completion, references, and rename.
         workspaceSymbolHandler_ = std::make_unique<WorkspaceSymbolHandler>(workspaceIndex_);
-        // call hierarchy provider. Shares workspaceIndex_ for future
-        // cross-file extensions; v1 scans only DocumentManager's open
-        // documents.
         callHierarchyHandler_ = std::make_unique<CallHierarchyHandler>(
             documentManager_.get(), workspaceIndex_);
         // MYT-433 / MYT-435 — implementation and type hierarchy read the

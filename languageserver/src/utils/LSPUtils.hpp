@@ -4,6 +4,7 @@
 
 #include "../DocumentManager.hpp"
 #include "../../../mType/token/Token.hpp"
+#include "../../../mType/token/TokenType.hpp"
 
 namespace mtype::lsp::utils
 {
@@ -15,5 +16,12 @@ namespace mtype::lsp::utils
     {
         if (!doc || !doc->tokenOffsets) return {};
         return doc->tokenOffsets->text(tok);
+    }
+
+    // Whether the token is the identifier `name`.
+    inline bool isNamed(const Document& doc, const token::Token& tok, const std::string& name)
+    {
+        // The length first: it takes no copy of the text.
+        return tok.type == token::TokenType::IDENTIFIER && tok.length == name.size() && tokenText(&doc, tok) == name;
     }
 }
