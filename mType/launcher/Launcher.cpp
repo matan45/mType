@@ -110,35 +110,6 @@ static bool jitWanted()
     return !value || std::string(value).empty() || std::string(value) == "0";
 }
 
-static void loadSidecarLibraries(
-    const std::string& exePath,
-    services::ScriptInterpreter& interpreter)
-{
-    namespace fs = std::filesystem;
-
-    fs::path exeDir = fs::path(exePath).parent_path();
-    fs::path libsDir = exeDir / "libs";
-
-    if (!fs::exists(libsDir) || !fs::is_directory(libsDir)) {
-        return;  // No libs directory — nothing to load
-    }
-
-    // Add exe directory as a search path for transitive dependency resolution
-    interpreter.addLibrarySearchPath(exeDir.string());
-
-    // Collect and sort library paths for deterministic discovery across platforms
-    std::vector<std::string> libs;
-    for (const auto& entry : fs::directory_iterator(libsDir)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".mtcLib") {
-            libs.push_back(entry.path().string());
-        }
-    }
-    std::sort(libs.begin(), libs.end());
-
-    // Load all libraries with transitive dependency resolution
-    interpreter.loadLibrariesWithDependencies(libs);
-}
-
 static std::string findEntryPointClass(
     std::shared_ptr<environment::Environment> env)
 {
@@ -196,9 +167,9 @@ int main(int argc, char* argv[])
         interpreter.getVM()->setJitEnabled(jitWanted());
         interpreter.loadFromProgram(std::move(program), false);
 
-        // Load .mtcLib files from libs/ directory next to the exe
-        // (must happen after main program is set so loadedPrograms[0] = main)
-        loadSidecarLibraries(exePath, interpreter);
+        // The libraries it was built with, from libs/ beside the exe (after the
+        // main program is set, so loadedPrograms[0] = main).
+        interpreter.loadLibrariesOfProgram(exePath);
 
         // Complete the main program's classes against the libraries (MYT-719),
         // then run static field initializers before invoking the entry point.

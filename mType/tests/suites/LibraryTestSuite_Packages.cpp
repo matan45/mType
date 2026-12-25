@@ -124,6 +124,70 @@ namespace tests::testSuite
             requireText(other, "2.0.0", "mType Main.mtc, version 2.0.0");
         }
 
+        // The executable has the library a package needs too.
+        void checkExecutable()
+        {
+            const PackagedApp app("packages_exe");
+            app.projects.add("app/src/Main.mt", kProgram);
+            requireText(app.projects.mType("--build --exe", "app/App.mtproj"), "Build succeeded", "mType --build --exe");
+            if (!app.projects.has("app/build/libs/Basis.mtcLib")) throw std::runtime_error("no Basis.mtcLib beside the exe");
+            requireText(app.projects.runBuilt("app/build/App"), kPrinted, "the program");
+            fs::remove(app.projects.path("app/build/libs/Basis.mtcLib"));
+            requireText(app.projects.runBuilt("app/build/App"), "Library 'Basis' 1.0.0", "the program without a library");
+        }
+
+        // Of several versions, the one in the lock file, also beside the
+        // executable; a scoped name has a folder there.
+        void checkPinnedExecutable()
+        {
+            const std::string cart = "@shop/cart";
+            const CommandLineProject projects("packages_pinned", {
+                {"app/App.mtproj", projectText("App", "1.0.0", package(cart, "&gt;=1.0.0"))},
+                {"app/mtproj.lock", "{\"version\": 1, \"packages\": {\"" + cart + "\": {\"version\": \"1.0.0\"}}}"},
+                {"app/src/Main.mt", "import lib \"" + cart + "\";\n@EntryPoint\nclass App {\n"
+                                    "    public static function main(string[] args): void { print(\"cart \" + cart()); }\n}\n"}});
+            for (const std::string version : {"1.0.0", "2.0.0"})
+            {
+                projects.add("lib/Lib.mtproj", projectText(cart, version));
+                projects.add("lib/src/Lib.mt", "function cart(): string { return \"" + version + "\"; }\n");
+                requireText(projects.mType("--build --lib", "lib/Lib.mtproj"), "Build succeeded", "mType --build --lib");
+                fs::create_directories(projects.path("app/libs/@shop"));
+                fs::copy_file(projects.path("lib/build/@shop/cart.mtcLib"),
+                              projects.path("app/libs/@shop/cart-" + version + ".mtcLib"));
+            }
+            fs::copy_file(projects.path("app/libs/@shop/cart-2.0.0.mtcLib"), projects.path("app/libs/@shop/cart.mtcLib"));
+            requireText(projects.mType("--build --exe", "app/App.mtproj"), "Build succeeded", "mType --build --exe");
+            fs::remove_all(projects.path("app/libs"));
+            requireText(projects.runBuilt("app/build/App"), "cart 1.0.0\n", "the program");
+        }
+
+        // Whoever fills the folder a program is started in must not choose its
+        // code.
+        void checkCurrentFolder()
+        {
+            PackagedApp app("packages_current");
+            app.projects.add("app/src/Main.mt", kProgram);
+            requireText(app.projects.mType("--build --exe", "app/App.mtproj"), "Build succeeded", "mType --build --exe");
+            requireText(app.projects.mType("--compile", "app/src/Main.mt"), "Successfully compiled", "mType --compile");
+            for (const std::string folder : {"moved", "started"}) fs::create_directories(app.projects.path(folder));
+            fs::copy_file(app.projects.path("app/src/Main.mtc"), app.projects.path("moved/Main.mtc"));
+            fs::copy(app.projects.path("app/libs"), app.projects.path("started/libs"));
+            fs::remove_all(app.projects.path("app/build/libs"));
+            fs::copy_file(app.projects.path("app/libs/Cells.mtcLib"), app.projects.path("moved/Cells.mtcLib"));
+            app.projects.add("moved/Load.mt", "loadLibrary(\"" + app.projects.path("moved/Cells.mtcLib").generic_string() +
+                                                  "\");\nprint(\"loaded\");\n");
+
+            app.projects.startIn("started");
+            requireText(app.projects.mType("", "moved/Main.mtc"), "Library 'Basis' 1.0.0", "mType Main.mtc");
+            requireText(app.projects.runBuilt("app/build/App"), "Library 'Basis' 1.0.0", "the program");
+            requireText(app.projects.mType("", "moved/Load.mt"), "Transitive dependency 'Basis' not found", "loadLibrary()");
+
+            // Beside the program is the place, also for what it loads.
+            fs::create_directories(app.projects.path("moved/libs"));
+            fs::copy_file(app.projects.path("app/libs/Basis.mtcLib"), app.projects.path("moved/libs/Basis.mtcLib"));
+            requireText(app.projects.mType("", "moved/Load.mt"), "loaded\n", "loadLibrary() with libs");
+        }
+
         void checkImportNames()
         {
             const PackagedApp app("packages_names");
@@ -221,6 +285,9 @@ namespace tests::testSuite
         };
         add("A script and its .mtc run with the packages of the project", checkEveryWayToRun);
         add("A .mtc names the libraries it needs", checkMovedProgram);
+        add("An executable has the libraries its packages need", checkExecutable);
+        add("An executable has the pinned version of a scoped package", checkPinnedExecutable);
+        add("No library is taken from the current folder", checkCurrentFolder);
         add("import lib names a package of the project", checkImportNames);
         add("A package has the version the project asks for", checkVersions);
         add("The name of a project is a file name", checkProjectNames);

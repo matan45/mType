@@ -94,7 +94,7 @@ In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version i
 
 ### Running with packages
 
-Every way to run a program has its packages: a direct run, `--debug`, `--profile`, `--benchmark=<script.mt>` and a `.mtc`.
+Every way to run a program has its packages: a direct run, `--debug`, `--profile`, `--benchmark=<script.mt>`, a `.mtc` and an executable.
 
 A script that is run directly may use none of them. When one is missing, the run goes on without the project's packages after a warning on stderr; an `import lib` in the script is then an error.
 
@@ -106,7 +106,7 @@ A `.mtc` lists the libraries it was compiled with by name and version, never by 
 4. the folders in `MTCPATH`
 5. `~/.mtype/registry/<name>/<version>/`
 
-The current folder is never searched.
+An executable looks into the `libs` folder beside it, then into 3, 4 and 5. The current folder is never searched.
 
 [`Library::load`](../stdlib/reflect.md) looks for the libraries that a library needs in the registry first, then in the folder of that library, then in the folders of the list above, also for a script that is run directly.
 
@@ -117,6 +117,8 @@ To hand on a compiled program, copy the `.mtc` and a `libs` folder with the libr
 ## Native Executables
 
 `--build --exe` embeds compiled bytecode into a launcher binary (`mtype-launcher`) and emits a single self-contained executable. End users run it without a separate mType install — the launcher is included in release archives.
+
+A project with compiled packages gets a `libs` folder beside the executable, with all the libraries the program needs; ship it with the executable. The program loads the libraries it was compiled with, and no others in that folder. A program may load more with [`Library::load`](../stdlib/reflect.md).
 
 ### `--gui` (windowed-subsystem launcher)
 
