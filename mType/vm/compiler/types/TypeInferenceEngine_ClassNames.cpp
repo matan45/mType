@@ -186,6 +186,7 @@ namespace vm::compiler::types
             elementType = collectionClassName.substr(0, collectionClassName.length() - 2);
         }
 
+        elementType = ::types::TypeConversionUtils::stripNullable(elementType);
         if (!elementType.empty())
         {
             if (elementType != "int" && elementType != "float" &&
@@ -270,6 +271,11 @@ namespace vm::compiler::types
             }
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
+            // MYT-749: `[new Dog(), null]` is a Dog?[].
+            const bool mayHoldNull = std::any_of(elements.begin(), elements.end(), [this](const auto& element) {
+                return inferExpressionNullable(element.get());
+            });
+            const std::string suffix = mayHoldNull ? "?[]" : "[]";
             if (elementType == value::ValueType::OBJECT) {
                 // MYT-612: elements of more than one class build an Object[]
                 // (ArrayLiteralElementType::fromElements), so that is the
@@ -279,18 +285,18 @@ namespace vm::compiler::types
                     if (isEffectivelyNullLiteral(element.get())) continue;
                     const std::string name = inferExpressionClassName(element.get());
                     if (name.empty()) continue;
-                    if (!common.empty() && name != common) return "Object[]";
+                    if (!common.empty() && name != common) return "Object" + suffix;
                     common = name;
                 }
                 if (!common.empty()) {
-                    return common + "[]";
+                    return common + suffix;
                 }
             }
             // MYT-600: a nested literal (`[[1, 2], [3]]`) has array elements,
             // so it gains a dimension; it used to fall through to "int[]".
             if (elementType == value::ValueType::ARRAY) {
-                std::string elementClassName = inferExpressionClassName(elements[0].get());
-                return elementClassName.empty() ? "" : elementClassName + "[]";
+                std::string elementClassName = inferExpressionClassName(elements[first].get());
+                return elementClassName.empty() ? "" : elementClassName + suffix;
             }
         }
         return "int[]";

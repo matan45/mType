@@ -1,4 +1,5 @@
 #include "ControlFlowCompiler.hpp"
+#include "ElementRead.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
@@ -251,7 +252,7 @@ namespace vm::compiler::visitors
             // Get current element
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
+            ElementRead::emit(ctx, ElementRead::elementType(collectionClassNameForFastPath), varNullable, node);
             foreachSource::convertArrayElement(ctx, collectionClassNameForFastPath, node);
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)

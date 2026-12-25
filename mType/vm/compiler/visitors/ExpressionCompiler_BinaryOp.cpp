@@ -12,6 +12,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
@@ -118,6 +119,12 @@ namespace vm::compiler::visitors
             leftOperand, leftOperand == leftType ? leftClassName : std::string(),
             rightOperand, rightOperand == rightType ? rightClassName : std::string(),
             op, leftIsNull, rightIsNull, node->getLocation());
+
+        const bool takesNull = types::BoxOperatorPlan::isEquality(op) ||
+            (op == token::TokenType::PLUS &&
+             (leftType == value::ValueType::STRING || rightType == value::ValueType::STRING));
+        ElementRead::setTakesNull(node->getLeft(), takesNull);
+        ElementRead::setTakesNull(node->getRight(), takesNull);
 
         compileLeftOperand(node->getLeft());
         convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
@@ -301,6 +308,7 @@ namespace vm::compiler::visitors
         TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
         for (auto* seg : segments)
         {
+            ElementRead::setTakesNull(seg, true);  // null is the text "null"
             seg->accept(ctx.visitor);
         }
         if (isOneAdd)

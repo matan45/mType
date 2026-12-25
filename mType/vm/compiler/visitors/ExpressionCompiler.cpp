@@ -1,6 +1,7 @@
 #include "ExpressionCompiler.hpp"
 #include "VoidValueCheck.hpp"
 #include "ConditionCompiler.hpp"
+#include "ElementRead.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "BoxUnboxing.hpp"
@@ -314,6 +315,7 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileInstanceOf(ast::InstanceOfExpression* node)
     {
+        ElementRead::setTakesNull(node->getExpression(), true);
         node->getExpression()->accept(ctx.visitor);
 
         // GenericType::toString() emits the canonical parameterized form

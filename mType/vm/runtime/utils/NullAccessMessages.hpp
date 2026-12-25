@@ -41,6 +41,13 @@ namespace vm::runtime::utils
             }
         }
 
+        // MYT-749: the read of an element that was never set.
+        static std::string unsetElement(int64_t index, const std::string& elementType)
+        {
+            return "Element " + std::to_string(index) + " of the '" + elementType + "[]' was never set. " +
+                   "Set it before it is read, or declare the array as '" + elementType + "?[]'";
+        }
+
         static std::string iteration() { return "Cannot iterate over null"; }
         static std::string await() { return "Cannot await null"; }
 

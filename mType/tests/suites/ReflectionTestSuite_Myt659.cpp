@@ -219,7 +219,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-659 invoke Wrong Arity", errorPath + "myt659InvokeWrongArity.mt",
                         TestType::ERROR_EXPECTED, "Method 'invoke' expects 2 parameter(s) but got 1");
         addTestFromFile("MYT-659 invoke Int Argument Array", errorPath + "myt659InvokeIntArgs.mt",
-                        TestType::ERROR_EXPECTED, "Method 'invoke' parameter 2 expects Object[] but got int");
+                        TestType::ERROR_EXPECTED, "Method 'invoke' parameter 2 expects Object?[] but got int");
         addTestFromFile("MYT-659 invoke Nullable Receiver", errorPath + "myt659InvokeNullableReceiver.mt",
                         TestType::ERROR_EXPECTED, "Cannot call method 'invoke' on nullable receiver");
     }

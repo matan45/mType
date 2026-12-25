@@ -39,8 +39,7 @@ namespace types
                 const auto& typeArgs = genericType->getTypeArguments();
                 if (!typeArgs.empty())
                 {
-                    auto elementType = toUnifiedType(typeArgs[0]);
-                    return UnifiedType::arrayOf(elementType);
+                    return UnifiedType::arrayOf(toUnifiedArguments(*genericType).front());
                 }
             }
 
@@ -80,8 +79,7 @@ namespace types
                     const auto& typeArgs = genericType->getTypeArguments();
                     if (!typeArgs.empty())
                     {
-                        auto elementType = toUnifiedType(typeArgs[0]);
-                        return UnifiedType::arrayOf(elementType);
+                        return UnifiedType::arrayOf(toUnifiedArguments(*genericType).front());
                     }
                 }
                 return UnifiedType::arrayOf(UnifiedType::classType("Object"));

@@ -394,11 +394,14 @@ namespace types {
         std::string erased;
         erased.reserve(typeName.size());
         int depth = 0;
-        for (const char c : typeName)
+        for (size_t i = 0; i < typeName.size(); ++i)
         {
+            const char c = typeName[i];
             if (c == '<') ++depth;
             else if (c == '>') --depth;
-            if (c != '?' || depth == 0) erased += c;
+            // MYT-749: the element's `?` of `Int?[]` too.
+            const bool isOuter = depth == 0 && i + 1 == typeName.size();
+            if (c != '?' || isOuter) erased += c;
         }
         return erased;
     }

@@ -78,6 +78,14 @@ namespace vm::compiler::visitors
                elementType == "bool" || elementType == "string";
     }
 
+    bool ArrayLiteralElementType::mayHoldNull(ArrayLiteralNode* literal) const
+    {
+        const auto& elements = literal->getElements();
+        return std::any_of(elements.begin(), elements.end(), [this](const auto& element) {
+            return ctx.typeInference.inferExpressionNullable(element.get());
+        });
+    }
+
     std::string ArrayLiteralElementType::choose(ArrayLiteralNode* literal) const
     {
         const std::string targetElement = expectedElementType();
@@ -85,7 +93,7 @@ namespace vm::compiler::visitors
         {
             return targetElement;
         }
-        const std::string inferred = fromElements(literal);
+        const std::string inferred = fromElements(literal) + (mayHoldNull(literal) ? "?" : "");
         // A literal headed for an object-typed array slot (`Int[]`, `Object[]`,
         // `T[]`) may later receive objects through it: never primitive storage.
         if (!targetElement.empty() && !isPrimitiveElement(targetElement) && isPrimitiveElement(inferred))
@@ -119,11 +127,12 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        return TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(target));
+        return TypeConversionUtils::peelArrayDimension(target);
     }
 
-    bool ArrayLiteralElementType::fitsTarget(const std::string& elementType, ArrayLiteralNode* literal) const
+    bool ArrayLiteralElementType::fitsTarget(const std::string& declaredElement, ArrayLiteralNode* literal) const
     {
+        const std::string elementType = TypeConversionUtils::stripNullable(declaredElement);
         if (!isUsable(elementType, literal))
         {
             return false;

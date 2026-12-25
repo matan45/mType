@@ -31,12 +31,11 @@ namespace vm::compiler::visitors
         // Array literals: element-type checks that throw before any bytecode
         // is emitted, then one DUP / index / value / ARRAY_SET per element.
         void validateLiteralElements(ast::ArrayLiteralNode* node, const std::string& elementType);
+        void requireNonNullElements(ast::ArrayLiteralNode* node, const std::string& elementType);
         void emitNewArray(const std::string& elementType, ast::ASTNode* node);
         void emitLiteralElements(ast::ArrayLiteralNode* node, const std::string& elementType);
 
-        // Index assignment: the indexed array's element type ("Int[]" ->
-        // "Int"), or "" when unknown.
-        std::string indexedElementType(ast::ASTNode* arrayNode);
+        // Index assignment.
         bool tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType);
         void validateElementStore(const std::string& elementType, ast::ASTNode* value,
                                   const ast::SourceLocation& location);

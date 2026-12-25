@@ -871,6 +871,17 @@ namespace parser
 
         std::string className = parseClassNameWithGenerics();
 
+        // MYT-749: `new Int?[n]`.
+        if (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET)
+        {
+            if (currentType != TokenType::IDENTIFIER)
+            {
+                throw ParseException("Primitive types cannot be nullable. Use boxed type instead",
+                                     tokenStream.current().location);
+            }
+            tokenStream.advance();
+            className += "?";
+        }
         if (tokenStream.check(TokenType::LBRACKET))
         {
             return parseArrayCreation(className);

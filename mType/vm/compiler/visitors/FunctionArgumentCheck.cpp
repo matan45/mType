@@ -2,6 +2,7 @@
 #include <utility>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -45,8 +46,9 @@ namespace vm::compiler::visitors
 
     void FunctionArgumentCheck::requireNonNull(ast::ASTNode* value, const ast::SourceLocation& location) const
     {
-        if (!parameter.nullable && !types::TypeParameterSpelling::matches(*ctx.env, parameter.type) &&
-            ctx.typeInference.inferExpressionNullable(value))
+        const bool takesNull = parameter.nullable || types::TypeParameterSpelling::matches(*ctx.env, parameter.type);
+        ElementRead::setTakesNull(value, takesNull);
+        if (!takesNull && ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(
                 "Cannot pass nullable value to non-nullable parameter " + std::to_string(parameter.position) +

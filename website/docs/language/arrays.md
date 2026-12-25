@@ -12,7 +12,7 @@ Arrays are fixed-length, indexed sequences of a single element type. They're a b
 Two ways to create an array:
 
 ```mtype
-// 1. Allocate a fixed-size array; elements default to zero / null.
+// 1. Allocate a fixed-size array; primitive elements start as 0, 0.0, false or "".
 int[]    nums   = new int[10];
 string[] names  = new string[3];
 
@@ -120,6 +120,40 @@ for (int i = 0; i < shapes.length; i++) {
 ```
 
 A subclass instance can be stored in a base-class slot — `Animal[] a = new Animal[3]; a[0] = new Dog(...);` works because each element assignment is an ordinary upcast.
+
+## Elements that may be null
+
+The elements of a `Shape[]` are shapes, never `null`: `null`, or a value that may be `null`, does not go into one (compile error). For an array with gaps, put a `?` after the element type:
+
+```mtype
+import * from "lib/primitives/Int.mt";
+
+Int?[] scores = new Int?[3];      // three times null
+scores[0] = 7;
+scores[1] = null;
+
+for (Int? score : scores) {
+    print(score == null ? "none" : "scored");   // scored, none, none
+}
+
+Int? first = scores[0];           // check a copy: elements are not narrowed
+if (first != null) {
+    print(first + 1);             // 8
+}
+```
+
+A `?` after the brackets is about the array itself: `Int[]?` is an array of `Int`, or `null`; `Int?[]?` may be `null` and hold `null`. A primitive is never `null`, so `int?[]` is a compile error. An `Int[]` can be used where an `Int?[]` is expected, not the other way round.
+
+A new `Shape[]` starts without elements. To read one that was never set throws a `NullPointerException` at the read:
+
+```mtype
+Shape[] shapes = new Shape[2];
+shapes[0] = new Circle(3);
+print(shapes[0].area());
+print(shapes[1].area());   // NullPointerException: Element 1 of the 'Shape[]' was never set. ...
+```
+
+Where `null` is allowed, the read gives `null` instead: `shapes[1] == null`, `shapes[1]?.area()`, `Shape? s = shapes[1];`, a parameter or a result declared `Shape?`, `print(shapes[1])` and text (`"" + shapes[1]`). The `?` of an element is for the compiler only: `getClass()`, `isClassOf`, casts and overloads see a `Shape[]` in both.
 
 ## Array Reference Invariance
 

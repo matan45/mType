@@ -5,6 +5,7 @@
 #include "../analysis/EffectScan.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "CompoundRead.hpp"
+#include "ElementRead.hpp"
 #include "ElementTarget.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
@@ -67,6 +68,7 @@ namespace vm::compiler::visitors
             }
             if (isLength)
             {
+                ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
                 node->getObject()->accept(ctx.visitor);
                 // MYT-374: arr?.length short-circuits to null on a null array
                 // instead of dereferencing it in ARRAY_LENGTH.
@@ -117,6 +119,7 @@ namespace vm::compiler::visitors
                     );
                 }
 
+                ElementRead::setTakesNull(receiverNode, safe);
                 receiverNode->accept(ctx.visitor);
 
                 // MYT-374: desugar obj?.field to a DUP + JUMP_IF_NULL short-circuit.
@@ -171,6 +174,7 @@ namespace vm::compiler::visitors
     {
         const std::string memberName = node->getMemberName();
         const bool safe = node->getIsSafe();
+        ElementRead::setTakesNull(node->getObject(), safe);
         FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
 
         // array[index].field = value — one instruction, ARRAY_SET_FIELD.
@@ -341,7 +345,9 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,
                                           ast::ASTNode* value)
     {
-        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).literalContext(receiverType, fieldName, value));
+        const FieldStoreCheck store(ctx);
+        ElementRead::setTakesNull(value, store.takesNull(receiverType, fieldName));
+        ExpectedTypeScope scope(ctx, store.literalContext(receiverType, fieldName, value));
         value->accept(ctx.visitor);
     }
 

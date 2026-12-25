@@ -166,6 +166,8 @@ namespace vm::jit
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // The NullPointerException of an access through null (NullAccessMessages).
     int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
+    // MYT-749: the ARRAY_GET at `ip` read an element that was never set.
+    int64_t jit_raise_unset_element(JitContext* ctx, uint64_t ip, int64_t index);
     // MYT-611: the same for the interpreter's TypeException(message).
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 #include "CaseSubject.hpp"
+#include "ElementRead.hpp"
 #include "StatementCleanup.hpp"
 #include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -61,6 +62,7 @@ namespace vm::compiler::visitors
         ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset(), ctx.loopManager.getCurrentStackScopeDepth());
 
         // Compile switch expression
+        ElementRead::setTakesNull(node->getExpression(), true);
         node->getExpression()->accept(ctx.visitor);
         CaseSubject(ctx, node).requireComparable(labelsOf(*node));
         validation::DuplicateCaseCheck::requireDistinct(*node);

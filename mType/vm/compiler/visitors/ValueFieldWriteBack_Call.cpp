@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include "CompilerContext.hpp"
+#include "ElementRead.hpp"
 #include "IntOperand.hpp"
 #include "TemporaryLocal.hpp"
 #include "../analysis/ValueThisMutation.hpp"
@@ -189,7 +190,7 @@ namespace vm::compiler::visitors
         array.store();
         IntOperand::compile(ctx, element->getIndex(), "Array index");
         index.store();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, site);
+        ElementRead::emit(ctx, element, site);
         emitChanged();
         changed.store();
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, site);

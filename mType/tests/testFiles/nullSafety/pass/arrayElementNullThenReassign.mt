@@ -11,7 +11,7 @@ class Box {
     }
 }
 
-Box[] arr = new Box[2];
+Box?[] arr = new Box?[2];
 arr[0] = new Box(5);
 
 Box? before = arr[0];

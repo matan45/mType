@@ -28,16 +28,26 @@ namespace vm::compiler::overload
             }
         }
         const auto usable = accepting(candidates, classDef.getName(), arguments, bindings, typeParameters, location);
-        if (usable.size() < 2)
+        const auto* selected = usable.size() < 2 ? (usable.empty() ? nullptr : usable.front())
+            : choose(classDef.getName(), usable, arguments, bindings, typeParameters, location);
+        if (selected && candidates.size() > 1)
         {
-            return usable.empty() ? nullptr : usable.front();
+            // The check also notes which arguments may be null (ElementRead):
+            // that has to be what the constructor that runs says.
+            validator.validateConstructorParameters(arguments, selected, location, bindings, &typeParameters);
         }
+        return selected;
+    }
 
+    const ConstructorSelector::Constructor* ConstructorSelector::choose(
+        const std::string& className, const std::vector<const Constructor*>& usable, const Arguments& arguments,
+        const Bindings& bindings, const TypeParameterNames& typeParameters,
+        const ast::SourceLocation& location) const
+    {
         const auto best = bestOf(usable, arguments, bindings, typeParameters);
         if (best.empty())
         {
-            throw errors::NoMatchingOverloadException(classDef.getName(), signatures(usable), argumentNames(arguments),
-                                                      location);
+            throw errors::NoMatchingOverloadException(className, signatures(usable), argumentNames(arguments), location);
         }
         // A tie over an argument of unknown type is not an ambiguity the
         // caller could resolve: the first declared runs, as before.
@@ -50,7 +60,7 @@ namespace vm::compiler::overload
         {
             tied.push_back(ranked.constructor);
         }
-        throw errors::AmbiguousCallException(classDef.getName(), signatures(tied), argumentNames(arguments), location);
+        throw errors::AmbiguousCallException(className, signatures(tied), argumentNames(arguments), location);
     }
 
     std::vector<const ConstructorSelector::Constructor*> ConstructorSelector::accepting(

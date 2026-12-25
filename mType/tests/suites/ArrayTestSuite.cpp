@@ -1,4 +1,7 @@
 #include "ArrayTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -817,5 +820,34 @@ namespace tests::testSuite
                         errorPath + "arraySizeNull.mt",
                         TestType::ERROR_EXPECTED,
                         "Array size must be an int, got null");
+
+        setupNullElementTests();
+    }
+
+    // MYT-749: null in the elements of a class array.
+    void ArrayTestSuite::setupNullElementTests()
+    {
+        for (const std::string name : {"nullableElements", "nullableElementsThroughGeneric", "nullableElementsHotLoop",
+                                       "arrayWidensToNullableElements", "unsetElementCaught", "unsetElementAllowedPlaces"})
+        {
+            addOutputVerificationTest("Null Elements: " + name, passPath + name + ".mt");
+            addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");
+        }
+        for (const auto& [name, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullIntoElement", "Cannot assign null to non-nullable type 'Int'"},
+                 {"nullableIntoElement", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullInLiteral", "Cannot store a value that may be null in an element of 'Int[]'. Declare the array as 'Int?[]'"},
+                 {"nullableElementOperand", "Cannot apply '+' to a nullable operand"},
+                 {"nullableElementReceiver", "on nullable receiver"},
+                 {"nullableElementForEach", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullableArrayToNonNull", "Cannot assign 'Int?[]' to 'Int[]': its elements may be null"},
+                 {"primitiveNullableElement", "Primitive types cannot be nullable"},
+                 {"primitiveNullableCreation", "Primitive types cannot be nullable"},
+                 {"unsetElementOperand", "Element 1 of the 'Int[]' was never set"},
+             })
+        {
+            addTestFromFile("Null Elements Error: " + name, errorPath + name + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -56,6 +57,7 @@ namespace vm::compiler::visitors
         // not judged here, as for a method parameter.
         const bool takesNull = TypeConversionUtils::isNullableType(boundType) ||
             isTypeParameterName(boundType, parameter.classTypeParameters);
+        ElementRead::setTakesNull(argument, takesNull);
         if (!takesNull && ctx.typeInference.inferExpressionNullable(argument))
         {
             throw errors::TypeException(

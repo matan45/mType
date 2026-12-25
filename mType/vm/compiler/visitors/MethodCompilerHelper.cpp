@@ -1,6 +1,7 @@
 #include "MethodCompilerHelper.hpp"
 #include "ConstructorAutoBind.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "ElementRead.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
@@ -171,6 +172,8 @@ namespace vm::compiler::visitors
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, fieldNode);
 
                     FieldStoreCheck storeCheck(ctx);
+                    ElementRead::setTakesNull(fieldNode->getInitialValue(),
+                                              storeCheck.takesNull(enclosingClassName, fieldNode->getName()));
                     {
                         // MYT-606: a literal initializer takes the field's type.
                         ExpectedTypeScope scope(ctx, storeCheck.literalContext(

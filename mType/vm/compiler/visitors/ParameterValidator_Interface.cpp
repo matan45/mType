@@ -1,4 +1,5 @@
 #include "ParameterValidator.hpp"
+#include "ElementRead.hpp"
 #include <cstddef>
 #include "../../../errors/EnvironmentException.hpp"
 
@@ -56,6 +57,7 @@ namespace vm::compiler::visitors
             const std::string& expectedType = (*expectedTypes)[i];
             if (expectedType.empty())
             {
+                ElementRead::setTakesNull(arguments[i].get(), true);
                 continue; // still names a type parameter: nothing is provable
             }
             const bool nullable = i >= takesNull.size() || takesNull[i];

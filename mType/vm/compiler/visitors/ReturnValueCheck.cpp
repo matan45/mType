@@ -2,6 +2,7 @@
 #include <utility>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -62,6 +63,7 @@ namespace vm::compiler::visitors
         const bool takesNull = target.nullable ||
             (TypeConversionUtils::isGenericTypeParameter(target.declared) &&
              typeParamInScopeMayBeNullable(ctx, target.declared));
+        ElementRead::setTakesNull(value, takesNull);
         if (!takesNull && ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(

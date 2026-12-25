@@ -56,6 +56,8 @@ namespace vm::bytecode
             case OpCode::CAST_TYPEPARAM:
             case OpCode::CHECK_TYPE:
                 return exactly(1, Kind::STRING_CONSTANT);
+            case OpCode::ARRAY_GET:
+                return lastOptional(1, Kind::STRING_CONSTANT);
             case OpCode::NEW_ARRAY:
                 return lastOptional(2, Kind::STRING_CONSTANT, Kind::NUMBER);
             case OpCode::NEW_ARRAY_MULTI:

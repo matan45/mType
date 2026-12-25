@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "ElementRead.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include "BoxUnboxing.hpp"
@@ -390,6 +391,7 @@ namespace vm::compiler::visitors
             // hide it so return-context inference doesn't see it.
             if (!receiverOnStack)
             {
+                ElementRead::setTakesNull(node->getObject(), safe);
                 ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
                 node->getObject()->accept(ctx.visitor);
                 ctx.popExpectedTypeContext();

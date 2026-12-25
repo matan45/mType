@@ -62,6 +62,10 @@ namespace vm::compiler::overload
                                                   const Bindings& bindings,
                                                   const TypeParameterNames& typeParameters,
                                                   const ast::SourceLocation& location) const;
+        // The one of several usable constructors to run.
+        const Constructor* choose(const std::string& className, const std::vector<const Constructor*>& usable,
+                                  const Arguments& arguments, const Bindings& bindings,
+                                  const TypeParameterNames& typeParameters, const ast::SourceLocation& location) const;
         // The best of them, several when they tie; none when a lambda fits none.
         std::vector<Ranked> bestOf(const std::vector<const Constructor*>& usable, const Arguments& arguments,
                                    const Bindings& bindings, const TypeParameterNames& typeParameters) const;

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 #include "CaseSubject.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
 #include "../types/NullFactKey.hpp"
@@ -37,6 +38,7 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileMatch(ast::MatchNode* node)
     {
+        ElementRead::setTakesNull(node->getExpression(), true);
         node->getExpression()->accept(ctx.visitor);
         ctx.variableTracker.beginScope();
         compileMatchCases(node);

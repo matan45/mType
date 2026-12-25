@@ -1,6 +1,7 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
@@ -167,6 +168,7 @@ namespace vm::compiler::visitors
         // Strip nullable suffix for type compatibility checks
         // Non-nullable values are always assignable to nullable parameters
         resolvedExpectedType = ::types::TypeConversionUtils::stripNullable(resolvedExpectedType);
+        ElementRead::setTakesNull(argument, takesNull || isTypeParameterName(resolvedExpectedType, calleeTypeParameters));
 
         // Infer argument type early for validation checks
         value::ValueType argType = ctx.typeInference.inferExpressionType(argument);

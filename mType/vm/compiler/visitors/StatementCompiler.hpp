@@ -3,6 +3,8 @@
 #include "CompilerContext.hpp"
 #include <cstddef>
 #include <memory>
+#include <string>
+#include <utility>
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
@@ -62,6 +64,8 @@ namespace vm::compiler::visitors
                                   bool isReassignment, const std::string& existingClassName);
         std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
                                            const std::string& existingClassName) const;
+        std::pair<std::string, std::string> assignedField(const std::string& name) const;
+        bool targetTakesNull(const ast::AssignmentNode& node, const AssignmentTarget& target) const;
         // Declaration (`T x = value`, value already compiled): validates the value
         // against the declared type and emits the auto-unbox call when a Box value
         // initializes a primitive variable.

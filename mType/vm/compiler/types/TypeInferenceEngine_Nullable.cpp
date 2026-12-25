@@ -333,9 +333,12 @@ namespace vm::compiler::types
             }
         }
 
-        if (dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node))
+        if (auto* element = dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node))
         {
-            return false;
+            // MYT-749: an element of an `Int?[]`.
+            const std::string array = inferExpressionClassName(element->getCollection());
+            return ::types::TypeConversionUtils::hasArraySuffix(array) &&
+                   ::types::TypeConversionUtils::isNullableType(::types::TypeConversionUtils::peelArrayDimension(array));
         }
 
         return inferAssignmentNullable(node);
