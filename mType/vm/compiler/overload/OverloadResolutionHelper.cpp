@@ -98,7 +98,7 @@ namespace vm::compiler::overload
         const std::vector<value::ParameterType>& argumentTypes, const std::vector<std::string>& typeArguments,
         const ast::SourceLocation& location)
     {
-        if (!result.isAmbiguous && result.selectedOverload)
+        if (!result.isAmbiguous && result.selectedOverload && !result.nullArgument)
         {
             return result.selectedOverload;
         }
@@ -119,25 +119,28 @@ namespace vm::compiler::overload
             throw errors::AmbiguousCallException(calledName, signaturesOf(result.ambiguousCandidates), argumentNames,
                                                  location);
         }
+        if (result.nullArgument)
+        {
+            throw errors::NoMatchingOverloadException(calledName, signaturesOf(candidates), argumentNames,
+                                                      *result.nullArgument, location);
+        }
         throw errors::NoMatchingOverloadException(calledName, signaturesOf(candidates), argumentNames, location);
     }
 
     std::shared_ptr<MethodDefinition> OverloadResolutionHelper::chooseMethod(
         const std::string& qualifiedName, const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
-        const std::vector<std::shared_ptr<MethodDefinition>>& overloads, const Arguments& arguments,
-        const std::vector<std::string>& typeArguments, const ast::SourceLocation& location) const
+        const std::string& receiverType, const std::vector<std::shared_ptr<MethodDefinition>>& overloads,
+        const Arguments& arguments, const std::vector<std::string>& typeArguments,
+        const ast::SourceLocation& location) const
     {
         if (overloads.size() == 1)
         {
             return overloads.front();
         }
         const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        // MYT-608: the class chain's type parameters are generic in the
-        // candidates' parameter types; any class (`Bx`) is compared as a class.
-        const auto typeParameters = OverloadResolver::classTypeParameters(classDef);
-        const auto result = OverloadResolver::resolveMethodOverload(overloads, argumentTypes, typeArguments,
-                                                                    *ctx.env, &typeParameters);
-        return chosen(qualifiedName, result, overloads, argumentTypes, typeArguments, location);
+        const auto [candidates, result] =
+            ctx.typeInference.resolveMethodCall(classDef, receiverType, overloads, argumentTypes, typeArguments);
+        return chosen(qualifiedName, result, candidates, argumentTypes, typeArguments, location);
     }
 
     std::string OverloadResolutionHelper::resolveInstanceMethodOverload(
@@ -147,18 +150,14 @@ namespace vm::compiler::overload
         const std::string baseClassName =
             TypeConversionUtils::extractBaseTypeName(TypeConversionUtils::stripNullable(className));
         const auto classDef = ctx.env->findClass(baseClassName);
-        if (!classDef)
-        {
-            // Runtime handles class-not-found error.
-            return methodName;
-        }
-        const auto overloads = classDef->getAllInstanceMethodOverloadsInHierarchy(methodName);
+        const auto overloads = classDef ? classDef->getAllInstanceMethodOverloadsInHierarchy(methodName)
+                                        : std::vector<std::shared_ptr<MethodDefinition>>{};
         if (overloads.empty())
         {
-            // Runtime handles method-not-found error.
-            return methodName;
+            // Of an interface; the runtime reports a name nothing declares.
+            return ctx.typeInference.interfaceCallName(className, methodName, arguments.size()).value_or(methodName);
         }
-        const auto method = chooseMethod(baseClassName + "::" + methodName, classDef, overloads, arguments,
+        const auto method = chooseMethod(baseClassName + "::" + methodName, classDef, className, overloads, arguments,
                                          typeArguments, location);
 
         // UnifiedType preserves generic signatures (e.g., UnaryFunction<T>);
@@ -166,9 +165,10 @@ namespace vm::compiler::overload
         std::vector<std::string> typeNames;
         for (const auto& [paramName, type] : method->getUnifiedParameters())
         {
-            typeNames.push_back(type ? type->toString() : "void");
+            typeNames.push_back(SignatureUtils::signatureType(type ? type->toString() : "void"));
         }
-        return SignatureUtils::buildQualifiedName(baseClassName, methodName,
+        const std::string owner = ctx.typeInference.methodOwnerClassName(baseClassName, method);
+        return SignatureUtils::buildQualifiedName(owner.empty() ? baseClassName : owner, methodName,
                                                   SignatureUtils::generateTypeSignatureFromNames(typeNames));
     }
 
@@ -185,7 +185,7 @@ namespace vm::compiler::overload
         {
             return baseClassName + "::" + methodName;
         }
-        const auto method = chooseMethod(baseClassName + "::" + methodName, classDef, overloads, arguments,
+        const auto method = chooseMethod(baseClassName + "::" + methodName, classDef, "", overloads, arguments,
                                          typeArguments, location);
         // After the declaring class (MYT-608: an inherited static is called on its owner).
         return StaticMemberOwner::mangledName(classDef, baseClassName, methodName, method);
@@ -207,8 +207,8 @@ namespace vm::compiler::overload
         {
             const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
             const auto overloads = OwnFunctionOverloads::forCall(declared, [&] { return argumentTypes; }, *ctx.env);
-            const auto result = OverloadResolver::resolveFunctionOverload(overloads, argumentTypes, typeArguments,
-                                                                          *ctx.env);
+            const auto result = OverloadResolver::resolveFunctionOverload(
+                overloads, argumentTypes, typeArguments, *ctx.env, ctx.typeInference.getTypeParameterMayBeNull());
             function = chosen(functionName, result, overloads, argumentTypes, typeArguments, location);
         }
         const std::string signature = signatureOf(*function);

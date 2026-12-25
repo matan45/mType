@@ -995,7 +995,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: method_overriding_without_annotation_warns",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1,
                     "expected exactly one missing-@Override warning, got "
                     + std::to_string(warns.size()));
@@ -1008,7 +1009,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: method_with_override_annotation_not_warned",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(true, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.empty(),
                     "method with @Override should not produce a warning");
             });
@@ -1029,7 +1031,8 @@ namespace tests::testSuite
                 childMethod->setSourceLocation(errors::SourceLocation("c.mt", 1, 1));
                 child->addInstanceMethod("uniqueToChild", childMethod);
 
-                auto warns = analysis::OverrideAnnotationChecker::check(*child);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(child));
                 require(warns.empty(),
                     "method unique to child must not be flagged as override");
             });
@@ -1037,7 +1040,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: private_parent_method_not_warned",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PRIVATE);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.empty(),
                     "private parent methods are not visible — child is not overriding");
             });
@@ -1045,7 +1049,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: warning_has_secondary_span_at_parent",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1, "expected one warning");
                 require(warns[0].secondarySpans.size() == 1,
                     "expected one secondary span pointing at parent");
@@ -1059,7 +1064,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: warning_suggestion_inserts_override",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1, "expected one warning");
                 require(warns[0].suggestions.size() == 1,
                     "expected one Add @Override suggestion");
@@ -1077,7 +1083,8 @@ namespace tests::testSuite
             "", [](ScriptAPI&) {
                 using runtimeTypes::klass::ClassDefinition;
                 auto orphan = std::make_shared<ClassDefinition>("Orphan");
-                auto warns = analysis::OverrideAnnotationChecker::check(*orphan);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(orphan));
                 require(warns.empty(),
                     "classes without a parent should produce no warnings");
             });

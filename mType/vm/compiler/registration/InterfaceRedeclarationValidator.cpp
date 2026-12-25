@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <utility>
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
+#include "../../../analysis/InterfaceClauseCheck.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -57,6 +58,8 @@ namespace vm::compiler::registration
         {
             return;
         }
+        if (const auto error = ::analysis::InterfaceClauseCheck::oneMethodPerCount(
+                *environment, *definition, node.getLocation())) throw *error;
         for (const auto& ancestor : Ancestor::of(*environment, node.getName()))
         {
             for (const auto& inherited : ancestor.definition->getMethodSignatures())

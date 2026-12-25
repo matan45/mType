@@ -13,7 +13,7 @@ struct Document;
  * reported with the compiler's texts and codes: no more than
  * MAX_INHERITANCE_DEPTH levels, an implementation of every inherited abstract
  * method, and a call of the parent's constructor. Unlike the compiler it lists
- * every type that fails.
+ * every type that fails. It also warns of overrides without `@Override`.
  *
  * The caller must only run this under the conditions of
  * UnresolvedTypeAnalyzer: the methods of a class that could not be read are

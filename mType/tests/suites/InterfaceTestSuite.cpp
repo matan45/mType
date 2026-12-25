@@ -183,10 +183,6 @@ namespace tests::testSuite
         // === NEW EDGE CASE ERROR TESTS ===
         // Advanced interface error scenarios
 
-        addTestFromFile("Diamond Method Conflict Error",
-                        errorPath + "diamondMethodConflict.mt",
-                        TestType::ERROR_EXPECTED);
-
         // ====================================
         // ADDITIONAL TESTS - Files that exist but weren't registered
         // ====================================
@@ -717,5 +713,18 @@ namespace tests::testSuite
                         errorPath + "myt723ToStringResultType.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign string to int");
+
+        // === MYT-750: AN INTERFACE METHOD IS THE ONE WITH ITS TYPES ===
+        for (const std::string fixture : {"twoInterfacesOneName", "interfaceCallByParameterType"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-750 implementsInterfaceTwice", errorPath + "implementsInterfaceTwice.mt",
+                        TestType::ERROR_EXPECTED, "Class 'X' implements interface 'Mark' twice");
+        addTestFromFile("MYT-750 inheritsOverloadsOfOneCount", errorPath + "inheritsOverloadsOfOneCount.mt",
+                        TestType::ERROR_EXPECTED, "Interface 'H' inherits 'f(string)' from 'F' and 'f(int)' from 'G'");
+        addTestFromFile("MYT-750 boundReceiverWrongArgument", errorPath + "boundReceiverWrongArgument.mt",
+                        TestType::ERROR_EXPECTED, "Method 'f' parameter 1 expects string but got int");
     }
 }

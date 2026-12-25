@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <functional>
 #include <vector>
 #include <string>
 #include <memory>
@@ -84,9 +86,19 @@ namespace vm::compiler::overload
         std::vector<std::shared_ptr<T>> viableCandidates;     // All viable but not best
         bool isAmbiguous;
         bool hasViableCandidates;
+        // MYT-750: set when the overloads fit only as long as null does not
+        // count: the position of the argument that may be null.
+        std::optional<size_t> nullArgument;
 
         OverloadResolutionResult()
             : selectedOverload(nullptr), isAmbiguous(false), hasViableCandidates(false) {}
+    };
+
+    // The overload that a method call runs, and those it was chosen from.
+    struct MethodChoice
+    {
+        std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>> candidates;
+        OverloadResolutionResult<runtimeTypes::klass::MethodDefinition> result;
     };
 
     /**
@@ -103,6 +115,29 @@ namespace vm::compiler::overload
         using TypeParameterNames = std::unordered_set<std::string>;
         using TypeBindings = std::unordered_map<std::string, std::string>;
 
+        // Whether a type parameter of the code a call is in may stand for a
+        // type with null; without one, there are no such type parameters.
+        using MayBeNull = std::function<bool(const std::string&)>;
+
+        // MYT-750: how the parameter types of the overloads read where the call
+        // is: `remove(T)` of an L<Int> is compared as `remove(Int)`.
+        struct CallSite
+        {
+            // Of each method, the type parameters of the class that declares it.
+            std::unordered_map<const void*, TypeBindings> bindings;
+            // Those the receiver does not bind (a raw type, a static call):
+            // they take any object.
+            TypeParameterNames open;
+            MayBeNull mayBeNull;
+        };
+
+        // `receiverType` is the static type of the receiver, "L<Int>"; "" for a static call.
+        static CallSite callSite(
+            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+            const std::string& receiverType,
+            const environment::Environment& environment);
+
         // The type parameters of `classDef` and its ancestors (the scope of
         // its methods' parameter types).
         static TypeParameterNames classTypeParameters(
@@ -112,8 +147,12 @@ namespace vm::compiler::overload
          * The overload a call runs (MYT-744: one rule for the call and for the
          * inference of its type).
          * - Without explicit type arguments: the best of the overloads that
-         *   name no type parameter; when none of these takes the arguments,
-         *   the best of the generic ones.
+         *   have no type parameters of their own; when none of these takes
+         *   the arguments, the best of the generic ones. A type parameter of
+         *   the class counts as the type the receiver binds it to.
+         * - An argument that may be null fits no parameter that takes none
+         *   (MYT-750). When no overload takes the null, the result is the one
+         *   without it, and names the argument.
          * - With type arguments: the best of the overloads with as many type
          *   parameters, whose parameter types are read with the arguments
          *   (`Fn<T>` is `Fn<Int>` in `go<Int>(...)`).
@@ -128,14 +167,20 @@ namespace vm::compiler::overload
             const std::vector<value::ParameterType>& argumentTypes,
             const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
+            const CallSite& callSite);
 
         static OverloadResolutionResult<runtimeTypes::global::FunctionDefinition> resolveFunctionOverload(
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
             const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
+            const MayBeNull& mayBeNull = {});
+
+        // MYT-750: the argument whose null is the reason that no overload
+        // `fits`; nullopt when the arguments do not fit without null either.
+        static std::optional<size_t> refusedNull(
+            const std::vector<value::ParameterType>& argumentTypes,
+            const std::function<bool(const std::vector<value::ParameterType>&)>& fits);
 
         // The overloads with `count` type parameters. When there is none, all of
         // them: the check of the call's type arguments then names the mistake.
@@ -157,10 +202,13 @@ namespace vm::compiler::overload
          * ({T: Int}) put in, and an array named as one (a free function's
          * `Apple[]` is recorded as a class of that name).
          */
-        static value::ParameterType boundParameter(value::ParameterType parameter, const TypeBindings& bindings);
+        static value::ParameterType boundParameter(value::ParameterType parameter, const TypeBindings& bindings,
+                                                   const MayBeNull& mayBeNull = {});
 
         /**
-         * Analyze conversion required for a single parameter
+         * Analyze conversion required for a single parameter. `typeParameters`
+         * are the names that stand for any type; without them, one capital
+         * letter that names no class counts as one.
          */
         static ParameterConversion analyzeParameterConversion(
             const value::ParameterType& argumentType,
@@ -187,6 +235,20 @@ namespace vm::compiler::overload
             const TypeParameterNames* typeParameters = nullptr);
 
     private:
+        // What a call is resolved with, the same for each of its candidates.
+        struct Scope
+        {
+            const std::vector<std::string>& typeArguments;
+            const environment::Environment& environment;
+            const CallSite& callSite;
+
+            [[nodiscard]] TypeBindings bindingsOf(const void* candidate) const;
+        };
+
+        // Whether null, or an argument that may be null, goes into the parameter.
+        static bool takesNull(const value::ParameterType& parameter, const environment::Environment& environment,
+                              const TypeParameterNames* typeParameters);
+
         /**
          * An object argument for a parameter that is one of its supertypes:
          * a class or interface reached over any number of steps. A nearer
@@ -231,17 +293,22 @@ namespace vm::compiler::overload
         static OverloadResolutionResult<T> resolveCall(
             const std::vector<std::shared_ptr<T>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const std::vector<std::string>& typeArguments,
-            const environment::Environment& environment,
-            const TypeParameterNames* typeParameters);
+            const Scope& scope);
+
+        // The same for one reading of the arguments' nullability.
+        template<typename T>
+        static OverloadResolutionResult<T> resolveAmong(
+            const std::vector<std::shared_ptr<T>>& candidates,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const Scope& scope);
 
         static bool isTypeParameter(const std::string& typeName, const environment::Environment& environment,
                                     const TypeParameterNames* typeParameters);
 
-        // Whether the overload has type parameters, or names one of its class.
+        // Whether the overload has type parameters, or names one of its class
+        // that the receiver does not bind.
         template<typename T>
-        static bool isGeneric(const std::shared_ptr<T>& candidate, const environment::Environment& environment,
-                              const TypeParameterNames* typeParameters);
+        static bool isGeneric(const std::shared_ptr<T>& candidate, const Scope& scope);
 
         /**
          * Match a candidate definition against argument types
@@ -250,9 +317,7 @@ namespace vm::compiler::overload
         static CandidateMatch matchCandidate(
             const std::shared_ptr<T>& candidate,
             const std::vector<value::ParameterType>& argumentTypes,
-            const std::vector<std::string>& typeArguments,
-            const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
+            const Scope& scope);
 
         /**
          * Filter viable candidates (those that can accept the arguments)
@@ -261,9 +326,7 @@ namespace vm::compiler::overload
         static std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> filterViableCandidates(
             const std::vector<std::shared_ptr<T>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const std::vector<std::string>& typeArguments,
-            const environment::Environment& environment,
-            const TypeParameterNames* typeParameters = nullptr);
+            const Scope& scope);
 
         /**
          * Select best candidate from viable matches

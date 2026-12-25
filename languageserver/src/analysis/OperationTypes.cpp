@@ -7,6 +7,7 @@
 #include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
 #include "../../../mType/ast/nodes/expressions/FloatNode.hpp"
 #include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
+#include "../../../mType/ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../mType/ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../mType/ast/nodes/expressions/StringNode.hpp"
 #include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
@@ -136,6 +137,7 @@ namespace mtype::lsp::analysis
         if (const auto* unary = dynamic_cast<const nodes::UnaryExpNode*>(&expression)) {
             return unaryType(*unary, typeOf);
         }
+        if (dynamic_cast<const nodes::InstanceOfExpression*>(&expression)) return ParameterType(ValueType::BOOL);
         const auto* ternary = dynamic_cast<const nodes::TernaryExpNode*>(&expression);
         return ternary ? ternaryType(*ternary, typeOf) : std::nullopt;
     }

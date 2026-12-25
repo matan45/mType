@@ -7,13 +7,35 @@
 
 namespace vm::compiler::overload
 {
+    namespace
+    {
+        bool mayBeNull(const value::ParameterType& argument)
+        {
+            return argument.nullable || argument.basicType == value::ValueType::NULL_TYPE;
+        }
+
+        // The arguments, of which only those at the positions `counts` accepts may be null.
+        template<typename Counts>
+        std::vector<value::ParameterType> withNullability(std::vector<value::ParameterType> arguments, Counts counts)
+        {
+            for (size_t i = 0; i < arguments.size(); ++i) {
+                arguments[i].nullable = mayBeNull(arguments[i]) && counts(i);
+            }
+            return arguments;
+        }
+    }
+
+    OverloadResolver::TypeBindings OverloadResolver::Scope::bindingsOf(const void* candidate) const
+    {
+        const auto found = callSite.bindings.find(candidate);
+        return found == callSite.bindings.end() ? TypeBindings{} : found->second;
+    }
+
     template<typename T>
     CandidateMatch OverloadResolver::matchCandidate(
         const std::shared_ptr<T>& candidate,
         const std::vector<value::ParameterType>& argumentTypes,
-        const std::vector<std::string>& typeArguments,
-        const environment::Environment& environment,
-        const TypeParameterNames* typeParameters)
+        const Scope& scope)
     {
         CandidateMatch match;
         const auto& parameters = getParameters(candidate);
@@ -23,23 +45,26 @@ namespace vm::compiler::overload
             return match;
         }
 
-        // MYT-608: the candidate's own type parameters plus the scope's.
-        TypeParameterNames declared = typeParameters ? *typeParameters : TypeParameterNames{};
+        // MYT-608: the candidate's own type parameters plus those the receiver leaves open.
+        TypeParameterNames open = scope.callSite.open;
+        TypeBindings bindings = scope.bindingsOf(candidate.get());
         const auto& own = candidate->getGenericTypeParameters();
-        TypeBindings bindings;
         for (size_t i = 0; i < own.size(); ++i) {
-            if (own.size() == typeArguments.size()) {
-                bindings.emplace(own[i].name, typeArguments[i]);
+            if (own.size() == scope.typeArguments.size()) {
+                bindings[own[i].name] = scope.typeArguments[i];
             } else {
-                declared.insert(own[i].name);
+                // Spelled apart from a type parameter of the caller with the same name.
+                const std::string name = own[i].name + "'";
+                bindings[own[i].name] = name;
+                open.insert(name);
             }
         }
 
         match.conversions.reserve(argumentTypes.size());
         for (size_t i = 0; i < argumentTypes.size(); ++i) {
-            auto conversion = analyzeParameterConversion(
-                argumentTypes[i], boundParameter(parameters[i].second, bindings), environment, &declared);
-            match.conversions.push_back(conversion);
+            const auto parameter = boundParameter(parameters[i].second, bindings, scope.callSite.mayBeNull);
+            match.conversions.push_back(
+                analyzeParameterConversion(argumentTypes[i], parameter, scope.environment, &open));
         }
 
         match.calculateScore();
@@ -50,14 +75,12 @@ namespace vm::compiler::overload
     std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> OverloadResolver::filterViableCandidates(
         const std::vector<std::shared_ptr<T>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
-        const std::vector<std::string>& typeArguments,
-        const environment::Environment& environment,
-        const TypeParameterNames* typeParameters)
+        const Scope& scope)
     {
         std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> viableMatches;
 
         for (const auto& candidate : candidates) {
-            CandidateMatch match = matchCandidate(candidate, argumentTypes, typeArguments, environment, typeParameters);
+            CandidateMatch match = matchCandidate(candidate, argumentTypes, scope);
             // Viable = valid conversions AND parameter count matched (totalScore != INT_MAX).
             if (match.isViable() && match.totalScore != INT_MAX) {
                 viableMatches.emplace_back(candidate, match);
@@ -128,43 +151,79 @@ namespace vm::compiler::overload
     }
 
     template<typename T>
-    bool OverloadResolver::isGeneric(const std::shared_ptr<T>& candidate, const environment::Environment& environment,
-                                     const TypeParameterNames* typeParameters)
+    bool OverloadResolver::isGeneric(const std::shared_ptr<T>& candidate, const Scope& scope)
     {
         if (!candidate->getGenericTypeParameters().empty()) {
             return true;
         }
+        const auto bindings = scope.bindingsOf(candidate.get());
         const auto& parameters = getParameters(candidate);
         return std::any_of(parameters.begin(), parameters.end(), [&](const auto& parameter) {
-            const auto names = ::types::TypeConversionUtils::typeIdentifiers(parameter.second.toString());
-            return std::any_of(names.begin(), names.end(), [&](const std::string& name) {
-                return isTypeParameter(name, environment, typeParameters);
-            });
+            const auto names =
+                ::types::TypeConversionUtils::typeIdentifiers(boundParameter(parameter.second, bindings).toString());
+            return std::any_of(names.begin(), names.end(),
+                               [&](const std::string& name) { return scope.callSite.open.contains(name); });
         });
+    }
+
+    template<typename T>
+    OverloadResolutionResult<T> OverloadResolver::resolveAmong(
+        const std::vector<std::shared_ptr<T>>& candidates,
+        const std::vector<value::ParameterType>& argumentTypes,
+        const Scope& scope)
+    {
+        const auto best = [&](const std::vector<std::shared_ptr<T>>& overloads) {
+            return selectBestCandidate(filterViableCandidates(overloads, argumentTypes, scope));
+        };
+        if (!scope.typeArguments.empty()) {
+            return best(withTypeParameterCount(candidates, scope.typeArguments.size()));
+        }
+        std::vector<std::shared_ptr<T>> plain;
+        std::vector<std::shared_ptr<T>> generic;
+        for (const auto& candidate : candidates) {
+            (isGeneric(candidate, scope) ? generic : plain).push_back(candidate);
+        }
+        const auto result = best(plain);
+        return result.hasViableCandidates ? result : best(generic);
     }
 
     template<typename T>
     OverloadResolutionResult<T> OverloadResolver::resolveCall(
         const std::vector<std::shared_ptr<T>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
-        const std::vector<std::string>& typeArguments,
-        const environment::Environment& environment,
-        const TypeParameterNames* typeParameters)
+        const Scope& scope)
     {
-        const auto best = [&](const std::vector<std::shared_ptr<T>>& overloads) {
-            return selectBestCandidate(filterViableCandidates(overloads, argumentTypes, typeArguments, environment,
-                                                              typeParameters));
-        };
-        if (!typeArguments.empty()) {
-            return best(withTypeParameterCount(candidates, typeArguments.size()));
+        auto result = resolveAmong(candidates, withNullability(argumentTypes, [](size_t) { return true; }), scope);
+        if (result.hasViableCandidates) {
+            return result;
         }
-        std::vector<std::shared_ptr<T>> plain;
-        std::vector<std::shared_ptr<T>> generic;
-        for (const auto& candidate : candidates) {
-            (isGeneric(candidate, environment, typeParameters) ? generic : plain).push_back(candidate);
+        const auto nullArgument = refusedNull(argumentTypes, [&](const std::vector<value::ParameterType>& arguments) {
+            return resolveAmong(candidates, arguments, scope).hasViableCandidates;
+        });
+        if (nullArgument) {
+            result = resolveAmong(candidates, withNullability(argumentTypes, [](size_t) { return false; }), scope);
+            result.nullArgument = nullArgument;
         }
-        const auto result = best(plain);
-        return result.hasViableCandidates ? result : best(generic);
+        return result;
+    }
+
+    std::optional<size_t> OverloadResolver::refusedNull(
+        const std::vector<value::ParameterType>& argumentTypes,
+        const std::function<bool(const std::vector<value::ParameterType>&)>& fits)
+    {
+        const auto first = std::find_if(argumentTypes.begin(), argumentTypes.end(), mayBeNull);
+        if (first == argumentTypes.end() ||
+            !fits(withNullability(argumentTypes, [](size_t) { return false; }))) {
+            return std::nullopt;
+        }
+        for (size_t i = 0; i < argumentTypes.size(); ++i) {
+            if (mayBeNull(argumentTypes[i]) &&
+                !fits(withNullability(argumentTypes, [i](size_t position) { return position == i; }))) {
+                return i;
+            }
+        }
+        // Each null alone has its overload, but none takes them all.
+        return static_cast<size_t>(first - argumentTypes.begin());
     }
 
     OverloadResolutionResult<runtimeTypes::klass::MethodDefinition> OverloadResolver::resolveMethodOverload(
@@ -172,9 +231,9 @@ namespace vm::compiler::overload
         const std::vector<value::ParameterType>& argumentTypes,
         const std::vector<std::string>& typeArguments,
         const environment::Environment& environment,
-        const TypeParameterNames* typeParameters)
+        const CallSite& callSite)
     {
-        return resolveCall(candidates, argumentTypes, typeArguments, environment, typeParameters);
+        return resolveCall(candidates, argumentTypes, Scope{typeArguments, environment, callSite});
     }
 
     OverloadResolutionResult<runtimeTypes::global::FunctionDefinition> OverloadResolver::resolveFunctionOverload(
@@ -182,9 +241,10 @@ namespace vm::compiler::overload
         const std::vector<value::ParameterType>& argumentTypes,
         const std::vector<std::string>& typeArguments,
         const environment::Environment& environment,
-        const TypeParameterNames* typeParameters)
+        const MayBeNull& mayBeNull)
     {
-        return resolveCall(candidates, argumentTypes, typeArguments, environment, typeParameters);
+        const CallSite callSite{{}, {}, mayBeNull};
+        return resolveCall(candidates, argumentTypes, Scope{typeArguments, environment, callSite});
     }
 
 } // namespace vm::compiler::overload

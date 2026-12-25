@@ -14,6 +14,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AccessViolationException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
@@ -97,6 +98,22 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    void ClassCompiler::requireSuperAccess(const std::string& parentType, const std::string& callName,
+                                           const ast::SuperMethodCallNode* node) const
+    {
+        const auto parent = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(parentType));
+        const auto called = parent
+            ? parent->findDeclaredMethodForCallName(callName, node->getArguments().size(), *ctx.env)
+            : runtimeTypes::klass::ClassDefinition::MethodLookupResult{};
+        if (called.method && called.method->getAccessModifier() == ast::AccessModifier::PRIVATE)
+        {
+            throw errors::AccessViolationException(
+                "Cannot call private method '" + node->getMethodName() + "' from parent class '" +
+                called.definingClassName + "' in child class '" + ctx.currentClassNode->getClassName() + "'",
+                node->getLocation());
+        }
+    }
+
     value::Value ClassCompiler::compileSuperMethodCall(ast::SuperMethodCallNode* node)
     {
         if (tryCompileSuperGetClass(node))
@@ -104,31 +121,6 @@ namespace vm::compiler::visitors
             return std::monostate{};  // MYT-547
         }
         std::string methodName = node->getMethodName();
-
-        // Validate access modifiers for super method calls
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto method = parentClass->getMethod(methodName);
-                        if (method) {
-                            if (method->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot call private method '" + methodName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
 
         ast::MethodCallNode& call = node->asCallOnSuper();
         const auto& arguments = call.getArguments();
@@ -138,6 +130,7 @@ namespace vm::compiler::visitors
                                                           node->getLocation());
         validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
         const std::string callName = ImplicitReceiverCall::compileArguments(ctx, *overloadResolver, parentType, call);
+        requireSuperAccess(receiverType, callName, node);
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);

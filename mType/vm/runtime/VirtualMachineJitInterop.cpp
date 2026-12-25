@@ -3,6 +3,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstancePool.hpp"
@@ -59,21 +60,7 @@ namespace vm::runtime
 
     namespace
     {
-        std::string simpleNameOf(const std::string& methodName)
-        {
-            std::string simpleMethodName = methodName;
-            size_t colonPos = simpleMethodName.find("::");
-            if (colonPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(colonPos + 2);
-            }
-            size_t slashPos = simpleMethodName.find('/');
-            if (slashPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(0, slashPos);
-            }
-            return simpleMethodName;
-        }
+        using runtimeTypes::klass::SignatureUtils;
 
         [[noreturn]] void throwMethodNotRunnable(
             const runtimeTypes::klass::ClassDefinition::MethodLookupResult& lookupResult,
@@ -82,7 +69,8 @@ namespace vm::runtime
         {
             if (!lookupResult.method)
             {
-                throw errors::RuntimeException("Instance method not found: " + simpleNameOf(methodName) +
+                throw errors::RuntimeException(
+                    "Instance method not found: " + SignatureUtils::extractSimpleName(methodName) +
                     " with " + std::to_string(argCount) + " arguments in class " + classDef.getName());
             }
             throw errors::RuntimeException("Method '" + lookupResult.qualifiedName + "' has no bytecode.");
@@ -101,7 +89,7 @@ namespace vm::runtime
                                    const bytecode::BytecodeProgram* program,
                                    value::Value& out)
         {
-            std::string simpleMethodName = simpleNameOf(methodName);
+            std::string simpleMethodName = SignatureUtils::extractSimpleName(methodName);
             if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName))
             {
                 return false;
@@ -133,7 +121,7 @@ namespace vm::runtime
         auto classDef = instance->getClassDefinition();
         size_t argCount = args.size();
 
-        auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+        const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
         if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
         const bool runs = lookupResult.method &&
             !utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
@@ -176,7 +164,7 @@ namespace vm::runtime
             auto classDef = raw->getClassDefinition();
             size_t argCount = args.size();
 
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+            const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
             if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             const bool runs = lookupResult.method &&
                 !utils::EqualsOverload::rejects(methodName, lookupResult, *raw, args, environment);

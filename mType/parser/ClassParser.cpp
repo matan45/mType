@@ -1,4 +1,5 @@
 #include "ClassParser.hpp"
+#include "../environment/registry/SignatureUtils.hpp"
 #include <cstddef>
 #include <utility>
 #include "ParserContextState.hpp"
@@ -219,7 +220,7 @@ namespace parser
         for (size_t i = 0; i < params.size(); ++i)
         {
             if (i > 0) signature += ",";
-            signature += params[i].second->toString();
+            signature += runtimeTypes::klass::SignatureUtils::signatureType(params[i].second->toString());
         }
         signature += ")";
 

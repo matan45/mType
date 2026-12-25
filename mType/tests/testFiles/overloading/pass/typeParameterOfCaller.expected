@@ -1,0 +1,10 @@
+constructor T
+put T
+put Object
+put T, put T
+constructor T
+take T
+put T, constructor T
+put T, put T
+constructor T
+either U, either Pot<U>

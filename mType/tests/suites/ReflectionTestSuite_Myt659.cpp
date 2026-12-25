@@ -148,7 +148,7 @@ namespace tests::testSuite
                 const std::string name = std::string(forwarder.className) + "::" + forwarder.method;
                 auto classDef = env->findClass(forwarder.className);
                 check(classDef != nullptr, name + ": no class " + forwarder.className);
-                const auto declared = classDef->findInstanceMethodForCallNameCached(forwarder.method, forwarder.arity);
+                const auto declared = classDef->findInstanceMethodForCallNameCached(forwarder.method, forwarder.arity, *env);
                 check(declared.method != nullptr,
                       name + "/" + std::to_string(forwarder.arity) + " is not declared (lib/reflect/Class.mt)");
                 check(declared.definingClassName == forwarder.className, name + " is inherited, not declared");

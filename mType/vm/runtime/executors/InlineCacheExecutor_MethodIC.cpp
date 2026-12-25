@@ -301,8 +301,8 @@ namespace vm::runtime
         // addEntry returns false only when the wide tier is full.
         const std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-        auto lookupResult =
-            classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
+        const auto& lookupResult =
+            classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *vm->getEnvironment());
         if (!lookupResult.method) return;
 
         // MYT-182: resolve across main + loaded library programs so the IC entry

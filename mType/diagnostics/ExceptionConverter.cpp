@@ -106,7 +106,8 @@ namespace diagnostics
         Diagnostic convertNoMatchingOverload(const errors::NoMatchingOverloadException& e)
         {
             DiagnosticBuilder b(codes::TypeNoMatchingOverload);
-            b.withMessage("no matching overload for call to '" + e.getMethodName() + "'")
+            b.withMessage("no matching overload for call to '" + e.getMethodName() + "'" +
+                          (e.getReason().empty() ? "" : ": " + e.getReason()))
              .withPrimary(e.getLocation())
              .withSourceException("NoMatchingOverloadException");
 

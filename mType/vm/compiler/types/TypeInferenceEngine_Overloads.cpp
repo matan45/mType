@@ -12,6 +12,7 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../overload/AccessibleOverloads.hpp"
 #include "../overload/OverloadResolver.hpp"
 #include "../overload/OwnFunctionOverloads.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -101,7 +102,7 @@ namespace vm::compiler::types
             declared, [&] { return inferArgumentParameterTypes(funcCall->getArguments()); }, *environment);
         const auto chosen = overload::OverloadResolver::resolveFunctionOverload(
             overloads, inferArgumentParameterTypes(funcCall->getArguments()),
-            funcCall->getGenericTypeArguments(), *environment).selectedOverload;
+            funcCall->getGenericTypeArguments(), *environment, typeParameterMayBeNull).selectedOverload;
         if (!chosen)
         {
             return name;  // the call itself is reported when it compiles
@@ -141,9 +142,9 @@ namespace vm::compiler::types
         auto classDef = environment->findClass(
             ::types::TypeConversionUtils::extractBaseTypeName(callName.substr(0, scope)));
         if (isOverloadedMethod(classDef, methodName)) {
-            const auto chosen = chooseMethodOverload(
-                classDef, classDef->getAllStaticMethodOverloadsInHierarchy(methodName), arguments,
-                funcCall->getGenericTypeArguments());
+            const auto chosen = resolveMethodCall(
+                classDef, "", classDef->getAllStaticMethodOverloadsInHierarchy(methodName),
+                inferArgumentParameterTypes(arguments), funcCall->getGenericTypeArguments()).result.selectedOverload;
             return chosen ? classMethodSignature(overload::StaticMemberOwner::mangledName(
                                 classDef, classDef->getName(), methodName, chosen), argCount)
                           : nullptr;
@@ -292,21 +293,18 @@ namespace vm::compiler::types
         }
 
         const value::ValueType basicType = inferExpressionType(argument);
-        if (basicType != value::ValueType::OBJECT && basicType != value::ValueType::ARRAY)
+        const bool reference = basicType == value::ValueType::OBJECT || basicType == value::ValueType::ARRAY;
+        const std::string typeName = reference ? inferExpressionClassName(argument) : "";
+        auto type = typeName.empty() ? value::ParameterType(basicType)
+            : basicType == value::ValueType::ARRAY ? value::ParameterType::forArray(typeName)
+            : environment && environment->findInterface(typeName) ? value::ParameterType::forInterface(typeName)
+                                                                  : value::ParameterType::forClass(typeName);
+        type.nullable = inferExpressionNullable(argument);
+        if (const auto bounds = typeName.empty() || !typeParameterBounds ? std::nullopt : typeParameterBounds(typeName))
         {
-            return value::ParameterType(basicType);
+            type.bounds = std::make_shared<const std::vector<std::string>>(*bounds);
         }
-        const std::string typeName = inferExpressionClassName(argument);
-        if (typeName.empty())
-        {
-            return value::ParameterType(basicType);
-        }
-        if (basicType == value::ValueType::ARRAY)
-        {
-            return value::ParameterType::forArray(typeName);
-        }
-        return environment && environment->findInterface(typeName) ? value::ParameterType::forInterface(typeName)
-                                                                   : value::ParameterType::forClass(typeName);
+        return type;
     }
 
     std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::resolveEnvironmentMethodCall(
@@ -317,7 +315,8 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        std::string className = stripGenericArguments(resolveMethodCallReceiverClassName(methodCall));
+        const std::string receiverType = resolveMethodCallReceiverClassName(methodCall);
+        std::string className = stripGenericArguments(receiverType);
         if (className.empty())
         {
             return nullptr;
@@ -329,13 +328,14 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        std::vector<std::shared_ptr<rk::MethodDefinition>> overloads =
+        const auto overloads =
             methodCall->getIsStaticCall()
                 ? classDef->getAllStaticMethodOverloadsInHierarchy(methodCall->getMethodName())
                 : classDef->getAllInstanceMethodOverloadsInHierarchy(methodCall->getMethodName());
 
-        return chooseMethodOverload(classDef, overloads, methodCall->getArguments(),
-                                    methodCall->getGenericTypeArguments());
+        return resolveMethodCall(classDef, methodCall->getIsStaticCall() ? "" : receiverType, overloads,
+                                 inferArgumentParameterTypes(methodCall->getArguments()),
+                                 methodCall->getGenericTypeArguments()).result.selectedOverload;
     }
 
     bool TypeInferenceEngine::isOverloadedMethod(const std::shared_ptr<rk::ClassDefinition>& classDef,
@@ -357,20 +357,25 @@ namespace vm::compiler::types
                                        classDef->getAllInstanceMethodOverloadsInHierarchy(methodName).size() > 1;
     }
 
-    std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethodOverload(
-        const std::shared_ptr<rk::ClassDefinition>& classDef,
+    overload::MethodChoice TypeInferenceEngine::resolveMethodCall(
+        const std::shared_ptr<rk::ClassDefinition>& classDef, const std::string& receiverType,
         const std::vector<std::shared_ptr<rk::MethodDefinition>>& overloads,
-        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-        const std::vector<std::string>& typeArguments) const
+        const std::vector<value::ParameterType>& argumentTypes, const std::vector<std::string>& typeArguments) const
     {
-        if (overloads.empty())
-        {
-            return nullptr;
-        }
-        // MYT-608: the same type-parameter scope the compiler resolves with.
-        const auto typeParameters = overload::OverloadResolver::classTypeParameters(classDef);
-        const auto result = overload::OverloadResolver::resolveMethodOverload(
-            overloads, inferArgumentParameterTypes(arguments), typeArguments, *environment, &typeParameters);
-        return result.isAmbiguous ? nullptr : result.selectedOverload;
+        auto callSite = overload::OverloadResolver::callSite(
+            overloads, classDef, receiverType.empty() ? "" : withOwnTypeArguments(receiverType), *environment);
+        callSite.mayBeNull = typeParameterMayBeNull;
+        const auto resolve = [&](const std::vector<std::shared_ptr<rk::MethodDefinition>>& among) {
+            return overload::OverloadResolver::resolveMethodOverload(among, argumentTypes, typeArguments, *environment,
+                                                                     callSite);
+        };
+        const std::string caller = currentClassNode ? currentClassNode->getClassName() : "";
+        auto candidates = overload::AccessibleOverloads(*environment, caller)
+                              .forCall(overloads, classDef, [&](const auto& accessible) {
+                                  const auto result = resolve(accessible);
+                                  return result.hasViableCandidates && !result.nullArgument;
+                              });
+        auto result = resolve(candidates);
+        return {std::move(candidates), std::move(result)};
     }
 }

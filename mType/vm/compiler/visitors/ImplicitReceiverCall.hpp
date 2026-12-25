@@ -19,7 +19,7 @@ namespace vm::compiler::visitors
         // Compiles the arguments of `call`, a method of `receiverType`
         // ("Crate<Int>"), and stages its type arguments. Returns the name the
         // call instruction carries: the overload's ("Crate::put/T"), or the
-        // method's own when it has no parameters or is unknown.
+        // method's own when it is unknown.
         static std::string compileArguments(CompilerContext& ctx, overload::OverloadResolutionHelper& overloads,
                                             const std::string& receiverType, ast::MethodCallNode& call);
     };

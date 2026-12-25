@@ -2,9 +2,12 @@
 #include <cstddef>
 #include "../ast/nodes/classes/MethodNode.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
+#include "../environment/registry/SignatureUtils.hpp"
 #include <sstream>
 
 namespace vm {
+
+    using runtimeTypes::klass::SignatureUtils;
 
     MethodSignature MethodSignature::fromMethodDefinition(
         const runtimeTypes::klass::MethodDefinition* method)
@@ -24,7 +27,7 @@ namespace vm {
         {
             paramTypes.reserve(uParams.size());
             for (const auto& param : uParams) {
-                paramTypes.push_back(param.second ? param.second->toString() : "void");
+                paramTypes.push_back(SignatureUtils::signatureType(param.second ? param.second->toString() : "void"));
             }
         }
         else
@@ -32,7 +35,7 @@ namespace vm {
             const auto& params = method->getParameters();
             for (const auto& [pname, ptype] : params) {
                 if (pname == "this") continue;
-                paramTypes.push_back(ptype.toString());
+                paramTypes.push_back(SignatureUtils::signatureType(ptype.toString()));
             }
         }
 

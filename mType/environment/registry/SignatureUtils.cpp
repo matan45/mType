@@ -25,6 +25,11 @@ namespace runtimeTypes::klass
         return types::TypeConversionUtils::getTypeDisplayName(paramType);
     }
 
+    std::string SignatureUtils::signatureType(const std::string& typeName)
+    {
+        return types::TypeConversionUtils::stripNullable(typeName);
+    }
+
     std::string SignatureUtils::generateTypeSignature(
         const std::vector<std::pair<std::string, value::ParameterType>>& parameters)
     {
@@ -36,7 +41,7 @@ namespace runtimeTypes::klass
         typeNames.reserve(parameters.size());
 
         for (const auto& [paramName, paramType] : parameters) {
-            typeNames.push_back(getTypeName(paramType));
+            typeNames.push_back(signatureType(getTypeName(paramType)));
         }
 
         return join(typeNames, ",");

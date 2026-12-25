@@ -2,8 +2,12 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
+#include "../../project/ProjectBuilder.hpp"
+#include "../../project/ProjectConfig.hpp"
+#include "../../project/ProjectConfigParser.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/utils/LambdaInterface.hpp"
@@ -46,6 +50,13 @@ namespace tests::testSuite
             "1.5float 2.5, null true\nfloat 1.5, string b, float 2.5\nfloat 1.5, string c, num 4, sup 9\n"
             "float 3.5, string own, num 4, float 4.5\nsquare 1.5, square s\n3000\n"};
 
+        const CallProject kOverrides{
+            "MYT-750 Overrides of library methods",
+            kProjects + "override-lib/OverrideLib.mtproj",
+            kProjects + "override-consumer/",
+            "Overrides.mtproj",
+            "leaf, A\nstring, string\nKeeper.f, Open.f\n3000\nan item, an int, a tag\n"};
+
         const CallProject kGenerics{
             "MYT-752 Type parameters of a library",
             kProjects + "generic-lib/GenericLib.mtproj",
@@ -60,11 +71,45 @@ namespace tests::testSuite
                 throw std::runtime_error("expected:\n" + project.expected + "got:\n" + output);
             }
         }
+
+        // MYT-750: the program is compiled with the library, and runs with the
+        // next version of it.
+        void checkChangedLibrary(ScriptInterpreter& interp)
+        {
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(kOverrides.library, kOverrides.consumerRoot, cleanup);
+            const auto config = project::ProjectConfigParser().parse(kOverrides.consumerRoot + kOverrides.consumer);
+            auto program = project::ProjectBuilder().compileToProgram(*config);
+            installLibrary(kProjects + "override-lib-v2/OverrideLib.mtproj", kOverrides.consumerRoot, cleanup);
+            interp.loadFromProgram(std::move(program), false);
+            interp.loadLibrariesWithDependencies({library.string()});
+            interp.runStaticInitializersForLoadedPrograms();
+
+            const std::string found(value::asStringView(interp.callStaticMethod("App", "boxed")));
+            if (found != "an item, moved, an int, moved, a tag, moved")
+            {
+                throw std::runtime_error("the methods should be found in the parent class, got: " + found);
+            }
+            std::string error;
+            try
+            {
+                interp.callStaticMethod("App", "gone");
+            }
+            catch (const std::exception& e)
+            {
+                error = e.what();
+            }
+            if (error.find("Instance method not found: gone") == std::string::npos)
+            {
+                throw std::runtime_error("a method with other types should not be called, got: " + error);
+            }
+        }
     }
 
     void LibraryTestSuite::setupFunctionCallTests()
     {
-        for (const CallProject& project : {kFunctions, kMethods, kGenerics})
+        addInterpreterCallbackTest("MYT-750 Library methods moved to a parent class", "", checkChangedLibrary);
+        for (const CallProject& project : {kFunctions, kMethods, kOverrides, kGenerics})
         {
             addInterpreterCallbackTest(project.name, "", [project](ScriptInterpreter& interp) {
                 RemoveOnExit cleanup;

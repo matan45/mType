@@ -78,11 +78,12 @@ namespace vm::compiler::types
             return {};
         }
 
-        ResolvedMethod findMethod(const ClassPtr& receiver, const std::string& name, bool isStatic, size_t argCount)
+        ResolvedMethod findMethod(const ClassPtr& receiver, const std::string& name, bool isStatic, size_t argCount,
+                                  const environment::Environment& environment)
         {
             if (!isStatic)
             {
-                auto lookup = receiver->findDeclaredMethodForCallName(name, argCount);
+                auto lookup = receiver->findDeclaredMethodForCallName(name, argCount, environment);
                 if (lookup.method && !lookup.method->isStatic())
                 {
                     return {lookup.method, lookup.definingClassName};
@@ -118,7 +119,7 @@ namespace vm::compiler::types
         {
             return nullptr;
         }
-        const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount);
+        const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount, *environment);
         // Also a method with a body: its class may be declared further down, so
         // that it has no function metadata yet. Such calls were not checked.
         // The synthesized `equals(Object)` answers false for null by design.
