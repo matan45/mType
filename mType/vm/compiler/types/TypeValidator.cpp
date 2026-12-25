@@ -182,6 +182,14 @@ namespace vm::compiler::types
             // Dog-typed. Array literals like `Shape[] s = [new A(), new B()]`
             // stay valid: they are retyped to the declared array type first
             // (retypeArrayLiteralForTarget, MYT-137 target-type-guided inference).
+            if (NullableSpelling::addsNullElements(varClassName, valueClassName))
+            {
+                throw errors::TypeException("Cannot assign '" +
+                                                ::types::TypeConversionUtils::stripNullable(valueClassName) + "' to '" +
+                                                ::types::TypeConversionUtils::stripNullable(varClassName) +
+                                                "': its elements may be null.",
+                                            location);
+            }
             throw errors::TypeException(
                 "Array covariance violation: cannot assign " +
                 ::types::TypeConversionUtils::arrayElementTypeName(valueClassName) + "[] to " +

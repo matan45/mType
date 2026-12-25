@@ -11,20 +11,22 @@ namespace ast
 namespace analysis
 {
     /**
-     * Detects local variables that are declared but never read, and emits
-     * one `MT-W2001` warning per occurrence (with two quick-fix
-     * suggestions: rename to `_name` or remove the declaration).
+     * Detects variables that are declared but never used, at the top level
+     * and in functions, methods, constructors, lambdas and field initializers
+     * (MYT-748), and emits one `MT-W2001` warning per declaration, with the
+     * fix to rename it to `_name`.
      *
-     * This is a **conservative** v1 analyzer:
-     *   - Function/lambda parameters are NOT tracked.
-     *   - For-each / catch / for(let i = 0; …) loop variables are NOT tracked.
-     *   - When the walker encounters an AST node it doesn't know how to
-     *     traverse, it marks every declaration currently in scope as used
-     *     and stops emitting warnings for that scope. This guarantees we
-     *     never produce a false positive — at the cost of false negatives
-     *     in code paths that use rare constructs.
-     *   - Underscore-prefixed names (`_foo`) are treated as a manual
-     *     "intentionally unused" signal and skipped.
+     * Not reported:
+     *   - parameters, and the names of a for-each, a catch and a match arm:
+     *     the construct asks for a name;
+     *   - names that start with `_`, the mark for "unused on purpose";
+     *   - the top-level variables of a file that only declares: it is there to
+     *     be imported;
+     *   - `x = 1;` without a type, which may store into an imported variable.
+     *
+     * A store after the declaration counts as a use: the rename would leave
+     * it without its variable. A node kind AstChildren does not know counts
+     * as a use of everything in scope.
      *
      * The analyzer is invoked once per program from
      * `ScriptInterpreter::executeScriptAST` (CLI path) and from
@@ -37,7 +39,7 @@ namespace analysis
     {
     public:
         // Walks `program` once and returns one Diagnostic per detected
-        // unused local. Does not mutate the AST.
+        // unused variable. Does not mutate the AST.
         static std::vector<diagnostics::Diagnostic> analyze(ast::ASTNode* program);
     };
 }

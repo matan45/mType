@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include "JitCompiler_EmitHelpers_Internal.hpp"
 #include "JitCompiler_Joins.hpp"
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
@@ -109,6 +110,21 @@ namespace vm::jit
             }
         }
 
+        // The local takes the argument's reference, so that the function ends
+        // the object's life when it stores something else there. The local is
+        // empty: emitMemoryInit ran before.
+        void emitMoveArgument(Compiler& cc, const Gp& argument, const Gp& localsBase, size_t offset)
+        {
+            Gp word = cc.new_gp64();
+            for (size_t at = 0; at < sizeof(value::Value); at += sizeof(int64_t))
+            {
+                cc.mov(word, qword_ptr(argument, static_cast<int32_t>(at)));
+                cc.mov(qword_ptr(localsBase, static_cast<int32_t>(offset + at)), word);
+            }
+            const auto& layout = detail::getInlineShapeLayout();
+            cc.mov(byte_ptr(argument, static_cast<int32_t>(layout.tagOffset)), static_cast<int32_t>(layout.voidTag));
+        }
+
         void emitArgumentUnboxing(Compiler& cc, Gp ctxPtr, Gp localsBase,
                                    const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
                                    bool usesBoxedTypes, size_t localStride,
@@ -135,13 +151,7 @@ namespace vm::jit
 
                 if (isBoxedSlotType(paramType))
                 {
-                    Gp destAddr = cc.new_gp64();
-                    cc.lea(destAddr, Mem(localsBase, static_cast<int32_t>(i * localStride)));
-                    InvokeNode* inv;
-                    cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_value_copy),
-                              FuncSignature::build<void, value::Value*, const value::Value*>());
-                    inv->set_arg(0, destAddr);
-                    inv->set_arg(1, argAddr);
+                    emitMoveArgument(cc, argAddr, localsBase, i * localStride);
                 }
                 else if (usesBoxedTypes)
                 {
@@ -211,6 +221,10 @@ namespace vm::jit
                 Mem boxedArea = cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8);
                 cc.lea(boxedBase, boxedArea);
                 extent.setBoxed(boxedArea, boxedBase);
+            }
+            else
+            {
+                extent.setArguments(cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8));
             }
 
             Gp progPtr = cc.new_gp64("progPtr");

@@ -459,7 +459,10 @@ namespace vm::jit
     void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
-    asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType valType);
+    // The address of an operand as a Value: its slot, or the argument area of a
+    // frame without boxed slots, where `scratchIndex` tells the operands of one
+    // instruction apart (JitCompiler_CallArguments.cpp).
+    asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType type, size_t scratchIndex = 0);
 
     // MYT-163 Phase F-a inline-emission helpers.
     void emitInlineShapeGuard(JitEmissionState& s, int receiverStackIdx,
@@ -502,17 +505,24 @@ namespace vm::jit
                                               const void* expectedShape,
                                               asmjit::Label missLabel);
 
-    void emitBoxCallArgs(JitEmissionState& s, size_t argCount,
-                         size_t destStartSlot = 0);
-    void emitPopAndDestroyArgs(JitEmissionState& s, size_t argCount);
+    // The top `count` operands become the arguments of a call: Values in a row
+    // that ctx->callArgs points to. They leave the emitter's operand stack; the
+    // callee and JitCallArguments end their life.
+    void emitCallArguments(JitEmissionState& s, size_t count);
     // MYT-611: the receiver of a method call with `argCount` arguments is
     // held as a raw primitive (`x.toString()` on an int): it has no Value in
     // the boxed operand stack.
     bool receiverIsPrimitiveSlot(const JitEmissionState& s, size_t argCount);
-    // Copies that receiver into ctx->callArgs[0], boxing a primitive one.
-    void emitMarshalReceiver(JitEmissionState& s, size_t argCount);
 
     void emitLocalsWriteBack(JitEmissionState& s);
+
+    // The declared return type of the function a CALL or CALL_FAST names. Empty
+    // when this program does not know the function, one of the embedding
+    // program, a plugin or another loaded program: the result can be any Value.
+    std::string calledReturnType(const bytecode::BytecodeProgram& program,
+                                 const bytecode::BytecodeProgram::Instruction& instr);
+    // Whether a frame without boxed slots can take a result of this type.
+    bool isUnboxedResult(const std::string& returnType);
 
     // MYT-316: `selfFnName` lets the scan ask "would the inliner reject
     // self-recursive calls in this function?" Pass the function being

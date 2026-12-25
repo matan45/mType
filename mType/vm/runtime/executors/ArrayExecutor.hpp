@@ -76,6 +76,9 @@ namespace vm::runtime
             throwNotAnArray(arrayVal, "ARRAY_GET");
         }
 
+        // MYT-749: ARRAY_GET with an operand, the element type: the element must have been set.
+        void handleCheckedArrayGet(const bytecode::BytecodeProgram::Instruction& instr);
+
         inline void handleArraySet() {
             value::Value valueToSet = context.stackManager->pop();
             value::Value indexVal = context.stackManager->pop();

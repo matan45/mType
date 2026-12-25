@@ -2,6 +2,7 @@
 #include <utility>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -47,6 +48,7 @@ namespace vm::compiler::visitors
     {
         // A type parameter of the code being compiled can stand for a nullable type.
         const bool mayBeNull = parameter.nullable || typeParamInScopeMayBeNullable(ctx, parameter.type);
+        ElementRead::setTakesNull(value, mayBeNull);
         if (!mayBeNull && ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(

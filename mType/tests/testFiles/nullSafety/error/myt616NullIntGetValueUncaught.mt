@@ -5,6 +5,6 @@
 
 import * from "../../lib/primitives/Int.mt";
 
-Int[] xs = new Int[1];
-int v = xs[0].getValue();
+class Cell { public Int value; }
+int v = new Cell().value.getValue();
 print("should not reach: " + v);

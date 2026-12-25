@@ -1,7 +1,7 @@
 #include "ValueThisMutation.hpp"
 
 #include <unordered_map>
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -236,7 +236,7 @@ namespace vm::compiler::analysis
                 declareOnEntry(node);
                 note(node);
 
-                const bool known = AstChildren::forEach(node, [this](ast::ASTNode* child) { scan(child); });
+                const bool known = ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { scan(child); });
                 if (!known)
                 {
                     facts.assignsThis = true;

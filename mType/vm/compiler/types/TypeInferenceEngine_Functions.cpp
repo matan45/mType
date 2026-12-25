@@ -268,6 +268,7 @@ namespace vm::compiler::types
             // `"ab".length()` is the box's method, as the call is emitted.
             receiverType = boxOfPrimitive(inferExpressionType(objectNode));
         }
+        receiverType = receiverByBound(receiverType, methodCall->getMethodName(), methodCall->getArgumentCount());
         receiverType = ObjectMethodFallback::receiverTypeOf(*environment, receiverType, methodCall->getMethodName(),
                                                             methodCall->getArgumentCount());
         return ObjectEqualsFallback::receiverTypeOf(*environment, *this, receiverType, methodCall->getMethodName(),

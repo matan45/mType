@@ -151,6 +151,8 @@ private:
     std::optional<analysis::FieldHit> enclosingFieldHit(const std::string& name) const;
     // The scope's class when a scope is given, else the line-based finder.
     const ast::nodes::classes::ClassNode* enclosingClassNode() const;
+    // The name of the class the code stands in, "" outside of one.
+    std::string enclosingClassName() const;
 
     // The class and callable enclosing the cursor: the scope's exactly when a
     // scope is given (either may be null), else the line-based finders, the

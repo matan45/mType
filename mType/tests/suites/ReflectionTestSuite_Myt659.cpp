@@ -148,7 +148,7 @@ namespace tests::testSuite
                 const std::string name = std::string(forwarder.className) + "::" + forwarder.method;
                 auto classDef = env->findClass(forwarder.className);
                 check(classDef != nullptr, name + ": no class " + forwarder.className);
-                const auto declared = classDef->findInstanceMethodForCallNameCached(forwarder.method, forwarder.arity);
+                const auto declared = classDef->findInstanceMethodForCallNameCached(forwarder.method, forwarder.arity, *env);
                 check(declared.method != nullptr,
                       name + "/" + std::to_string(forwarder.arity) + " is not declared (lib/reflect/Class.mt)");
                 check(declared.definingClassName == forwarder.className, name + " is inherited, not declared");
@@ -219,7 +219,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-659 invoke Wrong Arity", errorPath + "myt659InvokeWrongArity.mt",
                         TestType::ERROR_EXPECTED, "Method 'invoke' expects 2 parameter(s) but got 1");
         addTestFromFile("MYT-659 invoke Int Argument Array", errorPath + "myt659InvokeIntArgs.mt",
-                        TestType::ERROR_EXPECTED, "Method 'invoke' parameter 2 expects Object[] but got int");
+                        TestType::ERROR_EXPECTED, "Method 'invoke' parameter 2 expects Object?[] but got int");
         addTestFromFile("MYT-659 invoke Nullable Receiver", errorPath + "myt659InvokeNullableReceiver.mt",
                         TestType::ERROR_EXPECTED, "Cannot call method 'invoke' on nullable receiver");
     }

@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include "CompilerContext.hpp"
+#include "ConcatSegments.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
@@ -36,7 +37,7 @@ namespace vm::compiler::visitors
         value::Value compileInstanceOf(ast::InstanceOfExpression* node);
 
     private:
-        void compileBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull, const std::string& type);
+        void compileBranch(ast::ASTNode* branch, const std::string& type, bool isStatement);
 
         CompilerContext& ctx;
         LiteralCompiler& literalCompiler;
@@ -65,6 +66,8 @@ namespace vm::compiler::visitors
                                   value::ValueType compiled, value::ValueType otherCompiled,
                                   token::TokenType op);
 
+        void compileSegment(const ConcatSegment& segment);
+        void emitConcatenation(const std::vector<ConcatSegment>& segments, ast::ASTNode* node);
         // Flattens PLUS chains into a single STRING_BUILD when any operand is a string.
         bool tryEmitStringBuild(ast::BinaryOpNode* node);
         void flattenStringConcat(ast::ASTNode* node, std::vector<ast::ASTNode*>& segments);

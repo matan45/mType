@@ -341,7 +341,7 @@ namespace vm::compiler::validation
 
         // Not found as class or interface
         throw errors::TypeException(
-            "Class or interface '" + baseName + "' not found. Did you forget to import it?",
+            "Undefined type '" + baseName + "'. Did you forget to import it?",
             location
         );
     }

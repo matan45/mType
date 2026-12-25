@@ -13,25 +13,14 @@ namespace vm::jit
     void emitGenericBinop(JitEmissionState& s, uint64_t helperFn,
                           SlotType lType, SlotType rType)
     {
-        // MYT-211: this helper boxes operands via emitBoxOrCopy → cc.invoke,
-        // and ends with another cc.invoke to the helper itself. Flush so the
-        // box reads see the latest cached values.
+        // MYT-211: the operands are boxed from the stack memory. Flush so the
+        // reads see the latest cached values.
         flushAllHints(s);
         auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
 
-        Gp leftAddr = cc.new_gp64();
-        cc.lea(leftAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-        emitBoxOrCopy(s, leftAddr, s.stackDepth - 1, lType);
-
-        Gp rightAddr = cc.new_gp64();
-        cc.lea(rightAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
-                              + static_cast<int32_t>(valueSize)));
-        emitBoxOrCopy(s, rightAddr, s.stackDepth, rType);
-
-        Gp resultAddr = cc.new_gp64();
-        cc.lea(resultAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
-                                + static_cast<int32_t>(2 * valueSize)));
+        // The result replaces the left operand.
+        Gp leftAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, lType, 0);
+        Gp rightAddr = emitGetBoxedValueAddr(s, s.stackDepth, rType, 1);
 
         // MYT-609: the helper (jit_generic_*) returns a status; an error is
         // the interpreter's, left through the pending-exception exit.
@@ -41,7 +30,7 @@ namespace vm::jit
         cc.invoke(Out(inv), helperFn,
                   FuncSignature::build<int64_t, value::Value*, const value::Value*, const value::Value*,
                                        JitContext*, uint64_t>());
-        inv->set_arg(0, resultAddr);
+        inv->set_arg(0, leftAddr);
         inv->set_arg(1, leftAddr);
         inv->set_arg(2, rightAddr);
         inv->set_arg(3, s.ctxPtr);
@@ -49,6 +38,7 @@ namespace vm::jit
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);
+        if (isBoxedSlotType(rType)) emitValueDestroy(s, s.stackDepth);
 
         // MYT-254: when either operand is string-like or BOXED, the helper
         // (jit_generic_add) may return a STRING value via the string-concat
@@ -64,21 +54,13 @@ namespace vm::jit
 
         if (maybeStringConcat)
         {
-            Gp destAddr = cc.new_gp64();
-            cc.lea(destAddr, Mem(s.boxedBase,
-                                 static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
-            InvokeNode* cpInv;
-            cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                      FuncSignature::build<void, value::Value*, const value::Value*>());
-            cpInv->set_arg(0, destAddr);
-            cpInv->set_arg(1, resultAddr);
             s.slotTypes.push_back(SlotType::BOXED);
         }
         else
         {
             SlotType resType = (lType == SlotType::FLOAT || rType == SlotType::FLOAT)
                              ? SlotType::FLOAT : SlotType::INT;
-            emitUnbox(s, resultAddr, s.stackDepth - 1, resType);
+            emitUnbox(s, leftAddr, s.stackDepth - 1, resType);
             s.slotTypes.push_back(resType);
         }
     }

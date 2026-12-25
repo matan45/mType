@@ -1,52 +1,95 @@
 #include "NullFactKey.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
 
 namespace vm::compiler::types
 {
+    namespace
+    {
+        std::optional<std::string> memberKey(const std::optional<std::string>& object, const std::string& member)
+        {
+            return object ? std::make_optional(*object + "." + member) : std::nullopt;
+        }
+
+        std::optional<std::string> spell(ast::ASTNode* node, bool throughSafe)
+        {
+            if (auto* variable = dynamic_cast<ast::VariableNode*>(node))
+            {
+                const std::string& name = variable->getName();
+                const bool isPath = !name.empty() && name.find("::") == std::string::npos;
+                return isPath ? std::make_optional(name) : std::nullopt;
+            }
+            if (auto* member = dynamic_cast<ast::MemberAccessNode*>(node))
+            {
+                if (member->getIsStaticAccess() || (member->getIsSafe() && !throughSafe))
+                {
+                    return std::nullopt;
+                }
+                return memberKey(spell(member->getObject(), throughSafe), member->getMemberName());
+            }
+            if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
+            {
+                return NullFactKey::ofSuperField(superField->getMemberName());
+            }
+            return std::nullopt;
+        }
+    }
+
     std::optional<std::string> NullFactKey::of(ast::ASTNode* node)
     {
-        if (auto* variable = dynamic_cast<ast::VariableNode*>(node))
+        return spell(node, /*throughSafe=*/false);
+    }
+
+    std::optional<std::string> NullFactKey::throughSafe(ast::ASTNode* node)
+    {
+        return spell(node, /*throughSafe=*/true);
+    }
+
+    std::optional<std::string> NullFactKey::ofAssigned(ast::ASTNode* assignment)
+    {
+        if (auto* variable = dynamic_cast<ast::AssignmentNode*>(assignment))
         {
-            const std::string& name = variable->getName();
-            if (name.empty() || name.find("::") != std::string::npos)
-            {
-                return std::nullopt;
-            }
-            return name;
+            const bool isDeclaration = variable->getVariableType() != value::ValueType::VOID;
+            return isDeclaration ? std::nullopt : std::make_optional(variable->getVariableName());
         }
-        if (auto* member = dynamic_cast<ast::MemberAccessNode*>(node))
+        if (auto* member = dynamic_cast<ast::MemberAssignmentNode*>(assignment))
         {
-            if (member->getIsStaticAccess())
-            {
-                return std::nullopt;
-            }
-            return ofMember(member->getObject(), member->getMemberName(), member->getIsSafe());
+            return memberKey(throughSafe(member->getObject()), member->getMemberName());
         }
-        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
+        if (auto* superField = dynamic_cast<ast::SuperMemberAssignmentNode*>(assignment))
         {
             return ofSuperField(superField->getMemberName());
         }
         return std::nullopt;
     }
 
+    std::optional<std::string> NullFactKey::ofValue(ast::ASTNode* node)
+    {
+        const auto assigned = ofAssigned(node);
+        return assigned ? assigned : of(node);
+    }
+
+    std::string NullFactKey::rootName(const std::string& key)
+    {
+        return key.substr(0, key.find_first_of("#."));
+    }
+
+    bool NullFactKey::mayBeBelow(const std::string& key, const std::string& assigned)
+    {
+        const auto withoutThis = [](const std::string& path) {
+            return path.starts_with("this.") ? path.substr(5) : path;
+        };
+        const std::string read = withoutThis(key);
+        const std::string stored = withoutThis(assigned);
+        return read == stored || read.starts_with(stored + ".");
+    }
+
     std::string NullFactKey::ofSuperField(const std::string& member)
     {
         return "super." + member;
-    }
-
-    std::optional<std::string> NullFactKey::ofMember(ast::ASTNode* object, const std::string& member, bool safe)
-    {
-        if (safe)
-        {
-            return std::nullopt;
-        }
-        auto root = of(object);
-        if (!root)
-        {
-            return std::nullopt;
-        }
-        return *root + "." + member;
     }
 }

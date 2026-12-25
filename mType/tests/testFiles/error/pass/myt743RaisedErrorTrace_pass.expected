@@ -1,6 +1,6 @@
 Cannot call method 'bark' on null object
-  at mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt:11:68
-  at Kennel::first/Dog[]$static (mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt:13:56)
+  at mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt:11:80
+  at Kennel::first/Kennel$static (mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt:13:58)
   at open (mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt:22:13)
   at __script_main__ (mType/tests/testFiles/error/pass/myt743RaisedErrorTrace_pass.mt)
 

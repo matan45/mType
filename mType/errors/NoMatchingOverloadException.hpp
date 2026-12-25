@@ -15,11 +15,13 @@ namespace errors
         std::string methodName;
         std::vector<std::string> availableSignatures;
         std::vector<std::string> argumentTypes;
+        std::string reason;  // empty when the types say it
 
         static std::string formatMessage(
             const std::string& name,
             const std::vector<std::string>& available,
-            const std::vector<std::string>& argTypes)
+            const std::vector<std::string>& argTypes,
+            const std::string& reason)
         {
             std::string message = "no matching overload for call to '" + name + "' with arguments (";
 
@@ -28,7 +30,9 @@ namespace errors
                 if (i > 0) message += ", ";
                 message += argTypes[i];
             }
-            message += ").";
+            message += ")";
+            if (!reason.empty()) message += ": " + reason;
+            message += ".";
 
             // List available overloads
             if (!available.empty()) {
@@ -43,22 +47,44 @@ namespace errors
             return message;
         }
 
+        static std::string refusedNull(size_t position)
+        {
+            return "argument " + std::to_string(position + 1) + " may be null, and no overload takes null there";
+        }
+
     public:
         explicit NoMatchingOverloadException(
             const std::string& name,
             const std::vector<std::string>& available,
             const std::vector<std::string>& argTypes,
             const SourceLocation& loc = SourceLocation())
-            : TypeException(formatMessage(name, available, argTypes), loc),
+            : TypeException(formatMessage(name, available, argTypes, ""), loc),
               methodName(name),
               availableSignatures(available),
               argumentTypes(argTypes)
         {
         }
 
+        // MYT-750: the overloads fit, but for the null that the argument at the
+        // position `nullArgument` may be.
+        NoMatchingOverloadException(
+            const std::string& name,
+            const std::vector<std::string>& available,
+            const std::vector<std::string>& argTypes,
+            size_t nullArgument,
+            const SourceLocation& loc)
+            : TypeException(formatMessage(name, available, argTypes, refusedNull(nullArgument)), loc),
+              methodName(name),
+              availableSignatures(available),
+              argumentTypes(argTypes),
+              reason(refusedNull(nullArgument))
+        {
+        }
+
         // Getters for additional context
         const std::string& getMethodName() const { return methodName; }
         const std::vector<std::string>& getAvailableSignatures() const { return availableSignatures; }
+        const std::string& getReason() const { return reason; }
         const std::vector<std::string>& getArgumentTypes() const { return argumentTypes; }
     };
 }

@@ -252,6 +252,13 @@ namespace vm::jit
         return storePending(ctx, [&] { throwNullPointerAt(ctx, ip, message); });
     }
 
+    int64_t jit_raise_unset_element(JitContext* ctx, uint64_t ip, int64_t index)
+    {
+        const auto& read = ctx->program->getInstructions()[static_cast<size_t>(ip)];
+        return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::unsetElement(
+            index, ctx->program->getConstantPool().getString(read.inlineOperands[0])));
+    }
+
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message)
     {
         return storePending(ctx, [&] {

@@ -11,6 +11,6 @@ namespace vm::runtime
     // concatenation in the same loop read misaligned operands.
     value::Value VmToStringInvoker::callToString(const value::Value& receiver) const
     {
-        return vm.callMethodFromJit(receiver, "toString", std::vector<value::Value>{});
+        return vm.callMethodFromJit(receiver, "toString", {});
     }
 }

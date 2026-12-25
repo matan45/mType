@@ -405,6 +405,11 @@ const ast::nodes::classes::ClassNode* ReceiverTypeResolver::enclosingClassNode()
     return documentAst_ ? findEnclosingClass(*documentAst_, cursorLine_, cursorCol_) : nullptr;
 }
 
+std::string ReceiverTypeResolver::enclosingClassName() const {
+    const auto* cls = enclosingMembers().cls;
+    return cls ? cls->getClassName() : "";
+}
+
 const ReceiverTypeResolver::EnclosingMembers& ReceiverTypeResolver::enclosingMembers() const {
     if (enclosingMembers_) return *enclosingMembers_;
     EnclosingMembers members;

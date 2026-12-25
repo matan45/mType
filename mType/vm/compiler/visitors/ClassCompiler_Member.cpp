@@ -5,6 +5,7 @@
 #include "../overload/StaticMemberOwner.hpp"
 #include "ArrayOperand.hpp"
 #include "CompoundRead.hpp"
+#include "ElementRead.hpp"
 #include "ElementTarget.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
@@ -65,8 +66,15 @@ namespace vm::compiler::visitors
             {
                 FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
             }
+            // Safe navigation (obj?.field) permits a nullable receiver and
+            // short-circuits to null.
+            if (!node->getIsSafe())
+            {
+                requireNonNullFieldReceiver(node->getObject(), "access", memberName, node->getLocation());
+            }
             if (isLength)
             {
+                ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
                 node->getObject()->accept(ctx.visitor);
                 // MYT-374: arr?.length short-circuits to null on a null array
                 // instead of dereferencing it in ARRAY_LENGTH.
@@ -102,21 +110,8 @@ namespace vm::compiler::visitors
             {
                 // Regular instance field access: object.fieldName
                 ast::ASTNode* receiverNode = node->getObject();
-                bool nonNullReceiver = isReceiverNonNullable(receiverNode);
                 bool safe = node->getIsSafe();
-
-                // Safe navigation (obj?.field) permits a nullable receiver and
-                // short-circuits to null; only a plain '.' on a nullable
-                // receiver is a hard error.
-                if (!nonNullReceiver && !safe)
-                {
-                    throw errors::TypeException(
-                        "Cannot access field '" + memberName + "' on nullable receiver. "
-                        "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                        node->getLocation()
-                    );
-                }
-
+                ElementRead::setTakesNull(receiverNode, safe);
                 receiverNode->accept(ctx.visitor);
 
                 // MYT-374: desugar obj?.field to a DUP + JUMP_IF_NULL short-circuit.
@@ -171,7 +166,14 @@ namespace vm::compiler::visitors
     {
         const std::string memberName = node->getMemberName();
         const bool safe = node->getIsSafe();
+        ElementRead::setTakesNull(node->getObject(), safe);
         FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
+        // Safe navigation (obj?.field = value) permits a nullable receiver
+        // and skips the write (yielding null) when it is null.
+        if (!safe)
+        {
+            requireNonNullFieldReceiver(node->getObject(), "assign", memberName, node->getLocation());
+        }
 
         // array[index].field = value — one instruction, ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular
@@ -184,17 +186,6 @@ namespace vm::compiler::visitors
 
         // Regular member assignment: object.field = value
         ast::ASTNode* receiverNode = node->getObject();
-        // Safe navigation (obj?.field = value) permits a nullable receiver
-        // and skips the write (yielding null) when it is null.
-        if (!isReceiverNonNullable(receiverNode) && !safe)
-        {
-            throw errors::TypeException(
-                "Cannot assign field '" + memberName + "' on nullable receiver. "
-                "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                node->getLocation()
-            );
-        }
-
         ValueFieldWriteBack writeBack(ctx);
         const bool isValueObject = writeBack.applies(receiverNode);
         const bool valueFirst = isValueObject && writeBack.mayChangeState(node->getValue());
@@ -260,7 +251,7 @@ namespace vm::compiler::visitors
         {
             writeBack.emit(receiverNode, memberName, emitValue, node);
         }
-        invalidateMemberFacts(receiverNode, memberName, false);
+        noteMemberStore(node);
     }
 
     // `array[index].field = value` (ARRAY_SET_FIELD).
@@ -303,11 +294,13 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
             safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
+        // MYT-749: a null receiver skips the value and what it assigns.
+        const types::NullFlowState skipped = ctx.nullNarrowing.state();
 
         const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
         compileFieldValue(receiverType, memberName, node->getValue());
         FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-        invalidateMemberFacts(receiverNode, memberName, safe);
+        noteMemberStore(node);
 
         FieldAccessEmitter fields(ctx);
         fields.emit(bytecode::OpCode::SET_FIELD, memberName, fields.receiverType(receiverNode), node);
@@ -322,22 +315,25 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
             ctx.emitter.patchJump(safeEndJump);
+            ctx.nullNarrowing.join(skipped);
         }
     }
 
     // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
-    void ClassCompiler::invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe)
+    void ClassCompiler::noteMemberStore(ast::MemberAssignmentNode* node)
     {
-        if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
+        if (auto key = types::NullFactKey::ofAssigned(node))
         {
-            ctx.nullNarrowing.invalidate(*key);
+            ctx.nullNarrowing.store(*key, ctx.typeInference.isKnownNonNull(node->getValue()));
         }
     }
 
     void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,
                                           ast::ASTNode* value)
     {
-        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).valueContext(receiverType, fieldName, value));
+        const FieldStoreCheck store(ctx);
+        ElementRead::setTakesNull(value, store.takesNull(receiverType, fieldName));
+        ExpectedTypeScope scope(ctx, store.valueContext(receiverType, fieldName, value));
         value->accept(ctx.visitor);
     }
 
@@ -350,6 +346,13 @@ namespace vm::compiler::visitors
         else if (types::GetClassIntrinsic::isGetClassCall(*node))
         {
             compileGetClassCall(node);
+        }
+        else if (node->getIsSafe())
+        {
+            // MYT-749: a null receiver skips the arguments and what they assign.
+            const types::NullFlowState skipped = ctx.nullNarrowing.state();
+            compileInstanceCallWithWriteBack(node);
+            ctx.nullNarrowing.join(skipped);
         }
         else
         {

@@ -1254,6 +1254,11 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED, message);
         }
 
+        // === MYT-750: a private method is not inherited ===
+        addOutputVerificationTest("MYT-750 privateMethodIsNotOverridden", passPath + "privateMethodIsNotOverridden.mt");
+        addMtcRoundTripTest("MYT-750 privateMethodIsNotOverridden (.mtc)",
+                            passPath + "privateMethodIsNotOverridden.mt");
+
         // === A store to a field of a value object keeps what its value changed ===
         addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
         addMtcRoundTripTest("Value Field Store Order (.mtc)", passPath + "valueFieldStoreOrder.mt");
@@ -1284,8 +1289,8 @@ namespace tests::testSuite
         // === A slot of type Int, Float, Bool or String holds the object ===
         addOutputVerificationTest("Primitives Stored As Objects", passPath + "boxedSlots.mt");
         addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
-        addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
-        addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        addTestFromFile("MYT-748 Int And Bool Fields Without The Import", errorPath + "boxFieldWithoutImport.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Int'. Did you forget to import it?");
         addOutputVerificationTest("Print Of A Null Int Float And Bool", passPath + "printNullBoxes.mt");
         addMtcRoundTripTest("Print Of A Null Int Float And Bool (.mtc)", passPath + "printNullBoxes.mt");
         // === ++, -- and - take an Int or a Float ===
@@ -1332,5 +1337,17 @@ namespace tests::testSuite
             addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+
+        // === MYT-748: every name in a type exists ===
+        for (const std::string fixture : {"undefinedFieldType", "undefinedStaticFieldType", "undefinedFieldArrayType",
+                                          "undefinedFieldTypeArgument", "undefinedParentTypeArgument",
+                                          "undefinedConstructorParameter", "undefinedCastType", "undefinedArrayCreation",
+                                          "undefinedStaticHead"})
+        {
+            addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        }
+        addOutputVerificationTest("MYT-748 Field Types Declared Later", passPath + "fieldTypeDeclaredLater.mt");
+        addMtcRoundTripTest("MYT-748 Field Types Declared Later (.mtc)", passPath + "fieldTypeDeclaredLater.mt");
     }
 }

@@ -5,6 +5,7 @@
 #include <vector>
 #include "ArrayOperand.hpp"
 #include "BoxUnboxing.hpp"
+#include "ElementRead.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
@@ -59,7 +60,7 @@ namespace vm::compiler::visitors
         }
         if (auto* element = dynamic_cast<ast::IndexAccessNode*>(operand))
         {
-            compileElement(element, [this] { emit(OpCode::ARRAY_GET); }, [this] { emit(OpCode::ARRAY_SET); });
+            compileElement(element, [&] { ElementRead::emit(ctx, element, node); }, [this] { emit(OpCode::ARRAY_SET); });
             return;
         }
         if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(operand))

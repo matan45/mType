@@ -22,16 +22,14 @@ namespace ast::nodes::classes
 namespace vm::compiler::validation
 {
     /**
-     * MYT-731: checks the type arguments of every type a file writes against
-     * the number and the bounds of the type parameters they are given to:
+     * Checks every type a file writes: each name in it has to be a class, an
+     * interface, a built-in type or a type parameter in scope (MYT-748), and
+     * the type arguments have to fit the number and the bounds of the type
+     * parameters they are given to (MYT-731):
      * extends and implements clauses, bounds, member, parameter, return and
      * local types, `new`, casts, `isClassOf`, catch, for-each, lambda
      * parameters and the type arguments of calls (their own arguments; whether
      * `f<Pear>` fits the bound of f is MYT-43).
-     *
-     * A bound itself must name known types: a misspelled one was satisfied by
-     * every type argument. So must the type of `isClassOf` and of a match
-     * pattern (MYT-748): the test was just false.
      *
      * MYT-744: a generic parent needs its type arguments, and a static member
      * cannot use the type parameters of its class: there is no object that
@@ -46,15 +44,15 @@ namespace vm::compiler::validation
 
         using ReportUnknown = std::function<void(const std::string& name, const ast::SourceLocation&)>;
 
-        // Without `reportUnknown`, unknown names are not reported (the
-        // language server finds those of every type itself).
+        // Without `reportUnknown`, unknown names are not reported (the language
+        // server finds them itself, with the place of each name).
         TypeUseBoundsPass(const environment::Environment& environment, Report report,
                           ReportUnknown reportUnknown = {});
 
         void run(ast::ASTNode* root);
 
         // Runs over `root` and every file it imports, once each, and throws a
-        // TypeException for the first violation.
+        // TypeException for the first violation or unknown name.
         static void requireBounds(const environment::Environment& environment, ast::ASTNode* root);
 
     private:
@@ -86,9 +84,7 @@ namespace vm::compiler::validation
 
         void enterParameters(const std::vector<ast::GenericTypeParameter>& parameters,
                              const ast::SourceLocation& location);
-        // `check` for a type nothing else looks up: also reports a name that
-        // is not known.
-        void checkKnown(const std::string& type, const ast::SourceLocation& location);
+        void requireKnownNames(const std::string& type, const ast::SourceLocation& location);
         void check(const std::string& type, const ast::SourceLocation& location);
         void check(const ast::GenericType* type, const ast::SourceLocation& location);
         void checkAll(const std::vector<std::string>& types, const ast::SourceLocation& location);

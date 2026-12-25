@@ -12,8 +12,8 @@ namespace vm::jit
     using OpCode = bytecode::OpCode;
 
     // Iterator-protocol emitters. Each opcode routes to a runtime helper that
-    // calls vm->callMethodFromJit with a fixed method name. The receiver is
-    // marshalled into ctx->callArgs[0] before each call.
+    // calls vm->callMethodFromJit with a fixed method name. The helper takes the
+    // receiver out of its operand slot and puts the result there.
     //
     // Peek vs pop semantics:
     //   GET_ITERATOR   pops receiver, pushes iterator. Net: replace receiver.
@@ -23,40 +23,11 @@ namespace vm::jit
     //                  change is 0.
     // A failed method leaves no result; the code stops there (MYT-738).
 
-    static void emitCopyReceiverToCallArgs(JitEmissionState& s, int receiverStackIdx)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        Gp destAddr = cc.new_gp64();
-        cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-        Gp srcAddr = cc.new_gp64();
-        cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(receiverStackIdx * valueSize)));
-        InvokeNode* cpInv;
-        cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                  FuncSignature::build<void, value::Value*, const value::Value*>());
-        cpInv->set_arg(0, destAddr);
-        cpInv->set_arg(1, srcAddr);
-    }
-
-    static void emitDestroyCallArg0(JitEmissionState& s)
-    {
-        auto& cc = s.cc;
-        Gp addr = cc.new_gp64();
-        cc.lea(addr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_value_destroy),
-                  FuncSignature::build<void, value::Value*>());
-        inv->set_arg(0, addr);
-    }
-
     bool emitGetIteratorOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
 
-        int receiverIdx = s.stackDepth - 1;
-        emitCopyReceiverToCallArgs(s, receiverIdx);
-        emitValueDestroy(s, receiverIdx);
         popType(s);
         s.stackDepth--;
 
@@ -74,7 +45,6 @@ namespace vm::jit
         inv->set_arg(2, ip);
         inv->set_arg(3, onlyOverridden);
 
-        emitDestroyCallArg0(s);
         emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);
@@ -87,9 +57,6 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
 
-        int receiverIdx = s.stackDepth - 1;
-        emitCopyReceiverToCallArgs(s, receiverIdx);
-        emitValueDestroy(s, receiverIdx);
         popType(s);
         s.stackDepth--;
 
@@ -100,7 +67,6 @@ namespace vm::jit
                   FuncSignature::build<void, value::Value*, JitContext*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
-        emitDestroyCallArg0(s);
         emitPendingExceptionExit(s);
 
         // Unbox the bool into stackBase so JUMP_IF_FALSE / JUMP_IF_TRUE can
@@ -128,9 +94,6 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
 
-        int receiverIdx = s.stackDepth - 1;
-        emitCopyReceiverToCallArgs(s, receiverIdx);
-        emitValueDestroy(s, receiverIdx);
         popType(s);
         s.stackDepth--;
 
@@ -142,7 +105,6 @@ namespace vm::jit
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
 
-        emitDestroyCallArg0(s);
         emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);

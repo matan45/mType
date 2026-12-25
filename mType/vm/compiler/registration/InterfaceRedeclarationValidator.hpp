@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 #include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/BoundSignature.hpp"

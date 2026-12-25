@@ -5,7 +5,6 @@
 #include "../../../mType/environment/registry/InterfaceRegistry.hpp"
 #include "../../../mType/optimizer/passes/lombok/LombokBuilderCodegen.hpp"
 
-#include <cctype>
 #include <unordered_set>
 #include <utility>
 
@@ -13,11 +12,11 @@ namespace mtype::lsp {
 
 namespace {
 
-// Resolve without an import: compiler builtins, plus the wrapper classes
-// the MYT-440 spec excludes even though lib/primitives declares them.
+// The names the compiler knows without an import (GenericBoundChecker). Int,
+// Float, Bool and String are classes of lib/primitives (MYT-748).
 bool isBuiltinTypeName(const std::string& name) {
     static const std::unordered_set<std::string> kBuiltins = {
-        "Object", "Promise", "Array", "Int", "Float", "Bool", "String"
+        "Object", "Promise", "Array", "int", "float", "bool", "string", "object", "void"
     };
     return kBuiltins.count(name) > 0;
 }
@@ -30,8 +29,6 @@ KnownTypeNames::KnownTypeNames(std::shared_ptr<environment::Environment> env,
     : env_(std::move(env)), imports_(imports), document_(document) {}
 
 bool KnownTypeNames::isKnown(const std::string& name) const {
-    if (name.size() <= 1) return true;
-    if (!std::isupper(static_cast<unsigned char>(name.front()))) return true;
     if (isDeclaredOrImported(name)) return true;
 
     static const std::string kSuffix =

@@ -638,6 +638,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericType.cpp",
       "mType/ast/GenericTypeParameter.cpp",
       "mType/ast/nodes/**/*.cpp",
+      "mType/ast/utils/AstChildren.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
       "mType/ast/utils/InterfaceShape.cpp",
 
@@ -679,19 +680,23 @@ project "mtype-language-server-lib"
 
       -- MYT-731: the bound check, shared with the compiler. AST and
       -- Environment only, no code generation.
-      "mType/vm/compiler/analysis/AstChildren.cpp",
       "mType/vm/compiler/types/SupertypeProjector.cpp",
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
 
       -- MYT-744: the choice of an overload, and the type of a conditional
       -- expression, shared the same way.
+      "mType/vm/compiler/overload/AccessibleOverloads.cpp",
       "mType/vm/compiler/overload/OverloadResolver.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Arrays.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_CallSite.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
       "mType/vm/compiler/types/TypeParameterSpelling.cpp",
       "mType/vm/compiler/types/ConditionalType.cpp",
+      "mType/vm/compiler/types/NullAssignmentScan.cpp",
+      "mType/vm/compiler/types/NullConditionFacts.cpp",
       "mType/vm/compiler/types/NullFactKey.cpp",
+      "mType/vm/compiler/types/NullFlowState.cpp",
       "mType/vm/compiler/types/NullNarrowingTracker.cpp",
       "mType/vm/compiler/types/NullableSpelling.cpp",
       "mType/vm/compiler/types/TypeValidator.cpp",
@@ -725,7 +730,9 @@ project "mtype-language-server-lib"
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
+      "mType/environment/registry/InterfaceCallSignature.cpp",
       "mType/environment/registry/OverrideSignature.cpp",
+      "mType/environment/registry/CalledMethod.cpp",
       "mType/environment/registry/TypeDeclarationClash.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",

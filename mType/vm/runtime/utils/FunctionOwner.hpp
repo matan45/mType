@@ -6,8 +6,8 @@
 
 namespace vm::runtime::utils
 {
-    // MYT-719: the program a called function belongs to. metadata is nullptr
-    // when no loaded program defines it.
+    // MYT-719: the program a called script function belongs to. metadata is
+    // nullptr when no loaded program defines it, also for a native.
     struct FunctionOwner
     {
         const bytecode::BytecodeProgram* program = nullptr;

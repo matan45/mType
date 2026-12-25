@@ -449,6 +449,13 @@ namespace parser
                    previous == TokenType::RIGHT_SHIFT;
         }
 
+        // An array suffix, whatever it follows: the `[]` of `Int?[]`.
+        bool isEmptyBracketsAt(const TokenStream& stream, size_t offset)
+        {
+            return stream.peekAhead(offset).type == TokenType::LBRACKET &&
+                   stream.peekAhead(offset + 1).type == TokenType::RBRACKET;
+        }
+
         // The `[` at `offset` is the `[]` of an array type argument.
         bool isArraySuffixAt(const TokenStream& stream, size_t offset, TokenType previous)
         {
@@ -570,7 +577,7 @@ namespace parser
                          (previous == TokenType::IDENTIFIER || previous == TokenType::GREATER ||
                           previous == TokenType::RBRACKET || isPrimitiveTypeKeyword(previous)))
                 {
-                    // `Int?`: keep `previous` as the type it follows.
+                    // `Int?`, `Int?[]`: keep `previous` as the type it follows.
                     continue;
                 }
                 else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
@@ -617,10 +624,15 @@ namespace parser
                 previous = TokenType::GREATER;
                 unambiguous = true;
             }
-            while (stream.peekAhead(offset).type == TokenType::LBRACKET &&
-                   isArraySuffixAt(stream, offset, previous))
+            while (true)
             {
-                offset += 2;
+                // MYT-749: the `?` of `Int?[]` too.
+                const size_t bracket = stream.peekAhead(offset).type == TokenType::QUESTION ? offset + 1 : offset;
+                if (stream.peekAhead(bracket).type != TokenType::LBRACKET || !isArraySuffixAt(stream, bracket, previous))
+                {
+                    break;
+                }
+                offset = bracket + 2;
                 previous = TokenType::RBRACKET;
                 unambiguous = true;
             }
@@ -1360,8 +1372,14 @@ namespace parser
         // MYT-600: array type arguments (`f<Num[]>`, `f<int[][]>`). A pending
         // '>' from a split `>>` closes the list first, so in `f<Bx<Bx<Num>>[]>`
         // the `[]` belongs to the outer `Bx`.
-        while (tokenStream.checkInGenericList(TokenType::LBRACKET))
+        while (tokenStream.checkInGenericList(TokenType::LBRACKET) ||
+               (tokenStream.checkInGenericList(TokenType::QUESTION) && isEmptyBracketsAt(tokenStream, 1)))
         {
+            if (tokenStream.check(TokenType::QUESTION))
+            {
+                tokenStream.advance();
+                typeArg += "?";
+            }
             ParserUtils::appendArraySuffix(tokenStream, typeArg);
         }
 

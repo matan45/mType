@@ -3,6 +3,7 @@
 // make the mistake visible; a typed slot still rejects it.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/json/Json.mt";
+import * from "../../lib/primitives/Int.mt";
 
 class Done {
     public int n;

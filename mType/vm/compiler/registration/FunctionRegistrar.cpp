@@ -254,13 +254,7 @@ namespace vm::compiler::registration
         // See validateThrowAnnotations() method
 
         // Generate mangled name for overload resolution
-        std::string typeSignature = runtimeTypes::klass::SignatureUtils::generateTypeSignature(params);
-        std::string mangledName;
-        if (typeSignature.empty()) {
-            mangledName = funcName;  // No parameters - use plain name
-        } else {
-            mangledName = funcName + "/" + typeSignature;  // With parameters - add signature
-        }
+        const std::string mangledName = runtimeTypes::klass::SignatureUtils::buildFunctionName(funcName, params);
 
         // Create FunctionDefinition for FunctionRegistry
         // For return class name, use returnTypeStr only if return type is OBJECT

@@ -648,11 +648,11 @@ namespace tests::testSuite
         addTestFromFile("Multi-Letter Undeclared Receiver Type Rejected",
                     errorPath + "typeParamMultiLetterUndeclaredReceiver.mt",
                     TestType::ERROR_EXPECTED,
-                    "Class or interface 'Widget' not found");
+                    "Undefined type 'Widget'");
         addTestFromFile("Method Type Param Scope Does Not Leak",
                     errorPath + "typeParamMethodScopeDoesNotLeak.mt",
                     TestType::ERROR_EXPECTED,
-                    "Class or interface 'Elem' not found");
+                    "Undefined type 'Elem'");
 
         // === MYT-565: capability probes for the collections/Stream design (spike) ===
         // Verdicts are recorded on MYT-565. "tripwire" fixtures pin TODAY's
@@ -967,11 +967,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-610 Three-Part Generic Static Call Names The Qualifier",
                         errorPath + "myt610ThreePartGenericStaticCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'A::b' not found");
+                        "Undefined type 'A::b'");
         addTestFromFile("MYT-610 Three-Part Static Call Names The Qualifier",
                         errorPath + "myt610ThreePartStaticCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'A::b' not found");
+                        "Undefined type 'A::b'");
 
         // === MYT-608: declared two-letter type parameters stay generic ===
         addOutputVerificationTest("MYT-608 Two-Letter Type Parameters Stay Generic",
@@ -1744,6 +1744,10 @@ namespace tests::testSuite
                         passPath + "myt752EqualsOfAnotherType.mt");
         addMtcRoundTripTest("MYT-752 Equals With An Argument Of Another Type (.mtc)",
                         passPath + "myt752EqualsOfAnotherType.mt");
+        addOutputVerificationTest("MYT-749 Type Arguments From Elements That May Be Null",
+                        passPath + "myt749InferFromNullableElements.mt");
+        addMtcRoundTripTest("MYT-749 Type Arguments From Elements That May Be Null (.mtc)",
+                        passPath + "myt749InferFromNullableElements.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
         addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",

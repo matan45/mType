@@ -53,6 +53,7 @@ namespace mtype::lsp::analysis
                   }, validator_.operandKinds())
                 : choice_.argumentType(expression);
             if (found) type = named(*found);
+            type.nullable = false;  // isDeclaredNullable answers that
         }
         known_.insert_or_assign(expression, type);
         return type;

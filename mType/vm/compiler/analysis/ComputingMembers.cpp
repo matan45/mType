@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <unordered_map>
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -75,7 +75,7 @@ namespace vm::compiler::analysis
                     return true;
                 }
                 bool computes = isAllowed(node);
-                const bool known = AstChildren::forEach(node, [&](ast::ASTNode* child) {
+                const bool known = ast::utils::AstChildren::forEach(node, [&](ast::ASTNode* child) {
                     computes = computes && onlyComputes(child);
                 });
                 return computes && known;

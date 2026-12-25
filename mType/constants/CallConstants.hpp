@@ -10,8 +10,8 @@ namespace constants {
         //
         // Chosen empirically: sizeof(value::Value) == 16 so the inline buffer
         // is 128 bytes per call frame. Raising this bloats stack per call.
-        // The JIT's JitContext::MAX_CALL_ARGS is independent and covers every
-        // JIT-compiled call by design (JIT bails out above its ceiling).
+        // Compiled code has no such limit: its arguments stay on its operand
+        // stack (JitContext::callArgs).
         constexpr size_t INLINE_ARGS_CAPACITY = 8;
 
         // MYT-630 (item 2): the native `hashCode(this)` compiles to inside a

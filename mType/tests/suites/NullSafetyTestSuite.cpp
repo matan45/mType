@@ -379,5 +379,25 @@ namespace tests::testSuite
         }
         addTestFromFile("Operator On The Literal null", errorPath + "nullableOperandNull.mt",
                         TestType::ERROR_EXPECTED, "cannot apply '+' to Point and null");
+
+        // === MYT-749: what is known about null follows the ways through the code ===
+        for (const std::string fixture : {"narrowAfterAssignInIf", "narrowBothBranches", "narrowElseReturns",
+                                          "narrowLoopExit", "narrowBreak", "narrowSwitch", "narrowMatch",
+                                          "narrowTryCatchFinally", "narrowFieldPath", "narrowAssignInCondition",
+                                          "narrowShadowed", "narrowHotLoop", "nullToTypeParameterConstructor"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+        }
+        addMtcRoundTripTest("Null Flow: narrowTryCatchFinally (.mtc)", passPath + "narrowTryCatchFinally.mt");
+        for (const std::string fixture : {"guardInNestedIf", "guardInElse", "guardInTry", "guardInCase",
+                                          "guardInMatchArm", "guardInForEach", "narrowLostInLoop",
+                                          "narrowLostInOneBranch", "narrowLostAfterCatch", "narrowLostBySafeStore",
+                                          "narrowMapGetMiss"})
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot access field 'v' on nullable receiver");
+        }
+        addTestFromFile("Null Flow Error: nullToBoundConstructor", errorPath + "nullToBoundConstructor.mt",
+                        TestType::ERROR_EXPECTED, "Cannot pass nullable value to non-nullable constructor parameter 1");
     }
 }

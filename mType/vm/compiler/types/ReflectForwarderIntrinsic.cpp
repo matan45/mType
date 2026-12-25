@@ -34,7 +34,7 @@ namespace vm::compiler::types
             }
             // The wrapper itself, declared by the class and final: no
             // subclass can override what the native would skip.
-            const auto declared = classDef->findInstanceMethodForCallNameCached(callName, argCount);
+            const auto declared = classDef->findInstanceMethodForCallNameCached(callName, argCount, env);
             if (!declared.method || declared.definingClassName != forwarder.className ||
                 !declared.method->isFinal() || !declared.method->getGenericTypeParameters().empty())
             {

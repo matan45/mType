@@ -1,8 +1,8 @@
 0: Cannot access field 'x' on null object
 1: Cannot set field 'x' on null object
 2: Cannot access field 'x' on null object
-3: Cannot call method 'getX' on null object
-4: Cannot call method 'setX' on null object
+3: Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+4: Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
 5: Cannot access field 'x' on null object
 6: Cannot set field 'x' on null object
 7: Cannot access field 'next' on null object

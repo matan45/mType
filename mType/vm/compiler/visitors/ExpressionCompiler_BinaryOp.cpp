@@ -12,6 +12,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
@@ -40,12 +41,6 @@ namespace vm::compiler::visitors
         value::ValueType typeOrNull(ast::ASTNode* operand, value::ValueType type)
         {
             return dynamic_cast<ast::NullNode*>(operand) ? value::ValueType::NULL_TYPE : type;
-        }
-
-        bool isEmptyText(ast::ASTNode* node)
-        {
-            const auto* text = dynamic_cast<ast::StringNode*>(node);
-            return text && text->getValue().empty();
         }
     }
 
@@ -117,6 +112,12 @@ namespace vm::compiler::visitors
             typeOrNull(node->getLeft(), leftType), leftClassName,
             typeOrNull(node->getRight(), rightType), rightClassName, op, node->getLocation());
 
+        const bool takesNull = types::OperatorTable::isEquality(op) ||
+            (op == token::TokenType::PLUS &&
+             (leftType == value::ValueType::STRING || rightType == value::ValueType::STRING));
+        ElementRead::setTakesNull(node->getLeft(), takesNull);
+        ElementRead::setTakesNull(node->getRight(), takesNull);
+
         compileLeftOperand(node->getLeft());
         convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
         node->getRight()->accept(ctx.visitor);
@@ -167,12 +168,15 @@ namespace vm::compiler::visitors
         const auto skipRight = op == token::TokenType::AND
             ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
         size_t jumpOffset = ctx.emitter.emitJump(skipRight, node);
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 rightNarrowingFacts);
-            node->getRight()->accept(ctx.visitor);
-            ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
-        }
+        // MYT-749: the result comes from the left operand alone or from both.
+        const types::NullFlowState afterLeft = ctx.nullNarrowing.state();
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeTrue(leftFacts) : ctx.nullNarrowing.assumeFalse(leftFacts);
+        node->getRight()->accept(ctx.visitor);
+        ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
+        const types::NullFlowState afterRight = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.setState(afterLeft);
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeFalse(leftFacts) : ctx.nullNarrowing.assumeTrue(leftFacts);
+        ctx.nullNarrowing.join(afterRight);
 
         ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};
@@ -272,40 +276,60 @@ namespace vm::compiler::visitors
         }
 
         // Flatten the concatenation chain
-        std::vector<ast::ASTNode*> segments;
-        flattenStringConcat(node, segments);
+        std::vector<ast::ASTNode*> operands;
+        flattenStringConcat(node, operands);
+        auto segments = joinLiterals(operands);
 
-        // Only use STRING_BUILD for 3+ segments (2 segments is just one ADD)
-        if (segments.size() < 3)
+        // Two operands are just one ADD
+        if (operands.size() < 3 && segments.size() == operands.size())
         {
             return false;
         }
-        // It only makes the chain a text. An interpolated string that starts
-        // with a hole has one (`$"{a}{b}"`).
-        if (isEmptyText(segments.front()))
+        // An empty text only makes the chain a text. An interpolated string
+        // that starts with a hole has one (`$"{a}{b}"`).
+        if (segments.size() > 1 && segments.front().text && segments.front().text->empty())
         {
             segments.erase(segments.begin());
         }
-        const bool isOneAdd = segments.size() == 2 &&
-            (ctx.typeInference.inferExpressionType(segments[0]) == value::ValueType::STRING ||
-             ctx.typeInference.inferExpressionType(segments[1]) == value::ValueType::STRING);
+        emitConcatenation(segments, node);
+        return true;
+    }
+
+    void ExpressionCompiler::emitConcatenation(const std::vector<ConcatSegment>& segments, ast::ASTNode* node)
+    {
+        const auto isText = [&](const ConcatSegment& segment) {
+            return segment.text || ctx.typeInference.inferExpressionType(segment.node) == value::ValueType::STRING;
+        };
+        const bool isOneAdd = segments.size() == 2 && (isText(segments[0]) || isText(segments[1]));
 
         // Compile each segment and push onto stack. None is an operation the
         // kept inferences are for, so they end here.
         TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
-        for (auto* seg : segments)
+        for (const auto& segment : segments)
         {
-            seg->accept(ctx.visitor);
+            compileSegment(segment);
         }
+        if (segments.size() == 1 && segments[0].text) return;
         if (isOneAdd)
         {
             ctx.emitter.emitWithLocation(bytecode::OpCode::ADD, node);
-            return true;
+            return;
         }
 
         // Emit STRING_BUILD with segment count
         ctx.emitter.emitWithLocation(bytecode::OpCode::STRING_BUILD,
                                      static_cast<uint64_t>(segments.size()), node);
-        return true;
+    }
+
+    void ExpressionCompiler::compileSegment(const ConcatSegment& segment)
+    {
+        if (!segment.text)
+        {
+            ElementRead::setTakesNull(segment.node, true);  // null is the text "null"
+            segment.node->accept(ctx.visitor);
+            return;
+        }
+        const size_t index = ctx.program.getConstantPool().addString(*segment.text);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_STRING, static_cast<uint64_t>(index), segment.node);
     }
 }

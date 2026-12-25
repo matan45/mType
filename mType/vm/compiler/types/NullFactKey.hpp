@@ -20,9 +20,22 @@ namespace vm::compiler::types
     {
     public:
         static std::optional<std::string> of(ast::ASTNode* node);
-        // The key of `object.member`, e.g. a member assignment's target.
-        static std::optional<std::string> ofMember(ast::ASTNode* object, const std::string& member, bool safe);
+        // MYT-749: the same with `?.` read as `.`: when `a?.b` is not null,
+        // or is stored to, it is `a.b`.
+        static std::optional<std::string> throughSafe(ast::ASTNode* node);
         // The key of `super.member`.
         static std::string ofSuperField(const std::string& member);
+
+        // MYT-749: the key an assignment to an existing variable or a field
+        // stores to; a typed declaration is a new variable.
+        static std::optional<std::string> ofAssigned(ast::ASTNode* assignment);
+        // The key that holds the value of `node`: `x` also for `(x = f())`.
+        static std::optional<std::string> ofValue(ast::ASTNode* node);
+
+        // The variable a key starts at: `x` for `x#4.f`.
+        static std::string rootName(const std::string& key);
+        // Whether an assignment to `assigned` can change what `key` holds;
+        // `f` may be `this.f`.
+        static bool mayBeBelow(const std::string& key, const std::string& assigned);
     };
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <exception>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -19,7 +20,8 @@ namespace vm::compiler::overload
      * `new` used to take the first that accepted them, super/this checked
      * nothing, and the VM chose again by value tags: `new C(new B())` ran
      * C(A) when C(A) came first. The instruction now names the choice
-     * (appendSignature).
+     * (appendSignature). A constructor that may not be called where the code
+     * stands counts only when no other one accepts the arguments (MYT-750).
      */
     class ConstructorSelector
     {
@@ -57,11 +59,26 @@ namespace vm::compiler::overload
         visitors::CompilerContext& ctx;
         visitors::ParameterValidator& validator;
 
-        std::vector<const Constructor*> accepting(const std::vector<const Constructor*>& candidates,
-                                                  const std::string& className, const Arguments& arguments,
-                                                  const Bindings& bindings,
+        // The constructors `select` ranks; none when the class has none of that arity.
+        std::vector<const Constructor*> usableFor(const runtimeTypes::klass::ClassDefinition& classDef,
+                                                  const Arguments& arguments, const Bindings& bindings,
                                                   const TypeParameterNames& typeParameters,
                                                   const ast::SourceLocation& location) const;
+        // Those of them that accept the arguments. `mismatch` is why the last one did not.
+        std::vector<const Constructor*> accepting(const std::vector<const Constructor*>& candidates,
+                                                  const Arguments& arguments, const Bindings& bindings,
+                                                  const TypeParameterNames& typeParameters,
+                                                  const ast::SourceLocation& location,
+                                                  std::exception_ptr& mismatch) const;
+        // The error for arguments that none of the constructors accepts.
+        [[noreturn]] void refuse(const std::vector<const Constructor*>& constructors, const std::string& className,
+                                 const Arguments& arguments, const Bindings& bindings,
+                                 const TypeParameterNames& typeParameters, const ast::SourceLocation& location,
+                                 const std::exception_ptr& mismatch) const;
+        // The one of several usable constructors to run.
+        const Constructor* choose(const std::string& className, const std::vector<const Constructor*>& usable,
+                                  const Arguments& arguments, const Bindings& bindings,
+                                  const TypeParameterNames& typeParameters, const ast::SourceLocation& location) const;
         // The best of them, several when they tie; none when a lambda fits none.
         std::vector<Ranked> bestOf(const std::vector<const Constructor*>& usable, const Arguments& arguments,
                                    const Bindings& bindings, const TypeParameterNames& typeParameters) const;

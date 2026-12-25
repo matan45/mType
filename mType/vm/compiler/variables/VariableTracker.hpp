@@ -24,6 +24,7 @@ namespace vm::compiler::variables
             bool isMutated = false;   // MYT-215: assignment after initial declaration
             bool isFinal = false;     // MYT-247: declared with `final` modifier
             bool isInferred = false;  // MYT-609: declared by its first assignment, without a type
+            size_t declaration = 0;   // MYT-749: tells it from another variable of that name; a capture has its variable's
         };
 
         VariableTracker();
@@ -37,6 +38,11 @@ namespace vm::compiler::variables
 
         // Variable declaration
         void declareLocal(const std::string& name, value::ValueType type, const std::string& className = "", bool isNullable = false, bool isFinal = false);
+        // MYT-749: a lambda's own slot for a variable of the enclosing body: the
+        // same declaration, so what is known about it holds in the lambda.
+        void declareCapture(const LocalVariable& captured);
+        // The variable `name` means now, or nullptr.
+        const LocalVariable* findLocalByName(const std::string& name) const;
         // MYT-631: gives back the slot of a compiler temporary as soon as it
         // is done with, so the next one reuses it. Only the most recently
         // declared local can go; returns whether it did.
@@ -93,5 +99,6 @@ namespace vm::compiler::variables
         std::vector<LocalVariable> locals;
         size_t nextLocalSlot;
         int currentScopeDepth;
+        size_t nextDeclaration = 0;
     };
 }

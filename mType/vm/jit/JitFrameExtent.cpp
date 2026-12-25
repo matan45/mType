@@ -38,6 +38,18 @@ namespace vm::jit
         boxed = {area, base, 0};
     }
 
+    void JitFrameExtent::setArguments(const Mem& area)
+    {
+        arguments = area;
+        hasArguments = true;
+    }
+
+    Mem JitFrameExtent::argument(size_t index)
+    {
+        argumentSlots = std::max(argumentSlots, index + 1);
+        return arguments.clone_adjusted(static_cast<int64_t>(index * sizeof(value::Value)));
+    }
+
     void JitFrameExtent::loadLocalCount(Compiler& cc, const Gp& reg)
     {
         loadLater(cc, reg, localCounts);
@@ -62,6 +74,11 @@ namespace vm::jit
         resize(cc, locals, localCount * localStride);
         resize(cc, operands, operandCount * sizeof(int64_t));
         resize(cc, boxed, operandCount * sizeof(value::Value));
+        if (hasArguments)
+        {
+            const size_t bytes = std::max<size_t>(argumentSlots, 1) * sizeof(value::Value);
+            cc.set_stack_size(arguments, static_cast<uint32_t>(bytes));
+        }
         return staysInside(cc);
     }
 

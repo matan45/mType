@@ -51,14 +51,25 @@ namespace vm::compiler::registration
         }
     }
 
+    // MYT-750: a private method is not inherited, so it is neither overridden
+    // nor in the way of an overload.
+    OverrideMatcher::Methods OverrideMatcher::inheritedFrom(const ClassDefPtr& owner, const std::string& name)
+    {
+        Methods methods = owner->getAllInstanceMethodOverloads(name);
+        std::erase_if(methods, [](const auto& method) {
+            return !method || !runtimeTypes::klass::OverrideSignature::isInherited(*method);
+        });
+        return methods;
+    }
+
     std::optional<OverrideMatcher::Inherited> OverrideMatcher::findOverridden(const MethodDefPtr& childMethod) const
     {
         for (const auto& [owner, bindings] : ancestors)
         {
-            for (const auto& method : owner->getAllInstanceMethodOverloads(childMethod->getName()))
+            for (const auto& method : inheritedFrom(owner, childMethod->getName()))
             {
                 Inherited inherited{method, owner, bindings};
-                if (method && overrides(childMethod, inherited)) return inherited;
+                if (overrides(childMethod, inherited)) return inherited;
             }
         }
         return std::nullopt;
@@ -68,9 +79,9 @@ namespace vm::compiler::registration
     {
         for (const auto& [owner, bindings] : ancestors)
         {
-            for (const auto& method : owner->getAllInstanceMethodOverloads(childMethod->getName()))
+            for (const auto& method : inheritedFrom(owner, childMethod->getName()))
             {
-                if (!method || method->getParameters().size() != childMethod->getParameters().size()) continue;
+                if (method->getParameters().size() != childMethod->getParameters().size()) continue;
                 Inherited inherited{method, owner, bindings};
                 if (!overriddenByAny(inherited)) return inherited;
             }

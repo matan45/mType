@@ -1,18 +1,14 @@
 #include "IntegrationTestSuite.hpp"
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
 #include <asmjit/x86.h>
 #include "../testFramework/SmallStackThread.hpp"
 #include "../testFramework/TempProjects.hpp"
-#include "../../environment/Environment.hpp"
-#include "../../environment/registry/NativeRegistry.hpp"
+#include "../testFramework/WatchedObjects.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/jit/JitCodeCache.hpp"
 #include "../../vm/jit/JitCompiler.hpp"
@@ -288,22 +284,6 @@ namespace tests::testSuite
 
         // === The arguments of a compiled call ===
 
-        using Watched = std::vector<std::weak_ptr<runtimeTypes::klass::ObjectInstance>>;
-
-        value::Value watch(void* userData, environment::NativeContext&, std::span<const value::Value> arguments)
-        {
-            static_cast<Watched*>(userData)->push_back(value::asObject(arguments[0]));
-            return std::monostate{};
-        }
-
-        value::Value countAlive(void* userData, environment::NativeContext&, std::span<const value::Value>)
-        {
-            int64_t alive = 0;
-            for (const auto& object : *static_cast<Watched*>(userData)) alive += object.expired() ? 0 : 1;
-            static_cast<Watched*>(userData)->clear();
-            return value::Value(alive);
-        }
-
         // `run...` counts the arguments that outlive their call.
         const std::string kSinkSource =
             "import * from \"exceptions/Exception.mt\";\n"
@@ -331,10 +311,7 @@ namespace tests::testSuite
         // after the call.
         void checkArgumentsAreReleased(ScriptInterpreter& interp)
         {
-            Watched watched;
-            const auto natives = interp.getEnvironment()->getNativeRegistry();
-            natives->registerNativeFunction("__native__h_watch", {&watched, watch});
-            natives->registerNativeFunction("__native__h_alive", {&watched, countAlive});
+            const WatchedObjects watched(interp);
             TempProjects projects("releasedargs");
             loadWithLibraries(interp, projects.program(kSinkSource), {});
             setThresholds(interp);

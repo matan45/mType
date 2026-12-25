@@ -33,4 +33,4 @@ print(new Shelf<Int>().add(new Int(7)));
 // shelf, no shelf, place 2
 // of one, of none, of 2
 // keep one, keep none, keep int
-// int 7
+// one

@@ -8,6 +8,7 @@
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include "NumericWidening.hpp"
@@ -27,13 +28,14 @@ namespace vm::compiler::visitors
         const bool isReassignment = target.isVariable();
         const std::string existingClassName = isReassignment ? target.className : "";
 
-        validateClassOrInterfaceType(node);
+        validateNotRawGeneric(node);
 
         // PHASE 3: reassignment type validation runs AFTER value compilation so the
         // generic-function return-type cache is populated.
 
         if (value)
         {
+            ElementRead::setTakesNull(value, targetTakesNull(*node, target));
             bool autoBoxed = compileAssignedValue(node, value, isReassignment, existingClassName);
 
             if (isReassignment)
@@ -130,27 +132,46 @@ namespace vm::compiler::visitors
         return false;
     }
 
-    // The declared type of what `name = value` stores to: a static field
-    // (`C::f`), the local or global resolveAssignmentTarget found, else a
-    // field of the current class. "" if unknown.
+    // The declared type of what `name = value` stores to: the local or global
+    // resolveAssignmentTarget found, else a field. "" if unknown.
     std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
                                                           const std::string& existingClassName) const
     {
-        const std::string& name = node->getVariableName();
-        const size_t scope = name.rfind("::");
-        if (scope != std::string::npos)
-        {
-            return FieldStoreCheck(ctx).fieldTypeName(name.substr(0, scope), name.substr(scope + 2));
-        }
         if (isReassignment)
         {
             return existingClassName;
         }
+        const auto [className, fieldName] = assignedField(node->getVariableName());
+        return FieldStoreCheck(ctx).fieldTypeName(className, fieldName);
+    }
+
+    // The class and the name of the field `name = value` stores to: a static
+    // one (`C::f`) or one of the current class. Empty when it is no field.
+    std::pair<std::string, std::string> StatementCompiler::assignedField(const std::string& name) const
+    {
+        if (const size_t scope = name.rfind("::"); scope != std::string::npos)
+        {
+            return {name.substr(0, scope), name.substr(scope + 2)};
+        }
         if (ctx.currentClassNode && findAssignableField(name))
         {
-            return FieldStoreCheck(ctx).fieldTypeName(ctx.currentClassNode->getClassName(), name);
+            return {ctx.currentClassNode->getClassName(), name};
         }
-        return "";
+        return {};
+    }
+
+    bool StatementCompiler::targetTakesNull(const ast::AssignmentNode& node, const AssignmentTarget& target) const
+    {
+        if (node.getVariableType() != value::ValueType::VOID)
+        {
+            return node.isNullableType();
+        }
+        if (target.isVariable())
+        {
+            return target.nullable;
+        }
+        const auto [className, fieldName] = assignedField(node.getVariableName());
+        return FieldStoreCheck(ctx).takesNull(className, fieldName);
     }
 
     void StatementCompiler::validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed)

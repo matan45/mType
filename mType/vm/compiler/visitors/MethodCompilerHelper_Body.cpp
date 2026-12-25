@@ -10,31 +10,12 @@
 #include "../registration/FunctionRegistrar.hpp"
 #include "../registration/TypeParameterFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
-#include "../types/TypeNameValidator.hpp"
 
 namespace vm::compiler::visitors
 {
     MethodCompilerHelper::MethodParameters MethodCompilerHelper::collectMethodParameters(ast::MethodNode* node, bool isStatic)
     {
         MethodParameters result;
-
-        std::vector<std::string> validGenericParams;
-
-        if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
-        {
-            for (const auto& param : ctx.currentClassNode->getGenericParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
-
-        if (node->isGeneric())
-        {
-            for (const auto& param : node->getGenericTypeParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
 
         auto genericParams = node->getGenericParameters();
 
@@ -55,15 +36,6 @@ namespace vm::compiler::visitors
             paramTypeStr = ::types::TypeConversionUtils::stripNullable(paramTypeStr);
             result.paramTypes.push_back(paramTypeStr);
             result.paramNullable.push_back(paramIsNullable);
-
-            if (!vm::compiler::types::isValidTypeName(paramTypeStr, validGenericParams, *ctx.env))
-            {
-                throw errors::TypeException(
-                    "Undefined type '" + paramTypeStr + "' in parameter '" + param.first + "'. " +
-                    "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                    node->getLocation()
-                );
-            }
         }
 
         auto genericReturnType = node->getGenericReturnType();
@@ -71,15 +43,6 @@ namespace vm::compiler::visitors
             result.returnTypeStr = genericReturnType->toString();
         } else {
             result.returnTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(node->getReturnType());
-        }
-
-        if (!vm::compiler::types::isValidTypeName(result.returnTypeStr, validGenericParams, *ctx.env))
-        {
-            throw errors::TypeException(
-                "Undefined type '" + result.returnTypeStr + "' in return type. " +
-                "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                node->getLocation()
-            );
         }
 
         return result;

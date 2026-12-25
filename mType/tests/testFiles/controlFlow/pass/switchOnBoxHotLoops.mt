@@ -25,7 +25,7 @@ function pick(Int? value, Int boxed): int {
     return 0;
 }
 
-function loop(Int[] values, int rounds): int {
+function loop(Int?[] values, int rounds): int {
     int sum = 0;
     for (int n = 0; n < rounds; n++) {
         switch (values[n % 5]) {
@@ -55,7 +55,7 @@ function flags(Bool on, Bool off, Float half, int rounds): int {
 }
 
 // The element that is not set is null.
-Int[] values = new Int[5];
+Int?[] values = new Int?[5];
 values[0] = new Int(1);
 values[1] = new Int(2);
 values[2] = new Int(3);

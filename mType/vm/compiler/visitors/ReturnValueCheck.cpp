@@ -2,6 +2,7 @@
 #include <utility>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -36,6 +37,10 @@ namespace vm::compiler::visitors
     {
         requireNonNull(value, location);
         requirePromise(value, location);
+        if (types::TypeInferenceEngine::isEffectivelyNullLiteral(value))
+        {
+            return;  // `null` has no type of its own: an `int[]?` takes it too.
+        }
         const value::ValueType actual = ctx.typeInference.inferExpressionType(value);
         const value::ValueType expected = valueTypeOf(target.value);
         if (actual == value::ValueType::VOID || expected == value::ValueType::VOID)
@@ -63,6 +68,7 @@ namespace vm::compiler::visitors
         const bool takesNull = target.nullable ||
             (TypeConversionUtils::isGenericTypeParameter(target.declared) &&
              typeParamInScopeMayBeNullable(ctx, target.declared));
+        ElementRead::setTakesNull(value, takesNull);
         if (!takesNull && ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(

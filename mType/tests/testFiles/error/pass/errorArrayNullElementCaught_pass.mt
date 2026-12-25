@@ -1,5 +1,5 @@
-// Test: calling a method on a null array element throws a runtime
-// NullPointerException that is catchable as Exception. The loop
+// Test: calling a method on an array element that was never set throws a
+// runtime NullPointerException that is catchable as Exception. The loop
 // accumulates a count of non-null hits and a count of caught nulls.
 import * from "../../lib/exceptions/Exception.mt";
 
@@ -12,9 +12,7 @@ class Person {
 function main(): void {
     Person[] people = new Person[4];
     people[0] = new Person("Alice");
-    people[1] = null;
     people[2] = new Person("Bob");
-    people[3] = null;
     int hits = 0;
     int nulls = 0;
     for (int i = 0; i < people.length; i++) {

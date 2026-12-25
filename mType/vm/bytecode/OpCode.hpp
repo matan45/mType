@@ -212,7 +212,7 @@ namespace vm::bytecode
         // === Array Operations (85-94) ===
         NEW_ARRAY,          // Create new array (operand: size on stack)
         NEW_ARRAY_MULTI,    // Create multi-dimensional array
-        ARRAY_GET,          // Get array element at index
+        ARRAY_GET,          // Get array element at index (operand: element type, if it must have been set)
         ARRAY_SET,          // Set array element at index
         ARRAY_LENGTH,       // Get array length
         ARRAY_LITERAL,      // Create array from literal values (operand: count)

@@ -74,18 +74,7 @@ namespace vm::jit
         ctx->vm->pushCallFrame(std::move(frame));
         ctx->vm->incrementJitNativeDepth();
 
-        JitContext nestedCtx{};
-        nestedCtx.args = ctx->callArgs;
-        nestedCtx.argCount = argCount;
-        nestedCtx.hasReturnValue = false;
-        nestedCtx.program = ctx->program;
-        nestedCtx.stackManager = ctx->stackManager;
-        nestedCtx.environment = ctx->environment;
-        nestedCtx.vm = ctx->vm;
-        nestedCtx.jitCodeCache = ctx->jitCodeCache;
-        nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingFunction = frameName;
-
+        JitContext nestedCtx = JitContext::calledFrom(*ctx, ctx->program, frameName, argCount);
         runCompiled(jitFn, nestedCtx);
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();
@@ -96,7 +85,7 @@ namespace vm::jit
             return true;
         }
 
-        ctx->returnValue = nestedCtx.returnValue;
+        ctx->returnValue = std::move(nestedCtx.returnValue);
         ctx->hasReturnValue = nestedCtx.hasReturnValue;
         return true;
     }
@@ -143,7 +132,7 @@ namespace vm::jit
         auto owner = vm::runtime::utils::findFunctionOwner(
             funcName, ctx->program, jitProgramIndexOf(ctx, ctx->program), ctx->vm->getLoadedPrograms());
         if (!owner.metadata)
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         return owner;
     }
 
@@ -162,7 +151,7 @@ namespace vm::jit
             return;
         }
         ctx->returnValue = ctx->vm->callFunctionFromJit(
-            funcName, owner, std::span<const value::Value>(ctx->callArgs, argCount));
+            funcName, owner, std::span<value::Value>(ctx->callArgs, argCount));
         ctx->hasReturnValue = true;
     }
 
@@ -191,7 +180,7 @@ namespace vm::jit
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {
@@ -278,7 +267,7 @@ namespace vm::jit
                     }
                     ctx->returnValue = ctx->vm->callFunctionFromJit(
                         funcName, {cached->cachedProgram, cached->cachedProgramIndex, cached->cachedFuncMetadata},
-                        std::span<const value::Value>(ctx->callArgs, argCount));
+                        std::span<value::Value>(ctx->callArgs, argCount));
                     ctx->hasReturnValue = true;
                     return;
                 }
@@ -350,12 +339,12 @@ namespace vm::jit
             {
                 ctx->returnValue = ctx->vm->callFunctionFromJit(
                     funcName, owner,
-                    std::span<const value::Value>(ctx->callArgs, argCount));
+                    std::span<value::Value>(ctx->callArgs, argCount));
                 ctx->hasReturnValue = true;
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {
@@ -413,7 +402,7 @@ namespace vm::jit
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {

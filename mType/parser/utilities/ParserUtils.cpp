@@ -227,8 +227,7 @@ namespace parser
                                  stream.location());
         }
         stream.advance();
-        // The elements of an array are not null-checked, so `Apple?[]` is `Apple[]`.
-        if (nullable == NullableArguments::Keep && stream.current().type != TokenType::LBRACKET)
+        if (nullable == NullableArguments::Keep)
         {
             result += "?";
         }
@@ -239,7 +238,8 @@ namespace parser
         using namespace token;
         using namespace errors;
 
-        if (!endsWithType(result))
+        // `Apple?[]` holds elements that may be null (MYT-749).
+        if (!endsWithType(result) && !result.ends_with('?'))
         {
             throw ParseException("Expected a type name before '[]' in generic type arguments",
                                  stream.location());

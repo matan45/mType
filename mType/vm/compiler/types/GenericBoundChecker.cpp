@@ -60,8 +60,8 @@ namespace vm::compiler::types
 
     std::optional<std::string> GenericBoundChecker::unknownName(const std::string& type, const Scope& scope) const
     {
-        static const std::unordered_set<std::string> builtIn{"Object", "Promise", "Array", "int",
-                                                             "float",  "bool",    "string"};
+        static const std::unordered_set<std::string> builtIn{"Object", "Promise", "Array",  "int",   "float",
+                                                             "bool",   "string",  "object", "void"};
         for (const auto& name : TypeConversionUtils::typeIdentifiers(type))
         {
             if (scope.count(name) == 0 && builtIn.count(name) == 0 && !parametersOf(name))

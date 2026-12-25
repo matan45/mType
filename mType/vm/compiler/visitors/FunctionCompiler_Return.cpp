@@ -149,6 +149,7 @@ namespace vm::compiler::visitors
         // Fallback to ReturnNode when the value's location is missing/invalid.
         const bool hasPlace = returnValue && returnValue->getLocation().getLine() > 0;
         exits.leave(control::TryExit::RETURN, hasPlace ? returnValue : node);
+        ctx.nullNarrowing.leave();
         return std::monostate{};
     }
 

@@ -1,0 +1,9 @@
+<Project Name="Overrides" Version="1.0.0">
+  <Source>
+    <Include>src/Overrides.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="OverrideLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

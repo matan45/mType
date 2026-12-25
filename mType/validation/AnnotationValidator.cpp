@@ -1,42 +1,17 @@
 #include "AnnotationValidator.hpp"
 #include <cstddef>
 #include "AnnotationUsageValidator.hpp"
+#include "../analysis/OverrideClaimCheck.hpp"
 #include "../errors/InheritanceException.hpp"
 #include "../errors/TypeException.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
-#include "../environment/registry/OverrideSignature.hpp"
-#include "../types/TypeConversionUtils.hpp"
 #include <sstream>
 #include <unordered_set>
 #include <vector>
 
 namespace validation
 {
-    namespace
-    {
-        // Whether an interface of the clause (`implements` or `extends`), or
-        // one above it, declares the method. An interface's overloads differ
-        // in their parameter count (MYT-581).
-        bool isDeclaredByInterface(const std::vector<std::string>& clause, const std::string& methodName,
-                                   size_t parameterCount, const Environment& environment)
-        {
-            std::unordered_set<std::string> seen;
-            std::vector<std::string> pending = clause;
-            while (!pending.empty())
-            {
-                const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(pending.back());
-                pending.pop_back();
-                const auto declaring = environment.findInterface(name);
-                if (!declaring || !seen.insert(name).second) continue;
-                if (declaring->findMethod(methodName, parameterCount)) return true;
-                const auto& above = declaring->getExtendedInterfaces();
-                pending.insert(pending.end(), above.begin(), above.end());
-            }
-            return false;
-        }
-    }
-
     void AnnotationValidator::validateClassAnnotations(
         std::shared_ptr<ClassDefinition> classDefinition,
         std::shared_ptr<Environment> environment)
@@ -232,45 +207,11 @@ namespace validation
             return;
         }
 
-        bool foundMatchingMethod =
-            runtimeTypes::klass::OverrideSignature::findOverridden(*method, *containingClass) != nullptr;
-
-        if (!foundMatchingMethod)
+        if (const auto error = ::analysis::OverrideClaimCheck::ofMethod(
+                *environment, ::analysis::AbstractMethodCheck::linkedChain(containingClass), *method, location))
         {
-            // Without the implicit `this`.
-            size_t parameterCount = method->getParameters().size();
-            if (!method->isStatic() && parameterCount > 0)
-            {
-                parameterCount--;
-            }
-            foundMatchingMethod = isDeclaredByInterface(containingClass->getImplementedInterfaces(),
-                                                        method->getName(), parameterCount, *environment);
+            throw *error;
         }
-
-        if (!foundMatchingMethod)
-        {
-            std::string errorMsg = generateOverrideErrorMessage(
-                method->getName(),
-                containingClass->getName()
-            );
-            throw InheritanceException(errorMsg, location);
-        }
-    }
-
-    std::string AnnotationValidator::generateOverrideErrorMessage(
-        const std::string& methodName,
-        const std::string& className)
-    {
-        std::ostringstream oss;
-        oss << "Method '" << methodName << "' in class '" << className
-            << "' is marked with @Override but does not override any method from a parent class or interface.\n\n"
-            << "Possible causes:\n"
-            << "  - The method name may be misspelled\n"
-            << "  - The parameter types may not match the parent method\n"
-            << "  - The parent class does not have this method\n"
-            << "  - The class does not implement an interface with this method\n\n"
-            << "Please verify the method signature matches exactly with the parent method or interface.";
-        return oss.str();
     }
 
     void AnnotationValidator::validateInterfaceAnnotations(
@@ -333,24 +274,18 @@ namespace validation
 
     // MYT-651: an interface method marked @Override redeclares a method of an
     // interface it extends, directly or not: the same name and parameter
-    // count (MYT-581: an interface's overloads differ in count). The parents
-    // are registered before the interface (InterfaceRegistrar).
+    // types. The parents are registered before the interface (InterfaceRegistrar).
     void AnnotationValidator::validateInterfaceOverride(
         const MethodSignature& signature,
         const InterfaceDefinition& interfaceDefinition,
         const std::shared_ptr<Environment>& environment,
         const SourceLocation& location)
     {
-        if (isDeclaredByInterface(interfaceDefinition.getExtendedInterfaces(), signature.name,
-                                  signature.parameters.size(), *environment))
+        if (const auto error =
+                ::analysis::OverrideClaimCheck::ofSignature(*environment, interfaceDefinition, signature, location))
         {
-            return;
+            throw *error;
         }
-        std::ostringstream oss;
-        oss << "Method '" << signature.name << "' in interface '" << interfaceDefinition.getName()
-            << "' is marked with @Override but no interface it extends declares '" << signature.name
-            << "' with " << signature.parameters.size() << " parameter(s).";
-        throw InheritanceException(oss.str(), location);
     }
 
     void AnnotationValidator::checkNoDuplicateAnnotations(

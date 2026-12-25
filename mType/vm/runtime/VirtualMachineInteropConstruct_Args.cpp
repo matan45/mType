@@ -20,13 +20,14 @@ namespace vm::runtime
     value::Value VirtualMachine::invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
                                                const std::vector<value::Value>& args)
     {
-        return invokeLambda(lambda, args.data(), args.size());
+        std::vector<value::Value> owned = args;
+        return invokeLambda(lambda, std::span<value::Value>(owned));
     }
 
     value::Value VirtualMachine::invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
-                                               const value::Value* args,
-                                               size_t argCount)
+                                               std::span<value::Value> args)
     {
+        const size_t argCount = args.size();
         // MYT-643: what to put back when the call ends (see NestedEntry).
         // MYT-636: that includes the caller's program; the lambda runs in
         // the program that created it.
@@ -61,7 +62,7 @@ namespace vm::runtime
 
             for (size_t i = 0; i < argCount; ++i)
             {
-                push(args[i]);
+                stackManager->push(std::move(args[i]));
             }
 
             const auto target = utils::resolveLambdaProgram(
@@ -107,7 +108,7 @@ namespace vm::runtime
             {
                 if (i < lambda->parameterNames.size() && !lambda->parameterNames[i].empty())
                 {
-                    newSharedFrame->setLocal(lambda->parameterNames[i], i, args[i]);
+                    newSharedFrame->setLocal(lambda->parameterNames[i], i, (*stackManager)[frameBase + i]);
                 }
             }
 

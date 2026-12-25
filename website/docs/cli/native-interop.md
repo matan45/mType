@@ -34,7 +34,7 @@ void registerBuiltins(NativeRegistry& registry) {
 }
 ```
 
-List a native that scripts call by name in `mType/environment/registry/builtin/BuiltinSignatures.hpp` with its parameters and return type. The compiler types a call from that table, so `strLength(s) + 1.5` converts the `int` to a `float` and `string t = strLength(s)` is a compile error, and the language server shows the same signature. The result of a native that is not listed has no type until it runs: assign it to a typed variable or cast it before you mix number types.
+List a native that scripts call by name in `mType/environment/registry/builtin/BuiltinSignatures.hpp` with its parameters and return type. The compiler types a call from that table, so `strLength(s) + 1.5` converts the `int` to a `float` and `string t = strLength(s)` is a compile error, and the language server shows the same signature. The result of a native that is not listed, such as one of a plugin or of your host program, has no type until it runs: assign it to a typed variable or cast it before you mix number types. Only the cast checks it: `int n = (int) __native__h_count()` fails when the native returns a text, `int n = __native__h_count()` keeps the text. The JIT compiles a function that calls such a native like any other.
 
 For functions that need direct access to the runtime (e.g. to allocate objects or schedule async work), pass a `NativeFunction` taking `(NativeContext, args)` directly:
 
@@ -68,7 +68,7 @@ The runtime exposes two natives:
 | Function | Purpose |
 |---|---|
 | `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws on architecture mismatch, missing entry point, or ABI version mismatch. |
-| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. |
+| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. A later call of one of them fails with `Function not found`. |
 
 ### Plugin author quick start
 

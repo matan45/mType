@@ -7,7 +7,6 @@
 #include "../diagnostics/SourceFileCache.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
-#include "../environment/registry/OverrideSignature.hpp"
 #include "../ast/AccessModifier.hpp"
 
 namespace analysis
@@ -68,18 +67,11 @@ namespace analysis
         }
     } // namespace
 
-    std::vector<diagnostics::Diagnostic> OverrideAnnotationChecker::check(
-        const runtimeTypes::klass::ClassDefinition& cls)
+    std::vector<diagnostics::Diagnostic> OverrideAnnotationChecker::check(const AbstractMethodCheck::ClassChain& chain)
     {
         std::vector<diagnostics::Diagnostic> out;
 
-        // Skip the check entirely if there's no parent — nothing to override.
-        if (!cls.getParentClass())
-        {
-            return out;
-        }
-
-        for (const auto& [methodName, overloads] : cls.getInstanceMethods())
+        for (const auto& [methodName, overloads] : chain.front().cls->getInstanceMethods())
         {
             for (const auto& method : overloads)
             {
@@ -89,7 +81,7 @@ namespace analysis
 
                 // A private method is not visible to subclasses, so the child
                 // isn't really overriding it.
-                const auto inherited = runtimeTypes::klass::OverrideSignature::findOverridden(*method, cls);
+                const auto inherited = AbstractMethodCheck::overridden(chain, *method);
                 if (!inherited || inherited->getAccessModifier() == ast::AccessModifier::PRIVATE)
                 {
                     continue;

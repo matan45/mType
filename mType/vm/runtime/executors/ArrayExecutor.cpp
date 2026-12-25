@@ -41,6 +41,17 @@ namespace vm::runtime
             context, utils::NativeArrayAccess::elementFieldError(isSet, fieldName));
     }
 
+    void ArrayExecutor::handleCheckedArrayGet(const bytecode::BytecodeProgram::Instruction& instr) {
+        const int64_t index = value::asInt(context.stackManager->peek());
+        handleArrayGet();
+        if (utils::isNullValue(context.stackManager->peek())) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::unsetElement(
+                    index, context.program->getConstantPool().getString(instr.inlineOperands[0])));
+        }
+    }
+
     void ArrayExecutor::handleNewArray(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool
         const std::string& writtenType = context.program->getConstantPool().getString(instr.inlineOperands[0]);

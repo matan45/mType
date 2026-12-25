@@ -1,5 +1,5 @@
-// MYT-659: a null receiver typed Method, Field or Constructor (an unset
-// array element, a cast one) raises the NullPointerException a method call
+// MYT-659: a null receiver typed Method, Field or Constructor (a field
+// nothing has set, a cast one) raises the NullPointerException a method call
 // on null raises, with the same message, though the call now runs the native
 // directly.
 import * from "../../lib/primitives/Int.mt";
@@ -21,32 +21,35 @@ class Target {
 Object[] none = new Object[0];
 Object[] one = new Object[1];
 one[0] = new Int(5);
-Method[] methods = new Method[1];
-Field[] fields = new Field[1];
-Constructor[] constructors = new Constructor[1];
+class Unset {
+    public Method method;
+    public Field field;
+    public Constructor maker;
+    public Object any;
+}
+Unset unset = new Unset();
 
 try {
-    methods[0].invoke(new Target(), none);
+    unset.method.invoke(new Target(), none);
 } catch (NullPointerException e) {
     print("invoke: " + e.getMessage());
 }
 try {
-    fields[0].get(new Target());
+    unset.field.get(new Target());
 } catch (NullPointerException e) {
     print("get: " + e.getMessage());
 }
 try {
-    fields[0].set(new Target(), one[0]);
+    unset.field.set(new Target(), one[0]);
 } catch (NullPointerException e) {
     print("set: " + e.getMessage());
 }
 try {
-    constructors[0].newInstance(none);
+    unset.maker.newInstance(none);
 } catch (NullPointerException e) {
     print("newInstance: " + e.getMessage());
 }
-Object[] nothing = new Object[1];
-Method cast = (Method) nothing[0];
+Method cast = (Method) unset.any;
 try {
     cast.invoke(new Target(), none);
 } catch (NullPointerException e) {

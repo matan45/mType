@@ -34,6 +34,10 @@ namespace vm::jit
         void setOperands(const asmjit::x86::Mem& area, const asmjit::x86::Gp& base);
         void setBoxed(const asmjit::x86::Mem& area, const asmjit::x86::Gp& base);
 
+        // Where a frame without boxed slots puts the Values of a call.
+        void setArguments(const asmjit::x86::Mem& area);
+        asmjit::x86::Mem argument(size_t index);
+
         // Loads the number of slots into `reg`; finish() fills it in.
         void loadLocalCount(asmjit::x86::Compiler& cc, const asmjit::x86::Gp& reg);
         void loadOperandCount(asmjit::x86::Compiler& cc, const asmjit::x86::Gp& reg);
@@ -61,6 +65,9 @@ namespace vm::jit
         Area locals;
         Area operands;
         Area boxed;
+        asmjit::x86::Mem arguments;
+        size_t argumentSlots = 0;
+        bool hasArguments = false;
         std::vector<asmjit::InstNode*> localCounts;
         std::vector<asmjit::InstNode*> operandCounts;
     };

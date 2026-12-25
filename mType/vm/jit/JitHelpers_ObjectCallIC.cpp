@@ -329,12 +329,7 @@ namespace vm::jit
                         return;
                     }
 
-                    std::vector<value::Value> args;
-                    args.reserve(argCount);
-                    for (size_t i = 1; i <= argCount; ++i)
-                    {
-                        args.push_back(ctx->callArgs[i]);
-                    }
+                    const std::span<value::Value> args(ctx->callArgs + 1, argCount);
                     ctx->returnValue = ctx->vm->callMethodFromJitDirect(
                         receiverValue, entry->qualifiedName, funcMeta, args,
                         entry->program);
@@ -344,7 +339,8 @@ namespace vm::jit
             }
 
             // Miss — check the access, then defer to the generic helper.
-            const auto lookupResult = classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
+            const auto lookupResult =
+                classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *ctx->environment);
             JitMethodAccess::requireInstance(lookupResult, rawMethodName, argCount, ctx, bytecodeOffset);
             jit_call_method(ctx, methodNameIndex, argCount);
             if (ctx->pendingException)

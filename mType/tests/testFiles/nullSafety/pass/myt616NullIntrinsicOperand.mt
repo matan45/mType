@@ -4,9 +4,9 @@
 // It was "Cannot unbox Int: unexpected value type" at <unknown>:1:1; under the
 // JIT the Bool and String intrinsics read the null as false / an empty string
 // and carried on.
-// The nulls here are unset elements of object arrays. Each probe runs its
-// call 1500 times on a real box (enough to compile the loop) and then once on
-// the null element.
+// The nulls here are fields that nothing has set. Each probe runs its call
+// 1500 times on a real box (enough to compile the loop) and then once on the
+// null one.
 
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/Float.mt";
@@ -14,80 +14,85 @@ import * from "../../lib/primitives/Bool.mt";
 import * from "../../lib/primitives/String.mt";
 import * from "../../lib/exceptions/NullPointerException.mt";
 
-function intGetValue(Int[] xs): int {
+class IntSlot { public Int box; }
+class FloatSlot { public Float box; }
+class BoolSlot { public Bool box; }
+class StringSlot { public String box; }
+
+function intGetValue(IntSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].getValue(); }
+    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].box.getValue(); }
     return acc;
 }
 
-function intAddNullArgument(Int[] xs): int {
+function intAddNullArgument(IntSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { acc = acc + xs[0].add(xs[i / 1500]).getValue(); }
+    for (int i = 0; i <= 1500; i++) { acc = acc + xs[0].box.add(xs[i / 1500].box).getValue(); }
     return acc;
 }
 
-function intAddNullReceiver(Int[] xs): int {
+function intAddNullReceiver(IntSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].add(xs[0]).getValue(); }
+    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].box.add(xs[0].box).getValue(); }
     return acc;
 }
 
-function intEquals(Int[] xs): int {
+function intEquals(IntSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[0].equals(xs[i / 1500])) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[0].box.equals(xs[i / 1500].box)) { acc = acc + 1; } }
     return acc;
 }
 
-function floatGetValue(Float[] xs): int {
+function floatGetValue(FloatSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].getValue() > 1.0) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].box.getValue() > 1.0) { acc = acc + 1; } }
     return acc;
 }
 
-function boolGetValue(Bool[] xs): int {
+function boolGetValue(BoolSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].getValue()) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].box.getValue()) { acc = acc + 1; } }
     return acc;
 }
 
-function boolAnd(Bool[] xs): int {
+function boolAnd(BoolSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[0].and(xs[i / 1500]).getValue()) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[0].box.and(xs[i / 1500].box).getValue()) { acc = acc + 1; } }
     return acc;
 }
 
-function boolNot(Bool[] xs): int {
+function boolNot(BoolSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].not().getValue()) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[i / 1500].box.not().getValue()) { acc = acc + 1; } }
     return acc;
 }
 
-function stringLength(String[] xs): int {
+function stringLength(StringSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].length(); }
+    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].box.length(); }
     return acc;
 }
 
-function stringEquals(String[] xs): int {
+function stringEquals(StringSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { if (xs[0].equals(xs[i / 1500])) { acc = acc + 1; } }
+    for (int i = 0; i <= 1500; i++) { if (xs[0].box.equals(xs[i / 1500].box)) { acc = acc + 1; } }
     return acc;
 }
 
-function stringConcat(String[] xs): int {
+function stringConcat(StringSlot[] xs): int {
     int acc = 0;
-    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].concat(xs[0]).length(); }
+    for (int i = 0; i <= 1500; i++) { acc = acc + xs[i / 1500].box.concat(xs[0].box).length(); }
     return acc;
 }
 
-Int[] ints = new Int[2];
-ints[0] = new Int(3);
-Float[] floats = new Float[2];
-floats[0] = new Float(1.5);
-Bool[] bools = new Bool[2];
-bools[0] = new Bool(true);
-String[] strings = new String[2];
-strings[0] = new String("ab");
+IntSlot[] ints = [new IntSlot(), new IntSlot()];
+ints[0].box = new Int(3);
+FloatSlot[] floats = [new FloatSlot(), new FloatSlot()];
+floats[0].box = new Float(1.5);
+BoolSlot[] bools = [new BoolSlot(), new BoolSlot()];
+bools[0].box = new Bool(true);
+StringSlot[] strings = [new StringSlot(), new StringSlot()];
+strings[0].box = new String("ab");
 
 try { print(intGetValue(ints)); } catch (NullPointerException e) { print("Int.getValue: " + e.getMessage()); }
 try { print(intAddNullArgument(ints)); } catch (NullPointerException e) { print("Int.add: " + e.getMessage()); }

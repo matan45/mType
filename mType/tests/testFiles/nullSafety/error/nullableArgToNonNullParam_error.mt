@@ -11,6 +11,7 @@ function process(Item item): void {
     print(item.id);
 }
 
-Item? maybe = new Item(1);
+function find(): Item? { return new Item(1); }
+Item? maybe = find();
 process(maybe);
 print("Should not reach here");

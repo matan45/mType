@@ -62,7 +62,7 @@ namespace parser
     std::shared_ptr<ast::GenericType> TypeParser::parseNonNullType(TokenStream& stream)
     {
         int nesting = 0;
-        return parseNestedNonNullType(stream, nesting);
+        return parseNestedNonNullType(stream, nesting, false);
     }
 
     void TypeParser::countNesting(const TokenStream& stream, int& nesting)
@@ -107,7 +107,8 @@ namespace parser
         type.setNullable(true);
     }
 
-    std::shared_ptr<ast::GenericType> TypeParser::parseNestedNonNullType(TokenStream& stream, int& nesting)
+    std::shared_ptr<ast::GenericType> TypeParser::parseNestedNonNullType(TokenStream& stream, int& nesting,
+                                                                         bool takesNullableElements)
     {
         TokenType currentType = stream.current().type;
 
@@ -230,31 +231,23 @@ namespace parser
         // Now check for array brackets: int[], string[][], T[], etc.
         // MYT-600: after a split `>>` the pending '>' closes the enclosing list
         // first, so in `Bx<Bx<Num>>[]` the `[]` belongs to the outer type.
-        int arrayDimensions = 0;
-        while (stream.checkInGenericList(TokenType::LBRACKET))
+        // MYT-749: `Int?[]`, an array whose elements may be null.
+        const auto isNullableElement = [&stream, takesNullableElements] {
+            return takesNullableElements && stream.checkInGenericList(TokenType::QUESTION) && stream.peek().type == TokenType::LBRACKET &&
+                   stream.peekAhead(2).type == TokenType::RBRACKET;
+        };
+        while (stream.checkInGenericList(TokenType::LBRACKET) || isNullableElement())
         {
-            countNesting(stream, nesting);
-            stream.advance(); // consume '['
-            stream.expect(TokenType::RBRACKET); // consume ']'
-            arrayDimensions++;
-        }
-
-        // Handle array type declarations (T[], int[], etc.)
-        if (arrayDimensions > 0)
-        {
-            auto currentType = baseType;
-
-            // Create array type for each dimension
-            for (int i = 0; i < arrayDimensions; i++)
+            if (stream.check(TokenType::QUESTION))
             {
-                // For generic types, we create a special array type
-                std::vector<std::shared_ptr<ast::GenericType>> typeArgs = {currentType};
-                currentType = std::make_shared<ast::GenericType>("Array", typeArgs);
+                parseNullableSuffix(stream, *baseType);
             }
-
-            baseType = currentType;
+            countNesting(stream, nesting);
+            stream.expect(TokenType::LBRACKET);
+            stream.expect(TokenType::RBRACKET);
+            baseType = std::make_shared<ast::GenericType>("Array",
+                                                          std::vector<std::shared_ptr<ast::GenericType>>{baseType});
         }
-
         return baseType;
     }
 
@@ -442,7 +435,8 @@ namespace parser
                     // Build array type name with brackets
                     // The recursive call already handles nested Array types,
                     // so we just need to add one [] for this level
-                    std::string arrayTypeName = elementTypeInfo.toString() + "[]";
+                    std::string arrayTypeName = elementTypeInfo.toString() +
+                        (elementTypeInfo.isNullable ? "?[]" : "[]");
 
                     TypeInfo result(ValueType::OBJECT, arrayTypeName);
                     result.isNullable = isNullableType;

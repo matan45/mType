@@ -1,10 +1,10 @@
 #include "EffectScan.hpp"
 
 #include <utility>
-#include "AstChildren.hpp"
 #include "ComputingMembers.hpp"
 #include "ValuePath.hpp"
 #include "ValueThisMutation.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -65,7 +65,7 @@ namespace vm::compiler::analysis
             return true;
         }
         bool found = false;
-        const bool known = AstChildren::forEach(expression, [&](ASTNode* child) {
+        const bool known = ast::utils::AstChildren::forEach(expression, [&](ASTNode* child) {
             found = found || mayChangeState(child);
         });
         return found || !known;
@@ -95,7 +95,7 @@ namespace vm::compiler::analysis
             return true;
         }
         bool found = false;
-        const bool known = AstChildren::forEach(expression, [&](ASTNode* child) {
+        const bool known = ast::utils::AstChildren::forEach(expression, [&](ASTNode* child) {
             found = found || mayStoreTo(child, variable, valueClass, environment);
         });
         return found || !known;

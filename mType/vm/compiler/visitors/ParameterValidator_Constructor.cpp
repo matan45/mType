@@ -2,6 +2,8 @@
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -50,7 +52,13 @@ namespace vm::compiler::visitors
         // Null safety, with the class's type parameters bound: `T x` of a
         // `Holder<Apple?>` takes null (MYT-727).
         const std::string boundType = parameter.bind(parameter.type.toString());
-        if (!TypeConversionUtils::isNullableType(boundType) && ctx.typeInference.inferExpressionNullable(argument))
+        // MYT-749: so does a `T` that may stand for such a type, one of the code
+        // being compiled or one that nothing binds, as for a method parameter.
+        const bool takesNull = TypeConversionUtils::isNullableType(boundType) ||
+            typeParamInScopeMayBeNullable(ctx, boundType) ||
+            isTypeParameterName(boundType, parameter.classTypeParameters);
+        ElementRead::setTakesNull(argument, takesNull);
+        if (!takesNull && ctx.typeInference.inferExpressionNullable(argument))
         {
             throw errors::TypeException(
                 "Cannot pass nullable value to non-nullable constructor parameter " +

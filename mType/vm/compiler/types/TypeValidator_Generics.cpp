@@ -1,6 +1,7 @@
 #include "TypeValidator.hpp"
 #include <algorithm>
 #include <cstddef>
+#include "NullableSpelling.hpp"
 #include "SupertypeProjector.hpp"
 #include "TypeParameterSpelling.hpp"
 #include "../../../types/BuiltinPromise.hpp"
@@ -172,16 +173,17 @@ namespace vm::compiler::types
         const std::string& source,
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
-        const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
-        // A `?` inside type arguments is not compared, as in typeArgumentsConflict.
-        const auto elementOf = [](const std::string& array) {
-            using ::types::TypeConversionUtils;
-            return TypeConversionUtils::eraseNullableArguments(
-                TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(array)));
-        };
-        const std::string targetElement = elementOf(target);
-        const std::string sourceElement = elementOf(source);
+        using ::types::TypeConversionUtils;
+        // A `?` inside type arguments is not compared, as in typeArgumentsConflict,
+        // and the one of an element (`Int?[]`) at the end.
+        const std::string plainTarget = TypeConversionUtils::eraseNullableArguments(target);
+        const std::string plainSource = TypeConversionUtils::eraseNullableArguments(source);
+        const int targetDims = TypeConversionUtils::arrayDimensionCount(plainTarget);
+        const int sourceDims = TypeConversionUtils::arrayDimensionCount(plainSource);
+        const std::string targetElement =
+            TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(plainTarget));
+        const std::string sourceElement =
+            TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(plainSource));
 
         // MYT-602: an element type that is not concrete (a type parameter that
         // a call leaves open, as in a `T[]` parameter) is judged like a MYT-600 generic argument: it
@@ -210,7 +212,7 @@ namespace vm::compiler::types
         // MYT-137: strict array invariance. Element types must match exactly
         // (`Animal[] a = dogs` is rejected); spaces inside generic arguments
         // are cosmetic.
-        if (targetElement != sourceElement)
+        if (targetElement != sourceElement || NullableSpelling::addsNullElements(target, source))
         {
             return ObjectAssignability::ArrayElementMismatch;
         }
