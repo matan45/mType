@@ -1311,5 +1311,18 @@ namespace tests::testSuite
         addTestFromFile("MYT-747 Field Of A Final Value Object Of The Parent",
                         errorPath + "myt747SuperFinalValueField.mt", TestType::ERROR_EXPECTED,
                         "Cannot modify a field of final field 'v'");
+
+        // === MYT-751: this(...) is the first statement of a constructor, and ends ===
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt751ThisCallAfterStatement", "'this(...)' must be the first statement of the constructor"},
+                 {"myt751ThisCallInBranch", "'this(...)' must be the first statement of the constructor"},
+                 {"myt751ThisCallInLambda", "'this(...)' must be the first statement of the constructor"},
+                 {"myt751ThisCallTwice", "'this(...)' must be the first statement of the constructor"},
+                 {"myt751ThisCallNoParent", "'this(...)' must be the first statement of the constructor"},
+                 {"myt751ThisCallInMethod", "'this(...)' calls another constructor of the class"}})
+        {
+            addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

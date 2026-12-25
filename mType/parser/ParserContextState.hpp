@@ -4,6 +4,8 @@
 #include "../errors/SourceLocation.hpp"
 #include <algorithm>
 #include <cstddef>
+#include <utility>
+#include <vector>
 
 namespace parser
 {
@@ -19,6 +21,8 @@ namespace parser
         bool insideStaticMember = false;
         bool insideInterfaceBody = false;
         bool insideConstructorBody = false;
+        // Where the constructor body being parsed says `this(...)`.
+        std::vector<errors::SourceLocation> thisCalls;
 
         // SECURITY: tracks current parser recursion depth (expressions and
         // statements) so the parser can reject pathologically nested input
@@ -215,6 +219,8 @@ namespace parser
         // Constructor context management
         [[nodiscard]] bool isInsideConstructorBody() const noexcept { return insideConstructorBody; }
         void setConstructorContext(bool inConstructor) noexcept { insideConstructorBody = inConstructor; }
+        void noteThisCall(const errors::SourceLocation& location) { thisCalls.push_back(location); }
+        std::vector<errors::SourceLocation> takeThisCalls() { return std::exchange(thisCalls, {}); }
 
         /// @brief RAII helper for constructor context management
         class ConstructorContextGuard

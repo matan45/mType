@@ -781,8 +781,14 @@ namespace parser
 
         if (canCallFunction)
         {
-            if (funcName == "this" && context.isInsideConstructorBody())
+            if (funcName == "this")
             {
+                if (!context.isInsideConstructorBody())
+                {
+                    throw ParseException("'this(...)' calls another constructor of the class: it can only be the "
+                                         "first statement of a constructor", callLocation);
+                }
+                context.getContextState().noteThisCall(callLocation);
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
                 return std::make_unique<ThisConstructorCallNode>(std::move(arguments), callLocation);
             }

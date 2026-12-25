@@ -612,6 +612,7 @@ namespace parser
         }
 
         ParseContext::ConstructorContextGuard constructorGuard(context.getContextState());
+        context.getContextState().takeThisCalls();
         auto body = context.parseStatement();
 
         auto constructorNode = std::make_unique<ConstructorNode>(
@@ -624,8 +625,22 @@ namespace parser
         }
 
         constructorNode->setParameterAnnotations(std::move(parameterAnnotations));
+        requireThisCallFirst(*constructorNode, context.getContextState().takeThisCalls());
 
         return constructorNode;
+    }
+
+    // The constructor that `this(...)` calls runs the parent's and gives the
+    // fields their initial values. After the first statement both have already
+    // happened, and they would happen again.
+    void ClassParser::requireThisCallFirst(const ConstructorNode& constructor,
+                                           const std::vector<SourceLocation>& thisCalls)
+    {
+        const size_t allowed = constructor.startsWithThisCall() ? 1 : 0;
+        if (thisCalls.size() > allowed)
+        {
+            throw ParseException("'this(...)' must be the first statement of the constructor", thisCalls[allowed]);
+        }
     }
 
     // ============================================================
