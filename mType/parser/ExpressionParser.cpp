@@ -47,6 +47,23 @@ namespace parser
     using namespace value;
     using namespace errors;
 
+    namespace
+    {
+        // Sets a flag until the end of the scope.
+        class FlagScope
+        {
+        public:
+            FlagScope(bool& target, bool value) : flag(target), previous(target) { flag = value; }
+            ~FlagScope() { flag = previous; }
+            FlagScope(const FlagScope&) = delete;
+            FlagScope& operator=(const FlagScope&) = delete;
+
+        private:
+            bool& flag;
+            bool previous;
+        };
+    }
+
     // ============================================================
     // Construction and BaseParser-equivalent helpers
     // ============================================================
@@ -95,6 +112,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseExpression()
     {
+        const FlagScope scope(readsMatchLabel, false);
         return parseAssignment();
     }
 
@@ -156,34 +174,45 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseLambda()
     {
-        bool isAsync = false;
-        if (tokenStream.current().type == TokenType::ASYNC)
+        if (tokenStream.check(TokenType::ASYNC))
         {
-            Token nextToken = tokenStream.peek();
-            if (nextToken.type == TokenType::IDENTIFIER || nextToken.type == TokenType::LPAREN)
-            {
-                tokenStream.advance();
-                isAsync = true;
-            }
+            return parseAsyncLambda();
         }
-
         if (isLambdaStart())
         {
-            // An async lambda may await wherever it is written.
-            ParseContext::AsyncContextGuard asyncGuard(context.getContextState(),
-                                                       isAsync || context.isInsideAsyncFunction());
-            LambdaParser lambdaParser(tokenStream, context);
-            auto lambdaNode = lambdaParser.parseLambda();
-
-            if (isAsync)
-            {
-                static_cast<LambdaNode*>(lambdaNode.get())->setIsAsync(true);
-            }
-
-            return lambdaNode;
+            return LambdaParser(tokenStream, context).parseLambda();
         }
-
         return parseConditional(/*lambdaBranches*/ true);
+    }
+
+    // `async n -> ...`, also as `async (n -> ...)`.
+    std::unique_ptr<ASTNode> ExpressionParser::parseAsyncLambda()
+    {
+        const SourceLocation location = tokenStream.current().location;
+        expectToken(TokenType::ASYNC);
+
+        // An async lambda may await wherever it is written.
+        ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), true);
+        std::unique_ptr<ASTNode> operand;
+        if (isLambdaStart())
+        {
+            operand = LambdaParser(tokenStream, context).parseLambda();
+        }
+        else if (tokenStream.check(TokenType::LPAREN))
+        {
+            operand = parseParenthesizedExpression();
+        }
+        auto* lambda = dynamic_cast<LambdaNode*>(operand.get());
+        if (!lambda && tokenStream.check(TokenType::FUNCTION))
+        {
+            throw ParseException("'async' of a function comes after 'function': 'function async f()'", location);
+        }
+        if (!lambda)
+        {
+            throw ParseException("'async' belongs in front of a lambda: 'async n -> ...'", location);
+        }
+        lambda->setIsAsync(true);
+        return operand;
     }
 
     // ============================================================
@@ -192,6 +221,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
+        const FlagScope scope(readsMatchLabel, true);
         return parseConditional(/*lambdaBranches*/ false);
     }
 
@@ -459,6 +489,7 @@ namespace parser
             case TokenType::NOT:
             case TokenType::BITWISE_NOT:
             case TokenType::AWAIT:
+            case TokenType::ASYNC:
             case TokenType::SUPER:
                 return true;
             default:
@@ -673,7 +704,9 @@ namespace parser
 
         expectToken(TokenType::RPAREN);
 
-        auto expr = parseUnary();
+        // As in Java, a cast can be followed by a lambda without parentheses.
+        const bool castsLambda = tokenStream.check(TokenType::ASYNC) || (!readsMatchLabel && isLambdaStart());
+        auto expr = castsLambda ? parseLambda() : parseUnary();
         context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, startLoc);
 
         return std::make_unique<CastExpression>(

@@ -445,5 +445,10 @@ namespace tests::testSuite
         // === MYT-747: an await among the arguments of a call on a value object ===
         addOutputVerificationTest("MYT-747 Await In Arguments", passPath + "myt747AwaitInArguments.mt");
         addMtcRoundTripTest("MYT-747 Await In Arguments (.mtc)", passPath + "myt747AwaitInArguments.mt");
+
+        // === MYT-753: 'async' of a function comes after 'function' ===
+        addTestFromFile("MYT-753 Async Before Function", errorPath + "myt753AsyncBeforeFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "'async' of a function comes after 'function': 'function async f()'");
     }
 }

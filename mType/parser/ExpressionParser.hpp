@@ -19,6 +19,8 @@ namespace parser
     private:
         TokenStream& tokenStream;
         ParseContext& context;
+        // In `case (Int) x -> ...` the `->` ends the label: `x` is no lambda.
+        bool readsMatchLabel = false;
 
         void expectToken(token::TokenType type);
         bool tryConsumeToken(token::TokenType type);
@@ -49,6 +51,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseAssignment();
         std::unique_ptr<ASTNode> parseAssignedValue(const SourceLocation& assignmentLocation);
         std::unique_ptr<ASTNode> parseLambda();
+        std::unique_ptr<ASTNode> parseAsyncLambda();
         std::unique_ptr<ASTNode> parseConditional(bool lambdaBranches);
         std::unique_ptr<ASTNode> parseLogicalOr();
         std::unique_ptr<ASTNode> parseLogicalAnd();
