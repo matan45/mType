@@ -54,6 +54,11 @@ namespace vm::compiler::visitors
         MethodParameters collectMethodParameters(ast::MethodNode* node, bool isStatic);
         MethodBodyInfo compileMethodBodyWithFrame(ast::MethodNode* node, const MethodParameters& params,
                                                   bool isStatic, const std::string& qualifiedMethodName);
+        // What the declaration says, for calls of the method in its own body
+        // (a generic method can call itself) and for the finished record.
+        static bytecode::BytecodeProgram::FunctionMetadata declaredMetadata(
+            const ast::MethodNode& node, const MethodParameters& params, bool isStatic,
+            const std::string& qualifiedMethodName, size_t methodStart);
         void finalizeMethodCompilation(ast::MethodNode* node, const MethodParameters& params,
                                        size_t methodStart, size_t skipJump, const MethodBodyInfo& bodyInfo, bool isStatic);
 

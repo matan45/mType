@@ -1732,6 +1732,10 @@ namespace tests::testSuite
                         passPath + "myt752MethodInference.mt");
         addMtcRoundTripTest("MYT-752 Type Arguments Of A Method Are Inferred (.mtc)",
                         passPath + "myt752MethodInference.mt");
+        addOutputVerificationTest("MYT-752 A Generic Method Calls Itself",
+                        passPath + "myt752RecursiveMethod.mt");
+        addMtcRoundTripTest("MYT-752 A Generic Method Calls Itself (.mtc)",
+                        passPath + "myt752RecursiveMethod.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
                  {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
                  {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},

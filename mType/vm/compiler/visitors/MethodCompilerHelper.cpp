@@ -260,21 +260,8 @@ namespace vm::compiler::visitors
             ? registration::MemberLinkName::method(*node, ctx.currentClassNode->getClassName())
             : node->getName();
 
-        bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
-        tempMetadata.name = qualifiedMethodName;
-        tempMetadata.startOffset = methodStart;
-        tempMetadata.instructionCount = 0;
-        tempMetadata.localCount = 0;
-        tempMetadata.parameterCount = params.paramNames.size();
-        tempMetadata.parameterNames = params.paramNames;
-        tempMetadata.parameterTypes = params.paramTypes;
-        tempMetadata.parameterNullable = params.paramNullable;
-        tempMetadata.returnType = params.returnTypeStr;
-        tempMetadata.isAsync = node->getIsAsync();
-        tempMetadata.isStatic = isStatic;
-        tempMetadata.isNative = false;
-
-        ctx.program.registerFunction(qualifiedMethodName, tempMetadata);
+        ctx.program.registerFunction(qualifiedMethodName,
+                                     declaredMetadata(*node, params, isStatic, qualifiedMethodName, methodStart));
 
         MethodBodyInfo bodyInfo = compileMethodBodyWithFrame(node, params, isStatic, qualifiedMethodName);
 
