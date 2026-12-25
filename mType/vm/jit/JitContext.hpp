@@ -75,6 +75,10 @@ namespace vm::jit
         const char* inlinedCallingClassNames[MAX_INLINED_CLASS_DEPTH] = {};
         uint64_t inlinedCallingClassDepth = 0;
 
+        // Stack-object scopes of the call frame that were open when the code
+        // was entered: it may run in its caller's frame.
+        size_t stackScopeBase = 0;
+
         value::Value* osrLocals = nullptr;
         size_t osrLocalCount = 0;
         value::Value* osrOutputLocals = nullptr;

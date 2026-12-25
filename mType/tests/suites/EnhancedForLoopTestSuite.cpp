@@ -1,8 +1,66 @@
 #include "EnhancedForLoopTestSuite.hpp"
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include "../testFramework/TempProjects.hpp"
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../value/ValueShim.hpp"
 
 namespace tests::testSuite
 {
     using namespace testFramework;
+
+    namespace
+    {
+        const std::string kSourceLibrary =
+            "import * from \"exceptions/Exception.mt\";\n"
+            "import * from \"primitives/Int.mt\";\n"
+            "import * from \"Iterable.mt\";\n"
+            "import * from \"Iterator.mt\";\n"
+            "class Source implements Iterable<Int>, Iterator<Int> {\n"
+            "  public static int open = 0;\n"
+            "  private int at = 0;\n"
+            "  public constructor() {}\n"
+            "  public function iterator(): Iterator<Int> { Source::open = Source::open + 1; this.at = 0; return this; }\n"
+            "  public function toArray(): Int[] { return new Int[0]; }\n"
+            "  public function hasNext(): bool { return this.at < 3; }\n"
+            "  public function next(): Int { this.at = this.at + 1; return new Int(this.at); }\n"
+            "  public function close(): void { Source::open = Source::open - 1; }\n"
+            "  public static function sum(int bad): int {\n"
+            "    int sum = 0;\n"
+            "    for (Int x : new Source()) {\n"
+            "      if (x.getValue() == bad) { throw new Exception(\"bad\"); }\n"
+            "      sum = sum + x.getValue();\n"
+            "    }\n"
+            "    return sum;\n  }\n}\n";
+
+        const std::string kSourceProgram =
+            "import lib \"SourceLib\";\n"
+            "import * from \"exceptions/Exception.mt\";\n"
+            "import * from \"primitives/Int.mt\";\n"
+            "class App {\n"
+            "  public static function run(int n): int {\n"
+            "    int seen = 0;\n"
+            "    for (int i = 0; i < n; i++) {\n"
+            "      try { seen = seen + Source::sum(i % 4); }\n"
+            "      catch (Exception e) { seen = seen + 1000 * Source::open; }\n"
+            "      try { for (Int x : new Source()) { if (i % 2 == 0) { throw new Exception(\"here\"); } } }\n"
+            "      catch (Exception e) { seen = seen + 1000 * Source::open + 1; }\n"
+            "    }\n"
+            "    return seen;\n  }\n}\n";
+
+        // The handler that closes the iterator, in code of a .mtcLib.
+        void checkLibraryForEach(services::ScriptInterpreter& interp)
+        {
+            TempProjects projects("foreachlib");
+            const auto library = projects.library("SourceLib", kSourceLibrary);
+            loadWithLibraries(interp, projects.program(kSourceProgram, "SourceLib"), {library});
+            const value::Value seen = interp.callStaticMethod("App", "run", {value::Value(int64_t{800})});
+            // 200 sums of 6 that no element stops, 400 exceptions of the program.
+            if (!value::isInt(seen) || value::asInt(seen) != 1600)
+                throw std::runtime_error("every iterator should be closed when its loop throws");
+        }
+    }
 
     void EnhancedForLoopTestSuite::setupTests()
     {
@@ -273,5 +331,11 @@ namespace tests::testSuite
                                   passPath + "myt738IteratorMethods.mt");
         addMtcRoundTripTest("MYT-738 Exceptions And close() Of An Iterator (.mtc)",
                             passPath + "myt738IteratorMethods.mt");
+        addOutputVerificationTest("MYT-754 An Exception Closes The Iterator Of A For-Each",
+                                  passPath + "forEachClosesOnThrow.mt");
+        addMtcRoundTripTest("MYT-754 An Exception Closes The Iterator Of A For-Each (.mtc)",
+                            passPath + "forEachClosesOnThrow.mt");
+        addInterpreterCallbackTest("MYT-754 An Exception Closes The Iterator Of A For-Each (.mtcLib)", "",
+                                   checkLibraryForEach);
     }
 }

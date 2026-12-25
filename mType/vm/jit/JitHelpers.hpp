@@ -66,6 +66,8 @@ namespace vm::jit
         // though it can't throw, so asmjit's invoke matches it as a
         // standard C function.
         int64_t jit_has_pending_exception(const JitContext* ctx);
+        // MYT-754: see emitMissedExitCheck.
+        void jit_missed_exit(const JitContext* ctx, uint64_t instruction);
 
         int64_t jit_unbox_int(const value::Value* val);
         void jit_set_return_int(JitContext* ctx, int64_t val);
@@ -153,6 +155,8 @@ namespace vm::jit
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
     int64_t jit_throw_value(JitContext* ctx, const value::Value* exception);
+    // RETHROW, at the end of a finally block; always returns kJitFault.
+    int64_t jit_rethrow_value(JitContext* ctx, const value::Value* exception);
     // At every exit of a compiled async function: a script exception still
     // pending becomes the function's result, a rejected promise, as in the
     // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.
@@ -418,6 +422,10 @@ namespace vm::jit
                          uint32_t classIndex, size_t argCount);
     void jit_new_value_object(value::Value* dest, JitContext* ctx,
                               uint32_t classIndex, size_t argCount);
+    // LAMBDA, the instruction at that offset; `locals` are the function's.
+    void jit_make_lambda(JitContext* ctx, uint64_t instruction, const value::Value* locals, value::Value* dest);
+    // A variable that lambdas read by reference was assigned.
+    void jit_share_local(JitContext* ctx, uint64_t slot, const value::Value* local);
     // MYT-208: stack-promoted allocation. Same calling convention as
     // jit_new_object; produces a STACK_OBJECT-tagged Value (or OBJECT if
     // VM-side fallback fired for a non-trivial ctor).

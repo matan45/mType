@@ -56,9 +56,19 @@ namespace tests::testSuite
               "endInSwitch/int", "tailCalls/int,int", "throwInFor/int", "leaveEarly/int[],int", "callsSmall/int,Small"}, 4},
         };
 
+        // MYT-754: exceptions in compiled code.
+        const std::vector<ShapeProgram> kExceptions = {
+            {"A Call That Throws", "jitThrowFromCalledCode", {"step/Counter,int", "half/int", "descend/int"}, 0},
+            {"Try Statements", "jitTryCatchFinally",
+             {"whichCatch/int", "operandsBefore/int,int", "firstAndLast/int", "throwInFinally/int", "returnInFinally/int",
+              "breakInFinally/int", "emptyFinally/int", "throwInCatch/int", "objects/int,int", "methods/int", "deep/int"}, 0},
+            {"Loops Around And Inside A Try", "jitTryInLoops", {}, 5},
+            {"Stack Traces Of Caught Exceptions", "jitTryStackTraces", {"traceOf/int", "rethrown/int"}, 0},
+        };
+
         // Fixtures other suites compare the output of, with the code each is
-        // about. Their other loops hold a `try`, or share a frame with lambdas,
-        // and stay in the interpreter.
+        // about. Loops of which a lambda assigns a variable, and those in the
+        // body of a lambda, stay in the interpreter.
         const std::string kFixtures = "mType/tests/testFiles/";
         const std::vector<ShapeProgram> kOfOtherSuites = {
             {"Lambda Calls By Name", "lambda/pass/myt745LambdaCallByName", {"run/Op,Op,Named,int"}, 1},
@@ -71,7 +81,11 @@ namespace tests::testSuite
             {"Float Object Comparisons", "controlFlow/pass/jitFloatBoxComparisons", {}, 2},
             {"For-Each Over A Subclass Of ArrayList", "controlFlow/pass/jitForEachSubclassOfArrayList", {}, 1},
             {"Static Fields In Inlined Callees", "controlFlow/pass/jitStaticFieldInInlinedCallee", {}, 1},
-            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes", {}, 6},
+            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes",
+             {"filtered/ArrayList<Int>", "lastOnly/ArrayList<Int>", "distinct/ArrayList<Int>", "nested/ArrayList<Int>"}, 1},
+            {"Functions That Create Lambdas", "lambda/pass/jitLambdaCreation",
+             {"plus/int", "assignedLater/int", "eachRound/int", "nested/int", "readInLoop/int", "recursive/int",
+              "inHandlers/int", "ofEveryKind/int,float,bool,string", "Box::adder/int", "Holder::holds/Object"}, 5},
         };
 
         // The output tests pass too when the JIT refuses a function again and
@@ -184,6 +198,42 @@ namespace tests::testSuite
         }
     }
 
+    namespace
+    {
+        // A runtime error is not an exception: it passes `catch` and `finally`,
+        // in compiled code too.
+        void checkRuntimeErrorInTry(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jittry");
+            loadWithLibraries(interp, projects.program(
+                "import * from \"exceptions/Exception.mt\";\n"
+                "class App {\n"
+                "  public static int handled = 0;\n"
+                "  public static function divide(int a, int b): int {\n"
+                "    try { return a / b; }\n"
+                "    catch (Exception e) { App::handled = App::handled + 1000000; return 0; }\n"
+                "    finally { App::handled = App::handled + 1; }\n  }\n"
+                "  public static function run(int n): int {\n"
+                "    for (int i = App::handled; i < n; i++) { divide(i, 1); }\n"
+                "    return App::handled;\n  }\n}\n"), {});
+            requireCall(interp, "App", 2000);
+            bool failed = false;
+            try
+            {
+                interp.callStaticMethod("App", "divide", {value::Value(int64_t{1}), value::Value(int64_t{0})});
+            }
+            catch (const std::exception& e)
+            {
+                failed = std::string(e.what()).find("ivision by zero") != std::string::npos;
+            }
+            require(failed, "a division by zero should leave the try statement");
+            requireCall(interp, "App", 2000);
+            const auto vm = interp.getVM();
+            require(!vm->isJitEnabled() || vm->getJitCodeCache()->contains(vm->getProgram()->id(), "App::divide/int,int$static"),
+                    "App::divide should be compiled");
+        }
+    }
+
     void ControlFlowTestSuite::addCompiledCodeTests()
     {
         addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
@@ -205,6 +255,16 @@ namespace tests::testSuite
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
         }
+        for (const auto& shape : kExceptions)
+        {
+            const std::string path = passPath + shape.file + ".mt";
+            addOutputVerificationTest("MYT-754 " + shape.name + " In Compiled Code", path);
+            addMtcRoundTripTest("MYT-754 " + shape.name + " In Compiled Code (.mtc)", path);
+            addInterpreterCallbackTest("MYT-754 Is Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
+        }
+        addOutputVerificationTest("MYT-754 Objects On The Frame Over A Compiled Call", passPath + "jitStackScopesOverCall.mt");
+        addInterpreterCallbackTest("MYT-754 A Runtime Error Passes A Compiled Try", "", checkRuntimeErrorInTry);
         for (const auto& shape : kOfOtherSuites)
         {
             const std::string path = kFixtures + shape.file + ".mt";

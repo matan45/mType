@@ -234,6 +234,7 @@ namespace vm::jit
         {
             for (size_t ip = startOffset; ip < startOffset + instrCount && !s.compileFailed; ++ip)
             {
+                if (s.lambdas.skipBody(ip)) continue;
                 if (!checkOpStackFloor(s)) break;  // MYT-646
                 auto labelIt = s.labels.find(ip);
                 if (labelIt != s.labels.end()) bindJoin(s, ip, labelIt->second);
@@ -272,6 +273,8 @@ namespace vm::jit
             size_t instrCount = funcMeta.instructionCount;
             auto labels = createJumpLabels(cc, program, startOffset, startOffset + instrCount);
             auto backEdges = collectBackEdgeTargets(program, startOffset, startOffset + instrCount);
+            JitHandlerPads handlerPads(funcMeta.exceptionTable, startOffset, startOffset + instrCount);
+            for (const size_t handler : handlerPads.handlerOffsets()) labels.try_emplace(handler, cc.new_label());
 
             JitEmissionState s{cc, ctxPtr, frame.localsBase, frame.stackBase,
                                frame.boxedBase, frame.progPtr,
@@ -295,7 +298,10 @@ namespace vm::jit
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
             s.joinFacts = &joinFacts;
             s.frameExtent = std::move(frame.extent);
-            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount);
+            s.handlerPads = std::move(handlerPads);
+            s.lambdas = bytecode::lambdaCapturesOf(program, startOffset, startOffset + instrCount);
+            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount,
+                                                       joinFacts.enteredHandlers);
             s.returnsVoid = funcMeta.returnType == "void";
             s.isAsyncFunction = funcMeta.isAsync;
 
@@ -326,6 +332,11 @@ namespace vm::jit
             }
 
             emitCodegenLoop(s, startOffset, instrCount, program);
+            finishHandlers(s, startOffset, startOffset, startOffset + instrCount);
+            // A finally block that no way leaves at its end: the last test of
+            // how it was entered still has a way there.
+            if (const auto end = s.labels.find(startOffset + instrCount); end != s.labels.end())
+                bindJoin(s, startOffset + instrCount, end->second);
 
             if (joinFacts.changed)
                 return OSRBailoutReason::CODEGEN_FAILURE;
@@ -346,6 +357,7 @@ namespace vm::jit
             // emitCleanup's jit_value_destroy invokes). The hasAwaitDeoptExit
             // guard avoids binding an unreferenced label in functions with
             // no AWAIT.
+            const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
             if (s.hasAwaitDeoptExit)
             {
                 cc.ret();
@@ -354,6 +366,7 @@ namespace vm::jit
                 emitCleanup(s);
                 cc.ret();
             }
+            s.handlerPads.emit(s, leave);
             return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
                 ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
         }
@@ -427,11 +440,12 @@ namespace vm::jit
             return false;
         }
         OpCode offendingOpcode = OpCode::OPCODE_SENTINEL_;
-        if (!canCompile(*funcMeta, program, &offendingOpcode))
+        const OSRBailoutReason refusal = refusalOf(*funcMeta, program, offendingOpcode);
+        if (refusal != OSRBailoutReason::NONE)
         {
             if (offendingOpcode != OpCode::OPCODE_SENTINEL_)
                 functionBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            return refuseFunction(OSRBailoutReason::UNSUPPORTED_OPCODE);
+            return refuseFunction(refusal);
         }
         if (funcMeta->instructionCount > MAX_COMPILED_INSTRUCTIONS)
             return refuseFunction(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);
@@ -460,6 +474,9 @@ namespace vm::jit
             auto frameName = program.internFrameName(functionName);
             codeCache.storeByIndex(program.id(), funcIndex, fn, frameName);
         }
+        const size_t end = funcMeta->startOffset + funcMeta->instructionCount;
+        if (fn && bytecode::lambdaCapturesOf(program, funcMeta->startOffset, end).createsLambda)
+            codeCache.markNeedsFrame(fn);
         return true;
     }
 }

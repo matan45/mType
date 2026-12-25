@@ -1,0 +1,26 @@
+body: body1 close:a catch 
+iterator failed: catch 
+hasNext failed: body1 close:a catch 
+next failed: body1 close:a catch 
+body: body1 close:a catch 
+called 12: close:a 
+seen 4: caught close:a 
+called: close:inner close:inner close:middle close:outer 
+called: close:inner close:outer 
+tried: finally close:a around 
+close failed: close:end 
+close failed: close:break 
+close failed: close:return 
+behind end: close:end 
+behind break: close:break 
+called: close:inner close:outer 
+1: close:a finally 
+called: close:list 
+called: 
+called: close:source 
+400
+awaited called: close:async 
+awaited called: close:async 
+awaited 6: close:async 
+750
+nobody: close:u 

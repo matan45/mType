@@ -156,12 +156,68 @@ namespace tests::testSuite
         }
     }
 
+    namespace
+    {
+        // make creates a lambda; the loop runs while one reads or, in the
+        // other version, assigns its variable.
+        std::string makerSource(const std::string& body, const std::string& step)
+        {
+            return "interface Reader { function get(): int; }\n"
+                   "class Maker {\n"
+                   "  public static function make(int n): int {\n"
+                   "    int v = n;\n    Reader r = () -> v;\n    v = v + " + step + ";\n    return r.get();\n  }\n"
+                   "  public static function loop(int n): int {\n"
+                   "    int t = 0;\n    Reader r = () -> " + body + ";\n    int sum = 0;\n"
+                   "    for (int i = 0; i < n; i++) { t = t + 1; sum = sum + r.get(); }\n"
+                   "    return sum + t;\n  }\n}\n";
+        }
+
+        // What is known of code with lambdas goes with the code: another
+        // version of a library may have its code at the same address and its
+        // loops at the same places.
+        void checkLambdasOfReplacedLibrary(ScriptInterpreter& interp)
+        {
+            TempProjects projects("lambda_caches");
+            const fs::path reads = projects.library("MakerLib", makerSource("t", "1"));
+            const fs::path assigns = projects.library("MakerLib", makerSource("{ t = t + 1; return t; }", "10"), "assigns");
+            const std::string use = "    for (int i = 0; i < 300; i++) { sum = sum + Maker::make(i); }\n"
+                                    "    s = s + sum + \"/\" + Maker::loop(2000) + \" \";\n    sum = 0;\n";
+            std::string rounds;
+            for (int round = 0; round < 3; ++round)
+            {
+                rounds += "    loadLibrary(\"" + reads.generic_string() + "\");\n" + use + "    unloadLibrary(\"MakerLib\");\n"
+                          "    loadLibrary(\"" + assigns.generic_string() + "\");\n" + use + "    unloadLibrary(\"MakerLib\");\n";
+            }
+            interp.loadFromProgram(projects.program("import lib \"MakerLib\";\nclass App {\n"
+                "  public static function own(int n): int { int v = n; Mine r = () -> v; v = v + 1; return r.get(); }\n"
+                "  public static function run(): string {\n    string s = \"\";\n    int sum = 0;\n" + rounds +
+                "    for (int i = 0; i < 300; i++) { sum = sum + App::own(i); }\n    return s + sum;\n  }\n}\n"
+                "interface Mine { function get(): int; }\n", "MakerLib"), true);
+            const value::Value result = interp.callStaticMethod("App", "run", {});
+            const std::string got = value::isAnyString(result) ? std::string(value::asStringView(result)) : "no string";
+            std::string expected;
+            for (int round = 0; round < 3; ++round) expected += "45150/2003000 47850/4006000 ";
+            require(got == expected + "45150", "expected '" + expected + "45150', got '" + got + "'");
+
+            const auto vm = interp.getVM();
+            if (!vm->isJitEnabled()) return;
+            const auto cache = vm->getJitCodeCache();
+            const auto own = cache->lookup(vm->getProgram()->id(), "App::own/int$static");
+            require(own && cache->needsFrame(own), "App::own should be compiled, with a frame of its own");
+            vm->getOSRManager()->clear();
+            cache->clear();
+            require(!cache->needsFrame(own), "the cache should have forgotten the freed code");
+        }
+    }
+
     void LibraryTestSuite::setupCachedSiteTests()
     {
         addInterpreterCallbackTest("MYT-745 Cached sites of a replaced library (exe)", "",
             [](ScriptInterpreter& interp) { checkReplacedLibrary(interp, Start::Exe); });
         addInterpreterCallbackTest("MYT-745 Cached sites of a replaced library (.mtc)", "",
             [](ScriptInterpreter& interp) { checkReplacedLibrary(interp, Start::Script); });
+        addInterpreterCallbackTest("MYT-754 Functions with lambdas of a replaced library", "",
+            checkLambdasOfReplacedLibrary);
         addCallbackTest("MYT-745 A retired cache forgets freed code", "",
             [](ScriptAPI&) { checkRetiredCacheForgetsFreedCode(); });
     }

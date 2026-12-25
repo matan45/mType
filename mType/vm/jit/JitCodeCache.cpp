@@ -38,6 +38,7 @@ namespace vm::jit
     {
         runtime.release(reinterpret_cast<void*>(code));
         callSites.erase(reinterpret_cast<const void*>(code));
+        framed.erase(code);  // the address may be used again
     }
 
     void JitCodeCache::storeByIndex(uint32_t programId, size_t funcIndex, JitFunction code,

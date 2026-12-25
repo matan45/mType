@@ -30,6 +30,14 @@ namespace vm::runtime
         ~LambdaExecutor() = default;
 
         inline void handleLambda(const bytecode::BytecodeProgram::Instruction& instr) {
+            context.stackManager->push(create(*context.program, instr, nullptr));
+        }
+
+        // `locals` are the variables of the frame when they are not on the
+        // operand stack: those of compiled code.
+        inline std::shared_ptr<BytecodeLambda> create(const bytecode::BytecodeProgram& program,
+                                                      const bytecode::BytecodeProgram::Instruction& instr,
+                                                      const value::Value* locals) {
             // Operands layout: [lambdaStart, paramCount, captureCount, interface, functionNameIdx,
             //                   captureSlot1, ..., captureSlotN,
             //                   paramNameIdx1, ..., paramNameIdxN,
@@ -45,17 +53,17 @@ namespace vm::runtime
             lambda->instructionPointer = lambdaStart;
             lambda->parameterCount = paramCount;
             // MYT-636: lambdaStart is an offset into this program.
-            lambda->definingProgram = context.program;
-            lambda->definingProgramId = context.program->id();
+            lambda->definingProgram = &program;
+            lambda->definingProgramId = program.id();
             lambda->definingProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
-            lambda->interfaceType = context.program->lambdaInterfaces().at(instr.operandAt(3));
+            lambda->interfaceType = program.lambdaInterfaces().at(instr.operandAt(3));
 
             // MYT-197: intern the constant-pool string once at lambda creation;
             // every subsequent invocation just copies the 4-byte handle.
-            lambda->functionName = context.program->internFrameName(
-                context.program->getConstantPool().getString(funcNameIdx));
+            lambda->functionName = program.internFrameName(
+                program.getConstantPool().getString(funcNameIdx));
 
-            const auto& pool = context.program->getConstantPool();
+            const auto& pool = program.getConstantPool();
             const size_t paramNamesStart = 5 + captureCount;
             for (size_t i = 0; i < paramCount; ++i) {
                 lambda->parameterNames.push_back(pool.getString(instr.operandAt(paramNamesStart + i)));
@@ -66,12 +74,12 @@ namespace vm::runtime
             }
             readCaptureModes(instr, *lambda, capturedNamesStart + captureCount);
 
-            captureClassContext(*lambda);
+            captureClassContext(program, *lambda);
             captureTypeArguments(*lambda);
             lambda->capturedFrame = currentSharedFrame();
-            captureVariables(instr, *lambda);
+            captureVariables(instr, *lambda, locals);
 
-            context.stackManager->push(lambda);
+            return lambda;
         }
 
     private:
@@ -98,7 +106,7 @@ namespace vm::runtime
         // STACK_OBJECT-only frames — the escape analyzer rejects promotion
         // whenever a lambda captures the candidate, so this case shouldn't
         // arise in practice.
-        inline void captureClassContext(BytecodeLambda& lambda) const {
+        inline void captureClassContext(const bytecode::BytecodeProgram& program, BytecodeLambda& lambda) const {
             if (context.callStack.empty()) {
                 return;
             }
@@ -115,7 +123,7 @@ namespace vm::runtime
             } else if (rawThis) {
                 lambda.creatingClassName = rawThis->getClassDefinition()->getName();
             } else {
-                const std::string& funcName = context.program->getFrameName(currentFrame.functionName);
+                const std::string& funcName = program.getFrameName(currentFrame.functionName);
                 size_t colonPos = funcName.find("::");
                 if (colonPos != std::string::npos) {
                     lambda.creatingClassName = funcName.substr(0, colonPos);
@@ -151,7 +159,8 @@ namespace vm::runtime
         // Records where each captured variable lives: its slot in the shared
         // frame of the function that declared it. A by-value capture keeps
         // the variable's current value as its snapshot instead (MYT-612).
-        inline void captureVariables(const bytecode::BytecodeProgram::Instruction& instr, BytecodeLambda& lambda) {
+        inline void captureVariables(const bytecode::BytecodeProgram::Instruction& instr, BytecodeLambda& lambda,
+                                     const value::Value* locals) {
             const size_t captureCount = lambda.capturedNames.size();
             const BytecodeLambda* creator = context.callStack.empty()
                 ? nullptr : context.callStack.back().originatingLambda.get();
@@ -169,7 +178,10 @@ namespace vm::runtime
                 }
                 const value::Value current = outerCapture
                     ? creator->capturedValue(varSlot - creator->parameterCount)
-                    : currentLocalValue(*lambda.capturedFrame, varSlot);
+                    : locals ? locals[varSlot] : currentLocalValue(*lambda.capturedFrame, varSlot);
+                if (locals && lambda.capturedNames[i] == "this" && value::isObject(current)) {
+                    lambda.capturedThis = value::asObject(current);  // a compiled frame has none
+                }
                 lambda.capturedSlots.push_back(varSlot);
                 lambda.capturedFrame->setLocal(lambda.capturedNames[i], varSlot, current);
                 if (lambda.isCapturedByValue(i)) {

@@ -18,6 +18,7 @@ namespace vm::jit
             case OSRBailoutReason::TOO_MANY_INSTRUCTIONS:   return "TOO_MANY_INSTRUCTIONS";
             case OSRBailoutReason::FRAME_TOO_LARGE:         return "FRAME_TOO_LARGE";
             case OSRBailoutReason::FRAME_ESCAPE:            return "FRAME_ESCAPE";
+            case OSRBailoutReason::LAMBDA_ASSIGNS_VARIABLE: return "LAMBDA_ASSIGNS_VARIABLE";
         }
         return "UNKNOWN";
     }

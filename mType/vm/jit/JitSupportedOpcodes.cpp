@@ -163,6 +163,11 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::VALUE_TO_OBJECT),  // MYT-631
             static_cast<uint8_t>(OpCode::CREATE_PROMISE),
             static_cast<uint8_t>(OpCode::THROW),
+            static_cast<uint8_t>(OpCode::RETHROW),
+            static_cast<uint8_t>(OpCode::TRY_BEGIN),
+            static_cast<uint8_t>(OpCode::TRY_END),
+            static_cast<uint8_t>(OpCode::CATCH),
+            static_cast<uint8_t>(OpCode::FINALLY),
             static_cast<uint8_t>(OpCode::OBJECT_TO_VALUE_CREATE_PROMISE),
             static_cast<uint8_t>(OpCode::CREATE_PROMISE_RETURN_VALUE),
             static_cast<uint8_t>(OpCode::AWAIT),
@@ -212,6 +217,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::INVOKE_STRING_EQUALS),
             static_cast<uint8_t>(OpCode::INVOKE_STRING_IS_EMPTY),
 
+            static_cast<uint8_t>(OpCode::LAMBDA),
             static_cast<uint8_t>(OpCode::GET_ITERATOR),
             static_cast<uint8_t>(OpCode::ITERATOR_HAS_NEXT),
             static_cast<uint8_t>(OpCode::ITERATOR_NEXT),
@@ -236,6 +242,8 @@ namespace vm::jit
 
     bool canInlineOpcode(OpCode opcode)
     {
+        // A lambda shares the call frame of its function; an inlined body has none.
+        if (opcode == OpCode::LAMBDA) return false;
         return opcode == OpCode::STRUCT_HASH_INT || opcode == OpCode::STRUCT_EQ_INT || supportsOpcode(opcode);
     }
 }

@@ -7,7 +7,7 @@ namespace vm::jit
     bool supportsOpcode(bytecode::OpCode opcode);
 
     // The opcodes a callee may contain to be inlined into compiled code:
-    // every one that has an emitter. The inliner adds its own refusals
-    // (InlineAnalysis.cpp).
+    // every one that has an emitter, but LAMBDA. The inliner adds its own
+    // refusals (InlineAnalysis.cpp).
     bool canInlineOpcode(bytecode::OpCode opcode);
 }

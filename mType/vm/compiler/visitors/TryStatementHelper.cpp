@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include "ExceptionTableWriter.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -51,7 +52,7 @@ namespace vm::compiler::visitors
             const size_t finallyOffset = compileFinally(finallyBlock, *context.finallyEntry, *locals);
             for (const Region& region : regions)
             {
-                addHandler({region.start, region.end, SIZE_MAX, finallyOffset, "", nestingLevel});
+                addExceptionHandler(ctx, {region.start, region.end, SIZE_MAX, finallyOffset, "", nestingLevel});
             }
         }
         for (const size_t jump : endJumps)
@@ -103,8 +104,8 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-        addHandler({body.start, body.end, catchOffset, SIZE_MAX, exceptionType, nestingLevel,
-                    clause->getVariableName(), slot});
+        addExceptionHandler(ctx, {body.start, body.end, catchOffset, SIZE_MAX, exceptionType, nestingLevel,
+                                  clause->getVariableName(), slot});
         return {start, end};
     }
 
@@ -149,22 +150,5 @@ namespace vm::compiler::visitors
         return ctx.functionFrameManager.isInFunction()
             ? slot - ctx.functionFrameManager.currentFrame().localStartSlot
             : slot;
-    }
-
-    void TryStatementHelper::addHandler(const bytecode::ExceptionTableEntry& handler)
-    {
-        const std::string functionName = ctx.functionFrameManager.getCurrentFunctionName();
-        if (functionName.empty())
-        {
-            ctx.program.getGlobalExceptionTable().addEntry(handler);
-            return;
-        }
-        // Registered before its body compiles.
-        auto* metadata = const_cast<bytecode::BytecodeProgram::FunctionMetadata*>(
-            ctx.program.getFunction(functionName));
-        if (metadata)
-        {
-            metadata->exceptionTable.addEntry(handler);
-        }
     }
 }

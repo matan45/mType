@@ -134,6 +134,17 @@ namespace vm::jit
                 return emitCreatePromiseOp(s);
             case OpCode::THROW:
                 return emitThrowOp(s);
+            case OpCode::RETHROW:
+                return emitRethrowOp(s);
+            case OpCode::LAMBDA:
+                return emitLambdaOp(s);
+            // The exception table holds what they mean; jit_enter_handler did
+            // the work of CATCH and FINALLY.
+            case OpCode::TRY_BEGIN:
+            case OpCode::TRY_END:
+            case OpCode::CATCH:
+            case OpCode::FINALLY:
+                return true;
             case OpCode::OBJECT_TO_VALUE_CREATE_PROMISE:
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:

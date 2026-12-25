@@ -170,6 +170,7 @@ namespace vm::jit
     {
         for (size_t ip = loopStartOffset; ip <= loopEndOffset && !s.compileFailed; ++ip)
         {
+            if (s.lambdas.skipBody(ip)) continue;
             if (!checkOpStackFloor(s)) break;  // MYT-646
             auto labelIt = s.labels.find(ip);
             if (labelIt != s.labels.end())
@@ -233,6 +234,10 @@ namespace vm::jit
                                        loopStartOffset, loopEndOffset);
         auto backEdges = collectBackEdgeTargets(program, loopStartOffset, loopEndOffset + 1);
         size_t resumeOffset = loopEndOffset + 1;
+        const auto* enclosing = findEnclosingFunction(program, loopStartOffset);
+        JitHandlerPads handlerPads(enclosing ? enclosing->exceptionTable : program.getGlobalExceptionTable(),
+                                   loopStartOffset, resumeOffset);
+        for (const size_t handler : handlerPads.handlerOffsets()) labels.try_emplace(handler, cc.new_label());
 
         // MYT-211: construct the emission state before the cc.jmp to the loop
         // back-edge target so loop-invariant locals can be hoisted into
@@ -263,7 +268,10 @@ namespace vm::jit
         s.joinFacts = &joinFacts;
         s.frameExtent = frame.extent;
         const size_t entryOffset = program.getInstruction(jumpBackOffset).inlineOperands[0];
-        s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1);
+        s.handlerPads = std::move(handlerPads);
+        s.lambdas = bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset);
+        s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1,
+                                                   joinFacts.enteredHandlers);
         s.returnsVoid = frame.returnsVoid;
         // Phase 1 (self-recursive TCO): OSR frames don't bind
         // functionEntryLabel (the generated code enters at the loop's back-
@@ -315,6 +323,7 @@ namespace vm::jit
 
         s.osrExit = &osrExit;
         emitOSRCodegenLoop(s, osrExit, loopStartOffset, loopEndOffset, program);
+        finishHandlers(s, entryOffset, loopStartOffset, loopEndOffset + 1);
 
         if (joinFacts.changed) return OSRBailoutReason::CODEGEN_FAILURE;
         if (s.compileFailed)
@@ -333,6 +342,7 @@ namespace vm::jit
         // and flag the exit. OSRManager hands them to the interpreter before
         // rethrowing, so a catch in this function sees the loop's state
         // (it used to see the locals from OSR entry).
+        const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
         if (s.hasAwaitDeoptExit)
         {
             cc.ret();
@@ -344,6 +354,7 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             cc.ret();
         }
+        s.handlerPads.emit(s, leave);
         return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
             ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
     }
@@ -416,10 +427,12 @@ namespace vm::jit
             return true;
 
         OpCode offendingOpcode{};
-        if (!canCompileLoopOSR(loopStartOffset, loopEndOffset, program, &offendingOpcode))
+        const OSRBailoutReason refusal = refusalOfLoop(loopStartOffset, loopEndOffset, program, offendingOpcode);
+        if (refusal != OSRBailoutReason::NONE)
         {
-            osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            return refuse(OSRBailoutReason::UNSUPPORTED_OPCODE, static_cast<uint8_t>(offendingOpcode));
+            if (refusal == OSRBailoutReason::UNSUPPORTED_OPCODE)
+                osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
+            return refuse(refusal, static_cast<uint8_t>(offendingOpcode));
         }
         if (loopEndOffset - loopStartOffset >= MAX_COMPILED_INSTRUCTIONS)
             return refuse(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);

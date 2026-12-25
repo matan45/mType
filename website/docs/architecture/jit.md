@@ -65,6 +65,11 @@ A function or loop that the JIT does not compile runs in the interpreter, with t
 | 10,000 instructions in a function or a loop: the time and memory of a compilation grow with the square of the size | `TOO_MANY_INSTRUCTIONS` |
 | 1,024 local variables and parameters | `LOCAL_COUNT_EXCEEDED` |
 | 32 KB of native stack for one call | `FRAME_TOO_LARGE` |
+| A lambda that assigns a variable of the function around it, such as `x -> { sum = sum + x; }`: compiled code would not see the new value | `LAMBDA_ASSIGNS_VARIABLE` |
+| The body of a lambda. Only a loop in it is listed | `SHARED_FRAME_REJECTION` |
+| A function or a loop that waits with `await` | `UNSUPPORTED_OPCODE`, `AWAIT` |
+
+Functions and loops with `try`, `catch`, `finally` and `throw`, and those that create lambdas which only read their variables, are compiled. A small method that has one of these is called, not inlined.
 
 A loop inside a refused function can still be compiled. The code of small methods is copied into their callers (inlined) only until the caller has 10,000 instructions.
 

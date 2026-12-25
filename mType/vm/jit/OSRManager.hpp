@@ -50,6 +50,12 @@ namespace vm::jit
         // Compiled OSR loops, by program and jumpBackOffset (MYT-719).
         std::unordered_map<LoopId, OSRLoopFunction, bytecode::SiteKeyHash> osrCache;
 
+        // Whether no lambda assigns a variable that the loop could be using. It
+        // may run compiled then, while lambdas hold the frame's variables.
+        bool lambdasOnlyRead(size_t jumpBackOffset, size_t loopStartOffset, size_t loopEndOffset,
+                             const bytecode::BytecodeProgram& program);
+        std::unordered_map<LoopId, bool, bytecode::SiteKeyHash> readOnlyLambdas;
+
         // Analyze loop structure and build OSR state from current interpreter
         // state. Returns OSRBailoutReason::NONE on success, or the specific
         // reason (LOOP_MARKERS_MISSING / SHARED_FRAME_REJECTION / ...) on

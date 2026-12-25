@@ -318,6 +318,8 @@ namespace vm::jit
             fbInv->set_arg(2, fbAcReg);
 
             cc.bind(afterCallLabel);
+            // MYT-754: a failed callee leaves no result here either.
+            emitPendingExceptionExit(s);
 
             // Push the return value back onto the operand stack — same path
             // the generic emit takes. MYT-646: a void callee's result is a
