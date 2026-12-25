@@ -338,7 +338,7 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,
                                           ast::ASTNode* value)
     {
-        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).literalContext(receiverType, fieldName, value));
+        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).valueContext(receiverType, fieldName, value));
         value->accept(ctx.visitor);
     }
 

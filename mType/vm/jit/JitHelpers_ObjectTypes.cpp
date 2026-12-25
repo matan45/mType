@@ -206,10 +206,7 @@ namespace vm::jit
             if (kind == vm::bytecode::TypeArgValueKind::ForwardFromCaller) {
                 allConcrete = false;
                 // MYT-603: mirrors TypeExecutor::handleBindTypeArgs.
-                std::optional<std::string> forwarded;
-                if (!callStack.empty()) {
-                    forwarded = vm::runtime::utils::resolveForwardedTypeArg(callStack.back(), rawValue);
-                }
+                auto forwarded = vm::runtime::utils::resolveForwardedTypeArg(callStack, rawValue);
                 if (!forwarded) {
                     continue;
                 }

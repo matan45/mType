@@ -72,7 +72,7 @@ namespace vm::compiler::visitors
                 }
             }
 
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
+            size_t typeNameIndex = ctx.program.getConstantPool().addString(markTypeParameters(ctx, elementTypeName));
 
             // Emit NEW_ARRAY_MULTI with element type, total dimensions, and
             // specified dimensions
@@ -103,9 +103,9 @@ namespace vm::compiler::visitors
 
     void ArrayCompiler::emitNewArray(const std::string& elementType, ast::ASTNode* node)
     {
-        const uint64_t typeNameIndex = ctx.program.getConstantPool().addString(elementType);
-        // A second operand marks an element type that names a type parameter:
-        // what it stands for is looked up when it runs.
+        const uint64_t typeNameIndex = ctx.program.getConstantPool().addString(markTypeParameters(ctx, elementType));
+        // The second operand says that the element type names a type parameter:
+        // what that stands for is looked up when it runs.
         if (mentionsTypeParamInScope(ctx, elementType)) {
             ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, typeNameIndex, uint64_t{1}, node);
         } else {

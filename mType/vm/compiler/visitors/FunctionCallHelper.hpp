@@ -49,10 +49,8 @@ namespace vm::compiler::visitors
         bool isHashCodeOfThisInOwnHashCode(const std::string& functionName,
                                            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
-        // The types of the function's type parameters in this call.
+        // The written ones. CallTypeArguments infers the others.
         types::TypeArgumentInference::Bindings explicitTypeArguments(
-            const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
-        types::TypeArgumentInference::Bindings inferredTypeArguments(
             const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
 
         // MYT-602: the metadata name of the static method a `Cls::m(args)`

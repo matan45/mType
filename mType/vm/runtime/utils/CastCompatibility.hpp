@@ -20,8 +20,8 @@ namespace vm::runtime::utils
      *
      * A type argument that is not known cannot prove a mismatch: a parameter
      * the running function does not bind, in the target or in an object built
-     * as `new Box<T>()` (utils::resolveCreationTypeArgs), and every argument of
-     * an object that recorded none. MYT-741: only that argument is passed over,
+     * as `new Box<T>()` (UNKNOWN_TYPE_ARGUMENT), and every argument of an object
+     * that recorded none. MYT-741: only that argument is passed over,
      * the others are compared; one unknown name used to drop them all.
      * `isClassOf` answers false for such types; a cast lets them through.
      */
@@ -45,8 +45,8 @@ namespace vm::runtime::utils
         static bool mayBeSameType(const std::string& left, const std::string& right,
                                   const environment::Environment* env);
 
-        // True when `typeName` has a type argument that is not a class, an
-        // interface or a built-in type: an unsubstituted type parameter.
+        // True when `typeName` has a type argument that is unknown, or not a class,
+        // an interface or a built-in type: an unsubstituted type parameter.
         static bool hasUnknownTypeArguments(const std::string& typeName,
                                             const environment::Environment* env);
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <unordered_map>
+#include "UnknownTypeArgument.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ObjectInstance.hpp"
 
@@ -23,12 +24,13 @@ namespace vm::runtime::utils
         const std::string* find(const Bindings& bindings, const std::string& name)
         {
             const auto it = bindings.find(name);
-            return it == bindings.end() || it->second.empty() ? nullptr : &it->second;
+            return it == bindings.end() || it->second.empty() || it->second == UNKNOWN_TYPE_ARGUMENT ? nullptr
+                                                                                                     : &it->second;
         }
 
         // `type`, written with the type parameters of `scope`, with `bindings`
         // put in for them. nullopt when it is a parameter without a binding;
-        // inside a longer type (`Bag<T>`) such a name stays as written.
+        // inside a longer type (`Bag<T>`) it is an unknown argument.
         std::optional<std::string> substitute(const std::string& type, const ClassDefinition& scope,
                                               const Bindings& bindings)
         {
@@ -51,8 +53,9 @@ namespace vm::runtime::utils
                     continue;
                 }
                 const std::string name = type.substr(i, end - i);
-                const auto* bound = declares(scope, name) ? find(bindings, name) : nullptr;
-                result += bound ? *bound : name;
+                const bool isParameter = declares(scope, name);
+                const auto* bound = isParameter ? find(bindings, name) : nullptr;
+                result += bound ? *bound : isParameter ? UNKNOWN_TYPE_ARGUMENT : name;
                 i = end;
             }
             return result;

@@ -83,6 +83,10 @@ namespace vm::compiler::visitors
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);
 
+    // MYT-752: `typeText` as it is written to the bytecode, with every type
+    // parameter in scope marked: "Box<#T>" (see TYPE_PARAMETER_MARK).
+    std::string markTypeParameters(const CompilerContext& ctx, const std::string& typeText);
+
     // Whether every name in `typeText` means something in the code being
     // compiled: a class, an interface, a built-in type or a type parameter in
     // scope. The type parameters of a callee do not.

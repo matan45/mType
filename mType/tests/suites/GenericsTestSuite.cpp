@@ -352,9 +352,8 @@ namespace tests::testSuite
         addTestFromFile("Instance Generic Wrong Type Arg Count",
                     errorPath + "instanceGenericWrongTypeArgCount.mt",
                     TestType::ERROR_EXPECTED);
-        addTestFromFile("Instance Generic Missing Type Args",
-                    errorPath + "instanceGenericMissingTypeArgs.mt",
-                    TestType::ERROR_EXPECTED);
+        addOutputVerificationTest("Instance Generic Inferred Type Args",
+                    passPath + "instanceGenericInferredTypeArgs.mt");
         addTestFromFile("Instance Generic Undeclared Type Parameter",
                     errorPath + "instanceGenericUndeclaredTypeParam.mt",
                     TestType::ERROR_EXPECTED);
@@ -675,11 +674,9 @@ namespace tests::testSuite
                     passPath + "probeTypeParamExplicitArgument.mt");
         addOutputVerificationTest("MYT-565 Probe 8 Type Arg Omitted Via Interface",
                     passPath + "probeTypeParamInferredFromArgument.mt");
-        // tripwire: flips when method type-argument inference lands
-        addTestFromFile("MYT-565 Probe 8c Type Arg Omitted Via Class Rejected",
-                    errorPath + "probeTypeParamInferredClassReceiver.mt",
-                    TestType::ERROR_EXPECTED,
-                    "Generic method 'drainTo' requires explicit type arguments");
+        // tripwire flipped by MYT-752: method type arguments are inferred
+        addOutputVerificationTest("MYT-565 Probe 8c Type Arg Omitted Via Class",
+                    passPath + "probeTypeParamInferredClassReceiver.mt");
         // tripwires flipped by MYT-597: interface-receiver type args are validated and bound
         addTestFromFile("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Rejected",
                     errorPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt",
@@ -1723,7 +1720,28 @@ namespace tests::testSuite
                         passPath + "myt752TypeParameterIsAType.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
+        addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
+        addMtcRoundTripTest("MYT-752 An Object Of An Unknown Type Argument (.mtc)",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
+        addOutputVerificationTest("MYT-752 A Target Binds An Open Parameter",
+                        passPath + "myt752TargetBindsParameter.mt");
+        addMtcRoundTripTest("MYT-752 A Target Binds An Open Parameter (.mtc)",
+                        passPath + "myt752TargetBindsParameter.mt");
+        addOutputVerificationTest("MYT-752 Type Arguments Of A Method Are Inferred",
+                        passPath + "myt752MethodInference.mt");
+        addMtcRoundTripTest("MYT-752 Type Arguments Of A Method Are Inferred (.mtc)",
+                        passPath + "myt752MethodInference.mt");
+        addOutputVerificationTest("MYT-752 A Generic Method Calls Itself",
+                        passPath + "myt752RecursiveMethod.mt");
+        addMtcRoundTripTest("MYT-752 A Generic Method Calls Itself (.mtc)",
+                        passPath + "myt752RecursiveMethod.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
+                 {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt752MethodOverloaded", "Generic method 'same' requires explicit type arguments here, like 'same<Type>(...)'"},
+                 {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752TargetOfNoUse", "Cannot infer type parameter(s) 'T' for function 'empty'"},
                  {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
                  {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},
                  {"myt752ParamPrimitive", "Type mismatch: cannot assign primitive int to object type T (T is a type parameter of 'five' and may be any type)"},

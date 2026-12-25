@@ -53,7 +53,10 @@ namespace vm::bytecode
     //       names in the operand that was the count of an unused list.
     //   23: MYT-750 a call of an instance method is named after the class or
     //       interface that declares the method ("Bag::put/T"); it was the
-    //       static type of the receiver, or no type for an interface.
+    //       static type of the receiver, or no type for an interface;
+    //       MYT-752 a type that names type parameters marks them ("Box<#T>",
+    //       TYPE_PARAMETER_MARK), and a function keeps the bounds of its type
+    //       parameters.
     inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 23;
 
     // The first four bytes of a program: "MTYP" (as a little-endian number).

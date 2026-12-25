@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <map>
 #include <utility>
-#include "../../ast/GenericTypeParameter.hpp"
 #include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
+#include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../value/ParameterType.hpp"
 
 namespace project::mtclib
@@ -53,11 +53,8 @@ namespace project::mtclib
             funcDef->setLibrary(libraryName);
 
             if (!funcMeta.genericTypeParameters.empty()) {
-                std::vector<ast::GenericTypeParameter> genParams;
-                for (const auto& gtp : funcMeta.genericTypeParameters) {
-                    genParams.push_back(ast::GenericTypeParameter(gtp));
-                }
-                funcDef->setGenericTypeParameters(genParams);
+                funcDef->setGenericTypeParameters(services::LoadedDefinitionFacts::typeParameters(
+                    funcMeta.genericTypeParameters, funcMeta.genericTypeParameterBounds));
             }
             return funcDef;
         }

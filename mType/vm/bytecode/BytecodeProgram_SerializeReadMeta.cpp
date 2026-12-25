@@ -109,6 +109,7 @@ namespace vm::bytecode
             func.parameterNullable = in.primitiveVector<bool>();
             func.isAsync = in.primitive<bool>();
             func.genericTypeParameters = in.stringVector();
+            func.genericTypeParameterBounds = in.stringVectorList(limits::MAX_PARAMETERS_PER_FUNCTION);  // MYT-752 (v23)
             readExceptionTable(in, func.exceptionTable);
             readAnnotationList(in, func.annotations);
             readParameterAnnotations(in, func.parameterAnnotations);

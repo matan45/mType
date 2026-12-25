@@ -274,7 +274,8 @@ is not an instance of the target:
 - A cast to a generic type compares type arguments, which are invariant:
   a `Box<Tag>` cannot be cast to `Box<Num>`. In generic code a type parameter
   stands for its type argument: `(Pair<Num, T>) o` compares both arguments, and
-  `(T[]) o` the element type.
+  `(T[]) o` the element type. One that is not known there (see
+  [Type Inference](generics.md#type-inference)) is not compared.
 - A cast to a generic type without type arguments compares only the class.
   Use it where any type argument will do: `List<T> that = (List) other;`.
 - A cast to a primitive unwraps a matching box held in an `Object`:

@@ -91,11 +91,11 @@ namespace vm::compiler::visitors
 
         // MYT-606: the expected-type context to compile `value` under before
         // it is stored into the field: an array literal takes the field's
-        // element type (`h.pets = [new Dog()]` on an Animal[] field). Inactive
-        // for any other value.
-        types::ExpectedTypeContext literalContext(const std::string& receiverType,
-                                                  const std::string& fieldName,
-                                                  ast::ASTNode* value) const;
+        // element type (`h.pets = [new Dog()]` on an Animal[] field), and the
+        // field's type binds what a function call leaves open (MYT-752).
+        types::ExpectedTypeContext valueContext(const std::string& receiverType,
+                                                const std::string& fieldName,
+                                                ast::ASTNode* value) const;
 
     private:
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;

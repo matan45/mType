@@ -23,8 +23,8 @@ namespace vm::compiler::visitors
 
         // `receiverType` is "" when it is not known, `callName` the resolved
         // name of the call. Throws a TypeException when the type arguments of
-        // the call do not fit the method.
-        InstanceCallee(const CompilerContext& context, const ast::MethodCallNode& call,
+        // the call do not fit the method, or are left out and not known.
+        InstanceCallee(const CompilerContext& context, ast::MethodCallNode& call,
                        const std::string& receiverType, const std::string& callName);
 
         // The class or interface the receiver has: no `?`, no type arguments.
@@ -41,6 +41,9 @@ namespace vm::compiler::visitors
         const Bindings& bindings() const { return typeBindings; }
         // Those of the call alone, by position ("#0", "#1").
         const Bindings& positionalTypeArguments() const { return positional; }
+        // MYT-752: what the call gives, when its type arguments are inferred;
+        // "" when they are written.
+        const std::string& inferredResult() const { return resultType; }
 
         // What the method takes, seen through the bindings, without `?`. "" or
         // no entry for a parameter that is not known.
@@ -48,7 +51,7 @@ namespace vm::compiler::visitors
 
     private:
         const CompilerContext& ctx;
-        const ast::MethodCallNode& node;
+        ast::MethodCallNode& node;
         std::string receiver;
         std::string className;
         std::string declaredName;
@@ -57,10 +60,12 @@ namespace vm::compiler::visitors
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> definition;
         Bindings typeBindings;
         Bindings positional;
+        std::string resultType;
 
         void findDeclaration();
         void bindTypeArguments();
         void requireTypeArgumentCount(size_t declared) const;
+        std::vector<std::string> inferTypeArguments();
         // Of a class's method.
         std::vector<std::string> declaredParameterTypes() const;
         std::vector<std::string> ownTypeParameters() const;

@@ -1,0 +1,21 @@
+false true yes Cannot cast Box<*> to Pair<T, T>: incompatible types in inheritance hierarchy
+yes yes
+yes, Cannot cast Pair<Pear, *> to Pair<T, Pear>: incompatible types in inheritance hierarchy
+false yes, Cannot cast Crate<*> to Box<Pear>: incompatible types in inheritance hierarchy
+false yes false
+false false
+false yes
+false true yes Cannot cast Box<*> to Pair<T, T>: incompatible types in inheritance hierarchy
+yes yes
+yes, Cannot cast Pair<Pear, *> to Pair<T, Pear>: incompatible types in inheritance hierarchy
+false yes, Cannot cast Crate<*> to Box<Pear>: incompatible types in inheritance hierarchy
+false yes false
+false false
+false yes
+yes, Cannot cast Box<Pear> to Box<T>: incompatible types in inheritance hierarchy
+true true true true
+Box Pair Box<Pear>
+Object[] Box[]
+true
+true
+true

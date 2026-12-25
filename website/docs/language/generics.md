@@ -149,10 +149,55 @@ With `Holder<Apple>`, `h.set(null)` is a compile error. A for-each over an `Iter
 
 The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are the same class at run time, and one can be assigned to the other.
 
-## Type Inference Caveats
+## Type Inference
 
+A call of a generic function or method may leave out its type arguments. The arguments say what they are:
+
+```mtype
+function <T> boxOf(T value): Box<T> { return new Box<T>(value); }
+function <T> first(List<T> list): T { return list.get(0); }
+function <T> later(T a, T b): T { return b; }
+
+boxOf(new Int(1));              // boxOf<Int>
+first(names);                   // a List<String>: T is String, exactly
+later(new Dog(), new Cat());    // T is Animal, the nearest type that both are
+later(new Dog(), new Int(1));   // error: Type parameter 'T' cannot be both 'Dog' and 'Int'
+```
+
+A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to:
+
+```mtype
+function <T> empty(): Box<T> { return new Box<T>(null); }
+
+Box<Int> box = empty();         // empty<Int>
+box = empty();
+function make(): Box<String> { return empty(); }
+empty();                        // error: Cannot infer type parameter(s) 'T' for function 'empty'
+```
+
+The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
+
+- The type arguments of a method called on an interface, or as `super.m(...)`, are not inferred. Its type parameters stay unknown at run time (a `new Box<T>(...)` in it is no `Box<Int>`) unless the call on the interface writes them.
+- A method needs its type arguments written when its class has several methods of that name.
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
-- Casts of generic types are conservative — see [Reference / Limitations](../reference/limitations.md).
+
+## Type Parameters Are Types
+
+Inside generic code, a type parameter is a type of its own. It can stand for any type that its bound allows, so nothing else is assignable to it, and nothing that holds one type fits where a `T` is asked for:
+
+```mtype
+function <T> wrap(T value): Box<T> {
+    return new Box<Int>(new Int(1));
+    // error: cannot assign Box<Int> to Box<T> (T is a type parameter of 'wrap' and may be any type)
+}
+function <T, U> second(T a, U b): T {
+    return b;                   // error: cannot assign U to T
+}
+```
+
+Use `T` where you mean it (`new Box<T>(value)`), or a concrete type in the declaration (`Box<Int>`). When the program knows more than the compiler, cast: `(T) value`, `(Box<T>) box`. The cast is checked at run time against what `T` stands for in that call.
+
+Type arguments are invariant: a `Box<Dog>` is no `Box<Animal>`, also in an array, and a `T[]` is no `Object[]`.
 
 ## See Also
 

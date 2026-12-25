@@ -33,42 +33,6 @@ namespace vm::compiler::visitors
         return bindings;
     }
 
-    // The arguments bind a type parameter first, then what the call is used for.
-    types::TypeArgumentInference::Bindings FunctionCallHelper::inferredTypeArguments(
-        const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const
-    {
-        std::vector<std::string> argumentTypes;
-        for (const auto& argument : node.getArguments())
-        {
-            argumentTypes.push_back(ctx.typeInference.argumentTypeName(argument.get()));
-        }
-        const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
-        auto bindings = inference.fromArguments(function, argumentTypes, node.getLocation());
-        const auto expected = ctx.getCurrentExpectedTypeContext();
-        if (expected.isActive && expected.expectedType == value::ValueType::OBJECT &&
-            !expected.expectedClassName.empty())
-        {
-            inference.applyExpectedType(function, expected.expectedClassName, bindings, node.getLocation());
-        }
-
-        std::string unbound;
-        for (const auto& typeParameter : function.genericTypeParameters)
-        {
-            if (!bindings.contains(typeParameter))
-            {
-                unbound += (unbound.empty() ? "'" : ", '") + typeParameter + "'";
-            }
-        }
-        if (!unbound.empty())
-        {
-            throw errors::TypeException("Cannot infer type parameter(s) " + unbound + " for function '" +
-                                            node.getFunctionName() + "'. Provide explicit type arguments like '" +
-                                            node.getFunctionName() + "<Type>(...)'",
-                                        node.getLocation());
-        }
-        return bindings;
-    }
-
     std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
                                                                   const std::string& functionName)
     {

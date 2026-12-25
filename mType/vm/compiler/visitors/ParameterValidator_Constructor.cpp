@@ -114,7 +114,8 @@ namespace vm::compiler::visitors
             // PHASE 4: only a box class takes a primitive (auto-boxing).
             if (!TypeConversionUtils::isBoxClassFor(argType, expected))
             {
-                rejectConstructorArgument(parameter.position, expected, TypeConversionUtils::getTypeDisplayName(argType), location);
+                rejectConstructorArgument(parameter.position, expected,
+                                          TypeConversionUtils::getTypeDisplayName(argType), location);
             }
             return;
         }

@@ -16,6 +16,8 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
+#include "../../environment/registry/FunctionDefinition.hpp"
+#include "../../environment/registry/FunctionRegistry.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../project/mtclib/LibrarySymbolProvider.hpp"
@@ -291,6 +293,10 @@ namespace tests::testSuite
                 sig.genericTypeParameterBounds = {{"Base"}};
                 iface.methods.push_back(sig);
                 prog.addInterface(iface);
+                BytecodeProgram::FunctionMetadata function{};  // MYT-752: v23
+                function.genericTypeParameters = {"T", "U"};
+                function.genericTypeParameterBounds = {{"Measured", "Base"}, {}};
+                prog.registerFunction("rank", function);
                 prog.setEntryPoint(0);
                 prog.emit(vm::bytecode::OpCode::RETURN);
 
@@ -313,6 +319,8 @@ namespace tests::testSuite
                         "interface annotations");
                 require(loadedIface.methods.at(0).genericTypeParameterBounds == sig.genericTypeParameterBounds,
                         "interface method bounds");
+                require(back.getFunction("rank")->genericTypeParameterBounds == function.genericTypeParameterBounds,
+                        "function type-parameter bounds");
             });
 
         addCallbackTest("MYT-545 format fixture probe from source",
@@ -345,6 +353,23 @@ namespace tests::testSuite
                 project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(library, stubs);
                 // Stubs carry no annotations (as for classes): compile-time only.
                 requireLoadedFacts(*api.getEnvironment(), *stubs, ".mtcLib stubs", false);
+                requireEq("U:Base;V:;",
+                          typeParameterText(stubs->getFunctionRegistry()->findFunction("chosen")->getGenericTypeParameters()),
+                          ".mtcLib stubs: chosen type parameters");
+            });
+
+        addCallbackTest("MYT-752 a compiled function keeps the bounds of its type parameters",
+            "",
+            [](ScriptAPI&) {
+                const std::vector<std::vector<std::string>> expected{{"Base"}, {}};
+                const auto program = CompiledFixture().program();
+                for (const char* name : {"chosen", "Job::pick/U"})
+                {
+                    const auto* function = program.getFunction(name);
+                    require(function != nullptr, std::string(name) + " is not in the .mtc");
+                    require(function->genericTypeParameterBounds.at(0) == expected.at(0), std::string(name) + ": bounds");
+                }
+                require(program.getFunction("chosen")->genericTypeParameterBounds == expected, "chosen: bounds");
             });
 
         addCallbackTest("MYT-545 link names identify the compiled functions",
@@ -390,13 +415,12 @@ namespace tests::testSuite
                 const std::string bytes = ss.str();
                 uint32_t written = 0;
                 std::memcpy(&written, bytes.data() + 4, sizeof(written));
-                // MYT-750: format v23 (MYT-482 moves to v24).
+                // MYT-750, MYT-752: format v23 (MYT-482 moves to v24).
                 require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 23,
                         "the writer records version 23, got " + std::to_string(written));
 
                 auto load = [](std::istream& in) { BytecodeProgram::deserialize(in); };
-                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21},
-                                     uint32_t{22}})
+                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}, uint32_t{20}, uint32_t{21}, uint32_t{22}})
                 {
                     const std::string error = loadError(withVersion(bytes, 4, old), load);
                     require(error.find("recompile from source") != std::string::npos,

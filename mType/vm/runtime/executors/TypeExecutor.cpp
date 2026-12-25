@@ -26,18 +26,14 @@ namespace vm::runtime
     }
 
     const std::string* TypeExecutor::boundTypeName(const std::string& typeText, std::string& storage) const {
-        const bool bare = utils::isBareTypeName(typeText);
-        if (context.callStack.empty()) {
-            return bare ? nullptr : &typeText;
+        if (!utils::isBareTypeName(typeText)) {
+            storage = utils::bindMarkedType(typeText, context.callStack);
+            return &storage;
         }
         // Per-frame precedence (typeArgBindings, then receiver class-level
         // bindings) lives in utils::resolveTypeParamInFrame.
-        const auto& frame = context.callStack.back();
-        if (bare) {
-            return utils::resolveTypeParamInFrame(frame, typeText, storage);
-        }
-        storage = utils::resolveForwardedTypeArg(frame, typeText).value_or(typeText);
-        return &storage;
+        return context.callStack.empty() ? nullptr
+                                         : utils::resolveTypeParamInFrame(context.callStack.back(), typeText, storage);
     }
 
     void TypeExecutor::handleBindTypeArgs(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -96,10 +92,7 @@ namespace vm::runtime
                 allConcrete = false;
                 // MYT-603: substitutes inside composites (`T[]`, `Bx<T>`);
                 // an unbound bare name is left out (see resolveForwardedTypeArg).
-                std::optional<std::string> forwarded;
-                if (!context.callStack.empty()) {
-                    forwarded = utils::resolveForwardedTypeArg(context.callStack.back(), rawValue);
-                }
+                auto forwarded = utils::resolveForwardedTypeArg(context.callStack, rawValue);
                 if (!forwarded) {
                     continue;
                 }

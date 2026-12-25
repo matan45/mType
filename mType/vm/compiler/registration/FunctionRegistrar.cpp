@@ -1,6 +1,7 @@
 #include "FunctionRegistrar.hpp"
 #include <cstddef>
 #include "AnnotationRetention.hpp"
+#include "TypeParameterFacts.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
@@ -242,10 +243,7 @@ namespace vm::compiler::registration
         if (functionNode->isGeneric())
         {
             const auto& genericParams = functionNode->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
+            recordTypeParameters(genericParams, metadata.genericTypeParameters, metadata.genericTypeParameterBounds);
 
             // PHASE 2: Analyze parameter types for nested generic inference
             metadata.parameterTypeParameterUsage =

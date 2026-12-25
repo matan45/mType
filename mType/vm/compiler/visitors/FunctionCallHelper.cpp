@@ -1,4 +1,5 @@
 #include "FunctionCallHelper.hpp"
+#include "CallTypeArguments.hpp"
 #include "../types/UnqualifiedCallTarget.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -59,7 +60,9 @@ namespace vm::compiler::visitors
             return {};
         }
         return node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
-                                              : inferredTypeArguments(node, *function);
+                                              : CallTypeArguments::infer(ctx, {"function", node.getFunctionName(),
+                                                                               node.getArguments(), node.getLocation()},
+                                                                         *function);
     }
 
     void FunctionCallHelper::cacheReturnType(ast::FunctionCallNode* node, const std::string& resolvedFunctionName)

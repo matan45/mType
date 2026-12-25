@@ -23,6 +23,13 @@ namespace vm::bytecode
 
     void BytecodeVerifier::verifyDeclarations() const
     {
+        for (const auto& [name, function] : program.getFunctions())
+        {
+            if (!areParallel(function.genericTypeParameters.size(), function.genericTypeParameterBounds))
+            {
+                rejectDeclaration(name);
+            }
+        }
         for (const auto& classMeta : program.getClasses())
         {
             verifyClass(classMeta);

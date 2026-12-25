@@ -1,6 +1,6 @@
 yes
 yes
-Cannot cast Pair<Apple, Pear> to Pair<Pear, T>: incompatible types in inheritance hierarchy
+Cannot cast Pair<Apple, Pear> to Pair<Pear, *>: incompatible types in inheritance hierarchy
 yes
-Cannot cast Pear to T[]: incompatible types in inheritance hierarchy
+Cannot cast Pear to *[]: incompatible types in inheritance hierarchy
 Cannot cast Pear to Apple: incompatible types in inheritance hierarchy

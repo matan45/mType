@@ -183,8 +183,8 @@ namespace vm::compiler::types
         const std::string targetElement = elementOf(target);
         const std::string sourceElement = elementOf(source);
 
-        // MYT-602: an element type that is not concrete (a type parameter, as
-        // in a `T[]` parameter) is judged like a MYT-600 generic argument: it
+        // MYT-602: an element type that is not concrete (a type parameter that
+        // a call leaves open, as in a `T[]` parameter) is judged like a MYT-600 generic argument: it
         // never causes a mismatch by itself. It can still stand for an array,
         // so it may absorb extra dimensions (`T[]` with T = Num[] is Num[][]),
         // but never supply missing ones.
@@ -260,7 +260,8 @@ namespace vm::compiler::types
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
         // Concrete = every name in it is a known class or interface (or a
-        // primitive array element) and none is a type parameter.
+        // primitive array element) or a type parameter in scope, and none is a
+        // type parameter that the call leaves open.
         const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeArgument);
         for (const auto& token : identifiers)
         {

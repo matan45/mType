@@ -2,6 +2,7 @@
 #include "AnnotationRetention.hpp"
 #include "FunctionRegistrar.hpp"
 #include "MemberLinkName.hpp"
+#include "TypeParameterFacts.hpp"
 #include "../../MethodSignature.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -48,16 +49,6 @@ namespace vm::compiler::registration
             return fieldMeta;
         }
 
-        // MYT-545 (.mtc v19): the names of type parameters and, parallel, their bounds.
-        void typeParameterFacts(const std::vector<ast::GenericTypeParameter>& params,
-                                std::vector<std::string>& names, std::vector<std::vector<std::string>>& bounds)
-        {
-            for (const auto& param : params) {
-                names.push_back(param.name);
-                bounds.push_back(param.constraints);
-            }
-        }
-
         Metadata::MethodMetadata methodMetadata(const ast::MethodNode& method, const std::string& className,
                                                 const std::shared_ptr<environment::Environment>& environment)
         {
@@ -66,8 +57,8 @@ namespace vm::compiler::registration
             // MYT-545 (.mtc v19): the facts reflection reads, as the source registrar sets them.
             methodMeta.isAsync = method.getIsAsync();
             methodMeta.isSynthetic = method.isSynthetic();
-            typeParameterFacts(method.getGenericTypeParameters(), methodMeta.typeParameters,
-                               methodMeta.typeParameterBounds);
+            recordTypeParameters(method.getGenericTypeParameters(), methodMeta.typeParameters,
+                                 methodMeta.typeParameterBounds);
             methodMeta.linkName = MemberLinkName::method(method, className);
             // MYT-612: declared types, as for fields.
             methodMeta.returnType = ::types::RecordedType::of(method.getGenericReturnType().get(), method.getReturnType());
@@ -119,9 +110,8 @@ namespace vm::compiler::registration
             fm.isNative = false;
             fm.isAsync = method.getIsAsync();
             if (method.isGeneric()) {
-                for (const auto& param : method.getGenericTypeParameters()) {
-                    fm.genericTypeParameters.push_back(param.name);
-                }
+                recordTypeParameters(method.getGenericTypeParameters(), fm.genericTypeParameters,
+                                     fm.genericTypeParameterBounds);
                 fm.parameterTypeParameterUsage = computeParameterTypeParameterUsage(
                     methodGenericParams, method.getGenericTypeParameters());
             }
@@ -158,8 +148,8 @@ namespace vm::compiler::registration
             metadata.isValueClass = classNode.isValueClass();
             metadata.implementedInterfaces = classNode.getImplementedInterfaces();
             // MYT-545 (.mtc v19): bounds beside the names, and the visibility.
-            typeParameterFacts(classNode.getGenericParameters(), metadata.genericParameters,
-                               metadata.genericParameterBounds);
+            recordTypeParameters(classNode.getGenericParameters(), metadata.genericParameters,
+                                 metadata.genericParameterBounds);
             metadata.visibility = static_cast<uint8_t>(classNode.getVisibility());
             metadata.annotations = retainedAnnotationData(classNode.getAnnotations(), environment);
             metadata.codeFingerprint = classNode.getCodeFingerprint();

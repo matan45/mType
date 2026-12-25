@@ -4,7 +4,7 @@
 // interface receivers R is never inferred or bound, and the result's static
 // type is unknown, so assigning it to Bag<Int> is accepted unchecked.
 // On a CLASS receiver the same call is rejected
-// (generics/error/probeTypeParamInferredClassReceiver.mt).
+// (probeTypeParamInferredClassReceiver.mt).
 // Design element: whether `s.collect(Collectors::toList<Int>())` needs
 // `collect<List<Int>>` (MYT-578 AC7).
 
