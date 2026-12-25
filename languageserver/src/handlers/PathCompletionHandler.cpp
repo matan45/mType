@@ -45,16 +45,17 @@ namespace mtype::lsp
         //                                       then walk into the remaining path.
         if (!currentPath.empty() && currentPath[0] == '@' && projectConfig_)
         {
+            const auto rules = projectConfig_->configFor(UriUtils::uriToFilePath(uri));
             size_t slashPos = currentPath.find('/');
             if (slashPos == std::string::npos) slashPos = currentPath.find('\\');
 
             if (slashPos == std::string::npos)
             {
-                return listAliasCompletions();
+                return listAliasCompletions(*rules);
             }
 
             std::string aliasName = currentPath.substr(0, slashPos);
-            const auto& aliases = projectConfig_->getAliases();
+            const auto& aliases = rules->getAliases();
             auto it = aliases.find(aliasName);
             if (it != aliases.end())
             {
@@ -80,12 +81,10 @@ namespace mtype::lsp
         return completions;
     }
 
-    std::vector<CompletionItem> PathCompletionHandler::listAliasCompletions() const
+    std::vector<CompletionItem> PathCompletionHandler::listAliasCompletions(const ProjectImports& rules)
     {
         std::vector<CompletionItem> items;
-        if (!projectConfig_) return items;
-
-        for (const auto& [name, path] : projectConfig_->getAliases())
+        for (const auto& [name, path] : rules.getAliases())
         {
             CompletionItem item;
             item.label = name + "/";

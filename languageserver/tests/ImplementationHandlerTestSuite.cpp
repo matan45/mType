@@ -151,6 +151,23 @@ void registerMethodTests(LspTestHarness& harness) {
         require(implementationsAt(ws, "main.mt", 4, 0).empty(), "a keyword");
         require(implementationsAt(ws, "main.mt", 4, 9).empty(), "past the end of the line");
     });
+
+    harness.addTest("MYT-756 the declaration of an async method lists its implementations", []() {
+        NavigationFixture ws;
+        ws.write("Loader.mt",
+            "interface Loader {\n"
+            "    function async load(): Promise<Int>;\n"
+            "    function async <T> later(T value): Promise<T>;\n"
+            "}\n");
+        ws.write("Disk.mt",
+            "import { Loader } from \"./Loader.mt\";\n"
+            "class Disk implements Loader {\n"
+            "    public function async load(): Promise<Int> { return 1; }\n"
+            "    public function async <T> later(T value): Promise<T> { return value; }\n"
+            "}\n");
+        requireSameSet(implementationsAt(ws, "Loader.mt", 1, 20), {"Disk.mt:2"}, "Loader.load");
+        requireSameSet(implementationsAt(ws, "Loader.mt", 2, 24), {"Disk.mt:3"}, "Loader.later");
+    });
 }
 
 void registerTypeTests(LspTestHarness& harness) {

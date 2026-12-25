@@ -89,6 +89,7 @@ runtimeTypes::klass::MethodSignature buildSignature(const ast::nodes::functions:
         signature.parameters.emplace_back(paramName, analysis::unifiedTypeOf(paramGenericType.get()));
     }
     signature.genericParameters = node.getGenericTypeParameters();
+    signature.isAsync = node.getIsAsync();
     return signature;
 }
 

@@ -13,10 +13,6 @@ namespace mtype::lsp
 {
     namespace
     {
-        // Far above any LSP message; parsing is iterative, but copying and
-        // destroying a json value is not.
-        constexpr int MAX_JSON_DEPTH = 256;
-
         // Why a handler failed, and whether that is worth a log line.
         struct Failure
         {
@@ -51,22 +47,6 @@ namespace mtype::lsp
             }
         }
 
-        json parseMessage(const std::string& content)
-        {
-            const auto limitDepth = [](int depth, json::parse_event_t, json&) {
-                if (depth > MAX_JSON_DEPTH) throw RpcError(ErrorCode::ParseError, "message nested too deeply");
-                return true;
-            };
-            try
-            {
-                return json::parse(content, limitDepth);
-            }
-            catch (const json::parse_error& e)
-            {
-                throw RpcError(ErrorCode::ParseError, e.what());
-            }
-        }
-
         bool isValidId(const json& id)
         {
             return id.is_string() || id.is_number_integer();
@@ -74,7 +54,7 @@ namespace mtype::lsp
     }
 
     MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out)
-        : reader_(in), out_(out)
+        : reader_(std::make_shared<MessageReader>(in)), out_(out)
     {
         documentManager_ = std::make_unique<DocumentManager>();
         // workspace symbol index, populated lazily during
@@ -96,12 +76,8 @@ namespace mtype::lsp
         formattingHandler_ = std::make_unique<FormattingHandler>();
         referencesHandler_ = std::make_unique<ReferencesHandler>(
             documentManager_.get(), workspaceIndex_);
-        // rename walks every open document via documentManager_; it
-        // does not consult the workspace index because the index only
-        // tracks files that *declare* top-level symbols, missing files
-        // that only *use* the symbol being renamed.
         renameHandler_ = std::make_unique<RenameHandler>(
-            documentManager_.get());
+            documentManager_.get(), workspaceIndex_);
         signatureHelpHandler_ = std::make_unique<SignatureHelpHandler>(documentManager_.get());
         semanticTokensHandler_ = std::make_unique<SemanticTokensHandler>(documentManager_.get());
         inlayHintHandler_ = std::make_unique<InlayHintHandler>(documentManager_.get());
@@ -110,9 +86,6 @@ namespace mtype::lsp
         // at initialise so cross-file symbol search sees the same pool
         // as completion, references, and rename.
         workspaceSymbolHandler_ = std::make_unique<WorkspaceSymbolHandler>(workspaceIndex_);
-        // call hierarchy provider. Shares workspaceIndex_ for future
-        // cross-file extensions; v1 scans only DocumentManager's open
-        // documents.
         callHierarchyHandler_ = std::make_unique<CallHierarchyHandler>(
             documentManager_.get(), workspaceIndex_);
         // MYT-433 / MYT-435 — implementation and type hierarchy read the
@@ -195,17 +168,22 @@ namespace mtype::lsp
 
     int MTypeLanguageServer::run()
     {
+        if (!shouldExit_) handleMessages();
+        return state_ == State::ShutDown ? 0 : 1;
+    }
+
+    void MTypeLanguageServer::handleMessages()
+    {
+        MessageQueue messages(reader_);
         while (!shouldExit_)
         {
-            const MessageFrame frame = reader_.read();
-            if (frame.status == MessageFrame::Status::EndOfStream) break;
+            const auto message = messages.next();
+            if (!message) return;
             try
             {
-                if (frame.status == MessageFrame::Status::Malformed)
-                {
-                    throw RpcError(ErrorCode::ParseError, frame.content);
-                }
-                handleMessage(frame.content);
+                if (message->failure) std::rethrow_exception(message->failure);
+                request_ = message->cancellation;
+                handleMessage(message->body);
             }
             catch (...)
             {
@@ -215,12 +193,10 @@ namespace mtype::lsp
                 logMessage(LogLevel::Warning, "bad message: " + failure.message);
             }
         }
-        return state_ == State::ShutDown ? 0 : 1;
     }
 
-    void MTypeLanguageServer::handleMessage(const std::string& content)
+    void MTypeLanguageServer::handleMessage(const json& message)
     {
-        const json message = parseMessage(content);
         if (!message.is_object())
         {
             // LSP has no batches.
@@ -260,6 +236,7 @@ namespace mtype::lsp
         Failure failure{0, "", false};
         try
         {
+            cancellation().throwIfCancelled();  // while it waited for an earlier one
             reply = JsonRpc::createResponse(id, callRequestHandler(method, params));
         }
         catch (...)
@@ -301,7 +278,8 @@ namespace mtype::lsp
             return;
         }
         // Only `exit` counts outside a session. Unknown notifications
-        // (`initialized`, `$/cancelRequest`, ...) are ignored.
+        // (`initialized`, `$/setTrace`, ...) are ignored; `$/cancelRequest`
+        // never gets here (MessageQueue).
         const auto handler = notificationHandlers_.find(method);
         if (state_ != State::Running || handler == notificationHandlers_.end()) return;
         try

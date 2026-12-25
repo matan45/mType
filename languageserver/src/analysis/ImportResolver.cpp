@@ -170,11 +170,23 @@ void ImportResolver::setProjectConfig(std::shared_ptr<ProjectConfigProvider> con
 }
 
 void ImportResolver::clearCache() {
-    cache_.clear();
+    projects_.clear();
+    project_ = nullptr;
 }
 
 void ImportResolver::invalidate(const std::string& filePath) {
-    cache_.erase(normalizePath(filePath));
+    forget(normalizePath(filePath));
+}
+
+void ImportResolver::forget(const std::string& path) {
+    for (auto& [projectFile, project] : projects_) project.entries.erase(path);
+}
+
+void ImportResolver::enterProjectOf(const std::string& filePath) {
+    const auto rules = projectConfig_ ? projectConfig_->configFor(filePath) : noProject_;
+    ProjectFiles& project = projects_[rules->getProjectFile()];
+    if (project.rules != rules) project = ProjectFiles{rules, {}};  // new, or read again
+    project_ = &project;
 }
 
 void ImportResolver::fileChangedOnDisk(const std::string& filePath, bool existenceChanged) {
@@ -192,7 +204,7 @@ void ImportResolver::setOpenBuffer(const std::string& filePath, const std::strin
         if (it->second == content) return; // same text: the cached parse still holds
         it->second = content;
     }
-    cache_.erase(key);
+    forget(key);
 }
 
 bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
@@ -205,7 +217,7 @@ bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
     const bool unsaved = !readFile(key, disk) || !sameText(disk, it->second);
     openBuffers_.erase(it);
     if (unsaved) {
-        cache_.erase(key);
+        forget(key);
     }
     return unsaved;
 }
@@ -215,6 +227,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     if (!doc || !doc->environment) {
         return summary;
     }
+    enterProjectOf(UriUtils::uriToFilePath(doc->uri));
 
     // After a failed parse the retained last-good AST still names the
     // imports after the error and the `import lib` ones, and the tokens add
@@ -245,6 +258,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         reportDuplicateFunctions(*doc, docPath, visited, summary);
         reportCircularImport(*doc, docPath, summary);
     }
+    summary.files = std::move(visited);
     return summary;
 }
 
@@ -278,8 +292,8 @@ bool ImportResolver::mergeFile(const std::string& path, MergeTarget& target,
 }
 
 const ImportResolver::FileEntry* ImportResolver::loadEntry(const std::string& path) {
-    auto it = cache_.find(path);
-    if (it != cache_.end()) {
+    auto it = project_->entries.find(path);
+    if (it != project_->entries.end()) {
         return &it->second;
     }
     // Failures aren't cached, so a broken import is retried once fixed.
@@ -287,7 +301,7 @@ const ImportResolver::FileEntry* ImportResolver::loadEntry(const std::string& pa
     if (!entry) {
         return nullptr;
     }
-    return &cache_.emplace(path, std::move(*entry)).first->second;
+    return &project_->entries.emplace(path, std::move(*entry)).first->second;
 }
 
 bool ImportResolver::readSource(const std::string& path, std::string& out) const {
@@ -347,6 +361,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
 
 std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrough(
     const std::string& fromFilePath, const std::string& importPath) {
+    enterProjectOf(fromFilePath);
     const std::string path = resolveTarget(fromFilePath, importPath);
     if (path.empty()) {
         return std::nullopt;
@@ -366,7 +381,7 @@ std::string ImportResolver::resolveTarget(const std::string& fromFilePath,
                                           const std::string& importPath) const {
     // Shared with the import-edit builder (MYT-441), so a quick fix finds the
     // statement that already imports a file the way resolution does.
-    return utils::resolveImportFile(projectConfig_.get(), fromFilePath, importPath);
+    return utils::resolveImportFile(*project_->rules, fromFilePath, importPath);
 }
 
 } // namespace mtype::lsp

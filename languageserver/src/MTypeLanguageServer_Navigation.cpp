@@ -23,7 +23,7 @@ namespace mtype::lsp
     // The calls and the super- / subtypes decode the item the client echoes back.
     json MTypeLanguageServer::handleCallHierarchyIncomingCalls(const json& params)
     {
-        return toJsonArray(callHierarchyHandler_->handleIncoming(member<CallHierarchyItem>(params, "item")));
+        return toJsonArray(callHierarchyHandler_->handleIncoming(member<CallHierarchyItem>(params, "item"), cancellation()));
     }
 
     json MTypeLanguageServer::handleCallHierarchyOutgoingCalls(const json& params)

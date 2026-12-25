@@ -31,7 +31,9 @@ struct Document;
  * walks the whole import graph; the compiler makes everything reachable
  * through imports visible, and so does this resolver (MYT-440). Every
  * depth resolves through the project config first (mt_modules aliases),
- * then relative to the importing file.
+ * then relative to the importing file. The config is that of the document's
+ * own project, for the imports of its imports too, as the compiler takes the
+ * one of the script it was started with (MYT-756).
  *
  * Files open in the editor are read from their live buffer, not from
  * disk (MYT-426). The buffers are fed by DocumentManager for editor
@@ -76,7 +78,7 @@ public:
      * A `.mt` file changed on disk. A content change invalidates just that
      * file. A created or deleted file clears the whole cache: it can
      * satisfy another file's missing import, or shadow a lower-priority
-     * match in ProjectConfigProvider::resolveImport.
+     * match in ProjectImports::resolveImport.
      */
     void fileChangedOnDisk(const std::string& filePath, bool existenceChanged);
 
@@ -143,6 +145,15 @@ private:
         std::vector<analysis::DeclaredFunction> functions;
     };
 
+    // The files that the documents of one project import. Kept per project: an
+    // entry's `nestedImports` are resolved by that project's rules.
+    struct ProjectFiles {
+        std::shared_ptr<const ProjectImports> rules;
+        // Canonical path -> parsed file. Node-based, so pointers to entries
+        // stay valid while new ones are inserted during a merge.
+        std::unordered_map<std::string, FileEntry> entries;
+    };
+
     // Goes from the file `start` along the imports, depth first, each file once:
     // `visit` gets its path and entry (null when it can't be read) and answers
     // whether to go on. A loop: a recursion would take native stack for each
@@ -175,6 +186,9 @@ private:
     bool mergeFile(const std::string& path, MergeTarget& target,
                    std::unordered_set<std::string>& visited);
     const FileEntry* loadEntry(const std::string& path);
+    // Makes `project_` the one of `filePath`, for all that follows.
+    void enterProjectOf(const std::string& filePath);
+    void forget(const std::string& path);
 
     // MYT-718 — ImportResolver_Reflection.cpp. The compiler's
     // services::ImplicitReflectionImport for a document: when it or a merged
@@ -213,15 +227,15 @@ private:
     std::string resolveTarget(const std::string& fromFilePath,
                               const std::string& importPath) const;
 
-    // Canonical path -> parsed import file. Node-based, so pointers to
-    // entries stay valid while new ones are inserted during a merge.
-    std::unordered_map<std::string, FileEntry> cache_;
+    std::unordered_map<std::string, ProjectFiles> projects_;  // by .mtproj, "" for no project
+    ProjectFiles* project_ = nullptr;  // that of the file whose imports are being resolved
 
     // Canonical path -> live editor text of a file open in the editor.
     std::unordered_map<std::string, std::string> openBuffers_;
 
-    // Project configuration for search path resolution
+    // Null in tests and before `initialize`: no file has a project.
     std::shared_ptr<ProjectConfigProvider> projectConfig_;
+    const std::shared_ptr<const ProjectImports> noProject_ = std::make_shared<const ProjectImports>();
 };
 
 } // namespace mtype::lsp

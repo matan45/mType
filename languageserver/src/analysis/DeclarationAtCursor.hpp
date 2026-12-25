@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../mType/token/Token.hpp"
+#include "../utils/TokenOffsets.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -20,13 +21,14 @@ namespace mtype::lsp::analysis
 
     // The `function` keyword declaring the name at `nameIdx`: right before
     // it, or before the method's own type parameters (`function <R> map(`,
-    // `function <K extends Comparable<K>> sortedBy(`). kNoToken when the
-    // name isn't being declared by `function`.
+    // `function <K extends Comparable<K>> sortedBy(`), or `async` and those.
+    // kNoToken when the name isn't being declared by `function`.
     std::size_t functionKeywordBefore(const std::vector<token::Token>& tokens, std::size_t nameIdx);
 
     // The innermost class or interface whose body holds token `index`; "" at
-    // top level (or inside a function's body outside any type).
-    std::string enclosingTypeName(const std::vector<token::Token>& tokens, const std::string& content,
+    // top level (or inside a function's body outside any type). `offsets` are
+    // those of the text the tokens were lexed from.
+    std::string enclosingTypeName(const std::vector<token::Token>& tokens, const utils::TokenOffsets& offsets,
                                   std::size_t index);
 
     // `[modifiers] function name(params)` declared in a class or interface
@@ -41,5 +43,5 @@ namespace mtype::lsp::analysis
     };
 
     std::optional<MethodDeclaration> methodDeclarationAt(const std::vector<token::Token>& tokens,
-                                                         const std::string& content, int line, int character);
+                                                         const utils::TokenOffsets& offsets, int line, int character);
 }

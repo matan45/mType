@@ -1,0 +1,152 @@
+#include "MessageQueue.hpp"
+
+#include <condition_variable>
+#include <cstddef>
+#include <deque>
+#include <mutex>
+#include <unordered_map>
+#include <utility>
+
+namespace mtype::lsp {
+
+using json = nlohmann::json;
+
+namespace {
+
+// Far above any LSP message; parsing is iterative, but copying and
+// destroying a json value is not.
+constexpr int MAX_JSON_DEPTH = 256;
+
+constexpr std::size_t READER_STACK_BYTES = std::size_t{1024} * 1024;
+
+json parseMessage(const std::string& content) {
+    const auto limitDepth = [](int depth, json::parse_event_t, json&) {
+        if (depth > MAX_JSON_DEPTH) throw RpcError(ErrorCode::ParseError, "message nested too deeply");
+        return true;
+    };
+    try {
+        return json::parse(content, limitDepth);
+    } catch (const json::parse_error& e) {
+        throw RpcError(ErrorCode::ParseError, e.what());
+    }
+}
+
+bool isNotification(const json& body, const char* method) {
+    return body.is_object() && !body.contains("id") && body.contains("method") && body.at("method") == method;
+}
+
+bool isRequest(const json& body) {
+    return body.is_object() && body.contains("id") && body.contains("method");
+}
+
+} // namespace
+
+struct MessageQueue::State {
+    // By the id as JSON: 1 and "1" are two ids.
+    using Requests = std::unordered_map<std::string, std::shared_ptr<CancellationToken>>;
+
+    explicit State(std::shared_ptr<MessageReader> input) : reader(std::move(input)) {}
+
+    void readAll();
+    bool readOne();
+    void add(ClientMessage message, bool isLast);
+    void cancel(const json& body);
+    void end() noexcept;
+
+    const std::shared_ptr<MessageReader> reader;  // used by the thread only
+    std::mutex mutex;                             // for all that follows
+    std::condition_variable changed;
+    std::deque<ClientMessage> waiting;
+    Requests requests;                            // waiting or being handled
+    std::string handled;                          // the id of the request that next() returned last
+    bool ended = false;                           // nothing more is read
+};
+
+void MessageQueue::State::readAll() {
+    try {
+        while (readOne()) {}
+    } catch (...) {
+        // Out of memory: the server goes on to the end of what it has.
+    }
+    end();
+}
+
+// False after the last message.
+bool MessageQueue::State::readOne() {
+    MessageFrame frame{MessageFrame::Status::EndOfStream, ""};
+    ClientMessage message;
+    try {
+        frame = reader->read();
+        if (frame.status == MessageFrame::Status::Malformed) throw RpcError(ErrorCode::ParseError, frame.content);
+        if (frame.status == MessageFrame::Status::Message) message.body = parseMessage(frame.content);
+    } catch (...) {
+        message.failure = std::current_exception();
+    }
+    if (isNotification(message.body, "$/cancelRequest")) {
+        cancel(message.body);
+        return true;
+    }
+    // A read that failed left the frame at EndOfStream: it would fail again.
+    const bool isLast = frame.status == MessageFrame::Status::EndOfStream || isNotification(message.body, "exit");
+    if (message.failure || !message.body.is_null() || !isLast) add(std::move(message), isLast);
+    return !isLast;
+}
+
+void MessageQueue::State::add(ClientMessage message, bool isLast) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (isRequest(message.body)) {
+        message.cancellation = std::make_shared<CancellationToken>();
+        requests[message.body.at("id").dump()] = message.cancellation;
+    }
+    waiting.push_back(std::move(message));
+    ended = isLast;
+    changed.notify_all();
+}
+
+void MessageQueue::State::cancel(const json& body) {
+    const auto params = body.find("params");
+    if (params == body.end() || !params->is_object() || !params->contains("id")) return;
+    const std::lock_guard<std::mutex> lock(mutex);
+    // One that was answered meanwhile is not there any more.
+    const auto request = requests.find(params->at("id").dump());
+    if (request != requests.end()) request->second->cancel();
+}
+
+void MessageQueue::State::end() noexcept {
+    const std::lock_guard<std::mutex> lock(mutex);
+    ended = true;
+    changed.notify_all();
+}
+
+MessageQueue::MessageQueue(std::shared_ptr<MessageReader> reader)
+    : state_(std::make_shared<State>(std::move(reader)))
+    , thread_(READER_STACK_BYTES, [state = state_] { state->readAll(); })
+{
+}
+
+MessageQueue::~MessageQueue() {
+    bool ended = false;
+    {
+        const std::lock_guard<std::mutex> lock(state_->mutex);
+        ended = state_->ended;
+    }
+    if (ended) {
+        thread_.join();
+    } else {
+        thread_.detach();
+    }
+}
+
+std::optional<ClientMessage> MessageQueue::next() {
+    std::unique_lock<std::mutex> lock(state_->mutex);
+    state_->requests.erase(state_->handled);
+    state_->handled.clear();
+    state_->changed.wait(lock, [this] { return state_->ended || !state_->waiting.empty(); });
+    if (state_->waiting.empty()) return std::nullopt;
+    ClientMessage message = std::move(state_->waiting.front());
+    state_->waiting.pop_front();
+    if (message.cancellation) state_->handled = message.body.at("id").dump();
+    return message;
+}
+
+} // namespace mtype::lsp

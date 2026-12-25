@@ -503,6 +503,8 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(totalEdits(res.edit) == 3,
             "the declaration and both uses in a.mt, got " + std::to_string(totalEdits(res.edit)));
     });
+
+    registerMyt756RenameHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

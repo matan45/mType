@@ -4,7 +4,7 @@
 
 namespace mtype::lsp
 {
-    class ProjectConfigProvider;
+    class ProjectImports;
 
     namespace utils
     {
@@ -14,10 +14,10 @@ namespace mtype::lsp
 
         // MYT-441 — the file an `import ... from "<importPath>"` written in
         // `fromFilePath` names, resolved as ImportResolver does: through the
-        // project config first (mt_modules and `.mtproj` aliases, search
-        // paths), then relative to the importing file. Normalized; "" when
-        // it names no existing file. `config` may be null or unloaded.
-        std::string resolveImportFile(const ProjectConfigProvider* config,
+        // rules of the file's project first (mt_modules and `.mtproj` aliases,
+        // search paths), then relative to the importing file. Normalized; ""
+        // when it names no existing file.
+        std::string resolveImportFile(const ProjectImports& rules,
                                       const std::string& fromFilePath,
                                       const std::string& importPath);
     }

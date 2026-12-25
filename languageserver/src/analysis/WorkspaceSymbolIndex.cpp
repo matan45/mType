@@ -130,7 +130,10 @@ namespace mtype::lsp::analysis
             // A (re)scan starts from scratch, except for files open in the
             // editor: their buffers take precedence over disk (MYT-432).
             std::lock_guard<std::mutex> lock(mutex_);
+            if (!root_.empty() && root_ != workspaceRoot) workspaceFiles_.clear();
             root_ = workspaceRoot;
+            for (const auto& path : files) workspaceFiles_.insert(UriUtils::filePathToUri(path));
+            filesListed_ = true;
             std::vector<std::string> stale;
             for (const auto& key : indexedFiles_)
             {
@@ -172,6 +175,10 @@ namespace mtype::lsp::analysis
         const std::string key = UriUtils::canonicalFileUri(fileUri);
         std::string content;
         if (!readFileFromDisk(UriUtils::uriToFilePath(key), content)) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            workspaceFiles_.insert(key);
+        }
 
         const auto version = diskVersion(key);
         if (version) indexContent(key, content, *version);
@@ -196,6 +203,7 @@ namespace mtype::lsp::analysis
     {
         const std::string key = UriUtils::canonicalFileUri(fileUri);
         std::lock_guard<std::mutex> lock(mutex_);
+        workspaceFiles_.erase(key);
         // An open buffer outlives its file on disk; closing it drops it.
         if (bufferOwned_.count(key)) return;
         dropFileLocked(key);
@@ -223,19 +231,26 @@ namespace mtype::lsp::analysis
             std::lock_guard<std::mutex> lock(mutex_);
             bufferOwned_.erase(key);
             version = ++lastVersion_;
-            if (!keep) dropFileLocked(key);
+            if (keep) workspaceFiles_.insert(key);
+            else {
+                workspaceFiles_.erase(key);
+                dropFileLocked(key);
+            }
         }
         if (keep) indexContent(key, content, version); // a disk parse error keeps the last good entries
     }
 
-    std::vector<std::string> WorkspaceSymbolIndex::getAllIndexedFiles() const
+    std::vector<std::string> WorkspaceSymbolIndex::workspaceFiles(const CancellationToken& cancellation) const
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        // Ready without a list: no scan was scheduled, or it was cancelled.
+        while (!filesListed_ && !waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
+
         std::vector<std::string> files;
-        files.reserve(byFile_.size());
-        for (const auto& [uri, _] : byFile_) {
-            files.push_back(uri);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            files.assign(workspaceFiles_.begin(), workspaceFiles_.end());
         }
+        std::sort(files.begin(), files.end());
         return files;
     }
 

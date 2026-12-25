@@ -368,8 +368,8 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
         DocumentManager docMgr;
         docMgr.openDocument(mainUri, mainSrc, 1);
         ReferencesHandler handler(&docMgr, index);
-        handler.handleReferences(mainUri, {1, 0}, true);
-        require(docMgr.getDocument(dogUri) != nullptr, "precondition: Dog.mt was loaded from disk");
+        require(handler.handleReferences(mainUri, {1, 0}, true).front().uri == dogUri,
+                "precondition: Dog.mt was read from disk");
 
         dir.createFile("Dog.mt",
             "class Dog {\n    public function bark(): void {}\n    public function fetch(): void {}\n}\n");
@@ -437,6 +437,8 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(linesOf(5, 42) == "2 5 ", "from the bare call, got lines " + linesOf(5, 42));
         require(linesOf(7, 10) == "8 ", "the function, got lines " + linesOf(7, 10));
     });
+
+    registerMyt756ReferencesHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -45,7 +45,7 @@ std::vector<std::string> ImportResolver::importedFiles(const std::string& docPat
                                                        const std::unordered_set<std::string>& visited) const {
     std::vector<std::string> files;
     for (const auto& file : visited) {
-        if (file != docPath && cache_.count(file)) files.push_back(file);
+        if (file != docPath && project_->entries.count(file)) files.push_back(file);
     }
     std::sort(files.begin(), files.end());  // the same pair is reported on every parse
     return files;
@@ -64,7 +64,7 @@ void ImportResolver::reportDuplicateFunctions(const Document& doc, const std::st
     };
     std::optional<diagnostics::Diagnostic> amongImports;
     for (const auto& file : importedFiles(docPath, visited)) {
-        for (const auto& function : cache_.at(file).functions) {
+        for (const auto& function : project_->entries.at(file).functions) {
             const auto found = duplicate(function, function.place);
             const auto at = found && !amongImports ? importThatBrings(*program, docPath, file) : std::nullopt;
             if (at) amongImports = duplicate(function, *at);
@@ -84,7 +84,7 @@ void ImportResolver::reportDuplicateTypes(const Document& doc, const std::string
     std::unordered_map<std::string, DeclaredType> imported;
     std::optional<diagnostics::Diagnostic> amongImports;
     for (const auto& file : importedFiles(docPath, visited)) {
-        for (const auto& type : cache_.at(file).types) {
+        for (const auto& type : project_->entries.at(file).types) {
             const auto [first, added] = imported.emplace(type.name, type);
             if (added || amongImports || !clashes(first->second, type)) continue;
             const auto at = importThatBrings(*program, docPath, file);

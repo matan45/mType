@@ -139,9 +139,11 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
         synchronize: {
             // MYT-309 — forward mtpkg.json events so the LSP can re-merge
             // mt_modules aliases when `mtpm` installs/removes a package,
-            // without forcing a server restart.
+            // without forcing a server restart. The same for a .mtproj
+            // (MYT-756).
             fileEvents: [
                 vscode.workspace.createFileSystemWatcher('**/*.mt'),
+                vscode.workspace.createFileSystemWatcher('**/*.mtproj'),
                 vscode.workspace.createFileSystemWatcher('**/mt_modules/**/mtpkg.json')
             ]
         },

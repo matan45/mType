@@ -112,7 +112,7 @@ namespace mtype::lsp
     json MTypeLanguageServer::handleRename(const json& params)
     {
         const auto newName = decode([&]() { return params.value("newName", std::string()); });
-        const auto result = renameHandler_->rename(documentUri(params), position(params), newName);
+        const auto result = renameHandler_->rename(documentUri(params), position(params), newName, cancellation());
         if (!result.ok) throw RequestRefused(result.error);
         return result.edit.toJson();
     }

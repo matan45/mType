@@ -119,7 +119,7 @@ void ImportResolver::mergeImplicitReflection(const Document& doc, bool astIsCurr
         return;
     }
 
-    if (!certain || !docCall || (projectConfig_ && projectConfig_->ignoredOutsidePaths())) return;
+    if (!certain || !docCall || project_->rules->ignoredOutsidePaths()) return;
     const auto missing = util::missingReflectionLibrary(search, UriUtils::uriToFilePath(doc.uri));
     summary.problems.push_back(problemAt(doc, *docCall, missing.message)
         .withSourceException("ClassNotFoundException")
@@ -136,7 +136,7 @@ void ImportResolver::reportMissingProxyLibrary(const Document& doc, const std::s
     namespace reflect = constants::stdlib::reflect;
     const auto* program = programOf(doc);
     if (!program || !summary.complete || summary.typeNames.count(reflect::INVOCATION_HANDLER) > 0
-        || (projectConfig_ && projectConfig_->ignoredOutsidePaths())) {
+        || project_->rules->ignoredOutsidePaths()) {
         return;
     }
     const auto* iface = optimizer::passes::proxy::ProxyPolicy::firstProxied({program});
@@ -154,8 +154,8 @@ std::optional<SourceLocation> ImportResolver::importedGetClassCall(
     // By path, so the file named in an error does not change between parses.
     std::map<std::string, SourceLocation> calls;
     for (const auto& path : visited) {
-        const auto it = cache_.find(path);
-        if (it != cache_.end() && it->second.getClassCall) calls.emplace(path, *it->second.getClassCall);
+        const auto it = project_->entries.find(path);
+        if (it != project_->entries.end() && it->second.getClassCall) calls.emplace(path, *it->second.getClassCall);
     }
     if (calls.empty()) return std::nullopt;
     return calls.begin()->second;
@@ -164,8 +164,9 @@ std::optional<SourceLocation> ImportResolver::importedGetClassCall(
 std::string ImportResolver::importedReflectionLibrary(const std::unordered_set<std::string>& visited) const {
     std::string found;
     for (const auto& path : visited) {
-        const auto it = cache_.find(path);
-        if (it != cache_.end() && it->second.reflectionLibrary && (found.empty() || path < found)) found = path;
+        const auto it = project_->entries.find(path);
+        const bool isLibrary = it != project_->entries.end() && it->second.reflectionLibrary;
+        if (isLibrary && (found.empty() || path < found)) found = path;
     }
     return found;
 }
@@ -184,8 +185,8 @@ std::optional<util::LibraryNameClash> ImportResolver::reflectionClash(
     std::vector<std::string> imported(visited.begin(), visited.end());
     std::sort(imported.begin(), imported.end());
     for (const auto& path : imported) {
-        const auto it = cache_.find(path);
-        if (it == cache_.end() || closure.count(path) > 0) continue;
+        const auto it = project_->entries.find(path);
+        if (it == project_->entries.end() || closure.count(path) > 0) continue;
         own.insert(own.end(), it->second.types.begin(), it->second.types.end());
     }
     return util::findLibraryClash(own, library);
@@ -199,16 +200,15 @@ util::StandardLibrarySearch ImportResolver::librarySearch(const std::string& doc
     }
     std::sort(search.usedFiles.begin(), search.usedFiles.end());
     search.locations = util::StandardLibraryLocations::current();
-    if (!projectConfig_ || !projectConfig_->isLoaded()) return search;
+    const ProjectImports& rules = *project_->rules;
+    if (!rules.isLoaded()) return search;
 
-    search.searchPaths = projectConfig_->getSearchPaths();
-    const auto& aliases = projectConfig_->getAliases();
+    search.searchPaths = rules.getSearchPaths();
+    const auto& aliases = rules.getAliases();
     for (const auto& [name, directory] : std::map<std::string, std::string>(aliases.begin(), aliases.end())) {
         search.aliasTargets.push_back(directory);
     }
-    // A file outside the project is compiled without its import rules.
-    search.projectRoot = projectConfig_->getProjectRoot();
-    if (!search.mayImport(docPath)) search.projectRoot.clear();
+    search.projectRoot = rules.getProjectRoot();
     return search;
 }
 

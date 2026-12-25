@@ -1,7 +1,7 @@
 #include "ImportPathResolver.hpp"
 
 #include "PathText.hpp"
-#include "ProjectConfigProvider.hpp"
+#include "ProjectImports.hpp"
 
 #include <filesystem>
 
@@ -16,15 +16,15 @@ namespace mtype::lsp::utils
         return ec ? path : PathText::toUtf8(canonical);
     }
 
-    std::string resolveImportFile(const ProjectConfigProvider* config,
+    std::string resolveImportFile(const ProjectImports& rules,
                                   const std::string& fromFilePath,
                                   const std::string& importPath)
     {
         if (importPath.empty()) return "";
         const std::string baseDir = PathText::toUtf8(PathText::toPath(fromFilePath).parent_path());
         std::string resolved;
-        if (config && config->isLoaded()) {
-            resolved = config->resolveImport(baseDir, importPath);
+        if (rules.isLoaded()) {
+            resolved = rules.resolveImport(baseDir, importPath);
         }
         if (resolved.empty()) {
             resolved = PathText::toUtf8(PathText::toPath(baseDir) / PathText::toPath(importPath));

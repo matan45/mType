@@ -612,6 +612,8 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!hasOutgoingTo(calls, "constructor", "P", ""),
                 "a parent without a declared constructor has no item to point at (stub dropped)");
     });
+
+    registerMyt756CallHierarchyHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test
