@@ -131,16 +131,14 @@ namespace mtype::lsp::analysis
                                 const std::vector<std::string>& args) const;
         std::pair<std::string, TypeArgMap> parentLink(const runtimeTypes::klass::ClassDefinition& cls,
                                                       const TypeArgMap& typeArgs) const;
-        void appendClassMethods(const std::string& receiverType, MemberScope scope,
-                                std::vector<MethodHit>& out,
-                                std::unordered_set<std::string>& seen) const;
-        static void appendInterfaceMethods(const InterfaceLink& link, int depth,
-                                           std::vector<MethodHit>& out,
-                                           std::unordered_set<std::string>& seen);
+        struct MethodList;
+        void collectMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const;
+        void appendClassMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const;
+        static void appendInterfaceMethods(const InterfaceLink& link, int depth, MethodList& out);
         // Object's methods are callable on every receiver (MYT-723: interfaces
         // and arrays too), getClass() always among them (MYT-547): ranked
         // last, unless the walk already found them.
-        void appendObjectMethods(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen) const;
+        void appendObjectMethods(MethodList& out) const;
 
         std::shared_ptr<environment::registry::ClassRegistry> classes_;
         std::shared_ptr<runtimeTypes::klass::InterfaceRegistry> interfaces_;

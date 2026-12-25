@@ -209,9 +209,24 @@ namespace mtype::lsp::analysis
         });
     }
 
-    void TypeHierarchy::appendClassMethods(const std::string& receiverType, MemberScope scope,
-                                           std::vector<MethodHit>& out,
-                                           std::unordered_set<std::string>& seen) const
+    // Methods as they are found, an override once. With `only` set just the
+    // methods of that name: a hit is costly to make, and a receiver has many.
+    struct TypeHierarchy::MethodList
+    {
+        const std::string* only = nullptr;
+        std::vector<MethodHit> hits;
+        std::unordered_set<std::string> seen;
+
+        bool takes(const std::string& name) const { return !only || *only == name; }
+
+        void add(MethodHit hit, int depth)
+        {
+            hit.depth = depth;
+            if (seen.insert(overrideKey(hit)).second) hits.push_back(std::move(hit));
+        }
+    };
+
+    void TypeHierarchy::appendClassMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const
     {
         const bool isStatic = scope == MemberScope::Static;
         forEachClass(receiverType, [&](const ClassLink& link) {
@@ -219,44 +234,35 @@ namespace mtype::lsp::analysis
             const auto& methodsByName = isStatic ? cls.getStaticMethods() : cls.getInstanceMethods();
             const auto& order = isStatic ? cls.getStaticMethodOrder() : cls.getInstanceMethodOrder();
             for (const auto& methodName : order) {
-                auto it = methodsByName.find(methodName);
+                auto it = out.takes(methodName) ? methodsByName.find(methodName) : methodsByName.end();
                 if (it == methodsByName.end()) continue;
                 for (const auto& method : it->second) {
-                    if (!method) continue;
-                    MethodHit hit = makeMethodHit(cls.getName(), method, link.typeArgs);
-                    hit.depth = link.depth;
-                    if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+                    if (method) out.add(makeMethodHit(cls.getName(), method, link.typeArgs), link.depth);
                 }
             }
             return !isStatic;  // statics: the receiver class only
         });
     }
 
-    void TypeHierarchy::appendInterfaceMethods(const InterfaceLink& link, int depth,
-                                               std::vector<MethodHit>& out,
-                                               std::unordered_set<std::string>& seen)
+    void TypeHierarchy::appendInterfaceMethods(const InterfaceLink& link, int depth, MethodList& out)
     {
         for (const auto& signature : link.iface->getMethodSignatures()) {
-            MethodHit hit = makeSignatureHit(link.iface->getName(), signature, link.typeArgs);
-            hit.depth = depth;
-            if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+            if (!out.takes(signature.name)) continue;
+            out.add(makeSignatureHit(link.iface->getName(), signature, link.typeArgs), depth);
         }
     }
 
-    void TypeHierarchy::appendObjectMethods(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen) const
+    void TypeHierarchy::appendObjectMethods(MethodList& out) const
     {
         // The registry's Object first; the implicit one adds getClass(), which
         // lib/Object.mt does not declare.
         for (const auto& object : {findClass(kObjectClassName), implicitObjectClass()}) {
             const auto& methodsByName = object->getInstanceMethods();
             for (const auto& methodName : object->getInstanceMethodOrder()) {
-                auto it = methodsByName.find(methodName);
+                auto it = out.takes(methodName) ? methodsByName.find(methodName) : methodsByName.end();
                 if (it == methodsByName.end()) continue;
                 for (const auto& method : it->second) {
-                    if (!method) continue;
-                    MethodHit hit = makeMethodHit(kObjectClassName, method, {});
-                    hit.depth = kMaxDepth + 2;
-                    if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+                    if (method) out.add(makeMethodHit(kObjectClassName, method, {}), kMaxDepth + 2);
                 }
             }
         }
@@ -264,22 +270,26 @@ namespace mtype::lsp::analysis
 
     std::vector<MethodHit> TypeHierarchy::methods(const std::string& receiverType, MemberScope scope) const
     {
-        std::vector<MethodHit> out;
-        std::unordered_set<std::string> seen;
+        MethodList out;
+        collectMethods(receiverType, scope, out);
+        return std::move(out.hits);
+    }
 
+    void TypeHierarchy::collectMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const
+    {
         if (auto cls = findClass(receiverType)) {
-            appendClassMethods(receiverType, scope, out, seen);
+            appendClassMethods(receiverType, scope, out);
             // MYT-425 AC: abstract classes also list the interface methods
             // they haven't implemented (an implemented one collapses into the
             // class's own declaration via the override key). MYT-497: ranked
             // after the whole class chain, Object included.
             if (scope == MemberScope::Instance && cls->isAbstract()) {
                 forEachInterfaceOf(receiverType, [&](const InterfaceLink& link) {
-                    appendInterfaceMethods(link, kMaxDepth + 1, out, seen);
+                    appendInterfaceMethods(link, kMaxDepth + 1, out);
                 });
             }
-            if (scope == MemberScope::Instance) appendObjectMethods(out, seen);  // MYT-547, MYT-723
-            return out;
+            if (scope == MemberScope::Instance) appendObjectMethods(out);  // MYT-547, MYT-723
+            return;
         }
         if (scope == MemberScope::Instance) {
             // MYT-497: the receiver interface's own signatures rank first.
@@ -287,22 +297,20 @@ namespace mtype::lsp::analysis
             bool isInterface = false;
             forEachInterface(receiverType, [&](const InterfaceLink& link) {
                 isInterface = true;
-                appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out, seen);
+                appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out);
             });
-            if (isInterface) appendObjectMethods(out, seen);  // MYT-547, MYT-723
+            if (isInterface) appendObjectMethods(out);  // MYT-547, MYT-723
         }
-        return out;
     }
 
     std::vector<MethodHit> TypeHierarchy::methodsNamed(const std::string& receiverType,
                                                        const std::string& name,
                                                        MemberScope scope) const
     {
-        std::vector<MethodHit> named;
-        for (auto& hit : methods(receiverType, scope)) {
-            if (hit.name == name) named.push_back(std::move(hit));
-        }
-        return named;
+        MethodList out;
+        out.only = &name;
+        collectMethods(receiverType, scope, out);
+        return std::move(out.hits);
     }
 
     std::vector<FieldHit> TypeHierarchy::fields(const std::string& receiverType, MemberScope scope) const
@@ -333,10 +341,18 @@ namespace mtype::lsp::analysis
                                                       const std::string& name,
                                                       MemberScope scope) const
     {
-        for (auto& hit : fields(receiverType, scope)) {
-            if (hit.name == name) return std::move(hit);
-        }
-        return std::nullopt;
+        std::optional<FieldHit> found;
+        const bool isStatic = scope == MemberScope::Static;
+        forEachClass(receiverType, [&](const ClassLink& link) {
+            const auto& cls = *link.cls;
+            const auto& fieldsByName = isStatic ? cls.getStaticFields() : cls.getInstanceFields();
+            const auto it = fieldsByName.find(name);
+            if (it == fieldsByName.end() || !it->second) return !isStatic;
+            found = makeFieldHit(cls.getName(), it->second, link.typeArgs);
+            found->depth = link.depth;
+            return false;
+        });
+        return found;
     }
 
     std::string TypeHierarchy::declaringTypeOf(const std::string& receiverType, const std::string& member) const
