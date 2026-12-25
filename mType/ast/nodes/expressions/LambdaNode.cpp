@@ -18,11 +18,6 @@ namespace ast::nodes::expressions
         return body.get();
     }
 
-    BodyType LambdaNode::getBodyType() const
-    {
-        return bodyType;
-    }
-
     void LambdaNode::setTargetInterface(const std::string& interface)
     {
         targetInterface = interface;
@@ -36,11 +31,6 @@ namespace ast::nodes::expressions
     bool LambdaNode::isExpressionLambda() const
     {
         return bodyType == BodyType::EXPRESSION;
-    }
-
-    bool LambdaNode::isBlockLambda() const
-    {
-        return bodyType == BodyType::BLOCK;
     }
 
     Value LambdaNode::accept(ASTVisitor<Value>& visitor)

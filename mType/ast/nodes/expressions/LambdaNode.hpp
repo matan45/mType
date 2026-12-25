@@ -38,13 +38,11 @@ namespace ast::nodes::expressions {
         
         [[nodiscard]] const std::vector<Parameter>& getParameters() const;
         [[nodiscard]] ASTNode* getBody() const;
-        [[nodiscard]] BodyType getBodyType() const;
 
         void setTargetInterface(const std::string& interface);
         void setTargetMethod(const std::string& method);
 
         [[nodiscard]] bool isExpressionLambda() const;
-        [[nodiscard]] bool isBlockLambda() const;
 
         // NEW: Async-related methods
         [[nodiscard]] bool getIsAsync() const { return isAsync; }
