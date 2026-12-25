@@ -366,10 +366,10 @@ A/B of a scratch build of `73c6f95e` against a scratch build of the branch, same
 | `async_await_tight_loop` | 570.82 | 294.33 | 0.516 | 0.001 | 697.03 | 682.42 | 0.979 | 0.386 |
 | `method_dispatch` | 88.99 | 62.43 | 0.702 | 0.001 | 1343.91 | 1319.12 | 0.982 | 0.010 |
 | `recursive` | 662.01 | 609.73 | 0.921 | 0.001 | 2250.00 | 2136.83 | 0.950 | 0.001 |
-| `try_catch_finally_hot` | 365.73 | 404.36 | 1.106 | 0.001 | 514.83 | 557.69 | 1.083 | 0.001 |
+| `try_catch_finally_hot` | 361.79 | 339.79 | 0.939 | 0.001 | 513.07 | 492.59 | 0.960 | 0.001 |
 
 - **Won back.** The first nine rows are the ones that MYT-661 to MYT-732 had made slower. With both ratios multiplied, each of them is now below the state before that work (`lambda_call_hot`, the closest: 1.032 × 0.935 = 0.965).
-- **Slower: `try_catch_finally_hot`**, +11 % with the JIT and +8 % without. Builds of the same day show it growing over the last merges; the cause is not found yet, and code placement is not ruled out.
+- **Found and fixed here.** `try_catch_finally_hot` first read +11 % with the JIT and +8 % without, in five link orders of both builds: the way through a `finally` block ran 8 more instructions than before. The common exit is asked for before the exception now, and the slots are cleared only for a block with a loop. That row was measured again after the fix (2026-12-25).
 - **The largest part was old.** Every compiled frame with boxed values prepared and cleaned 256 operand slots and 96 slots for the locals of inlined calls, whatever the function used. A frame now has the slots its code uses.
 - **Added by MYT-661 to MYT-732 and taken back:** the error text of `Field.set`, the test before a lambda call, and the lookup of the inline cache on every use (its address is in the code now).
 - **Older, on the same paths:** the entry of a hash map holds its key once (MYT-570 had added fields to it), a direct method call no longer looks its frame name up, and the test whether a `Value` is reference counted has no jump.

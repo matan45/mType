@@ -57,7 +57,9 @@ namespace vm::compiler::visitors
         size_t declareCatchVariable(ast::CatchNode* clause);
         void addHandler(const bytecode::ExceptionTableEntry& handler);
 
-        // TryStatementHelper_Finally.cpp. Returns where an exception enters.
+        // TryStatementHelper_Finally.cpp.
+        static bool hasLoop(ast::ASTNode* node);
+        // Returns where an exception enters.
         size_t compileFinally(ast::BlockNode* block, const control::ExceptionContextManager::FinallyEntry& entry,
                               const FinallyLocals& locals);
         void compileExit(control::TryExit exit, const FinallyLocals& locals, ast::BlockNode* block);

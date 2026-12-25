@@ -218,6 +218,9 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-738 Compiled Loop With Code That Is Never Reached (.mtc)", passPath + "jitCodeNeverReached.mt");
         addOutputVerificationTest("MYT-738 A Loop In A Finally Block", passPath + "jitLoopInFinally.mt");
         addMtcRoundTripTest("MYT-738 A Loop In A Finally Block (.mtc)", passPath + "jitLoopInFinally.mt");
+        addOutputVerificationTest("MYT-738 A Loop Inside Another Statement Of A Finally Block", passPath + "jitNestedLoopInFinally.mt");
+        addMtcRoundTripTest("MYT-738 A Loop Inside Another Statement Of A Finally Block (.mtc)",
+                            passPath + "jitNestedLoopInFinally.mt");
         addOutputVerificationTest("MYT-738 A Return Closes The Iterator Of A For-Each", passPath + "forEachReturnClosesIterator.mt");
         addMtcRoundTripTest("MYT-738 A Return Closes The Iterator Of A For-Each (.mtc)",
                             passPath + "forEachReturnClosesIterator.mt");

@@ -26,12 +26,14 @@ namespace vm::compiler::control
     public:
         // The way into a finally block. The locals (frame slots) keep what it
         // needs at its end; the block may call, await or throw in between.
-        // Every way in sets all three: a compiled loop of the block takes the
-        // kind of a slot from what it holds when the loop is compiled.
+        // A loop of the block, once compiled, takes the kind of a slot from
+        // what the slot holds then. With a loop in it every way in sets all
+        // three; without one, a slot nobody reads keeps what it held.
         struct FinallyEntry {
             size_t exitSlot;             // holds a TryExit
-            size_t resultSlot;           // holds the value of a return, or null
-            size_t thrownSlot;           // holds the exception, or null
+            size_t resultSlot;           // holds the value of a return
+            size_t thrownSlot;           // holds the exception
+            bool blockHasLoop;
             std::vector<size_t> jumps;   // to the start of the block
             std::set<TryExit> exits;     // the ones that occur
         };

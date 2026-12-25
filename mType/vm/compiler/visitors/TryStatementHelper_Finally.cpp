@@ -2,6 +2,12 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
+#include "../analysis/AstChildren.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/statements/DoWhileNode.hpp"
+#include "../../../ast/nodes/statements/ForEachNode.hpp"
+#include "../../../ast/nodes/statements/ForNode.hpp"
+#include "../../../ast/nodes/statements/WhileNode.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -12,6 +18,25 @@ namespace vm::compiler::visitors
     {
     }
 
+    // A lambda has a frame of its own: its loops do not count.
+    bool TryStatementHelper::hasLoop(ast::ASTNode* node)
+    {
+        if (!node || dynamic_cast<ast::LambdaNode*>(node))
+        {
+            return false;
+        }
+        if (dynamic_cast<ast::ForNode*>(node) || dynamic_cast<ast::ForEachNode*>(node) ||
+            dynamic_cast<ast::WhileNode*>(node) || dynamic_cast<ast::DoWhileNode*>(node))
+        {
+            return true;
+        }
+        bool found = false;
+        const bool known = analysis::AstChildren::forEach(node, [&](ast::ASTNode* child) {
+            found = found || hasLoop(child);
+        });
+        return found || !known;
+    }
+
     size_t TryStatementHelper::compileFinally(ast::BlockNode* block,
                                               const control::ExceptionContextManager::FinallyEntry& entry,
                                               const FinallyLocals& locals)
@@ -20,7 +45,10 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::FINALLY,
                                      static_cast<uint64_t>(ctx.loopManager.getCurrentStackScopeDepth()), block);
         locals.thrown.keep();
-        exits.clear(entry.resultSlot, block);
+        if (entry.blockHasLoop)
+        {
+            exits.clear(entry.resultSlot, block);
+        }
         pushExit(TryExit::THROWN, block);
         locals.exit.keep();
 
@@ -30,7 +58,7 @@ namespace vm::compiler::visitors
         }
         compileInScope(block);
 
-        compileExit(TryExit::THROWN, locals, block);
+        // An exception is asked for last: it is the rare way in.
         for (const TryExit exit : entry.exits)
         {
             if (exit != TryExit::NEXT)
@@ -38,6 +66,7 @@ namespace vm::compiler::visitors
                 compileExit(exit, locals, block);
             }
         }
+        compileExit(TryExit::THROWN, locals, block);
         return thrownOffset;
     }
 
