@@ -60,11 +60,11 @@ namespace project
         return name;
     }
 
-    std::unordered_map<std::string, std::string> XmlParser::parseAttributes(const std::string& xml,
-                                                                             size_t& pos,
-                                                                             const std::string& tagName)
+    void XmlParser::parseTag(const std::string& xml, size_t& pos, XmlElement& element)
     {
-        std::unordered_map<std::string, std::string> attrs;
+        element.position = positionAt(xml, pos);
+        element.tagName = parseTagName(xml, pos);
+        const std::string& tagName = element.tagName;
 
         while (pos < xml.size())
         {
@@ -100,10 +100,9 @@ namespace project
 
             skipWhitespace(xml, pos);
 
-            attrs[attrName] = parseAttributeValue(xml, pos, tagName, attrName);
+            element.valuePositions[attrName] = positionAt(xml, pos + 1);  // after the quote
+            element.attributes[attrName] = parseAttributeValue(xml, pos, tagName, attrName);
         }
-
-        return attrs;
     }
 
     std::string XmlParser::parseAttributeValue(const std::string& xml,
@@ -155,8 +154,7 @@ namespace project
         ++pos;
 
         XmlElement element;
-        element.tagName = parseTagName(xml, pos);
-        element.attributes = parseAttributes(xml, pos, element.tagName);
+        parseTag(xml, pos, element);
 
         skipWhitespaceAndComments(xml, pos);
 
@@ -231,8 +229,7 @@ namespace project
 
     bool XmlParser::parseChildElement(const std::string& xml, size_t& pos, XmlElement& child)
     {
-        child.tagName = parseTagName(xml, pos);
-        child.attributes = parseAttributes(xml, pos, child.tagName);
+        parseTag(xml, pos, child);
 
         skipWhitespaceAndComments(xml, pos);
 
@@ -425,5 +422,12 @@ namespace project
         }
         const auto newlines = std::count(xml.begin(), xml.begin() + static_cast<std::ptrdiff_t>(offset), '\n');
         return 1 + static_cast<size_t>(newlines);
+    }
+
+    XmlPosition XmlParser::positionAt(const std::string& xml, size_t offset)
+    {
+        offset = std::min(offset, xml.size());
+        const size_t newline = offset == 0 ? std::string::npos : xml.rfind('\n', offset - 1);
+        return {lineAt(xml, offset), newline == std::string::npos ? offset + 1 : offset - newline};
     }
 }

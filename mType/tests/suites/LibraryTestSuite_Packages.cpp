@@ -23,8 +23,39 @@ namespace tests::testSuite
                    "  <Dependencies>" + packages + "</Dependencies>\n</Project>\n";
         }
 
+        std::string package(const std::string& name, const std::string& version)
+        {
+            return "<Package Name=\"" + name + "\" Version=\"" + version + "\" />";
+        }
+
         const std::string kBase = "class Basis {\n    public int b;\n    public constructor(int b) { this.b = b; }\n"
                                   "    public function twice(): int { return this.b * 2; }\n}\n";
+
+        void checkProjectNames()
+        {
+            const CommandLineProject project("project_names", {{"src/Main.mt", "print(1);\n"}});
+            const auto refused = [&project](const std::string& name, const std::string& version, const std::string& reason) {
+                project.add("app.mtproj", projectText(name, version));
+                const std::string output = project.mType("--build --lib", "app.mtproj");
+                requireText(output, reason, "mType --build --lib, " + name + " " + version);
+                requireText(output, "app.mtproj:1:", "mType --build --lib, " + name + " " + version);
+            };
+            for (const std::string name : {"a:b", "a/b", "../up", "..", "CON", "nul.txt", "COM1", "lib.", "lib ", " lib",
+                                           "a|b", "what?", "@/x", "@scope/", "@scope/a/b", "@scope/PRN"})
+            {
+                refused(name, "1.0.0", "Project name '" + name + "'");
+            }
+            for (const std::string version : {"1:0", "../../x", "1/0", "1.0."}) refused("lib", version, "Project version '" + version + "'");
+            for (const std::string name : {"My App 2.0", "@scope/lib", "CONSOLE", "a.b", "L\xC3\xA4nge"})
+            {
+                project.add("app.mtproj", projectText(name, "1.0.0-beta+2"));
+                requireText(project.mType("--build --lib", "app.mtproj"), "Build succeeded", "mType --build --lib, " + name);
+            }
+            requireText(project.mType("--init a:b", "src/*.mt"), "Project name 'a:b' has ':'", "mType --init a:b");
+            requireText(project.mType("--init-workspace a:b", ""), "Workspace name 'a:b' has ':'", "mType --init-workspace a:b");
+            project.add("app.mtproj", projectText("app", "1.0.0", package("../up/Up", "1.0.0")));
+            requireText(project.mType("--build", "app.mtproj"), "Package name '../up/Up'", "mType --build, a package");
+        }
 
         const std::string kKept = "class Kept {\n    public Class c; public Field f; public Method m; public Constructor k;\n"
                                   "    public Library lib;\n    public constructor() { }\n}\n"
@@ -74,6 +105,7 @@ namespace tests::testSuite
         const auto add = [this](const std::string& name, void (*check)()) {
             addCallbackTest("MYT-757 " + name, "", [check](services::ScriptAPI&) { check(); });
         };
+        add("The name of a project is a file name", checkProjectNames);
         add("A reflection object of an unloaded library raises IllegalStateException", checkKeptHandles);
     }
 }

@@ -1,11 +1,13 @@
 #include "PackageInstaller.hpp"
 #include "PackageManifest.hpp"
+#include "PackageName.hpp"
 #include "PackageRegistry.hpp"
 #include "Publish.hpp"
 #include "SemVer.hpp"
 #include "../../mType/version/Version.hpp"
 #include "../../mType/project/ProjectConfigParser.hpp"
 #include "../../mType/project/ProjectConfig.hpp"
+#include "../../mType/project/ProjectNames.hpp"
 #include "../../mType/project/XmlEntityCodec.hpp"
 #include <iostream>
 #include <fstream>
@@ -55,6 +57,7 @@ static std::vector<packagemanager::PackageDependency> parseDependenciesFromMtpro
 {
     std::vector<packagemanager::PackageDependency> deps;
 
+    // A project that cannot be read has no list to install, or to remove by.
     try
     {
         project::ProjectConfigParser parser;
@@ -71,10 +74,27 @@ static std::vector<packagemanager::PackageDependency> parseDependenciesFromMtpro
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Warning: Failed to parse .mtproj dependencies: " << e.what() << "\n";
+        std::cerr << "Error: Failed to parse .mtproj dependencies: " << e.what() << "\n";
+        std::exit(1);
     }
 
     return deps;
+}
+
+// Checked before it goes into the .mtproj, which no command could read then.
+static bool canBeAdded(const std::string& name, const std::string& version)
+{
+    const std::string problem = project::ProjectNames::problemWithVersionRange(version);
+    if (!packagemanager::isValidPackageName(name))
+    {
+        std::cerr << "Error: Package name '" << name << "' may have letters, digits, '_' and '-' only\n";
+    }
+    else if (!problem.empty())
+    {
+        std::cerr << "Error: Package version '" << version << "' " << problem << "\n";
+    }
+    else return true;
+    return false;
 }
 
 static void insertDependencyIntoMtproj(const std::string& mtprojPath,
@@ -256,7 +276,7 @@ int main(int argc, char* argv[])
         }
 
         std::string pkgSpec = argv[2];
-        size_t atPos = pkgSpec.find('@');
+        size_t atPos = pkgSpec.find('@', 1);  // a name may start with one, to be refused by name
         if (atPos == std::string::npos)
         {
             std::cerr << "Error: Package specification must be name@version (e.g., mathlib@^1.0.0)\n";
@@ -265,6 +285,7 @@ int main(int argc, char* argv[])
 
         std::string name = pkgSpec.substr(0, atPos);
         std::string version = pkgSpec.substr(atPos + 1);
+        if (!canBeAdded(name, version)) return 1;
         std::string source;
         std::string mtprojPath;
 

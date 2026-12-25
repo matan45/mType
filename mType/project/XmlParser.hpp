@@ -7,10 +7,19 @@
 
 namespace project
 {
+    // From 1, as an editor counts them.
+    struct XmlPosition
+    {
+        size_t line = 0;
+        size_t column = 0;
+    };
+
     struct XmlElement
     {
         std::string tagName;
+        XmlPosition position;  // of its name
         std::unordered_map<std::string, std::string> attributes;
+        std::unordered_map<std::string, XmlPosition> valuePositions;  // of an attribute's value, by its name
         std::string content;
         std::vector<XmlElement> children;
     };
@@ -31,9 +40,8 @@ namespace project
 
         std::string parseTagName(const std::string& xml, size_t& pos);
 
-        std::unordered_map<std::string, std::string> parseAttributes(const std::string& xml,
-                                                                     size_t& pos,
-                                                                     const std::string& tagName);
+        // Reads the tag's name and attributes into `element`.
+        void parseTag(const std::string& xml, size_t& pos, XmlElement& element);
 
         // Reads a "..." or '...' value starting at pos and returns it entity-decoded.
         std::string parseAttributeValue(const std::string& xml,
@@ -69,5 +77,6 @@ namespace project
                                          size_t offset);
 
         static size_t lineAt(const std::string& xml, size_t offset);
+        static XmlPosition positionAt(const std::string& xml, size_t offset);
     };
 }

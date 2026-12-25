@@ -2,6 +2,7 @@
 
 #include "../ErrorReporting.hpp"
 #include "../../project/ProjectConfigParser.hpp"
+#include "../../project/ProjectNames.hpp"
 #include "../../project/XmlEntityCodec.hpp"
 
 #include <exception>
@@ -36,6 +37,14 @@ namespace runMain::commands
             matchLength = raw.length();
             return content.find(raw);
         }
+
+        // The file gets this name (MYT-757).
+        bool canBeName(const std::string& what, const std::string& name)
+        {
+            const std::string problem = project::ProjectNames::problemWithName(name);
+            if (!problem.empty()) std::cerr << "Error: " << what << " name '" << name << "' " << problem << "\n";
+            return problem.empty();
+        }
     }
 
     std::optional<int> handleInitCommand(int argc, char* argv[])
@@ -47,6 +56,8 @@ namespace runMain::commands
 
         std::string projectName = argv[2];
         std::string includePath = argv[3];
+
+        if (!canBeName("Project", projectName)) return 1;
 
         std::string filename = projectName + ".mtproj";
 
@@ -126,6 +137,7 @@ namespace runMain::commands
         }
 
         std::string workspaceName = argv[2];
+        if (!canBeName("Workspace", workspaceName)) return 1;
         std::string filename = workspaceName + ".mtworkspace";
 
         if (std::filesystem::exists(filename))
