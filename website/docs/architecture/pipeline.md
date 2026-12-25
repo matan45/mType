@@ -70,7 +70,7 @@ Executes the bytecode. See [VM](vm.md).
 1. **Direct** — `mType script.mt`. Compiles AST → bytecode in memory and executes.
 2. **Compile** — `mType --compile script.mt`. Emits `script.mtc`.
 3. **Cached** — `mType script.mtc` (or `mType --run-cached script.mtc`). Loads bytecode and executes. The file lists the libraries it was compiled with, and [the run loads them](../cli/projects.md#running-with-packages).
-4. **Project Build** — `mType --build [project.mtproj]`. Compiles every source file to `.mtc`, optionally bundling into a `.mtcLib` or native `.exe`.
+4. **Project Build** — `mType --build [project.mtproj]`. Compiles every source file and writes a `.mtc` for each that a run can start with, or bundles them into a `.mtcLib` or native `.exe`.
 
 ## See Also
 

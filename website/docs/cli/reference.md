@@ -34,7 +34,7 @@ Full flag list of the `mType` executable, grouped by purpose. `mType --help` pri
 
 | Flag | Description |
 |---|---|
-| `--build [project.mtproj]` | Build a project (compile all files to bytecode). |
+| `--build [project.mtproj]` | Compile all files of a project, and write a `.mtc` for each that a run can [start with](projects.md#build). |
 | `--build --lib [.mtproj]` | Build into a single `.mtcLib` library file. |
 | `--build --exe [.mtproj]` | Build a standalone executable with embedded bytecode. |
 | `--build --exe --gui [.mtproj]` | As above, but uses the windowed-subsystem launcher (no console window when launched from Explorer). Windows-only effect; on Linux/macOS behaves the same as `--exe`. |

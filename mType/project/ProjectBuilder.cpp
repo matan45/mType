@@ -2,6 +2,7 @@
 #include "../analysis/LibraryCodeDifferences.hpp"
 #include <cstddef>
 #include <filesystem>
+#include "EntryFiles.hpp"
 #include "../services/ParsedFiles.hpp"
 
 namespace project
@@ -48,6 +49,8 @@ namespace project
             buildFile(sourceFiles[i], config, result);
         }
 
+        // The files of a failed build stay: what imports what is not known.
+        if (result.success) removeRepeated(config, result);
         parsedFiles.reset();
         analysis::LibraryCodeDifferences::joinWarnings(result.warnings);
         auto endTime = std::chrono::steady_clock::now();
@@ -73,6 +76,16 @@ namespace project
         }
         ++result.filesFailed;
         result.success = false;
+    }
+
+    void ProjectBuilder::removeRepeated(const ProjectConfig& config, BuildResult& result)
+    {
+        result.filesWritten = result.filesCompiled;
+        for (const auto& source : EntryFiles::others(config, workspaceAliases, workspaceAdditionalRoots, *parsedFiles))
+        {
+            std::filesystem::remove(getOutputPath(source, config));
+            --result.filesWritten;
+        }
     }
 
     void ProjectBuilder::clean(const ProjectConfig& config)

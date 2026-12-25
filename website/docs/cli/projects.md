@@ -56,7 +56,7 @@ mType --remove "tests/legacy/**" MyApp.mtproj
 ## Build
 
 ```bash
-# Compile all sources to .mtc files
+# Compile all sources, and write a .mtc for each file a run can start with
 mType --build MyApp.mtproj
 
 # Bundle into a single .mtcLib library
@@ -68,6 +68,15 @@ mType --build --exe MyApp.mtproj
 # Build a standalone executable for a GUI/windowed app (no console window on Explorer launch, Windows-only effect)
 mType --build --exe --gui MyApp.mtproj
 ```
+
+`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The last lines say how many were written:
+
+```text
+Compiled: 26 files
+Written:  1 .mtc
+```
+
+`mType --compile <file>` writes the `.mtc` of any file.
 
 ## Packages
 

@@ -235,6 +235,25 @@ namespace tests::testSuite
             requireText(project.mType("--build", "app.mtproj"), "Package name '../up/Up'", "mType --build, a package");
         }
 
+        // A run of B or of Main needs nothing else; Main has what Shared has.
+        void checkWrittenFiles()
+        {
+            const CommandLineProject project("written_files", {
+                {"app.mtproj", projectText("app", "1.0.0")},
+                {"src/Shared.mt", "class Shared { public static function n(): int { return 1; } }\n"},
+                {"src/Main.mt", "import * from \"./Shared.mt\";\nimport * from \"./Runs.mt\";\nprint(Shared::n());\n"},
+                {"src/Runs.mt", "import * from \"./Shared.mt\";\nprint(\"runs \" + Shared::n());\n"},
+                {"src/Alone.mt", "class Alone { public constructor() {} }\n"}});
+            project.add("build/src/Shared.mtc", "from an older build");
+            requireText(project.mType("--build", "app.mtproj"), "Compiled: 4 files\n  Written:  3 .mtc", "mType --build");
+            for (const std::string name : {"Main", "Runs", "Alone"})
+            {
+                if (!project.has("build/src/" + name + ".mtc")) throw std::runtime_error("no " + name + ".mtc");
+            }
+            if (project.has("build/src/Shared.mtc")) throw std::runtime_error("Shared.mtc was written, or is still there");
+            requireText(project.mType("", "build/src/Main.mtc"), "runs 1\n1\n", "mType Main.mtc");
+        }
+
         const std::string kKept = "class Kept {\n    public Class c; public Field f; public Method m; public Constructor k;\n"
                                   "    public Library lib;\n    public constructor() { }\n}\n"
                                   "function fill(Kept kept, string path): void {\n    Library::load(path);\n"
@@ -291,6 +310,7 @@ namespace tests::testSuite
         add("import lib names a package of the project", checkImportNames);
         add("A package has the version the project asks for", checkVersions);
         add("The name of a project is a file name", checkProjectNames);
+        add("--build writes the files a run starts with", checkWrittenFiles);
         add("A reflection object of an unloaded library raises IllegalStateException", checkKeptHandles);
     }
 }

@@ -29,6 +29,7 @@ namespace project
     {
         bool success = true;
         size_t filesCompiled = 0;
+        size_t filesWritten = 0;  // of build(), when it succeeds
         size_t filesFailed = 0;
         std::vector<std::string> errors;
         std::vector<diagnostics::Diagnostic> warnings;  // each one once
@@ -95,6 +96,8 @@ namespace project
 
         // One source file of build(): compiles it and counts it in `result`.
         void buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result);
+        // Keeps the .mtc of the files a run starts with (EntryFiles).
+        void removeRepeated(const ProjectConfig& config, BuildResult& result);
         bool compileFile(const std::string& sourcePath,
                          const std::string& outputPath,
                          const ProjectConfig& config,
