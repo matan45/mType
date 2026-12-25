@@ -9,6 +9,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 
 // Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612). A
 // switch whose cases are all string literals lowers to one SWITCH_STRING
@@ -241,19 +242,12 @@ namespace vm::compiler::visitors
     void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected)
     {
         ctx.nullNarrowing.join(selected);
-        const std::vector<std::unique_ptr<ast::ASTNode>>* statements = nullptr;
-        if (auto* defaultCase = dynamic_cast<ast::DefaultCaseNode*>(caseNode)) {
-            statements = &defaultCase->getStatements();
-        } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode)) {
-            statements = &regularCase->getStatements();
-        }
+        const auto* statements = ast::utils::statementsOf(caseNode);
         if (!statements) {
             return;
         }
 
-        for (const auto& stmt : *statements) {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, *statements, UnreachableCode::Locals::STAY);
         // A variable declared with a type is known in the cases that follow
         // (DefiniteAssignmentPass checks its reads there).
         ctx.variableTracker.hideInferredLocals();

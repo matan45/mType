@@ -306,6 +306,7 @@ namespace parser
             }
             else
             {
+                AsyncValidator::refuseAsyncBeforeFunction(tokenStream);
                 throw ParseException("Only function signatures allowed in interfaces",
                                      tokenStream.current().location);
             }

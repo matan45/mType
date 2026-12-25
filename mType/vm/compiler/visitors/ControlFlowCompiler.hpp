@@ -22,6 +22,7 @@
 #include "../../../value/ValueType.hpp"
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace vm::compiler::visitors
@@ -69,6 +70,11 @@ namespace vm::compiler::visitors
         // The body starts from the selector, and from the case above when that
         // one falls through.
         void compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected);
+
+        // An `if` on the literal `true` or `false`.
+        void compileDecidedIf(ast::IfNode* node, bool condition);
+        // The `for` without its initialization and scope.
+        void compileForLoop(ast::ForNode* node);
 
         // Switch lowering (ControlFlowCompiler_Switch.cpp).
         void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);

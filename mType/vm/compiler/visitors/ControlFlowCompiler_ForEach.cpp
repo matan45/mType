@@ -10,7 +10,6 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
@@ -189,15 +188,8 @@ namespace vm::compiler::visitors
                 loopVarTypeName = varTypeInfo.toString();
             }
 
-            try {
-                ctx.typeValidator.validateAndExtractIterableElementType(
-                    collectionClassName,
-                    loopVarTypeName,
-                    node->getLocation()
-                );
-            } catch (const errors::TypeException& e) {
-                throw errors::TypeException(e.what(), node->getLocation());
-            }
+            ctx.typeValidator.validateAndExtractIterableElementType(
+                collectionClassName, loopVarTypeName, node->getLocation());
         }
 
         foreachSource::requireNonNullElement(ctx, collectionClassNameForFastPath, *node);

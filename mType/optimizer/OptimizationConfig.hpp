@@ -11,7 +11,6 @@ namespace optimizer {
 	 */
 	class OptimizationConfig {
 	private:
-		bool enableDeadCodeElimination;
 		bool enableConstantFolding;
 		bool enableEscapeAnalysis;  // MYT-134
 		bool enableStructuralEqualitySynthesis;  // MYT-274: auto-synthesize hashCode/equals
@@ -31,7 +30,6 @@ namespace optimizer {
 		static OptimizationConfig noOptimization();
 
 		// Configuration accessors
-		bool isDeadCodeEliminationEnabled() const { return enableDeadCodeElimination; }
 		bool isConstantFoldingEnabled() const { return enableConstantFolding; }
 		bool isEscapeAnalysisEnabled() const { return enableEscapeAnalysis; }
 		bool isStructuralEqualitySynthesisEnabled() const { return enableStructuralEqualitySynthesis; }
@@ -40,7 +38,6 @@ namespace optimizer {
 		bool isGeneratedCodePositioned() const { return positionGeneratedCode; }
 
 		// Pass-specific configuration
-		OptimizationConfig& setDeadCodeElimination(bool enable);
 		OptimizationConfig& setConstantFolding(bool enable);
 		OptimizationConfig& setEscapeAnalysis(bool enable);
 		OptimizationConfig& setStructuralEqualitySynthesis(bool enable);

@@ -26,6 +26,8 @@ namespace vm::compiler::types
         void join(const NullFlowState& other);
         // No path goes on from here. What is known is kept for the dead code.
         void leave() { reachable = false; }
+        // Dead code is checked as if a path arrived.
+        void enter() { reachable = true; }
         void requireReachable(const NullFlowState& other) { reachable = reachable && other.reachable; }
 
         [[nodiscard]] bool isReachable() const { return reachable; }

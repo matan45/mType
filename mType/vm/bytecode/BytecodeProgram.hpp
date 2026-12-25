@@ -628,10 +628,9 @@ namespace vm::bytecode
         // helper now resolves that once and reuses it when the constructor
         // choice is unambiguous for the arity.
         //
-        // `resolved && !trivialConstructorFastPath && !defaultNoCtorFastPath`
-        // means "known unsafe for the direct path"; callers must fall back to
-        // VirtualMachine::createObject to preserve overload/access/error
-        // behavior.
+        // `resolved` without a `classDef` means "known unsafe for the direct
+        // path"; callers must fall back to VirtualMachine::createObject to
+        // preserve overload/access/error behavior.
         struct ObjectConstructionResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -639,8 +638,6 @@ namespace vm::bytecode
             std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
             size_t argCount = 0;
             bool resolved = false;
-            bool trivialConstructorFastPath = false;
-            bool defaultNoCtorFastPath = false;
         };
         mutable std::unordered_map<uint64_t, ObjectConstructionResolution> objectConstructionCache;
 
@@ -854,6 +851,32 @@ namespace vm::bytecode
 
         ExceptionTable& getGlobalExceptionTable();
         const ExceptionTable& getGlobalExceptionTable() const;
+        // The handlers of the function `name`, those of top-level code for an
+        // empty name. Null when there is no such function.
+        ExceptionTable* exceptionTableOf(const std::string& name);
+
+        // How much the program holds at one point of its compilation
+        // (BytecodeProgram_Checkpoint.cpp).
+        struct Checkpoint
+        {
+            size_t instructions;
+            size_t integers;
+            size_t floats;
+            size_t strings;
+            size_t functions;
+            size_t frameNames;
+            size_t nextLambdaIndex;
+            size_t lambdaInterfaces;
+            size_t globalVariables;
+            size_t topLevelLocalCount;
+            std::vector<std::string> topLevelLocalNames;
+            std::string body;         // the function being compiled, empty for top-level code
+            ExceptionTable handlers;  // of `body`
+        };
+        Checkpoint checkpoint(const std::string& body) const;
+        // Takes back what was compiled since then, for code that is checked
+        // and never runs. Nothing that stays may refer to it.
+        void takeBack(Checkpoint since);
 
         void addSourceLocation(size_t instructionOffset, uint32_t line, uint32_t column, const std::string& filename);
         const SourceLocation* getSourceLocation(size_t instructionOffset) const;
@@ -915,6 +938,9 @@ namespace vm::bytecode
         void writeAnnotationDeclarations(std::ostream& out) const;
         void readAnnotationDeclarations(BytecodeReader& in);
         static void writeAnnotationList(std::ostream& out, const std::vector<AnnotationData>& list);
+
+        void takeBackConstants(const Checkpoint& since);
+        void takeBackFunctions(const Checkpoint& since);
 
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
         // Drops the recorded locations of [offset, offset + count).

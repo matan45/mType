@@ -193,6 +193,40 @@ namespace tests::testSuite
             }
         }
 
+        // MYT-754: the same instructions, constants, handlers, functions and lines.
+        void requireSameProgram(const vm::bytecode::BytecodeProgram& program, const vm::bytecode::BytecodeProgram& twin)
+        {
+            require(program.getInstructionCount() == twin.getInstructionCount(), "the instruction counts differ");
+            for (size_t i = 0; i < program.getInstructionCount(); ++i)
+            {
+                const auto& one = program.getInstruction(i);
+                const auto& other = twin.getInstruction(i);
+                const auto* line = program.getSourceLocation(i);
+                const auto* otherLine = twin.getSourceLocation(i);
+                bool same = one.opcode == other.opcode && one.operandCount == other.operandCount &&
+                            (line ? line->line : 0) == (otherLine ? otherLine->line : 0);
+                for (size_t k = 0; same && k < one.numOperands(); ++k)
+                {
+                    same = one.operandAt(k) == other.operandAt(k);
+                }
+                require(same, "instruction " + std::to_string(i) + " differs");
+            }
+            const auto& pool = program.getConstantPool();
+            const auto& twinPool = twin.getConstantPool();
+            require(pool.integers == twinPool.integers && pool.floats == twinPool.floats &&
+                        pool.strings == twinPool.strings && pool.stringIndexMap == twinPool.stringIndexMap,
+                    "the constants differ");
+            require(program.getFunctions().size() == twin.getFunctions().size(), "the function counts differ");
+            for (const auto& [name, meta] : program.getFunctions())
+            {
+                const auto* other = twin.getFunction(name);
+                require(other && meta.startOffset == other->startOffset && meta.localCount == other->localCount &&
+                            meta.exceptionTable.size() == other->exceptionTable.size(),
+                        name + " differs");
+            }
+            require(program.getGlobalVariables().size() == twin.getGlobalVariables().size(), "the globals differ");
+        }
+
         // MYT-754: the literals of `name` stand on both sides of one variable,
         // so its texts are constants or have three parts. Only `sums` texts are
         // an ADD: a sum of numbers in front (`1 + 2 + "x"`) is no literal.
@@ -305,6 +339,11 @@ namespace tests::testSuite
 
         addCallbackTest("MYT-754 dead code is removed in every body", "", [](ScriptAPI&) {
             requireNoText(compileFile("mType/tests/testFiles/controlFlow/pass/deadCodeInBodies.mt"), "never");
+        });
+
+        addCallbackTest("MYT-754 what never runs leaves nothing in the program", "", [](ScriptAPI&) {
+            const std::string file = "mType/tests/testFiles/controlFlow/pass/unreachableCode";
+            requireSameProgram(compileFile(file + ".mt"), compileFile(file + "Twin.mt"));
         });
 
         // BytecodeOptimizer · pipeline gating

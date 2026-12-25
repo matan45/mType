@@ -266,12 +266,13 @@ namespace tests::testSuite
         addTestFromFile("MYT-614 ForEach Interface Source Element Type Mismatch",
                        errorPath + "forEachInterfaceElementMismatch.mt",
                        TestType::ERROR_EXPECTED,
-                       "is incompatible with iterator element type 'String'");
+                       ": For-each loop variable type 'Int' is incompatible with iterator element type 'String'");
 
         addTestFromFile("MYT-614 ForEach On Interface That Is Not Iterable",
                        errorPath + "forEachNonIterableInterface.mt",
                        TestType::ERROR_EXPECTED,
-                       "'Counter' - it does not implement Iterable<T> interface");
+                       "forEachNonIterableInterface.mt:12:14: Cannot use for-each loop on type 'Counter': "
+                       "it does not implement Iterable<T>");
 
         // Unpinned like its class twin ("For-Each on Null Collection"): the
         // run-time error is worded differently by the interpreter and by the
@@ -299,7 +300,8 @@ namespace tests::testSuite
         addTestFromFile("MYT-619 ForEach Over User toArray() Returning Non-Iterable",
                        errorPath + "forEachUserToArrayNonIterable.mt",
                        TestType::ERROR_EXPECTED,
-                       "'Dog' - it does not implement Iterable<T> interface");
+                       "forEachUserToArrayNonIterable.mt:20:14: Cannot use for-each loop on type 'Dog': "
+                       "it does not implement Iterable<T>");
 
         addOutputVerificationTest("MYT-619 ForEach Over toArray() Inside Generic Class Stays Array",
                                   passPath + "forEachGenericThisToArray.mt");
@@ -322,6 +324,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-620 ForEach Over Unbound Type Parameter Is A Compile Error",
                        errorPath + "myt620ForEachUnboundTypeParameter.mt",
                        TestType::ERROR_EXPECTED,
+                       "myt620ForEachUnboundTypeParameter.mt:8:14: Cannot use for-each loop on type 'T': "
                        "the type parameter 'T' is not bound to an Iterable");
 
         addOutputVerificationTest("ForEach Over ArrayList Variable Runs An Overridden iterator()",

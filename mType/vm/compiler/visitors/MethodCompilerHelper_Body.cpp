@@ -132,7 +132,7 @@ namespace vm::compiler::visitors
             }
             ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
-        else if (validation::ReturnPathValidator::endsInEndlessLoop(body))
+        else if (validation::ReturnPathValidator::hasEndlessLoop(body))
         {
             // Never reached: the place the loop's exit jumps to.
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);

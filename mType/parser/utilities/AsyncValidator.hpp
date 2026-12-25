@@ -2,6 +2,7 @@
 
 #include "../../ast/GenericType.hpp"
 #include "../../errors/SourceLocation.hpp"
+#include "../TokenStream.hpp"
 #include <memory>
 
 namespace parser::utilities
@@ -33,6 +34,11 @@ namespace parser::utilities
         static void validateAsyncReturnType(
             const std::shared_ptr<GenericType>& returnType,
             const SourceLocation& location);
+
+        // A member that starts with `async function` (or `abstract async
+        // function`) is an error that says where the `async` goes.
+        static void refuseAsyncBeforeFunction(const TokenStream& tokens);
+        [[noreturn]] static void raiseAsyncBeforeFunction(const SourceLocation& asyncLocation);
 
         /**
          * @brief Check if a type is a Promise<T> type

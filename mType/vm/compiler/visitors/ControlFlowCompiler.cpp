@@ -3,11 +3,13 @@
 #include <cstdint>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../types/NullConditionFacts.hpp"
 
@@ -30,8 +32,30 @@ namespace vm::compiler::visitors
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
     }
 
+    // The branch that a literal condition rules out is checked and leaves no code.
+    void ControlFlowCompiler::compileDecidedIf(ast::IfNode* node, bool condition)
+    {
+        auto* taken = condition ? node->getThenStatement() : node->getElseStatement();
+        auto* ruledOut = condition ? node->getElseStatement() : node->getThenStatement();
+        if (ruledOut)
+        {
+            const UnreachableCode neverRuns(ctx);
+            compileBranch(ruledOut);
+        }
+        if (taken)
+        {
+            compileBranch(taken);
+        }
+    }
+
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
+        if (const auto decided = ast::utils::decidedCondition(node->getCondition()))
+        {
+            compileDecidedIf(node, *decided);
+            return std::monostate{};
+        }
+
         ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
         const size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 

@@ -1,6 +1,10 @@
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../ast/nodes/functions/FunctionNode.hpp"
+#include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
@@ -22,7 +26,10 @@
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
+#include <algorithm>
 
 namespace vm::compiler::visitors::statementCleanup
 {
@@ -59,6 +66,42 @@ namespace vm::compiler::visitors::statementCleanup
                    dynamic_cast<expressions::StringNode*>(node) ||
                    dynamic_cast<expressions::NullNode*>(node);
         }
+    }
+
+    namespace
+    {
+        // Known in the whole file, wherever it stands.
+        bool isDeclaration(ast::ASTNode* node)
+        {
+            using namespace ast::nodes;
+            return dynamic_cast<functions::FunctionNode*>(node) || dynamic_cast<classes::ClassNode*>(node) ||
+                   dynamic_cast<classes::InterfaceNode*>(node) || dynamic_cast<statements::ImportNode*>(node) ||
+                   dynamic_cast<ast::AnnotationDeclarationNode*>(node);
+        }
+    }
+
+    void compileStatements(CompilerContext& ctx, const std::vector<std::unique_ptr<ast::ASTNode>>& statements,
+                           UnreachableCode::Locals unreachableLocals)
+    {
+        const auto unreachable = statements.begin() + static_cast<std::ptrdiff_t>(ast::utils::reachableCount(statements));
+        std::for_each(statements.begin(), unreachable, [&ctx](const auto& stmt) { compileStatement(ctx, stmt.get()); });
+        if (unreachable == statements.end())
+        {
+            return;
+        }
+        const auto compileRest = [&](bool declarations) {
+            std::for_each(unreachable, statements.end(), [&](const auto& stmt) {
+                if (isDeclaration(stmt.get()) == declarations)
+                {
+                    compileStatement(ctx, stmt.get());
+                }
+            });
+        };
+        {
+            const UnreachableCode neverRuns(ctx, unreachableLocals);
+            compileRest(false);
+        }
+        compileRest(true);
     }
 
     bool isExpressionStatement(ast::ASTNode* node)
