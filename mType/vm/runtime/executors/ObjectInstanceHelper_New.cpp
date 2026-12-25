@@ -11,9 +11,7 @@
 #include "../../../value/StringCache.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 
 namespace vm::runtime
 {
@@ -136,22 +134,6 @@ namespace vm::runtime
         }
 
         vm::profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-            } else {
-                auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (ctorStartLoc) {
-                    errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                }
-            }
-        }
 
         // MYT-208: push the receiver Value preserving its tag so the ctor
         // body's LOAD_LOCAL 0 reads STACK_OBJECT for stack-promoted ctors.

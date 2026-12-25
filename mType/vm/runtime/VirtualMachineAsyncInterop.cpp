@@ -138,6 +138,7 @@ namespace vm::runtime
     void VirtualMachine::runAsyncBody(size_t targetDepth)
     {
         auto& currentProgram = executionCtx->program;
+        const bool debugActive = isDebugActive();
         while (callStack.size() > targetDepth && instructionPointer < currentProgram->getInstructionCount())
         {
             try
@@ -152,11 +153,19 @@ namespace vm::runtime
                     --instructionPointer;
                     throwAwaitRejection(rejection, currentProgram, instructionPointer);
                 }
+                if (debugActive)
+                {
+                    debugPauseIfNeeded();
+                }
                 executeInstruction(currentProgram->getInstruction(instructionPointer));
             }
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
+                if (debugActive)
+                {
+                    debugStopAtException(e);
+                }
                 // The search stops at the body's own frames, as every interop
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(

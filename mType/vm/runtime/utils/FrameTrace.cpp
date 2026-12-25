@@ -36,14 +36,6 @@ namespace vm::runtime::utils
             return number;
         }
 
-        // Where `call` is.
-        std::optional<errors::SourceLocation> placeOf(const RunningCall& call)
-        {
-            const auto* location = call.program ? call.program->getSourceLocation(call.instruction) : nullptr;
-            if (!location) return std::nullopt;
-            return errors::SourceLocation(location->filename, location->line, location->column);
-        }
-
         void shorten(std::vector<std::string>& lines)
         {
             if (lines.size() <= MAX_REPORTED_CALLS) return;
@@ -86,7 +78,7 @@ namespace vm::runtime::utils
             // Nothing in the script called it: the script itself, or a
             // function the host started.
             const std::string& file = callee.program->getSourceFilePath();
-            const bool isScript = *callee.function == "__script_main__" && !file.empty();
+            const bool isScript = *callee.function == SCRIPT_FUNCTION && !file.empty();
             return start + (isScript ? file : "native code") + ")";
         }
         if (callee.startedNatively) return start + "native code)";

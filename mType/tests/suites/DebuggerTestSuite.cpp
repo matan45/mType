@@ -834,5 +834,7 @@ namespace tests::testSuite
                     "the program goes on with the same entries: 8 + 4 + 8 = 20");
                 debugger::DebugContext::shutdown();
             });
+
+        setupStopTests();
     }
 }

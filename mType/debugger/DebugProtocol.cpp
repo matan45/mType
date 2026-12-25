@@ -105,12 +105,11 @@ namespace debugger {
 
     void DebugProtocol::send(const Message& message) {
         const std::string line = message.serialize();
-        {
-            std::lock_guard<std::mutex> lock(protocolWriterMutex);
-            if (protocolWriter) {
-                protocolWriter(line);
-                return;
-            }
+        // The script's thread sends events while another one answers.
+        std::lock_guard<std::mutex> lock(protocolWriterMutex);
+        if (protocolWriter) {
+            protocolWriter(line);
+            return;
         }
         auto* stream = protocolOutputStream.load(std::memory_order_acquire);
         std::ostream& out = stream ? *stream : std::cout;
@@ -154,7 +153,8 @@ namespace debugger {
     void DebugProtocol::sendStackTrace(const std::vector<CallFrame>& frames) {
         Message msg("STACKTRACE");
         for (size_t i = 0; i < frames.size(); i++) {
-            const CallFrame& frame = frames[i];
+            // The innermost call first, as the clients read them.
+            const CallFrame& frame = frames[frames.size() - 1 - i];
             std::string frameStr = frame.functionName + "@" +
                                  frame.location.getFilename() + ":" +
                                  std::to_string(frame.location.getLine());

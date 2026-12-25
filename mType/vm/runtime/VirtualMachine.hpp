@@ -176,6 +176,7 @@ namespace vm::runtime
         {
             std::vector<value::Value>* values;
             std::vector<CallFrame>* frames;
+            size_t awaitAt;  // the AWAIT it waits at
         };
         std::vector<ParkedStacks> parkedStacks;
         size_t waitsInPlace = 0;      // how many there have been
@@ -575,6 +576,14 @@ namespace vm::runtime
         // Hot-path access without the shared_ptr copy's atomic refcount (MYT-200).
         environment::Environment* environmentPtr() const { return environment.get(); }
         const std::vector<CallFrame>& getCallStack() const { return callStack; }
+        // An execution that waits at an `await` while the event loop runs
+        // another one.
+        struct WaitingExecution
+        {
+            const std::vector<CallFrame>* frames;
+            size_t awaitAt;
+        };
+        std::vector<WaitingExecution> waitingExecutions() const;
         size_t getInstructionPointer() const { return instructionPointer; }
         // MYT-228: mutable access for JIT helpers that need to consult the
         // current top frame's typeArgBindings (jit_cast_typeparam,
@@ -760,12 +769,19 @@ namespace vm::runtime
         // driveAsyncInvocation). isDebugActive() folds the per-VM flag with the
         // global debugger state; debugPauseIfNeeded() performs the breakpoint
         // check + waitForResume at the current instructionPointer. Defined in
-        // VirtualMachineLoop.cpp so the debug-helper includes stay confined to
-        // one TU. NOT used on the JIT mini-interpreter path — JIT and the
+        // VirtualMachineDebug.cpp so the debug-helper includes stay confined to
+        // one TU. NOT used in the JIT mini-interpreter's own loop — JIT and the
         // debugger are mutually exclusive and adding work to that hot loop
-        // perturbs JIT/OSR heuristics. (VK-1378)
+        // perturbs JIT/OSR heuristics; a debugged call takes runNestedLoop
+        // instead. (VK-1378)
         bool isDebugActive() const;
         void debugPauseIfNeeded();
+        // MYT-757: stops at `thrown` when the debugger wants it. Before the
+        // search for its handler, which takes the frames of the throw away.
+        void debugStopAtException(const errors::UserException& thrown);
+        // False when a loop below has shown `thrown` to the debugger already.
+        bool isNewException(const errors::UserException& thrown);
+        std::weak_ptr<runtimeTypes::klass::ObjectInstance> lastShownException;
 
         // Instruction dispatch
         void executeInstruction(const bytecode::BytecodeProgram::Instruction& instr);

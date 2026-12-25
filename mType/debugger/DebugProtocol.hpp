@@ -44,7 +44,7 @@ namespace debugger {
      * - OUTPUT text="Hello World" category=stdout
      *
      * Responses:
-     * - STACKTRACE frame0="main@path.mt:10" frame1="foo@path.mt:5"
+     * - STACKTRACE frame0="foo@path.mt:5" frame1="<main>@path.mt:10" (the innermost call first)
      * - VARIABLES var0="x=42:int:0" var1="obj={MyClass}:MyClass:123"
      * - EXPANDEDVAR child0="field1=10:int:0" child1="field2=hello:string:0"
      * - RESULT value="43" type="int"
@@ -175,7 +175,7 @@ namespace debugger {
                                      const std::string& message = "");
 
         /**
-         * Send a stack trace response
+         * Send a stack trace response; `frames` are the outermost first
          */
         static void sendStackTrace(const std::vector<CallFrame>& frames);
 

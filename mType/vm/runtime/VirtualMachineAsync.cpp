@@ -44,7 +44,7 @@ namespace vm::runtime
             stack.swap(vm.stackManager->getStack());
             callStack.swap(vm.callStack);
             vm.activation = nullptr;
-            vm.parkedStacks.push_back({&stack, &callStack});
+            vm.parkedStacks.push_back({&stack, &callStack, instructionPointer});
         }
         ParkedExecution(const ParkedExecution&) = delete;
         ParkedExecution& operator=(const ParkedExecution&) = delete;
@@ -71,6 +71,20 @@ namespace vm::runtime
         const jit::JitActivation* activation;
         AwaitModeScope mode;
     };
+
+    std::vector<VirtualMachine::WaitingExecution> VirtualMachine::waitingExecutions() const
+    {
+        std::vector<WaitingExecution> waiting;
+        if (savedState)
+        {
+            waiting.push_back({&savedState->callStack, savedState->instructionPointer - 1});
+        }
+        for (const auto& parked : parkedStacks)
+        {
+            waiting.push_back({parked.frames, parked.awaitAt});
+        }
+        return waiting;
+    }
 
     void VirtualMachine::executeAwait()
     {

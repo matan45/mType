@@ -10,6 +10,8 @@
 #include <mutex>
 #include <condition_variable>
 #include <atomic>
+#include <optional>
+#include "LineTrace.hpp"
 #include "../errors/SourceLocation.hpp"
 
 namespace debugger
@@ -19,6 +21,7 @@ namespace debugger
 
     // Forward declarations
     class CallFrame;
+    class IScriptCalls;
     struct DebugEvent;
 
     /**
@@ -157,13 +160,25 @@ namespace debugger
         std::unordered_set<std::string> exceptionBreakpoints; // e.g., "all", "uncaught"
         mutable std::mutex exceptionMutex;
 
-        // Call stack
+        // The frames a host puts below the script's calls: "<main>", which
+        // is there before the script runs.
         std::vector<CallFrame> callStack;
+        // MYT-757: the script's calls while it waits at a stop, for the
+        // debugger, which asks from its own thread.
+        struct StoppedCalls
+        {
+            std::vector<CallFrame> frames;
+            int depth;
+        };
+        std::optional<StoppedCalls> stoppedCalls;
         mutable std::mutex callStackMutex;
 
-        // Stepping state
+        // Stepping state. The line trace and the last stop belong to the
+        // script's thread.
         int stepStartDepth;
+        LineTrace lineTrace;
         SourceLocation lastStopLocation;
+        int lastStopDepth;
 
         // Pause/resume mechanism
         std::mutex pauseMutex;
@@ -226,9 +241,18 @@ namespace debugger
         DebugMode getMode() const;
         ExecutionState getState() const;
         bool isPaused() const;
-        bool shouldPauseAt(const SourceLocation& location);
 
-        // Call stack management
+        // The script's thread, before an instruction: true when it is to wait
+        // here. `calls` are those of its VM.
+        bool shouldPauseAt(const SourceLocation& location, const IScriptCalls* calls = nullptr);
+        // A call starts, the last one of `calls`.
+        void callStarted(const IScriptCalls& calls);
+        // The script's thread, at an exception not handled yet: true when a
+        // filter wants it and the script is to wait.
+        bool stopAtException(const DebugEvent& event, bool isUncaught, const IScriptCalls* calls);
+
+        // Call stack management: the frames of a host (see callStack), and
+        // the whole stack
         void pushCallFrame(const std::string& functionName, const SourceLocation& location);
         void popCallFrame();
         std::vector<CallFrame> getCallStack() const;
@@ -246,6 +270,10 @@ namespace debugger
         void waitForResume();
 
     private:
-        bool shouldStopForStepping(const SourceLocation& location);
+        bool shouldStopForStepping(const SourceLocation& location, int depth) const;
+        bool takesBreakpoint(const SourceLocation& location);
+        void stopAt(const DebugEvent& event, const IScriptCalls* calls);
+        void leaveStop(ExecutionState nextState, std::optional<DebugMode> nextMode);
+        int hostFrameCount() const;
     };
 } // namespace debugger

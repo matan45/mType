@@ -4,6 +4,7 @@
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
 {
@@ -129,7 +130,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            reportSuperEntry(constructorName, funcMetadata->startOffset);
+            profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {
@@ -232,7 +233,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            reportSuperEntry(constructorName, funcMetadata->startOffset);
+            profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {

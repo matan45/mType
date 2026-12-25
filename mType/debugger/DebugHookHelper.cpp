@@ -67,7 +67,7 @@ namespace debugger
         debugCtx.popCallFrame();
     }
 
-    bool DebugHookHelper::shouldPause(const SourceLocation& location)
+    bool DebugHookHelper::shouldPause(const SourceLocation& location, const IScriptCalls& calls)
     {
         if (!isDebuggingEnabled())
         {
@@ -75,7 +75,15 @@ namespace debugger
         }
 
         DebugContext& debugCtx = DebugContext::getInstance();
-        return debugCtx.shouldPauseAt(location);
+        return debugCtx.shouldPauseAt(location, &calls);
+    }
+
+    void DebugHookHelper::callStarted(const IScriptCalls& calls)
+    {
+        if (isDebuggingEnabled())
+        {
+            DebugContext::getInstance().callStarted(calls);
+        }
     }
 
     void DebugHookHelper::waitForResume()
@@ -106,7 +114,7 @@ namespace debugger
         ));
     }
 
-    void DebugHookHelper::notifyScriptComplete(const std::string& scriptPath)
+    void DebugHookHelper::notifyScriptComplete(const std::string& scriptPath, bool failed)
     {
         if (!isDebuggingEnabled())
         {
@@ -119,44 +127,16 @@ namespace debugger
         debugCtx.notifyEvent(DebugEvent(
             DebugEvent::Type::SCRIPT_COMPLETE,
             loc,
-            "Script completed: " + scriptPath
+            (failed ? "Script failed: " : "Script completed: ") + scriptPath
         ));
-    }
-
-    void DebugHookHelper::notifyException(
-        const std::string& exceptionType,
-        const std::string& message,
-        const SourceLocation& location)
-    {
-        if (!isDebuggingEnabled())
-        {
-            return;
-        }
-
-        DebugContext& debugCtx = DebugContext::getInstance();
-        debugCtx.notifyEvent(DebugEvent(
-            DebugEvent::Type::EXCEPTION_THROWN,
-            location,
-            exceptionType + ": " + message
-        ));
-    }
-
-    bool DebugHookHelper::shouldBreakOnException(bool isUncaught)
-    {
-        if (!isDebuggingEnabled())
-        {
-            return false;
-        }
-
-        DebugContext& debugCtx = DebugContext::getInstance();
-        return debugCtx.shouldBreakOnException(isUncaught);
     }
 
     bool DebugHookHelper::handleException(
         const std::string& exceptionType,
         const std::string& message,
         const SourceLocation& location,
-        bool isUncaught)
+        bool isUncaught,
+        const IScriptCalls& calls)
     {
         if (!isDebuggingEnabled())
         {
@@ -164,20 +144,12 @@ namespace debugger
         }
 
         DebugContext& debugCtx = DebugContext::getInstance();
-
-        // Check if we should break on this exception
-        if (!debugCtx.shouldBreakOnException(isUncaught))
+        const DebugEvent event(DebugEvent::Type::EXCEPTION_THROWN, location, exceptionType + ": " + message);
+        if (!debugCtx.stopAtException(event, isUncaught, &calls))
         {
             return false;
         }
-
-        // Notify debugger of exception
-        notifyException(exceptionType, message, location);
-
-        // Pause execution
-        debugCtx.pause();
         debugCtx.waitForResume();
-
         return true;
     }
 } // namespace debugger

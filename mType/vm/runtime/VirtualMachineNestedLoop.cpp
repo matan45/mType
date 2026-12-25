@@ -53,6 +53,10 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
+                if (debugActive)
+                {
+                    debugStopAtException(e);
+                }
                 auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, targetDepth);
                 if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
@@ -117,6 +121,22 @@ namespace vm::runtime
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,
                                               std::optional<std::exception_ptr>& escaped)
     {
+        // The debugger runs without compiled code: this call is one the
+        // interpreter makes itself (the toString() of a concatenation). It
+        // stops there like in any other; this loop has no hook, for its speed.
+        if (debuggingEnabled && isDebugActive())
+        {
+            try
+            {
+                return runNestedLoop(savedCallStackDepth, /*countInstructions=*/false, escaped);
+            }
+            catch (...)
+            {
+                escaped.emplace(std::current_exception());
+                return false;
+            }
+        }
+
         // executionCtx->program, re-read on every instruction via the
         // reference, so an executor that switches program (a cross-library
         // CALL) is honoured by the next instruction fetch.
