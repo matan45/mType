@@ -323,6 +323,11 @@ namespace tests::testSuite
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
         }
         addInterpreterCallbackTest("MYT-754 More Than 16 Arguments (.mtcLib)", "", checkLibraryWithManyParameters);
+        for (const std::string file : {"deadCodeInBodies"})
+        {
+            addOutputVerificationTest("MYT-754 " + file, passPath + file + ".mt");
+            addMtcRoundTripTest("MYT-754 " + file + " (.mtc)", passPath + file + ".mt");
+        }
         for (const auto& shape : kExceptions)
         {
             const std::string path = passPath + shape.file + ".mt";

@@ -171,6 +171,21 @@ namespace tests::testSuite
             }
             return false;
         }
+
+        // MYT-754: `text` is in none of the program's functions.
+        void requireNoText(const vm::bytecode::BytecodeProgram& program, const std::string& text)
+        {
+            for (const auto& [key, meta] : program.getFunctions())
+            {
+                for (size_t i = 0; i < meta.instructionCount; ++i)
+                {
+                    const auto& instr = program.getInstruction(meta.startOffset + i);
+                    if (instr.opcode != OpCode::PUSH_STRING) continue;
+                    const auto constant = static_cast<uint32_t>(instr.inlineOperands[0]);
+                    require(program.getConstantPool().getString(constant) != text, key + " contains " + text);
+                }
+            }
+        }
     }
 
     void BytecodeOptimizationTestSuite::setupTests()
@@ -254,6 +269,10 @@ namespace tests::testSuite
                 require(contains(size, OpCode::GET_FIELD) || contains(size, OpCode::GET_FIELD_TYPED),
                         "Rope::size: this.length should read the field");
             });
+
+        addCallbackTest("MYT-754 dead code is removed in every body", "", [](ScriptAPI&) {
+            requireNoText(compileFile("mType/tests/testFiles/controlFlow/pass/deadCodeInBodies.mt"), "never");
+        });
 
         // BytecodeOptimizer · pipeline gating
         //
