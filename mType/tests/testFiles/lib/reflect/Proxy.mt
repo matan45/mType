@@ -28,7 +28,7 @@ import * from "../exceptions/ClassNotFoundException.mt";
 // return type is nullable; elsewhere the proxy throws NullPointerException.
 // The result of a void method is ignored.
 interface InvocationHandler {
-    function invoke(Object proxy, Method method, Object[] args): Object?;
+    function invoke(Object proxy, Method method, Object?[] args): Object?;
 }
 
 class Proxy {

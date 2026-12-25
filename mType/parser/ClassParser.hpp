@@ -56,6 +56,8 @@ namespace parser
             std::unordered_set<std::string>& declaredInstanceMethodSignatures);
         static void requireNewFieldName(const ast::nodes::classes::ClassNode& classNode,
                                         const ast::nodes::classes::FieldNode& field);
+        static void requireNewConstructorSignature(const ast::nodes::classes::ClassNode& classNode,
+                                                   const ast::nodes::classes::ConstructorNode& constructor);
         [[nodiscard]] std::string buildMethodSignature(const ast::nodes::classes::MethodNode* methodNode) const;
         bool isMethodDeclaration(token::TokenType currentToken) const;
 

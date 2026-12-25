@@ -31,7 +31,7 @@ namespace types
             return false;
         }
 
-        // Reads `Name`, `Name<A, B>` and `X[]...` (a `?` anywhere is dropped)
+        // Reads `Name`, `Name<A, B>` and `X[]...` (a `?` is dropped, but for the one of an array element)
         // into the shape TypeConversionBridge builds from the declared type.
         class Reader
         {
@@ -55,6 +55,11 @@ namespace types
                 {
                     ++pos;
                 }
+            }
+
+            bool atNullable() const
+            {
+                return pos < text.size() && text[pos] == '?';
             }
 
             bool take(char expected)
@@ -87,6 +92,8 @@ namespace types
                 {
                     return nullptr;
                 }
+                // MYT-749: the `?` of `Int?[]` belongs to the element.
+                bool nullable = atNullable();
                 std::vector<UnifiedTypePtr> arguments;
                 if (take('<'))
                 {
@@ -103,11 +110,14 @@ namespace types
                     {
                         return nullptr;
                     }
+                    nullable = atNullable();
                 }
                 auto type = named(name, std::move(arguments));
                 while (type && take('['))
                 {
+                    if (nullable) type = type->makeNullable();
                     type = take(']') ? UnifiedType::arrayOf(type) : nullptr;
+                    nullable = atNullable();
                 }
                 return type;
             }

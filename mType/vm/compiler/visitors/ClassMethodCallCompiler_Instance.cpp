@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "InstanceCallee.hpp"
 #include "KeptArguments.hpp"
@@ -102,6 +103,7 @@ namespace vm::compiler::visitors
         // argument of are not this method's.
         ctx.pushGenericTypeBindings(callee.bindings());
         validateInstanceCall(node, receiverType, callee);
+        ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
 
         // `?.` needs the receiver first in any case: null skips the arguments.
         if (!lateReceiver || node->getIsSafe())

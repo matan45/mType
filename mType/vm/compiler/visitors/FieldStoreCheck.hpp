@@ -97,6 +97,10 @@ namespace vm::compiler::visitors
                                                 const std::string& fieldName,
                                                 ast::ASTNode* value) const;
 
+        // MYT-749: whether the field may hold null, as its class or the
+        // receiver's type arguments declare it. False for an unknown field.
+        bool takesNull(const std::string& receiverType, const std::string& fieldName) const;
+
     private:
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
 

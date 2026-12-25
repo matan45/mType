@@ -74,6 +74,14 @@ namespace tests::testSuite
                 throw std::runtime_error(msg);
             }
         }
+
+        // A statement that runs: a file that only declares is there to be
+        // imported, and none of its variables is reported.
+        std::unique_ptr<ast::ASTNode> emptyPrint()
+        {
+            return std::make_unique<ast::nodes::functions::FunctionCallNode>(
+                "println", std::vector<std::unique_ptr<ast::ASTNode>>{}, errors::SourceLocation("a.mt", 2, 1));
+        }
     }
 
     void DiagnosticsTestSuite::setupTests()
@@ -1170,6 +1178,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1268,6 +1277,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1291,6 +1301,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1323,5 +1334,6 @@ namespace tests::testSuite
                 require(warns.empty(),
                     "null AST should return empty vector, not crash");
             });
+        addUnusedVariableTests();
     }
 }

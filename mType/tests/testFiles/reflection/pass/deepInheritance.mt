@@ -1,5 +1,6 @@
 // MYT-742: the mirrors see the members of all 100 ancestors a class may have.
 import * from "../../lib/reflect/Class.mt";
+import * from "../../lib/primitives/Int.mt";
 
 @Inherited
 annotation Rooted { string by = "nobody"; }

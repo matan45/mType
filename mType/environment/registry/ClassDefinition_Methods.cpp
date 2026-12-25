@@ -237,32 +237,6 @@ namespace runtimeTypes::klass
         return nullptr;
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodByTypeSignature(
-        const std::string& methodName,
-        const std::string& typeSignature) const
-    {
-        // User-declared methods take precedence; MYT-274 synthetic methods are a fallthrough.
-        auto it = instanceMethods.find(methodName);
-        if (it != instanceMethods.end()) {
-            for (const auto& method : it->second) {
-                if (!method) continue;
-                if (method->getTypeSignature() == typeSignature) {
-                    return method;
-                }
-            }
-        }
-        auto sit = syntheticInstanceMethods.find(methodName);
-        if (sit != syntheticInstanceMethods.end()) {
-            for (const auto& method : sit->second) {
-                if (!method) continue;
-                if (method->getTypeSignature() == typeSignature) {
-                    return method;
-                }
-            }
-        }
-        return nullptr;
-    }
-
     std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodByTypeSignature(
         const std::string& methodName,
         const std::string& typeSignature) const

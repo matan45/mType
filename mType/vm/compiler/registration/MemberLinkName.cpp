@@ -12,7 +12,7 @@ namespace vm::compiler::registration
         std::vector<std::string> types;
         for (const auto& [name, type] : node.getGenericParameters())
         {
-            types.push_back(SignatureUtils::signatureType(type ? type->toString() : "void"));
+            types.push_back(type ? type->toString() : "void");
         }
         return vm::MethodSignature(node.getName(), types).toMangledName(className, node.getIsStatic());
     }

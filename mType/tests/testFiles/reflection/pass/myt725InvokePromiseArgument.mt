@@ -23,7 +23,7 @@ class Holder {
     public constructor(Promise<Done> pending) { this.pending = pending; }
 }
 
-function attempt(Method m, Object receiver, Object[] args): string {
+function attempt(Method m, Object receiver, Object?[] args): string {
     try {
         m.invoke(receiver, args);
         return "accepted";

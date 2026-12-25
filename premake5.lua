@@ -638,6 +638,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericType.cpp",
       "mType/ast/GenericTypeParameter.cpp",
       "mType/ast/nodes/**/*.cpp",
+      "mType/ast/utils/AstChildren.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
       "mType/ast/utils/InterfaceShape.cpp",
 
@@ -679,7 +680,6 @@ project "mtype-language-server-lib"
 
       -- MYT-731: the bound check, shared with the compiler. AST and
       -- Environment only, no code generation.
-      "mType/vm/compiler/analysis/AstChildren.cpp",
       "mType/vm/compiler/types/SupertypeProjector.cpp",
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
@@ -693,7 +693,10 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
       "mType/vm/compiler/types/TypeParameterSpelling.cpp",
       "mType/vm/compiler/types/ConditionalType.cpp",
+      "mType/vm/compiler/types/NullAssignmentScan.cpp",
+      "mType/vm/compiler/types/NullConditionFacts.cpp",
       "mType/vm/compiler/types/NullFactKey.cpp",
+      "mType/vm/compiler/types/NullFlowState.cpp",
       "mType/vm/compiler/types/NullNarrowingTracker.cpp",
       "mType/vm/compiler/types/NullableSpelling.cpp",
       "mType/vm/compiler/types/TypeValidator.cpp",

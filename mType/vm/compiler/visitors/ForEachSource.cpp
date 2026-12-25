@@ -120,6 +120,16 @@ namespace vm::compiler::visitors::foreachSource
             node->getLocation());
     }
 
+    void requireNonNull(CompilerContext& ctx, ast::ASTNode* source)
+    {
+        if (ctx.typeInference.inferExpressionNullable(source))
+        {
+            throw errors::TypeException("Cannot iterate over a value that may be null. Add a null check "
+                                        "(if (x != null) { ... }) or change its declared type to non-nullable.",
+                                        source->getLocation());
+        }
+    }
+
     void requireNonNullElement(CompilerContext& ctx, const std::string& sourceType, const ast::ForEachNode& loop)
     {
         using ::types::TypeConversionUtils;

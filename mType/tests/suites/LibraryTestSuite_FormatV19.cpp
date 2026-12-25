@@ -415,7 +415,7 @@ namespace tests::testSuite
                 const std::string bytes = ss.str();
                 uint32_t written = 0;
                 std::memcpy(&written, bytes.data() + 4, sizeof(written));
-                // MYT-750, MYT-752, MYT-757: format v23 (MYT-482 moves to v24).
+                // MYT-749, MYT-750, MYT-752, MYT-757: format v23 (MYT-482 moves to v24).
                 require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 23,
                         "the writer records version 23, got " + std::to_string(written));
 

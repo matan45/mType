@@ -12,6 +12,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
@@ -117,6 +118,12 @@ namespace vm::compiler::visitors
             typeOrNull(node->getLeft(), leftType), leftClassName,
             typeOrNull(node->getRight(), rightType), rightClassName, op, node->getLocation());
 
+        const bool takesNull = types::OperatorTable::isEquality(op) ||
+            (op == token::TokenType::PLUS &&
+             (leftType == value::ValueType::STRING || rightType == value::ValueType::STRING));
+        ElementRead::setTakesNull(node->getLeft(), takesNull);
+        ElementRead::setTakesNull(node->getRight(), takesNull);
+
         compileLeftOperand(node->getLeft());
         convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
         node->getRight()->accept(ctx.visitor);
@@ -167,12 +174,15 @@ namespace vm::compiler::visitors
         const auto skipRight = op == token::TokenType::AND
             ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
         size_t jumpOffset = ctx.emitter.emitJump(skipRight, node);
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 rightNarrowingFacts);
-            node->getRight()->accept(ctx.visitor);
-            ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
-        }
+        // MYT-749: the result comes from the left operand alone or from both.
+        const types::NullFlowState afterLeft = ctx.nullNarrowing.state();
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeTrue(leftFacts) : ctx.nullNarrowing.assumeFalse(leftFacts);
+        node->getRight()->accept(ctx.visitor);
+        ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
+        const types::NullFlowState afterRight = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.setState(afterLeft);
+        op == token::TokenType::AND ? ctx.nullNarrowing.assumeFalse(leftFacts) : ctx.nullNarrowing.assumeTrue(leftFacts);
+        ctx.nullNarrowing.join(afterRight);
 
         ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};
@@ -295,6 +305,7 @@ namespace vm::compiler::visitors
         TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
         for (auto* seg : segments)
         {
+            ElementRead::setTakesNull(seg, true);  // null is the text "null"
             seg->accept(ctx.visitor);
         }
         if (isOneAdd)

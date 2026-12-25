@@ -1,6 +1,7 @@
 #include "ClassCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ElementRead.hpp"
 #include "../types/GetClassIntrinsic.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -33,6 +34,7 @@ namespace vm::compiler::visitors
                 node->getLocation());
         }
 
+        ElementRead::setTakesNull(node->getObject(), safe);
         ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
         node->getObject()->accept(ctx.visitor);
         ctx.popExpectedTypeContext();

@@ -14,7 +14,7 @@ class Person {
 }
 
 // Create array of Person objects
-Person[] people = new Person[4];
+Person?[] people = new Person?[4];
 print("Created Person array with length: " + people.length);
 
 // Assign some Person objects
@@ -25,10 +25,11 @@ people[3] = null;
 
 // Access and check for null
 for (int i = 0; i < people.length; i++) {
-    if (people[i] == null) {
+    Person? person = people[i];
+    if (person == null) {
         print("people[" + i + "] = null");
     } else {
-        print("people[" + i + "] = " + people[i].toString());
+        print("people[" + i + "] = " + person.toString());
     }
 }
 
@@ -42,6 +43,6 @@ if (people[0] == null) {
 // Reassign non-null to null position
 people[1] = new Person("Charlie");
 print("After setting people[1] to Charlie:");
-print("people[1] = " + people[1].toString());
+print("people[1] = " + people[1]?.toString());
 
 print("Null element assignment test completed");

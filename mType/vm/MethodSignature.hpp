@@ -7,15 +7,6 @@
 #include <functional>
 
 // Forward declarations
-namespace ast {
-    namespace nodes {
-        namespace classes {
-            class MethodNode;
-        }
-    }
-    class GenericType;
-}
-
 namespace runtimeTypes {
     namespace klass {
         class MethodDefinition;
@@ -46,10 +37,10 @@ namespace vm {
         /**
          * @brief Constructor
          * @param name Method name
-         * @param paramTypes Parameter types (WITHOUT 'this')
+         * @param paramTypes Parameter types (WITHOUT 'this'), as declared: a `?`
+         *        that does not count is left out (SignatureUtils::signatureType)
          */
-        MethodSignature(const std::string& name, const std::vector<std::string>& paramTypes)
-            : methodName(name), parameterTypes(paramTypes) {}
+        MethodSignature(const std::string& name, const std::vector<std::string>& paramTypes);
 
         /**
          * @brief Create signature from MethodDefinition
@@ -58,16 +49,6 @@ namespace vm {
          */
         static MethodSignature fromMethodDefinition(
             const runtimeTypes::klass::MethodDefinition* method);
-
-        /**
-         * @brief Create signature from AST MethodNode
-         * @param node The method AST node
-         * @param isStatic Whether the method is static
-         * @return Method signature (without 'this' for instance methods)
-         */
-        static MethodSignature fromMethodNode(
-            const ast::nodes::classes::MethodNode* node,
-            bool isStatic);
 
         /**
          * @brief Create signature from method name and parameter count

@@ -10,7 +10,8 @@ class Box {
     }
 }
 
-Box? b = new Box(42);
+function find(): Box? { return new Box(42); }
+Box? b = find();
 if (b != null) {
     print("inside: " + b.getValue());
 }

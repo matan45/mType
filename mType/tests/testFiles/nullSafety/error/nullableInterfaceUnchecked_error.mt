@@ -11,5 +11,6 @@ class Dog implements Speakable {
     }
 }
 
-Speakable? maybe = new Dog();
+function find(): Speakable? { return new Dog(); }
+Speakable? maybe = find();
 print(maybe.speak());

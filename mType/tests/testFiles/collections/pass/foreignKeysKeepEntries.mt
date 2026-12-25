@@ -114,8 +114,8 @@ print("grown: " + m.size() + " " + m.get(new SubKey(58)) + " " + m.get(new Key(5
 
 print("remove: " + m.remove(new SubKey(1)) + " " + m.remove(new SubKey(1)) + " " + m.containsKey(new Key(1)));
 Map<Key, Int> asMap = m;
-Key[] unset = new Key[1];
-try { asMap.put(unset[0], 1); } catch (IllegalArgumentException e) { print("null: " + e.getMessage()); }
+class Unset { public Key key; }
+try { asMap.put(new Unset().key, 1); } catch (IllegalArgumentException e) { print("null: " + e.getMessage()); }
 m.clear();
 print("cleared: " + m.size() + " " + m + " " + m.isEmpty());
 m.put(new Key(7), 70);

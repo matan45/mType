@@ -726,5 +726,11 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED, "Interface 'H' inherits 'f(string)' from 'F' and 'f(int)' from 'G'");
         addTestFromFile("MYT-750 boundReceiverWrongArgument", errorPath + "boundReceiverWrongArgument.mt",
                         TestType::ERROR_EXPECTED, "Method 'f' parameter 1 expects string but got int");
+
+        for (const std::string fixture : {"undefinedInterfaceSignature", "undefinedParentInterfaceArgument"})
+        {
+            addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        }
     }
 }

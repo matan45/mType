@@ -4,7 +4,7 @@
 
 namespace ast { class ASTNode; }
 
-namespace vm::compiler::analysis
+namespace ast::utils
 {
     /**
      * MYT-611: the child nodes of an AST node, in source order. The one table

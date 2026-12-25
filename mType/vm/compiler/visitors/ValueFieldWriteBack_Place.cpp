@@ -1,4 +1,6 @@
 #include "ValueFieldWriteBack.hpp"
+#include "ArrayOperand.hpp"
+#include "ElementRead.hpp"
 #include "FieldAccessEmitter.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -89,7 +91,7 @@ namespace vm::compiler::visitors
         else if (auto* element = dynamic_cast<ast::IndexAccessNode*>(target))
         {
             elementSlots = std::make_unique<ElementSlots>(ctx, site);
-            element->getCollection()->accept(ctx.visitor);
+            ArrayOperand::compile(ctx, element->getCollection());
             elementSlots->array.store();
             IntOperand::compile(ctx, element->getIndex(), "Array index");
             elementSlots->index.store();
@@ -118,7 +120,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(OpCode::DUP, site);
             emitGetField(member->getMemberName(), site, FieldAccessEmitter(ctx).receiverType(member->getObject()));
         }
-        else if (dynamic_cast<ast::IndexAccessNode*>(target))
+        else if (auto* element = dynamic_cast<ast::IndexAccessNode*>(target))
         {
             if (!elementSlots->onStack)
             {
@@ -126,7 +128,7 @@ namespace vm::compiler::visitors
                 elementSlots->index.load();
             }
             elementSlots->onStack = false;
-            ctx.emitter.emitWithLocation(OpCode::ARRAY_GET, site);
+            ElementRead::emit(ctx, element, site);
         }
         else if (isBareField(target))
         {

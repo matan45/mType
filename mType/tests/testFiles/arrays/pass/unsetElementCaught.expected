@@ -1,0 +1,18 @@
+6
+set: no exception
+operand: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+compare: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+variable: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+unboxed: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+argument: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+return: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+compound: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+element: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+5
+for: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+call: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+row: Element 1 of the 'Int[][]' was never set. Set it before it is read, or declare the array as 'Int[]?[]'
+chain: Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+24000
+compiled index: Element 1 of the 'Int[]' was never set. Set it before it is read, or declare the array as 'Int?[]'
+compiled for: Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'

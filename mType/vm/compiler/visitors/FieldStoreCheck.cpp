@@ -121,6 +121,12 @@ namespace vm::compiler::visitors
         return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
     }
 
+    bool FieldStoreCheck::takesNull(const std::string& receiverType, const std::string& fieldName) const
+    {
+        const auto target = receiverType.empty() ? std::nullopt : resolveField(receiverType, fieldName);
+        return target && acceptsNull(*target);
+    }
+
     void FieldStoreCheck::validateStore(const std::string& receiverType,
                                         const std::string& fieldName,
                                         ast::ASTNode* value,

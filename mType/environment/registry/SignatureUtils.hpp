@@ -50,8 +50,10 @@ namespace runtimeTypes::klass
         /**
          * What of a declared parameter type tells two overloads apart, and
          * stands in the names of functions, methods and calls. Its `?` does
-         * not: `f(A)` and `f(A?)` are one signature (MYT-750). Everything
-         * that compares or builds a signature takes the types from here.
+         * not: `f(A)` and `f(A?)` are one signature (MYT-750), and so are
+         * `f(A[])` and `f(A?[])` (MYT-749). The `?` of a type argument does:
+         * `Box<A>` and `Box<A?>` are two types. Everything that compares or
+         * builds a signature takes the types from here.
          */
         static std::string signatureType(const std::string& typeName);
 

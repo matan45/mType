@@ -238,9 +238,6 @@ namespace runtimeTypes::klass
             const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
 
         // Find method by type signature string
-        std::shared_ptr<MethodDefinition> findInstanceMethodByTypeSignature(
-            const std::string& methodName,
-            const std::string& typeSignature) const;
         std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
             const std::string& methodName,
             const std::string& typeSignature) const;

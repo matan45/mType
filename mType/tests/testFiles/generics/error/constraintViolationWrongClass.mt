@@ -19,10 +19,10 @@ class Item {
 }
 
 class SortedList<T extends Comparable<T>> {
-    private List<T> items;
+    private T? first;
 
     constructor() {
-        this.items = new List<T>();
+        this.first = null;
     }
 
     function add(T item): void {

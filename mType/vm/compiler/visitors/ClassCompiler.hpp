@@ -51,7 +51,7 @@ namespace vm::compiler::visitors
         void emitCompoundFieldRead(ast::MemberAssignmentNode* node, ValueFieldWriteBack* valueFirst);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
-        void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
+        void noteMemberStore(ast::MemberAssignmentNode* node);
         value::Value compileMethodCall(ast::MethodCallNode* node);
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);
@@ -153,6 +153,10 @@ namespace vm::compiler::visitors
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
+        // A plain `.` needs a receiver that is not null, an element of an
+        // `Int?[]` too (MYT-749). `access`: "access" or "assign".
+        void requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,
+                                         const std::string& fieldName, const ast::SourceLocation& location);
 
         // MYT-606: compiles a value stored into `receiverType`'s field; an
         // array literal takes the field's element type.

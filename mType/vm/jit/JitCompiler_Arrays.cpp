@@ -98,10 +98,36 @@ namespace vm::jit
         return true;
     }
 
-    static bool emitArrayGet(JitEmissionState& s)
+    // MYT-749: raises when the element just read into `slot` is null; its index
+    // is still in the slot above. One compare on the way through.
+    static void emitUnsetElementCheck(JitEmissionState& s, int slot)
+    {
+        auto& cc = s.cc;
+        Label isSet = cc.new_label();
+        cc.cmp(byte_ptr(s.boxedBase, static_cast<int32_t>(slot * JitEmissionState::VALUE_SIZE)),
+               static_cast<int32_t>(value::ValueType::NULL_TYPE));
+        cc.jne(isSet);
+        Gp index = cc.new_gp64();
+        cc.mov(index, Mem(s.stackBase, (slot + 1) * 8));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_raise_unset_element),
+                  FuncSignature::build<int64_t, JitContext*, uint64_t, int64_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, ip);
+        inv->set_arg(2, index);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
+        cc.bind(isSet);
+    }
+
+    static bool emitArrayGet(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+        // Leaves the index in its raw slot too, whatever it was read from.
         Gp indexVal = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
         popType(s);
         Gp arrAddr = cc.new_gp64();
@@ -125,6 +151,10 @@ namespace vm::jit
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);
+        if (instr.hasOperands())
+        {
+            emitUnsetElementCheck(s, s.stackDepth - 2);
+        }
 
         s.stackDepth--;
         s.slotTypes.push_back(SlotType::BOXED);
@@ -196,7 +226,7 @@ namespace vm::jit
         {
             case OpCode::NEW_ARRAY:         return emitNewArray(s, instr);
             case OpCode::NEW_ARRAY_MULTI:   return emitNewArrayMulti(s, instr);
-            case OpCode::ARRAY_GET:         return emitArrayGet(s);
+            case OpCode::ARRAY_GET:         return emitArrayGet(s, instr);
             case OpCode::ARRAY_SET:         return emitArraySet(s);
             case OpCode::ARRAY_LENGTH:      return emitArrayLength(s);
             default:                        return false;

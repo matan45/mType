@@ -13,10 +13,20 @@
 
 namespace vm::compiler::visitors
 {
+    // A loop ends when its condition is false or by a break.
+    void ControlFlowCompiler::leaveLoop(const types::NullFlowState& afterCondition,
+                                        const types::NullConditionFacts& facts)
+    {
+        const auto jump = ctx.nullNarrowing.exitJump();
+        ctx.nullNarrowing.setState(afterCondition);
+        ctx.nullNarrowing.assumeFalse(facts);
+        ctx.nullNarrowing.join(jump.breaks);
+    }
+
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
     {
         // MYT-608: what the loop assigns is unknown at its condition.
-        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getCondition(), node->getBody()}));
         // Emit LOOP_START marker for optimization passes
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -29,20 +39,12 @@ namespace vm::compiler::visitors
 
         ctx.loopManager.enterLoop(loopStart);
 
-        types::NullConditionFacts conditionFacts =
-            types::analyzeNullCondition(node->getCondition());
-
-        // Compile body with its own scope
-        ctx.variableTracker.beginScope();
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 conditionFacts.whenTrueNonNull,
-                                                 /*forceScope=*/true);
-            // MYT-271: braceless while-bodies need the same cleanup as braced.
-            statementCleanup::compileStatement(ctx, node->getBody());
-        }
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+        const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
+        const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.assumeTrue(facts);
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
+        compileBranch(node->getBody());
+        leaveLoop(afterCondition, facts);
 
         // Jump back to start
         ctx.emitter.emitLoop(loopStart);
@@ -65,26 +67,18 @@ namespace vm::compiler::visitors
     value::Value ControlFlowCompiler::compileDoWhile(ast::DoWhileNode* node)
     {
         // MYT-608: what the loop assigns is unknown at its next iteration.
-        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getBody(), node->getCondition()}));
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
         ctx.loopManager.enterLoop(loopStart);
 
-        // Compile body with its own scope
-        ctx.variableTracker.beginScope();
-        {
-            // MYT-381: bound guard-clause narrowing to the body (no condition
-            // facts apply — a do-while body runs before the condition).
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 std::vector<std::string>{},
-                                                 /*forceScope=*/true);
-            // MYT-271: braceless do-while bodies need the same cleanup as braced.
-            statementCleanup::compileStatement(ctx, node->getBody());
-        }
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
+        compileBranch(node->getBody());
+        // The condition runs after the body and after a `continue` (MYT-749).
+        const auto jump = ctx.nullNarrowing.exitJump();
+        ctx.nullNarrowing.join(jump.continues);
 
         // MYT-383: continue in a do-while must jump to the condition, not the
         // body start (loopStart). The condition is emitted after the body with
@@ -92,6 +86,8 @@ namespace vm::compiler::visitors
         size_t conditionStart = ctx.program.getCurrentOffset();
 
         ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'do ... while'");
+        ctx.nullNarrowing.assumeFalse(types::analyzeNullCondition(node->getCondition()));
+        ctx.nullNarrowing.join(jump.breaks);
 
         // Jump back to start if condition is true
         size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
@@ -125,16 +121,20 @@ namespace vm::compiler::visitors
         }
 
         // MYT-608: what the loop assigns is unknown at its condition.
-        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getUpdate(), node->getBody()});
+        const std::vector<std::string> assignedInBody = types::NullAssignmentScan::keysAssignedIn({node->getBody()});
+        ctx.nullNarrowing.invalidate(assignedInBody);
+        ctx.nullNarrowing.invalidate(
+            types::NullAssignmentScan::keysAssignedIn({node->getCondition(), node->getUpdate()}));
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
         // Compile condition
-        types::NullConditionFacts forConditionFacts;
+        types::NullConditionFacts facts;
+        facts.neverFalse = !node->getCondition();
         if (node->getCondition()) {
-            forConditionFacts = types::analyzeNullCondition(node->getCondition());
+            facts = types::analyzeNullCondition(node->getCondition());
             ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
         } else {
             // No condition means infinite loop
@@ -148,6 +148,11 @@ namespace vm::compiler::visitors
 
         // Increment location (continue jumps here)
         size_t incrementStart = ctx.program.getCurrentOffset();
+        // MYT-749: the update runs after the body, which had the condition true.
+        const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.assumeTrue(facts);
+        const types::NullFlowState beforeBody = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.invalidate(assignedInBody);
         // MYT-633: nothing reads the update's value, so it is compiled as a
         // statement: `i++` in its short form, which the loop-header fusions
         // match, and a store into an array or a static field, which leaves
@@ -164,12 +169,12 @@ namespace vm::compiler::visitors
 
         // Compile body
         // MYT-271: braceless for-bodies need the same cleanup as braced.
+        ctx.nullNarrowing.setState(beforeBody);
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
         if (node->getBody()) {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 forConditionFacts.whenTrueNonNull,
-                                                 /*forceScope=*/true);
             statementCleanup::compileStatement(ctx, node->getBody());
         }
+        leaveLoop(afterCondition, facts);
 
         // Jump to increment
         ctx.emitter.emitLoop(incrementStart);

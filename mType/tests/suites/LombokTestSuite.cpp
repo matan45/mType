@@ -278,7 +278,7 @@ namespace tests::testSuite
         refused("getter_field", "getter_field_place_error.mt:10:6", "Method override return type mismatch in class 'Child'");
         refused("to_string", "to_string_place_error.mt:7:2", "Cannot override final method 'toString'");
         refused("builder", "builder_place_error.mt:2:2", "Cannot access private constructor");
-        refused("data_type", "data_type_place_error.mt:4:20", "Undefined type 'Missing' in return type");
+        refused("data_type", "data_type_place_error.mt:4:20", "Undefined type 'Missing'. Did you forget to import it?");
         refused("imported", "imported_place.mt:9:16", "Method override return type mismatch in class 'ImportedChild'");
 
         addOutputVerificationTest("MYT-743 Stack Trace Of Generated Members", passPath + "myt743_generated_trace_pass.mt");

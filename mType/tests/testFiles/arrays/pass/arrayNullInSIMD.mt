@@ -14,7 +14,7 @@ class Item {
 }
 
 // Create array with SIMD threshold (16 elements)
-Item[] items = new Item[16];
+Item?[] items = new Item?[16];
 print("Created Item array with length: " + items.length);
 
 // Initialize first half with objects, second half with null
@@ -43,8 +43,9 @@ print("Non-null count: " + nonNullCount);
 // Sum values of non-null elements
 int sum = 0;
 for (int i = 0; i < items.length; i++) {
-    if (items[i] != null) {
-        sum = sum + items[i].getValue();
+    Item? item = items[i];
+    if (item != null) {
+        sum = sum + item.getValue();
     }
 }
 

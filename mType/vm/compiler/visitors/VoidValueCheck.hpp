@@ -17,8 +17,11 @@ namespace vm::compiler::visitors
      * where a value is needed (a declared variable's initializer, an
      * assignment, an argument, including a native's, a return value, a field
      * or array element store, a branch of a conditional used as a value) is
-     * a compile error, as in Java. It compiled and produced null; only an
-     * inferred local (`x = quiet();`, MYT-609) was checked.
+     * a compile error, as in Java. It compiled and produced null.
+     *
+     * MYT-748: the call itself asks whether it is used as a statement, so no
+     * place that needs a value can forget the check (operators, conditions,
+     * `throw`, a loop's collection, a receiver, an interpolated string).
      */
     class VoidValueCheck
     {
@@ -28,6 +31,26 @@ namespace vm::compiler::visitors
 
         static void requireArguments(CompilerContext& ctx,
                                      const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+
+        // For the compilation of a call: throws when it is void and is not
+        // the statement being compiled.
+        static void requireStatement(CompilerContext& ctx, ast::ASTNode* call);
+
+        // While alive, `node` counts as a statement if it is a void call: a
+        // branch of a conditional statement, the body of a void lambda. Any
+        // other node keeps the value it leaves.
+        class StatementCall
+        {
+        public:
+            StatementCall(CompilerContext& ctx, ast::ASTNode* node);
+            ~StatementCall();
+            StatementCall(const StatementCall&) = delete;
+            StatementCall& operator=(const StatementCall&) = delete;
+
+        private:
+            CompilerContext& ctx;
+            ast::ASTNode* enclosing;
+        };
 
     private:
         // The void call `value` evaluates to: itself, or a branch of a

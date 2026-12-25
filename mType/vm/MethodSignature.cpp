@@ -1,6 +1,5 @@
 #include "MethodSignature.hpp"
 #include <cstddef>
-#include "../ast/nodes/classes/MethodNode.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../environment/registry/SignatureUtils.hpp"
 #include <sstream>
@@ -8,6 +7,15 @@
 namespace vm {
 
     using runtimeTypes::klass::SignatureUtils;
+
+    MethodSignature::MethodSignature(const std::string& name, const std::vector<std::string>& paramTypes)
+        : methodName(name)
+    {
+        parameterTypes.reserve(paramTypes.size());
+        for (const auto& type : paramTypes) {
+            parameterTypes.push_back(SignatureUtils::signatureType(type));
+        }
+    }
 
     MethodSignature MethodSignature::fromMethodDefinition(
         const runtimeTypes::klass::MethodDefinition* method)
@@ -27,7 +35,7 @@ namespace vm {
         {
             paramTypes.reserve(uParams.size());
             for (const auto& param : uParams) {
-                paramTypes.push_back(SignatureUtils::signatureType(param.second ? param.second->toString() : "void"));
+                paramTypes.push_back(param.second ? param.second->toString() : "void");
             }
         }
         else
@@ -35,31 +43,8 @@ namespace vm {
             const auto& params = method->getParameters();
             for (const auto& [pname, ptype] : params) {
                 if (pname == "this") continue;
-                paramTypes.push_back(SignatureUtils::signatureType(ptype.toString()));
+                paramTypes.push_back(ptype.toString());
             }
-        }
-
-        return MethodSignature(name, paramTypes);
-    }
-
-    MethodSignature MethodSignature::fromMethodNode(
-        const ast::nodes::classes::MethodNode* node,
-        bool isStatic)
-    {
-        if (!node) {
-            return MethodSignature("", {});
-        }
-
-        std::string name = node->getName();
-        std::vector<std::string> paramTypes;
-
-        // Get generic parameters from AST node
-        // These do NOT include 'this' - 'this' is added implicitly during compilation
-        const auto& genericParams = node->getGenericParameters();
-        paramTypes.reserve(genericParams.size());
-
-        for (const auto& param : genericParams) {
-            paramTypes.push_back(param.second->toString());
         }
 
         return MethodSignature(name, paramTypes);

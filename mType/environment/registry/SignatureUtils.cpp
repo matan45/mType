@@ -27,7 +27,16 @@ namespace runtimeTypes::klass
 
     std::string SignatureUtils::signatureType(const std::string& typeName)
     {
-        return types::TypeConversionUtils::stripNullable(typeName);
+        std::string signature;
+        signature.reserve(typeName.size());
+        int depth = 0;
+        for (const char c : typeName)
+        {
+            if (c == '<') ++depth;
+            else if (c == '>') --depth;
+            if (c != '?' || depth > 0) signature += c;
+        }
+        return signature;
     }
 
     std::string SignatureUtils::generateTypeSignature(

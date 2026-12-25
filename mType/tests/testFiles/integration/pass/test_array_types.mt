@@ -110,14 +110,15 @@ function testArraysWithObjects():void {
     }
 
     // Test null handling in object arrays
-    Person[] nullableArray = new Person[2];
+    Person?[] nullableArray = new Person?[2];
     nullableArray[0] = new Person("David", 40);
     nullableArray[1] = null;
 
     print("Nullable array:");
     for (int i = 0; i < nullableArray.length; i++) {
-        if (nullableArray[i] != null) {
-            print("  [" + i + "] = " + nullableArray[i].toString());
+        Person? person = nullableArray[i];
+        if (person != null) {
+            print("  [" + i + "] = " + person.toString());
         } else {
             print("  [" + i + "] = null");
         }

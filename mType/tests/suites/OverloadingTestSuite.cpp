@@ -319,6 +319,16 @@ namespace tests::testSuite
         }
         addTestFromFile("MYT-750 nullableDuplicateMethod", errorPath + "nullableDuplicateMethod.mt",
                         TestType::ERROR_EXPECTED, "'f(A)' has already been declared in class 'K'");
+        addTestFromFile("MYT-749 nullableElementDuplicateMethod", errorPath + "nullableElementDuplicateMethod.mt",
+                        TestType::ERROR_EXPECTED, "'f(A[])' has already been declared in class 'K'");
+        addTestFromFile("MYT-749 nullableElementDuplicateFunction", errorPath + "nullableElementDuplicateFunction.mt",
+                        TestType::ERROR_EXPECTED, "'f(A[][])' has already been declared");
+        addTestFromFile("MYT-749 nullableDuplicateConstructor", errorPath + "nullableDuplicateConstructor.mt",
+                        TestType::ERROR_EXPECTED, "'constructor(A)' has already been declared in class 'K'");
+        addOutputVerificationTest("MYT-749 nullableTypeArgumentOverloads",
+                        passPath + "nullableTypeArgumentOverloads.mt");
+        addMtcRoundTripTest("MYT-749 nullableTypeArgumentOverloads (.mtc)",
+                        passPath + "nullableTypeArgumentOverloads.mt");
         for (const auto& [fixture, message] : {
                  std::pair<std::string, std::string>{"nullableArgumentFitsNoOverload",
                      "argument 1 may be null, and no overload takes null there"},

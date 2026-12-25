@@ -1,7 +1,7 @@
 #include "ClosureAssignmentScan.hpp"
 
 #include <vector>
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -47,7 +47,7 @@ namespace vm::compiler::analysis
                     declareParameters(node);
                 }
                 note(node);
-                if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     result.unknown = true;
                 }

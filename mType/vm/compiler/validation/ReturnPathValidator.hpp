@@ -43,24 +43,10 @@ namespace vm::compiler::validation
 
         /**
          * Checks if a code path definitely returns or throws.
-         * Used by guard-clause narrowing to detect early-exit patterns.
          * @param node The AST node to check
          * @return true if this path always returns or throws
          */
         static bool pathAlwaysReturns(ast::ASTNode* node);
-
-        /**
-         * MYT-381: Checks if a code path definitely exits the current loop
-         * iteration: return, throw, continue, or (when breakExits) break.
-         * breakExits must be false when the path is compiled inside a switch
-         * context, because there `break` binds to the switch, not the loop.
-         * Used only by guard-clause narrowing inside loops — NOT by
-         * validateMethodReturns.
-         * @param node The AST node to check
-         * @param breakExits Whether a `break` counts as exiting the iteration
-         * @return true if this path always exits the loop iteration
-         */
-        static bool pathAlwaysExitsLoopIteration(ast::ASTNode* node, bool breakExits);
 
         // Whether the body ends in a loop that never does, also in a branch of
         // its last statement: the loop's exit is a jump behind the last
@@ -70,25 +56,9 @@ namespace vm::compiler::validation
     private:
         using Statements = std::vector<std::unique_ptr<ast::ASTNode>>;
 
-        /**
-         * Which leaf statements count as "exiting" the analyzed path. Lets the
-         * single recursion below serve both callers: return/throw always exit;
-         * pathAlwaysReturns uses {false,false}; pathAlwaysExitsLoopIteration
-         * uses {continueExits=true, breakExits} so a new control-flow node only
-         * has to be taught one tree.
-         */
-        struct ExitCriteria
-        {
-            bool continueExits;
-            bool breakExits;
-        };
-
-        /**
-         * Recursion shared by pathAlwaysReturns and
-         * pathAlwaysExitsLoopIteration. return/throw always exit; continue and
-         * break exit per `crit`.
-         */
-        static bool pathAlwaysExits(ast::ASTNode* node, ExitCriteria crit);
+        // Return and throw always leave `node`; `continueExits` says whether a
+        // `continue` does.
+        static bool pathAlwaysExits(ast::ASTNode* node, bool continueExits);
 
         // A loop on a literal `true` (or `for (;;)`) that nothing breaks out of.
         static bool neverEnds(ast::ASTNode* loop);
@@ -98,18 +68,18 @@ namespace vm::compiler::validation
         static bool mayBreak(const Statements& statements);
 
         // A list of statements exits once any of them definitely exits.
-        static bool anyExits(const Statements& statements, ExitCriteria crit);
+        static bool anyExits(const Statements& statements, bool continueExits);
 
-        static bool ifAlwaysExits(ast::IfNode* ifNode, ExitCriteria crit);
+        static bool ifAlwaysExits(ast::IfNode* ifNode, bool continueExits);
 
         static const Statements* caseStatements(ast::ASTNode* arm);
 
-        static bool switchAlwaysExits(ast::SwitchNode* switchNode, ExitCriteria crit);
+        static bool switchAlwaysExits(ast::SwitchNode* switchNode, bool continueExits);
 
         static ast::ASTNode* matchArmBody(ast::ASTNode* arm);
 
-        static bool matchAlwaysExits(ast::MatchNode* matchNode, ExitCriteria crit);
+        static bool matchAlwaysExits(ast::MatchNode* matchNode, bool continueExits);
 
-        static bool tryAlwaysExits(ast::TryNode* tryNode, ExitCriteria crit);
+        static bool tryAlwaysExits(ast::TryNode* tryNode, bool continueExits);
     };
 }

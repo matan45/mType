@@ -6,7 +6,7 @@
 //   both tiers. The compiler marks every instance call's receiver non-null,
 //   so the run-time check was skipped: the interpreter failed with
 //   "CALL_METHOD requires an object instance or lambda" and compiled code with
-//   "JIT: cannot call method 'test'". The null here is an unset array element.
+//   "JIT: cannot call method 'test'". The null here is a field that nothing has set.
 
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/functional/Predicate.mt";
@@ -39,12 +39,14 @@ class CountingBag<T> implements Bag<T> {
     public function count(): int { return this.n * 10 + this.nulls; }
 }
 
+class Slot { public Predicate<Int> rule; }
+
 // 1500 calls on a real predicate (enough to compile the loop), then one on
-// the unset element when `last` is 1.
-function countMatches(Predicate<Int>[] rules, int last, Int x): int {
+// the unset field when `last` is 1.
+function countMatches(Slot[] rules, int last, Int x): int {
     int hits = 0;
     for (int i = 0; i <= 1500; i++) {
-        if (rules[i / 1500 * last].test(x)) { hits = hits + 1; }
+        if (rules[i / 1500 * last].rule.test(x)) { hits = hits + 1; }
     }
     return hits;
 }
@@ -59,8 +61,8 @@ bag.put(new Int(1));
 bag.put(null);
 print("type parameter: " + bag.count());
 
-Predicate<Int>[] rules = new Predicate<Int>[2];
-rules[0] = v -> v.getValue() > 0;
+Slot[] rules = [new Slot(), new Slot()];
+rules[0].rule = v -> v.getValue() > 0;
 print("all set: " + countMatches(rules, 0, new Int(1)));
 try {
     print(countMatches(rules, 1, new Int(1)));

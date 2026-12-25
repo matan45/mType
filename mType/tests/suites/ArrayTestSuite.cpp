@@ -857,5 +857,43 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Function 'sizeOf' parameter 1 expects Object[] but got U[] "
                         "(U is a type parameter of 'countAll' and may be any type)");
+        setupNullElementTests();
+    }
+
+    // MYT-749: null in the elements of a class array.
+    void ArrayTestSuite::setupNullElementTests()
+    {
+        for (const std::string name : {"nullableElements", "nullableElementsThroughGeneric", "nullableElementsHotLoop",
+                                       "nullableElementsInTypes", "nullableArrayChecked", "arrayWidensToNullableElements",
+                                       "unsetElementCaught", "unsetElementAllowedPlaces"})
+        {
+            addOutputVerificationTest("Null Elements: " + name, passPath + name + ".mt");
+            addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");
+        }
+        for (const auto& [name, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullIntoElement", "Cannot assign null to non-nullable type 'Int'"},
+                 {"nullableIntoElement", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullInLiteral", "Cannot store a value that may be null in an element of 'Int[]'. Declare the array as 'Int?[]'"},
+                 {"nullableElementOperand", "Cannot apply '+' to a nullable operand"},
+                 {"nullableElementReceiver", "on nullable receiver"},
+                 {"nullableElementField", "Cannot access field 'x' on nullable receiver"},
+                 {"nullableElementFieldStore", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableElementFieldStep", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableRowLength", "Cannot access field 'length' on nullable receiver"},
+                 {"nullableArrayLength", "Cannot access field 'length' on nullable receiver"},
+                 {"nullableArrayIndex", "Cannot index an array that may be null"},
+                 {"nullableArrayStore", "Cannot index an array that may be null"},
+                 {"nullableArrayStep", "Cannot index an array that may be null"},
+                 {"nullableArrayForEach", "Cannot iterate over a value that may be null"},
+                 {"nullableElementForEach", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullableArrayToNonNull", "Cannot assign 'Int?[]' to 'Int[]': its elements may be null"},
+                 {"primitiveNullableElement", "Primitive types cannot be nullable"},
+                 {"primitiveNullableCreation", "Primitive types cannot be nullable"},
+                 {"unsetElementOperand", "Element 1 of the 'Int[]' was never set"},
+             })
+        {
+            addTestFromFile("Null Elements Error: " + name, errorPath + name + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

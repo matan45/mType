@@ -109,11 +109,6 @@ namespace types {
         static std::string getTypeDisplayName(const value::ParameterType& paramType);
 
         /**
-         * Check if a string represents a valid type name
-         */
-        static bool isValidTypeName(const std::string& typeName);
-
-        /**
          * Convert type name string to ValueType enum
          * @param typeName Type name (e.g., "int", "float", "string", "bool", "void")
          * @return Corresponding ValueType enum value
