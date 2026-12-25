@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <filesystem>
 #include "EntryFiles.hpp"
+#include "OutputFolder.hpp"
 #include "../services/ParsedFiles.hpp"
 
 namespace project
@@ -90,12 +91,7 @@ namespace project
 
     void ProjectBuilder::clean(const ProjectConfig& config)
     {
-        std::filesystem::path outputDir = std::filesystem::path(config.projectRoot) / config.output.directory;
-
-        if (std::filesystem::exists(outputDir))
-        {
-            std::filesystem::remove_all(outputDir);
-        }
+        if (const auto folder = OutputFolder::toRemove(config)) std::filesystem::remove_all(*folder);
     }
 
     void ProjectBuilder::reportProgress(size_t current, size_t total, const std::string& file)

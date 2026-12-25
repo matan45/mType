@@ -78,6 +78,10 @@ Written:  1 .mtc
 
 `mType --compile <file>` writes the `.mtc` of any file.
 
+### Clean
+
+`mType --clean MyApp.mtproj` deletes the output folder. A project may build into a folder outside its own (`<Output Directory="../out" />`), but `--clean` deletes only below the project folder: it refuses a folder outside, also when a link leads there, and one that holds `.mt`, `.mtproj` or `.mtworkspace` files, which no build writes. For a workspace it deletes nothing when it refuses the folder of one member.
+
 ## Packages
 
 A `<Package>` of a project is there as source or as a compiled library.
