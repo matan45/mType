@@ -81,7 +81,6 @@ namespace services
         std::string pendingProjectRoot_;
 
         void runCachedStaticInitializers();
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
 
     public:
         ScriptInterpreter();
@@ -108,10 +107,7 @@ namespace services
         // Bytecode compilation and execution. The first form also resolves
         // imports through the project tryLoadAmbientProject() found, if any.
         void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                          const std::vector<std::string>& searchPaths,
-                          const std::unordered_map<std::string, std::string>& aliases,
-                          std::shared_ptr<ParsedFiles> parsedFiles = nullptr);
+        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,

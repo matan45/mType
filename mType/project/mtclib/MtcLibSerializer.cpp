@@ -101,7 +101,9 @@ namespace project::mtclib
         }
         try
         {
-            return deserialize(file);
+            MtcLibProgram library = deserialize(file);
+            library.path = path;
+            return library;
         }
         catch (const std::exception& e)
         {

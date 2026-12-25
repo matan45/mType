@@ -6,27 +6,10 @@
 #include "../ast/nodes/classes/ClassNode.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/FunctionDefinition.hpp"
-#include "../ast/utils/ImportClosure.hpp"
-#include "../errors/FileException.hpp"
 #include <stdexcept>
 
 namespace services
 {
-    namespace
-    {
-        // Only a project build links the libraries that `import lib` names.
-        void rejectLibraryImports(ast::ASTNode* file)
-        {
-            for (const auto* import : ast::utils::importsIn(file))
-            {
-                if (!import->isLibraryImport()) continue;
-                throw errors::FileException("Cannot import library '" + import->getLibraryName() +
-                                                "' here: only a project build links libraries",
-                                            import->getLocation());
-            }
-        }
-    }
-
     ImportResolver::ImportResolver(std::shared_ptr<environment::Environment> env)
         : environment(env)
     {
@@ -46,9 +29,7 @@ namespace services
             throw std::runtime_error("ImportManager not available for import resolution");
         }
 
-        rejectLibraryImports(ast);
         importManager->resolveAllImports(ast, [this](ast::ASTNode* file) {
-            rejectLibraryImports(file);
             preRegisterClassDefinitions(file);
         });
     }

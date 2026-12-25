@@ -6,6 +6,8 @@
 #include "../diagnostics/Diagnostic.hpp"
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
+#include "../vm/bytecode/LibraryReference.hpp"
+#include "ImportManager.hpp"
 #include "PendingAnnotationChecks.hpp"
 
 namespace vm::runtime
@@ -24,6 +26,9 @@ namespace services
         std::vector<std::string> searchPaths;
         std::unordered_map<std::string, std::string> aliases;
         std::shared_ptr<ParsedFiles> parsedFiles;  // of a build; else null
+        LibraryImports libraryImports;
+        // The packages whose types the environment has: named in the program.
+        std::vector<vm::bytecode::LibraryReference> libraries;
     };
 
     /**

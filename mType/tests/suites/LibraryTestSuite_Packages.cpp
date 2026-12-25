@@ -30,6 +30,55 @@ namespace tests::testSuite
 
         const std::string kBase = "class Basis {\n    public int b;\n    public constructor(int b) { this.b = b; }\n"
                                   "    public function twice(): int { return this.b * 2; }\n}\n";
+        const std::string kCells = "import lib \"Basis\";\nclass Cell extends Basis {\n    public static int made = 100;\n"
+                                   "    public constructor(int v) : super(v) { Cell::made = Cell::made + 1; }\n"
+                                   "    public function show(): string { return \"cell \" + this.twice(); }\n}\n"
+                                   "function cellSum(int a, int b): int { return a + b; }\n";
+        // The class of the program extends the package's; the loop is hot
+        // enough for on-stack replacement.
+        const std::string kProgram = "import lib \"Cells\";\n"
+                                     "class Mine extends Cell { public constructor() : super(4) { } }\n"
+                                     "@EntryPoint\nclass App {\n    public static function main(string[] args): void {\n"
+                                     "        int t = 0;\n        for (int i = 0; i < 5000; i++) { t = t + cellSum(i, 1); }\n"
+                                     "        print(\"sum \" + t);\n        print(new Mine().show());\n"
+                                     "        print(\"made \" + Cell::made);\n    }\n}\n";
+        const std::string kPrinted = "sum 12502500\ncell 8\nmade 101\n";
+
+        // Basis <- Cells <- app, with both libraries in the libs of the app.
+        class PackagedApp
+        {
+        public:
+            explicit PackagedApp(const std::string& name, const std::string& version = "1.0.0")
+                : projects(name, {{"basis/Basis.mtproj", projectText("Basis", "1.0.0")}, {"basis/src/Basis.mt", kBase},
+                                  {"cells/Cells.mtproj", projectText("Cells", "1.0.0", package("Basis", "1.0.0"))},
+                                  {"cells/src/Cells.mt", kCells},
+                                  {"app/App.mtproj", projectText("App", "1.0.0", package("Cells", version))},
+                                  {"app/src/Main.mt", kProgram + "App::main(new string[0]);\n"}})
+            {
+                install("basis/Basis.mtproj", "basis/build/Basis.mtcLib", {"cells/libs", "app/libs"});
+                install("cells/Cells.mtproj", "cells/build/Cells.mtcLib", {"app/libs"});
+            }
+
+            void install(const std::string& project, const std::string& library, const std::vector<std::string>& folders)
+            {
+                requireText(projects.mType("--build --lib", project), "Build succeeded", "mType --build --lib");
+                for (const auto& folder : folders)
+                {
+                    fs::create_directories(projects.path(folder));
+                    fs::copy(projects.path(library), projects.path(folder), fs::copy_options::overwrite_existing);
+                }
+            }
+
+            CommandLineProject projects;
+        };
+
+        void checkVersions()
+        {
+            const PackagedApp app("packages_versions", "2.0.0");
+            requireText(app.projects.mType("--build", "app/App.mtproj"), "needed is 'Cells' 2.0.0", "mType --build");
+            app.projects.add("app/App.mtproj", projectText("App", "1.0.0", package("Cells", ">=1.0.0 &lt;2.0.0")));
+            requireText(app.projects.mType("--build", "app/App.mtproj"), "Build succeeded", "mType --build, a range");
+        }
 
         void checkProjectNames()
         {
@@ -105,6 +154,7 @@ namespace tests::testSuite
         const auto add = [this](const std::string& name, void (*check)()) {
             addCallbackTest("MYT-757 " + name, "", [check](services::ScriptAPI&) { check(); });
         };
+        add("A package has the version the project asks for", checkVersions);
         add("The name of a project is a file name", checkProjectNames);
         add("A reflection object of an unloaded library raises IllegalStateException", checkKeptHandles);
     }

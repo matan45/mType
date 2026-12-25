@@ -4,6 +4,18 @@
 
 namespace project::mtclib
 {
+    namespace
+    {
+        // MYT-757: the name of a flat file says nothing about its version.
+        void requireAskedFor(const MtcLibProgram& library, const std::string& name, const std::string& version)
+        {
+            const auto& found = library.metadata;
+            if (found.name == name && DependencyResolver::satisfies(found.version, version)) return;
+            throw std::runtime_error("Library file " + library.path + " has '" + found.name + "' " + found.version +
+                                     "; needed is '" + name + "' " + version);
+        }
+    }
+
     LibraryLinker::LibraryLinker(const std::string& projectRoot)
         : pathResolver(projectRoot)
     {
@@ -82,6 +94,7 @@ namespace project::mtclib
         }
 
         MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);
+        requireAskedFor(lib, libraryName, effectiveVersion);
 
         // Store before resolving transitive deps (prevents cycles)
         loadedLibraries[libraryName] = std::move(lib);

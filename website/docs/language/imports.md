@@ -37,6 +37,14 @@ Gives the imported class, interface or function another name in this file.
 - A class, interface, annotation, function or type parameter of the file cannot take the alias's name.
 - An alias avoids a clash with a name of your own, not a clash between two libraries: a program holds one class of a name, so importing `Vector2` from two libraries is an error, with or without aliases.
 
+## Compiled libraries
+
+```mtype
+import lib "Cells";
+```
+
+Says that the file uses the classes and functions of a compiled library (`Cells.mtcLib`). The name must be that of a `<Package>` of the project above the file; any other name is a compile error. The import does not bring the library into the program: the project does, and with it every file can use its declarations. See [Packages](../cli/projects.md#packages) for where the library is looked for, in a build and in a run.
+
 ## Visibility — `public` and `private`
 
 Top-level declarations control whether they can be imported from other files. The modifier goes on the **declaration**, not on the `import` statement — there is no `public import` or `private import` syntax in mType.
@@ -94,7 +102,7 @@ Functions may share a name with a library's. A call in the program runs the prog
 
 ## Resolution
 
-- The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
+- The path string is resolved against the project's import search paths (`<SearchPath>` in `.mtproj`).
 - The default search root is the project's source directory; `lib/...` paths resolve against the bundled standard library.
 - Imports always target a single `.mt` file. There are no package-style multi-file imports.
 - An import stands at the top level of its file. Inside a function, a branch or a block it is an error: `import is only allowed at the top level of a file`.

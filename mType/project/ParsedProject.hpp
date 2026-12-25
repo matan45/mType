@@ -20,7 +20,7 @@ namespace project
         std::unique_ptr<BundleFile> bundle;
         std::unique_ptr<services::ImportManager> imports; // owns the imported files' ASTs
         std::unique_ptr<ast::ASTNode> root;
-        std::vector<mtclib::MtcLibMetadata> packages;     // the libraries it was linked with
+        std::vector<mtclib::MtcLibProgram> packages;      // the libraries it was linked with
         std::vector<diagnostics::Diagnostic> warnings;
     };
 }

@@ -75,5 +75,6 @@ namespace project::mtclib
         std::vector<MtcLibExport> exports;
         std::vector<MtcLibImport> imports;
         vm::bytecode::BytecodeProgram bytecodeProgram;
+        std::string path;  // where readFile read it; not in the file
     };
 }

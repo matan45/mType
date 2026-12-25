@@ -215,6 +215,8 @@ namespace services
             importManager->allowDeclaredDirectories();
         }
 
+        importManager->setLibraryImports(LibraryImports{});
+
         // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(filename).string();
         importManager->setCurrentFilePath(canonicalPath);

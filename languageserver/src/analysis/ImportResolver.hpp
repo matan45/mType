@@ -197,6 +197,8 @@ private:
     // being imported.
     struct ImportWalk;
     void reportCircularImport(const Document& doc, const std::string& docPath, ImportSummary& summary);
+    // ImportResolver_Libraries.cpp: an `import lib` that names no package.
+    void reportUnknownLibrary(const Document& doc, const std::string& docPath, ImportSummary& summary);
     std::optional<NestedImport> circularImportBelow(const NestedImport& import, ImportWalk& walk);
     const std::vector<NestedImport>* importsOf(const std::string& path, const ImportWalk& walk);
 

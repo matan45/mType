@@ -81,6 +81,7 @@ namespace services
         importManager->setSearchPaths(importConfig.searchPaths);
         importManager->setPathAliases(importConfig.aliases);
         importManager->shareParsedFiles(importConfig.parsedFiles);
+        importManager->setLibraryImports(importConfig.libraryImports);
 
         // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(sourceFile).string();
@@ -101,6 +102,7 @@ namespace services
         // Skip strict validation: the AST optimizer may have removed unused methods.
         BytecodeCompiler bytecodeCompiler(environment, true);
         auto program = bytecodeCompiler.compile(ast.get());
+        program.setLibraries(importConfig.libraries);
 
         std::ofstream outFile(outputFile, std::ios::binary);
         if (!outFile)

@@ -11,11 +11,10 @@ For anything beyond a single script, mType uses an XML project file (`.mtproj`) 
 
 A project file declares:
 
-- `<includes>` and `<excludes>` — glob patterns for source files.
-- `<output>` — output directory for compiled bytecode.
-- `<importPaths>` — extra directories to search for imports.
-- `<importAliases>` — short names mapped to longer paths.
-- `<dependencies>` — package dependencies with name, version range, and git source.
+- `<Source>` with `<Include>` and `<Exclude>` — glob patterns for source files.
+- `<Output Directory="build" />` — the folder compiled files go to.
+- `<Imports>` with `<SearchPath>` and `<Alias>` — extra folders to search for imports, and short names for longer paths.
+- `<Dependencies>` with `<Package>` — [packages](#packages) with name, version range and git source.
 
 A search path or an alias may point outside the project's folder (`<SearchPath>../shared/lib</SearchPath>`, `<Alias Name="@shared" Path="../shared/lib" />`). `--build`, `--compile` and a direct run of a script below the `.mtproj` all use it. Every other import must stay inside the project. The language server reads only what lies inside the opened folder, so open a folder that holds both.
 
@@ -69,6 +68,29 @@ mType --build --exe MyApp.mtproj
 # Build a standalone executable for a GUI/windowed app (no console window on Explorer launch, Windows-only effect)
 mType --build --exe --gui MyApp.mtproj
 ```
+
+## Packages
+
+A `<Package>` of a project is there as source or as a compiled library.
+
+- **Source**: `mtpm install` puts it into `mt_modules/@<name>`, and files import it by path, `from "@name/File.mt"`. It is compiled into the program. See [Package Manager](package-manager.md).
+- **Compiled**: a `.mtcLib` that `mType --build --lib` wrote. A file uses it with [`import lib "Name";`](../language/imports.md#compiled-libraries).
+
+```xml
+<Dependencies>
+  <Package Name="Cells" Version="^1.0.0" />
+</Dependencies>
+```
+
+`--build`, `--compile` and a run of a script below the `.mtproj` look for a compiled package, and for the packages it needs itself, in this order:
+
+1. `~/.mtype/registry/<name>/<version>/`
+2. the `libs` folder beside the `.mtproj`
+3. `~/.mtype/libs`
+4. the folders in the environment variable `MTCPATH` (separated by `;` on Windows, by `:` elsewhere)
+5. the project's `<SearchPath>`s
+
+In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the range in the project file. A library found must have a version the project asks for; the error names the file and both versions.
 
 ## Native Executables
 
