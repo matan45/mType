@@ -40,6 +40,7 @@ void declaredParams(const DeclaredParams& declared, ParamList& params, UnifiedPa
     for (const auto& [paramName, genericType] : declared) {
         params.emplace_back(paramName, analysis::parameterTypeOf(genericType.get()));
         unified.emplace_back(paramName, analysis::unifiedTypeOf(genericType.get()));
+        params.back().second.nullable = unified.back().second && unified.back().second->isNullable();
     }
 }
 
@@ -64,6 +65,7 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
     // does not implement an interface method for a concrete class.
     method->setAbstract(node.isAbstract());
     method->setGenerated(node.isGenerated());
+    for (const auto& annotation : node.getAnnotations()) method->addAnnotation(annotation);
     return method;
 }
 

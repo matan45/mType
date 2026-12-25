@@ -187,6 +187,23 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         takes("n > 0 ? n : 2", true);
         takes("n > 0 ? n : 2.5", false);
         takes("n > 0 ? null : new Apple()", true);
+        takes("boxed isClassOf Int", true);
+    });
+
+    harness.addTest("MYT-750 null and the receiver's type arguments choose the overload", []() {
+        const std::string head = "class Int { public constructor(int v) {} }\n"
+                                 "class Row<T> {\n"
+                                 "    public function remove(int i): Pear { return new Pear(); }\n"
+                                 "    public function remove(T x): Apple { return new Apple(); }\n"
+                                 "    public function put(Pear p): Pear { return p; }\n"
+                                 "    public function put(Object? o): Apple { return new Apple(); }\n"
+                                 "}\n"
+                                 "Row<Int> row = new Row<Int>();\nPear pear = new Pear();\n"
+                                 "function none(): Pear? { return null; }\n";
+        requireResult(head, "row.remove(new Int(1))", true);
+        requireResult(head, "row.remove(1)", false);
+        requireResult(head, "row.put(none())", true);
+        requireResult(head, "row.put(pear)", false);
     });
 }
 

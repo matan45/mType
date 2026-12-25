@@ -64,7 +64,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
                                               : analysis::MemberScope::Instance;
     return methodReturnType(*env_, resolveTypeName(node.getObject(), node.getMethodName()),
                             node.getMethodName(), scope, analysis::OverloadChoice(*env_, *this),
-                            {node.getArguments(), node.getGenericTypeArguments()});
+                            {node.getArguments(), node.getGenericTypeArguments(), enclosingClassName()});
 }
 
 // `Cls::m()` parses as a FunctionCallNode named "Cls::m" (ExpressionParser
@@ -75,7 +75,8 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
     if (!env_) return nullptr;
     const std::string& name = node.getFunctionName();
     const analysis::OverloadChoice overloads(*env_, *this);
-    const analysis::OverloadChoice::Call call{node.getArguments(), node.getGenericTypeArguments()};
+    const analysis::OverloadChoice::Call call{node.getArguments(), node.getGenericTypeArguments(),
+                                              enclosingClassName()};
     if (const auto sep = name.rfind("::"); sep != std::string::npos) {
         if (auto t = methodReturnType(*env_, name.substr(0, sep), name.substr(sep + 2),
                                       analysis::MemberScope::Static, overloads, call)) {
@@ -100,7 +101,8 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveSuperMethodCall(
     const ast::nodes::classes::SuperMethodCallNode& node) const {
     if (!env_) return nullptr;
     return methodReturnType(*env_, superTypeName(), node.getMethodName(), analysis::MemberScope::Instance,
-                            analysis::OverloadChoice(*env_, *this), {node.getArguments(), {}});
+                            analysis::OverloadChoice(*env_, *this),
+                            {node.getArguments(), {}, enclosingClassName()});
 }
 
 }  // namespace mtype::lsp

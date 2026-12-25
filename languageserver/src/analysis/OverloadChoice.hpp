@@ -2,6 +2,7 @@
 
 #include "MemberHits.hpp"
 #include "../../../mType/value/ParameterType.hpp"
+#include "../../../mType/vm/compiler/overload/OverloadResolver.hpp"
 
 #include <memory>
 #include <optional>
@@ -26,6 +27,7 @@ namespace mtype::lsp::analysis
         {
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments;
             std::vector<std::string> typeArguments;
+            std::string callerClass;  // the class it is written in; "" outside of one
         };
 
         // `resolver` types the arguments; both are borrowed.
@@ -40,6 +42,9 @@ namespace mtype::lsp::analysis
                                                                            const Call& call) const;
 
     private:
+        // How the parameter types of `hits` read where the call is.
+        vm::compiler::overload::OverloadResolver::CallSite callSiteOf(const std::vector<const MethodHit*>& hits,
+                                                                      const std::string& callerClass) const;
         // nullopt when the type of one of them is unknown.
         std::optional<std::vector<value::ParameterType>> argumentTypes(const Call& call) const;
         std::optional<value::ParameterType> argumentType(const ast::ASTNode* argument) const;

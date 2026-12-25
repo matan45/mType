@@ -94,6 +94,53 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
             "8:7: Concrete class 'Part' must implement all abstract methods: pick(A,Apple)\n");
     });
 
+    // MYT-750: what a class overrides and implements, by the compiler's checks.
+    // "" where the compiler accepts the source.
+    struct Rule { std::string name, source, error; };
+    const std::vector<Rule> rules{
+        {"@Override of an interface method with other types",
+         "interface F { function f(string x): string; }\n"
+         "class C implements F { public function f(string x): string { return x; }\n"
+         "@Override public function f(int x): string { return \"i\"; } }\n",
+         "Method 'f' in class 'C' is marked with @Override but does not override any method"},
+        {"@Override of a parent's private method",
+         "class B { private function f(int x): string { return \"b\"; } }\n"
+         "class D extends B { @Override public function f(int x): string { return \"d\"; } }\n",
+         "'f' of 'B' is private; declare it public or protected"},
+        {"one interface with two type arguments",
+         "class A { }\nclass P { }\ninterface Mark<T> { }\nclass X implements Mark<A>, Mark<P> { }\n",
+         "Class 'X' implements interface 'Mark' twice: as 'Mark<A>' and as 'Mark<P>'"},
+        {"inherited interface overloads of one count",
+         "interface F { function f(string x): string; }\ninterface G { function f(int x): string; }\n"
+         "interface H extends F, G { }\n",
+         "Interface 'H' inherits 'f(string)' from 'F' and 'f(int)' from 'G'"},
+        {"f(A) and f(A?) in one class",
+         "class A { }\nclass K { public function f(A x): string { return \"a\"; }\n"
+         "public function f(A? x): string { return \"b\"; } }\n",
+         "'f(A)' has already been declared in class 'K'"},
+        {"@Override of an abstract method without a modifier",
+         "abstract class B { abstract function f(int x): string; }\n"
+         "class D extends B { @Override public function f(int x): string { return \"d\"; } }\n", ""},
+        {"an overload beside a parent's private method",
+         "class B { private function f(int x): string { return \"b\"; } }\n"
+         "class D extends B { public function f(float x): string { return \"d\"; } }\n", ""},
+        {"an overload beside the interface method",
+         "interface F { function f(string x): string; }\n"
+         "class C implements F { public function f(int x): string { return \"i\"; }\n"
+         "@Override public function f(string x): string { return x; } }\n", ""},
+        {"an own T beside the parent's",
+         "class A { }\nclass Bag<T> { public function put(T x): string { return \"bag\"; } }\n"
+         "class Leaf<T> extends Bag<A> { @Override public function put(A x): string { return \"A\"; }\n"
+         "public function put(T x): string { return \"leaf\"; } }\n"
+         "class Low extends Leaf<Bag<A>> { @Override public function put(Bag<A> x): string { return \"low\"; } }\n", ""}};
+    for (const auto& rule : rules) {
+        harness.addTest("MYT-750 " + rule.name, [rule]() {
+            const std::string errors = errorsOf(rule.source);
+            require(rule.error.empty() ? errors.empty() : errors.find(rule.error) != std::string::npos,
+                    "expected:\n" + rule.error + "\ngot:\n" + errors);
+        });
+    }
+
     harness.addTest("MYT-742 a concrete class with an abstract method of its own", []() {
         requireErrors("class Shape { public abstract function area(): float; }\n",
                       "1:7: Concrete class 'Shape' cannot have abstract methods: area\n");
