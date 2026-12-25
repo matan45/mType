@@ -47,8 +47,7 @@ namespace vm::compiler::validation
                                                const ast::SourceLocation& location) {
             throw errors::TypeException(violation.message, location);
         }, [](const std::string& name, const ast::SourceLocation& location) {
-            throw errors::TypeException("Class or interface '" + name +
-                                        "' not found. Did you forget to import it?", location);
+            throw errors::TypeException("Undefined type '" + name + "'. Did you forget to import it?", location);
         });
         for (auto* program : ast::utils::collectProgramClosure(dynamic_cast<statements::ProgramNode*>(root)))
         {
@@ -219,7 +218,7 @@ namespace vm::compiler::validation
         }
         if (auto* matched = dynamic_cast<statements::MatchCaseNode*>(node))
         {
-            check(matched->getTypeName(), node->getLocation());
+            checkKnown(matched->getTypeName(), node->getLocation());
             return true;
         }
         return false;
@@ -241,7 +240,7 @@ namespace vm::compiler::validation
         }
         else if (auto* test = dynamic_cast<expressions::InstanceOfExpression*>(node))
         {
-            check(test->getTargetType(), node->getLocation());
+            checkKnown(test->getTargetType()->toString(), node->getLocation());
         }
         else if (auto* lambda = dynamic_cast<expressions::LambdaNode*>(node))
         {
@@ -284,21 +283,21 @@ namespace vm::compiler::validation
         {
             for (const auto& bound : parameter.constraints)
             {
-                checkBound(bound, location);
+                checkKnown(bound, location);
             }
         }
     }
 
-    void TypeUseBoundsPass::checkBound(const std::string& bound, const ast::SourceLocation& location)
+    void TypeUseBoundsPass::checkKnown(const std::string& type, const ast::SourceLocation& location)
     {
         if (reportUnknown)
         {
-            if (const auto name = checker.unknownName(bound, scope))
+            if (const auto name = checker.unknownName(type, scope))
             {
                 reportUnknown(*name, location);
             }
         }
-        check(bound, location);
+        check(type, location);
     }
 
     void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)

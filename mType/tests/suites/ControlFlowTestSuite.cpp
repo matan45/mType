@@ -766,5 +766,12 @@ namespace tests::testSuite
                      ":5:5: " + label + "line 3, column 5 has the same value");
         addDuplicate("Match With A Second Default", "matchDuplicateDefault.mt",
                      ":6:13: Duplicate 'default': the first one is on line 5, column 13");
+
+        // === MYT-748: a type pattern names a type that exists ===
+        for (const std::string fixture : {"myt748UnknownTypePattern", "myt748UnknownElementTypePattern"})
+        {
+            addTestFromFile(fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            "Undefined type 'Missing'. Did you forget to import it?");
+        }
     }
 }

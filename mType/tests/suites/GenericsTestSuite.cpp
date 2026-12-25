@@ -1382,23 +1382,23 @@ namespace tests::testSuite
         addTestFromFile("Unknown Name In A Bound: Class",
                         errorPath + "unknownBoundClass.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Interface",
                         errorPath + "unknownBoundInterface.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Function",
                         errorPath + "unknownBoundFunction.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Method",
                         errorPath + "unknownBoundMethod.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
         addTestFromFile("Unknown Name In A Bound: Nested",
                         errorPath + "unknownBoundNested.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class or interface 'Nmaed' not found");
+                        "Undefined type 'Nmaed'. Did you forget to import it?");
 
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",

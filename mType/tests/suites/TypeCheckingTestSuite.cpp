@@ -998,5 +998,14 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Result Of A Generic Call Stored Into An Element",
                         errorPath + "myt744GenericCallElement.mt", TestType::ERROR_EXPECTED,
                         "myt744GenericCallElement.mt:19:9: Type mismatch: cannot assign Dog to Cat");
+
+        // === MYT-748: isClassOf names a type that exists ===
+        addOutputVerificationTest("MYT-748 Known Types Of Tests", passPath + "myt748KnownTypesOfTests.mt");
+        addMtcRoundTripTest("MYT-748 Known Types Of Tests (.mtc)", passPath + "myt748KnownTypesOfTests.mt");
+        addTestFromFile("MYT-748 Unknown Type Of A Test", errorPath + "myt748UnknownTypeOfTest.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        addTestFromFile("MYT-748 Unknown Type Argument Of A Test",
+                        errorPath + "myt748UnknownTypeArgumentOfTest.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
     }
 }
