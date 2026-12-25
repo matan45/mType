@@ -390,8 +390,7 @@ namespace vm::compiler::types
         const bool isInterface = !classDef && environment->findInterface(baseName) != nullptr;
         if (!classDef && !isInterface) {
             throw errors::TypeException(
-                "Type error: Cannot use for-each loop on type '" + className +
-                "' - class definition not found",
+                "Cannot use for-each loop on type '" + className + "': class definition not found",
                 location
             );
         }
@@ -419,8 +418,7 @@ namespace vm::compiler::types
             }
         }
         throw errors::TypeException(
-            "Type error: Cannot use for-each loop on type '" + className +
-            "' - it does not implement Iterable<T> interface",
+            "Cannot use for-each loop on type '" + className + "': it does not implement Iterable<T>",
             location
         );
     }
@@ -442,7 +440,7 @@ namespace vm::compiler::types
         }
         if (!isClassCompatible(strippedElementType, strippedLoopVarType)) {
             throw errors::TypeException(
-                "Type error: For-each loop variable type '" + loopVarType +
+                "For-each loop variable type '" + loopVarType +
                 "' is incompatible with iterator element type '" + elementType +
                 "'. Collection '" + className + "' is Iterable<" + elementType + ">",
                 location

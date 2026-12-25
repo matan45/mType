@@ -115,7 +115,7 @@ namespace vm::compiler::visitors::foreachSource
             }
         }
         throw errors::TypeException(
-            "Type error: Cannot use for-each loop on type '" + sourceType + "' - the type parameter '" + name +
+            "Cannot use for-each loop on type '" + sourceType + "': the type parameter '" + name +
             "' is not bound to an Iterable. Declare it as '" + name + " extends Iterable<...>'",
             node->getLocation());
     }
