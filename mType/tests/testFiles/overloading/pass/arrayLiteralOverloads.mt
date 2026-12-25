@@ -44,9 +44,9 @@ print(new Canvas().named([new Circle(), new Square()], "two ") + ", " + new Canv
 // The array type nearest to the elements wins, as for single arguments.
 class Pick {
     public constructor() { }
-    public function near(Object[] a): string { return "Object[]"; }
-    public function near(Shape[] a): string { return "Shape[]"; }
-    public function near(Square[] a): string { return "Square[]"; }
+    public function near(Object?[] a): string { return "Object[]"; }
+    public function near(Shape?[] a): string { return "Shape[]"; }
+    public function near(Square?[] a): string { return "Square[]"; }
     public function some(Object o): string { return "Object"; }
     public function some(Shape[] a): string { return "Shape[]"; }
     public function any(Object o): string { return "Object"; }
@@ -58,7 +58,7 @@ class Pick {
     public function number(int[] a): string { return "int[] " + a.length; }
     public function text(string[] a): string { return "string[] " + a.length; }
     public function text(string s): string { return "string"; }
-    public function boxes(Int[] a): string { return "Int[] " + a[1]; }
+    public function boxes(Int?[] a): string { return "Int[] " + a[1]; }
     public function boxes(int n): string { return "int"; }
 }
 Pick pick = new Pick();
@@ -68,8 +68,8 @@ print(pick.some([new Circle(), new Square()]) + " " + pick.some([pick, new Squar
 print(pick.any([pick]) + " " + pick.any([[pick]]) + " " + pick.any(pick) + " " + pick.grid([[new Slab()]]));
 print(pick.number([1, 2]) + ", " + pick.number([1, 2.5]) + ", " + pick.number([]));
 print(pick.text([]) + ", " + pick.text(["a", "b"]) + ", " + pick.text("a"));
-Shape[] gap = [null, new Circle()];
-print(gap.length + " " + gap[1].area());
+Shape?[] gap = [null, new Circle()];
+print(gap.length + " " + gap[1]?.area());
 print(pick.boxes([1, null]) + ", " + pick.boxes([null, 2]) + ", " + pick.boxes(3));
 
 // Expected output:

@@ -52,6 +52,12 @@ namespace vm::compiler::visitors
                                             "': only arrays have elements" + methodsInstead(ctx, typeName),
                                         operand->getLocation());
         }
+        if (ctx.typeInference.inferExpressionNullable(operand))
+        {
+            throw errors::TypeException("Cannot index an array that may be null. Add a null check "
+                                        "(if (x != null) { ... }) or change its declared type to non-nullable.",
+                                        operand->getLocation());
+        }
         operand->accept(ctx.visitor);
     }
 }

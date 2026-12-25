@@ -15,6 +15,7 @@
 #include "TestFixtures.hpp"
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,19 @@ std::string diagnosticsOf(const std::string& source) {
         const auto lsp = toLspDiagnostic(d, "file:///bounds.mt");
         text += std::to_string(lsp.range.start.line + 1) + ": " + lsp.message + "\n";
     }
+    return text;
+}
+
+// The 1-based lines of the methods that lack `@Override` (MT-W2002), in order.
+std::string missingOverrideLines(const std::vector<Diagnostic>& published) {
+    std::set<int> lines;
+    for (const auto& d : published) {
+        if (d.code && d.code->is_string() && d.code->get<std::string>() == "MT-W2002") {
+            lines.insert(d.range.start.line + 1);
+        }
+    }
+    std::string text;
+    for (const int line : lines) text += std::to_string(line) + " ";
     return text;
 }
 
@@ -159,7 +173,7 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
     });
 
     harness.addTest("warning diagnostics are published with warning severity", []() {
-        auto docMgr = makeDocManager("file:///test.mt", "int unused = 1;\n");
+        auto docMgr = makeDocManager("file:///test.mt", "int unused = 1;\nprint(2);\n");
         DiagnosticsHandler handler(docMgr.get());
 
         std::vector<Diagnostic> capturedDiags;
@@ -183,6 +197,28 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
 
         require(sawWarning, "expected at least one warning-severity diagnostic");
+    });
+
+    harness.addTest("MYT-748 an unused variable in a function, a method and a lambda", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "interface Task { function run(): void; }\n"
+            "function f(): void {\n    int one = 1;\n}\n"
+            "class A {\n    public function g(int parameter): void {\n        int two = 2;\n    }\n}\n"
+            "Task t = () -> {\n    int three = 3;\n};\n"
+            "t.run();\n");
+        std::string lines;
+        for (const auto& d : docMgr->getDocument("file:///test.mt")->diagnostics) {
+            require(d.code && std::string(d.code->id) == "MT-W2001", "unexpected diagnostic: " + d.message);
+            lines += std::to_string(d.primarySpan.start.getLine()) + " ";
+        }
+        require(lines == "11 3 7 ", "expected the three variables, got lines " + lines);
+    });
+
+    harness.addTest("MYT-748 a variable whose use is being typed is not unused", []() {
+        auto docMgr = makeDocManager("file:///test.mt", "function f(): int {\n    int one = 1;\n    return \n}\n");
+        for (const auto& d : docMgr->getDocument("file:///test.mt")->diagnostics) {
+            require(!d.code || std::string(d.code->id) != "MT-W2001", "reported: " + d.message);
+        }
     });
 
     harness.addTest("a store to a static field is no unused variable", []() {
@@ -277,12 +313,10 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
     });
 
     // MYT-425 — hierarchy-aware completion/hover/definition must not link
-    // ClassDefinition parents: the @Override checker (MT-W2002) only stays
-    // quiet in the LSP because getParentClass() is null, and LSP-built
-    // methods carry no annotations. Overrides below are deliberately
-    // un-annotated — exercising every hierarchy consumer must not surface
-    // a missing-@Override warning on any of them.
-    harness.addTest("MYT-425 class hierarchy queries raise no MT-W2002", []() {
+    // ClassDefinition parents, which other documents share. The overrides
+    // below lack their annotation: MT-W2002 names the same ones (MYT-750:
+    // those of the compiler) whatever was asked in between.
+    harness.addTest("MYT-425 class hierarchy queries leave MT-W2002 as it is", []() {
         const std::string uri = "file:///test/hierarchy_override.mt";
         const std::string src =
             "class Animal {\n"                                          // 0
@@ -309,16 +343,13 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& diags) {
             captured = diags;
         });
-        auto requireNoMissingOverride = [&](const std::string& when) {
+        auto requireMissingOverrides = [&](const std::string& when) {
             handler.publishDiagnostics(uri);
-            for (const auto& d : captured) {
-                const bool missingOverride = d.code.has_value() && d.code->is_string()
-                    && d.code->get<std::string>() == "MT-W2002";
-                require(!missingOverride, when + ": unexpected MT-W2002 '" + d.message + "'");
-            }
+            require(missingOverrideLines(captured) == "6 7 8 14 ",
+                    when + ": wrong lines with MT-W2002: " + missingOverrideLines(captured));
         };
 
-        requireNoMissingOverride("first parse");
+        requireMissingOverrides("first parse");
 
         CompletionHandler completion(docMgr.get());
         (void)completion.handleCompletion(uri, {16, 2});
@@ -326,10 +357,10 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         (void)hover.handleHover(uri, {16, 3});
         DefinitionHandler definition(docMgr.get());
         (void)definition.handleDefinition(uri, {16, 3});
-        requireNoMissingOverride("after completion, hover and definition");
+        requireMissingOverrides("after completion, hover and definition");
 
         docMgr->updateDocument(uri, src + "\n", 2);
-        requireNoMissingOverride("after a re-parse");
+        requireMissingOverrides("after a re-parse");
     });
 
     // MYT-496 — the same guardrail across every consumer MYT-496 routed
@@ -337,7 +368,7 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
     // that no registry class was linked. MYT-497 extends it with field
     // writes, `super.field`, bare fields, inlay receivers and the outgoing
     // `: super()` call.
-    harness.addTest("MYT-496 every hierarchy consumer raises no MT-W2002", []() {
+    harness.addTest("MYT-496 every hierarchy consumer leaves MT-W2002 as it is", []() {
         const std::string uri = "file:///test/myt496_consumers.mt";
         const std::string src =
             "class Engine {\n"                                          // 0
@@ -375,15 +406,12 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& diags) {
             captured = diags;
         });
-        auto requireNoMissingOverride = [&](const std::string& when) {
+        auto requireMissingOverrides = [&](const std::string& when) {
             handler.publishDiagnostics(uri);
-            for (const auto& d : captured) {
-                const bool missingOverride = d.code.has_value() && d.code->is_string()
-                    && d.code->get<std::string>() == "MT-W2002";
-                require(!missingOverride, when + ": unexpected MT-W2002 '" + d.message + "'");
-            }
+            require(missingOverrideLines(captured) == "9 ",
+                    when + ": wrong lines with MT-W2002: " + missingOverrideLines(captured));
         };
-        requireNoMissingOverride("first parse");
+        requireMissingOverrides("first parse");
 
         CompletionHandler completion(docMgr.get());
         (void)completion.handleCompletion(uri, {23, 3});   // ib.
@@ -420,10 +448,10 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         (void)hints.handleInlayHint(uri, Range{{0, 0}, {28, 0}});
         CodeActionHandler actions(docMgr.get());
         (void)actions.handleCodeAction(uri, Range{{14, 6}, {14, 6}}, {});
-        requireNoMissingOverride("after every hierarchy consumer");
+        requireMissingOverrides("after every hierarchy consumer");
 
         docMgr->updateDocument(uri, src + "\n", 2);
-        requireNoMissingOverride("after a re-parse");
+        requireMissingOverrides("after a re-parse");
 
         auto registry = docMgr->getDocument(uri)->environment->getClassRegistry();
         for (const auto& name : registry->getAllItemNames()) {
@@ -566,6 +594,14 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
                                "import * from \"later.mt\"\n");
         require(found == "5:9 ./missing.mt\n6:16 later.mt\n",
                 "over several lines, and without its semicolon: " + found);
+    });
+
+    harness.addTest("MYT-749 the type of an array whose elements may be null", []() {
+        const std::string head = "class Apple { }\nfunction find(): Apple? { return null; }\n";
+        std::string text = diagnosticsOf(head + "Apple?[] all = new Apple?[2];\nall[0] = find();\nprint(all.length);\n");
+        require(text.empty(), "unexpected: " + text);
+        text = diagnosticsOf(head + "Missing?[] all = new Missing?[2];\nprint(all.length);\n");
+        require(text.find("Missing") != std::string::npos, "the element type has to exist: " + text);
     });
 
     registerMyt735DiagnosticsTests(harness);

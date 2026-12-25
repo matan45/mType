@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <utility>
-#include "../analysis/AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
@@ -102,7 +102,7 @@ namespace vm::compiler::validation
         {
             check(*matchNode);
         }
-        analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { checkAll(child); });
+        ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { checkAll(child); });
     }
 
     void DuplicateCaseCheck::check(const ast::SwitchNode& node)

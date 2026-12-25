@@ -8,6 +8,7 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "TypeDeclarations.hpp"
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -110,13 +111,22 @@ namespace vm::compiler::registration
             std::unordered_set<std::string>& seen,
             size_t depth
         ) const;
-        // MYT-581: by name plus parameter count (without `this`), most-derived
-        // declaring class first. `std::nullopt` arity = by name only, first
-        // overload (used to word the error when no overload has the arity).
+        // Whether a method, whose class's type parameters are bound so in the
+        // scope of the checked class, is the one looked for.
+        using Fits = std::function<bool(const runtimeTypes::klass::MethodDefinition&, const SubstitutionMap&)>;
+        // The overload of the nearest class that fits.
         ImplementingMethod findImplementingMethod(
             const ClassDefPtr& classDef,
             const std::string& methodName,
-            std::optional<size_t> arity
+            const Fits& fits
+        ) const;
+        // MYT-750: the overload with the parameter types the interface asks
+        // for. Without one, the first with as many parameters (MYT-581), whose
+        // types the error then shows.
+        ImplementingMethod implementingMethod(
+            const ClassDefPtr& classDef,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature
         ) const;
         // MYT-740: a method's own type parameter may not be named like one of
         // the interface, as in a class.

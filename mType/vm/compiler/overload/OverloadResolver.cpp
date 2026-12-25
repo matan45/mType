@@ -97,12 +97,13 @@ namespace vm::compiler::overload
     // (T, Item, T1). A class or interface never is, even with a short name:
     // `Bx<Num>` used to match as a generic parameter (lowest priority) because
     // user classes are not in the catalog's type map, and a longer class name
-    // then failed to resolve. An undeclared single uppercase letter that names
-    // no class still counts, as before.
+    // then failed to resolve. Nor is a `T` of the code the call is in, which is
+    // a type of its own there (MYT-750); the spelling decides only for a caller
+    // that knows no scope.
     bool OverloadResolver::isTypeParameter(const std::string& typeName, const environment::Environment& environment,
                                            const TypeParameterNames* typeParameters) {
-        return (typeParameters && typeParameters->count(typeName)) ||
-               vm::compiler::types::TypeParameterSpelling::matches(environment, typeName);
+        return typeParameters ? typeParameters->contains(typeName)
+                              : vm::compiler::types::TypeParameterSpelling::matches(environment, typeName);
     }
 
     static std::string removeSpaces(std::string text) {
@@ -120,16 +121,14 @@ namespace vm::compiler::overload
             ? removeSpaces(::types::TypeConversionUtils::stripNullable(type.getInterfaceName())) : std::string{};
     }
 
-    OverloadResolver::TypeParameterNames OverloadResolver::classTypeParameters(
-        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
+    bool OverloadResolver::takesNull(const value::ParameterType& parameter, const environment::Environment& environment,
+                                     const TypeParameterNames* typeParameters)
     {
-        TypeParameterNames names;
-        for (auto current = classDef; current; current = current->getParentClass()) {
-            for (const auto& param : current->getGenericParameters()) {
-                names.insert(param.name);
-            }
-        }
-        return names;
+        const auto& name = parameter.className ? parameter.className
+            : parameter.interfaceName ? parameter.interfaceName : parameter.arrayElementTypeName;
+        return parameter.nullable || (parameter.basicType == value::ValueType::OBJECT && !name) ||
+               (name && (::types::TypeConversionUtils::isNullableType(*name) ||
+                         (typeParameters && isTypeParameter(*name, environment, typeParameters))));
     }
 
     ConversionType OverloadResolver::getConversionType(
@@ -212,6 +211,13 @@ namespace vm::compiler::overload
         if (from == to) {
             return ConversionType::EXACT_MATCH;
         }
+        if (from.basicType == to.basicType && to.nullable) {
+            auto plain = to;  // `A` for an `A?`
+            plain.nullable = false;
+            if (from == plain) {
+                return ConversionType::EXACT_MATCH;
+            }
+        }
 
         if (from.basicType == value::ValueType::INT && to.basicType == value::ValueType::FLOAT) {
             return ConversionType::NUMERIC_WIDENING;
@@ -277,22 +283,6 @@ namespace vm::compiler::overload
         return ConversionType::INCOMPATIBLE;
     }
 
-    value::ParameterType OverloadResolver::boundParameter(value::ParameterType parameter, const TypeBindings& bindings)
-    {
-        const ::types::TypeSubstitutionService substitution;
-        for (auto* name : {&parameter.className, &parameter.interfaceName, &parameter.arrayElementTypeName}) {
-            if (name->has_value() && !bindings.empty()) {
-                *name = substitution.resolveGenericType(**name, bindings);
-            }
-        }
-        if (parameter.className && ::types::TypeConversionUtils::hasArraySuffix(*parameter.className)) {
-            auto array = value::ParameterType::forArray(*parameter.className);
-            array.nullable = parameter.nullable;
-            return array;
-        }
-        return parameter;
-    }
-
     ParameterConversion OverloadResolver::lambdaConversion(
         size_t parameterCount,
         const value::ParameterType& parameterType,
@@ -334,6 +324,20 @@ namespace vm::compiler::overload
         if (isArray) {
             return {};
         }
+        if (argumentType.bounds) {
+            // An argument of a type parameter is what its bounds are, one step on.
+            ParameterConversion best;
+            for (const auto& bound : *argumentType.bounds) {
+                auto conversion = analyzeParameterConversion(
+                    value::ParameterType::forClass(bound), parameterType, environment, typeParameters);
+                if (conversion.conversionType == ConversionType::EXACT_MATCH ||
+                    conversion.conversionType == ConversionType::INHERITANCE) {
+                    conversion = {ConversionType::INHERITANCE, conversion.inheritanceDistance + 2};
+                    best = conversion.isBetterThan(best) ? conversion : best;
+                }
+            }
+            return best;
+        }
         const std::string source = plainObjectName(argumentType);
         if (source.empty() || target.empty()) {
             return {};
@@ -363,6 +367,14 @@ namespace vm::compiler::overload
         const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
+        if (argumentType.nullable) {
+            if (!takesNull(parameterType, environment, typeParameters)) {
+                return {};
+            }
+            auto withoutNull = argumentType;
+            withoutNull.nullable = false;
+            return analyzeParameterConversion(withoutNull, parameterType, environment, typeParameters);
+        }
         if (argumentType.lambdaParameterCount) {
             return lambdaConversion(*argumentType.lambdaParameterCount, parameterType, environment, typeParameters);
         }

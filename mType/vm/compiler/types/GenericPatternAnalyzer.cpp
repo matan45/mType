@@ -73,6 +73,13 @@ namespace vm::compiler::types
         trim(patternTrimmed);
         trim(concreteTrimmed);
 
+        // The `T?` of a `T?[]` or a `Box<T?>` takes an `Int?`: T is Int.
+        if (::types::TypeConversionUtils::isNullableType(patternTrimmed))
+        {
+            patternTrimmed = ::types::TypeConversionUtils::stripNullable(patternTrimmed);
+            concreteTrimmed = ::types::TypeConversionUtils::stripNullable(concreteTrimmed);
+        }
+
         // Base case 1: Pattern is a type parameter (e.g., "T")
         if (isTypeParameter(patternTrimmed, declaredTypeParams))
         {

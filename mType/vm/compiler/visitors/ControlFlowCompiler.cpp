@@ -9,7 +9,6 @@
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
-#include "../validation/ReturnPathValidator.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors
@@ -21,80 +20,44 @@ namespace vm::compiler::visitors
     {
     }
 
+    // MYT-271: a branch without braces needs the operand-stack cleanup of a
+    // statement as well. What a branch declares is its own.
+    void ControlFlowCompiler::compileBranch(ast::ASTNode* branch)
+    {
+        ctx.variableTracker.beginScope();
+        statementCleanup::compileStatement(ctx, branch);
+        ctx.variableTracker.endScope();
+        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+    }
+
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
         ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
+        const size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
-        // Jump to else/end if condition is false
-        size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+        // MYT-749: each branch starts with what the condition says there; after
+        // the `if` holds what both end with. A branch that returns, throws,
+        // breaks or continues does not get there (`if (x == null) { return; }`).
+        const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
+        const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.assumeTrue(facts);
+        compileBranch(node->getThenStatement());
+        const types::NullFlowState afterThen = ctx.nullNarrowing.state();
 
-        // Analyze condition for null narrowing (smart casts). Compound
-        // short-circuit conditions contribute only facts guaranteed by the
-        // selected branch.
-        types::NullConditionFacts conditionFacts =
-            types::analyzeNullCondition(node->getCondition());
-
-        // Compile then branch with its own scope so its variables don't leak.
-        ctx.variableTracker.beginScope();
+        ctx.nullNarrowing.setState(afterCondition);
+        ctx.nullNarrowing.assumeFalse(facts);
+        if (node->getElseStatement())
         {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 conditionFacts.whenTrueNonNull);
-            // MYT-271: braceless then-bodies (`if (cond) stmt;`) need the same
-            // operand-stack cleanup that compileBlock applies after each braced
-            // statement. Without this, an assignment body leaks the STORE_LOCAL
-            // re-push and a function-call body leaks the return value.
-            statementCleanup::compileStatement(ctx, node->getThenStatement());
-        }
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-        if (node->getElseStatement()) {
-            // Jump over else branch
-            size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
-            // Patch else jump
+            const size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
             ctx.emitter.patchJump(elseJump);
-
-            // Compile else branch with its own scope
-            ctx.variableTracker.beginScope();
-            {
-                types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                     conditionFacts.whenFalseNonNull);
-                // MYT-271: braceless else-bodies need the same cleanup as braced.
-                statementCleanup::compileStatement(ctx, node->getElseStatement());
-            }
-            ctx.variableTracker.endScope();
-            ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-            // Patch end jump
+            compileBranch(node->getElseStatement());
             ctx.emitter.patchJump(endJump);
-        } else {
-            // No else branch, patch jump to end
+        }
+        else
+        {
             ctx.emitter.patchJump(elseJump);
         }
-
-        // Guard-clause narrowing: `if (x == null) { return/throw; }` narrows x
-        // to non-null for all subsequent code in the enclosing scope.
-        // MYT-381: inside a loop, `continue`/`break` also exit the guarded
-        // path; break narrows only when it binds to the loop (not a switch).
-        if (!conditionFacts.whenFalseNonNull.empty() && !node->getElseStatement())
-        {
-            const bool inLoop = ctx.loopManager.isInLoop();
-            const bool breakExits = exits.breakBindsToLoop();   // MYT-384: was inLoop && !isInSwitch()
-            const bool thenExits = inLoop
-                ? validation::ReturnPathValidator::pathAlwaysExitsLoopIteration(
-                      node->getThenStatement(), breakExits)
-                : validation::ReturnPathValidator::pathAlwaysReturns(node->getThenStatement());
-            if (thenExits)
-            {
-                ctx.nullNarrowing.ensureScope();
-                for (const auto& varName : conditionFacts.whenFalseNonNull)
-                {
-                    ctx.nullNarrowing.narrowToNonNull(varName);
-                }
-            }
-        }
-
+        ctx.nullNarrowing.join(afterThen);
         return std::monostate{};
     }
 
@@ -115,6 +78,7 @@ namespace vm::compiler::visitors
         if (!ctx.switchManager.isInSwitch() && !ctx.loopManager.isInLoop()) {
             throw errors::ParseException("Break outside of loop or switch", node->getLocation());
         }
+        ctx.nullNarrowing.leaveByBreak();
         exits.leave(control::TryExit::BREAK, node);
         return std::monostate{};
     }
@@ -124,6 +88,7 @@ namespace vm::compiler::visitors
         if (!ctx.loopManager.isInLoop()) {
             throw errors::ParseException("Continue outside of loop", node->getLocation());
         }
+        ctx.nullNarrowing.leaveByContinue();
         exits.leave(control::TryExit::CONTINUE, node);
         return std::monostate{};
     }
@@ -140,6 +105,7 @@ namespace vm::compiler::visitors
 
         // Emit THROW instruction with source location
         ctx.emitter.emitWithLocation(bytecode::OpCode::THROW, node);
+        ctx.nullNarrowing.leave();
 
         return std::monostate{};
     }

@@ -84,7 +84,12 @@ interface Counter {
 
 Two methods with the same name and the same parameter count in one interface
 are a compile error ("declares method 'put' twice with 1 parameters"):
-overloads that differ only by parameter type are not supported. An interface
+overloads that differ only by parameter type are not supported. The rule holds
+for the methods of the interfaces it extends too. A class may implement two
+interfaces that declare one name with different parameter types, and a call
+through either runs the method with its parameter types. A class implements one
+interface with one list of type arguments: `implements Sink<Int>, Sink<String>`
+is a compile error, also when a parent brings one of them. An interface
 with two methods, inherited ones included, is not a functional interface, so a
 lambda cannot be assigned to it. `toString()`, `hashCode()` and `equals(Object)`
 do not count next to another method, because every value has them already.

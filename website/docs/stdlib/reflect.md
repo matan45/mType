@@ -418,7 +418,7 @@ print(box.n);                // 0: unchanged
 
 ## Invocation
 
-`Method.invoke(instance, args)` runs exactly the method its `Method` denotes, with the arguments in an `Object[]`:
+`Method.invoke(instance, args)` runs exactly the method its `Method` denotes, with the arguments in an `Object?[]` (an `Object[]` is one too; `Constructor.newInstance` takes the same):
 
 - An instance method dispatches on the receiver's class, so a `Method` of a base class runs a subclass's override, as in Java and C#; a private or final method does not dispatch. A `Method` of an interface runs the receiver's implementation.
 - A static method runs with `invoke(null, args)`; a receiver passed anyway is ignored.
@@ -793,7 +793,7 @@ To take state over to a new version, read the fields of the old object and make 
 
 `Proxy::newProxyInstance(iface, handler)` returns the proxy as an `Object`; cast it to the interface.
 
-**What the handler receives:** the proxy, the interface's `Method` (the same object `getMethod` returns) and the arguments as they were passed.
+**What the handler receives:** the proxy, the interface's `Method` (the same object `getMethod` returns) and the arguments as they were passed. `InvocationHandler` declares them as `Object?[] args`, because a parameter declared with `?` may be `null`. A handler for an interface without such parameters may write `Object[] args`, as below, and reads each argument without a check.
 
 **What the handler returns:**
 - a box for a primitive return type (an `Int` for `int`);

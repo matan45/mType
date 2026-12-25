@@ -534,6 +534,9 @@ namespace tests::testSuite
                 auto nested = RecordedType::unifiedType("Map<String, List<Box?>>[]");
                 require(nested != nullptr, "a nested parameterized array reads");
                 require(nested->isArray(), "Map<...>[] is an array");
+                requireEq(std::string("Map<String, List<Box?>>[]"), typeText(nested), "a type argument keeps its `?`");
+                requireEq(std::string("Pair<Box<A?>?, B>"), typeText(RecordedType::unifiedType("Pair<Box<A?>?, B>?")),
+                          "the outermost `?` is recorded on its own");
                 require(RecordedType::unifiedType("Box<Int") == nullptr, "an unbalanced record is untyped");
                 require(RecordedType::parameterType("Box[]").basicType == value::ValueType::ARRAY,
                         "an array parameter keeps its precise form");

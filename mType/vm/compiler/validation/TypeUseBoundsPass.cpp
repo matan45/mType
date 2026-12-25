@@ -1,7 +1,7 @@
 #include "TypeUseBoundsPass.hpp"
 #include <algorithm>
 #include <utility>
-#include "../analysis/AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/GenericTypeParameter.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -72,7 +72,7 @@ namespace vm::compiler::validation
         }
         const size_t enclosing = replaced.size();
         checkOwnTypes(node);
-        analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
+        ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
         leaveParameters(enclosing);
         leaveDeclaration(node);
     }
@@ -218,7 +218,7 @@ namespace vm::compiler::validation
         }
         if (auto* matched = dynamic_cast<statements::MatchCaseNode*>(node))
         {
-            checkKnown(matched->getTypeName(), node->getLocation());
+            check(matched->getTypeName(), node->getLocation());
             return true;
         }
         return false;
@@ -240,7 +240,7 @@ namespace vm::compiler::validation
         }
         else if (auto* test = dynamic_cast<expressions::InstanceOfExpression*>(node))
         {
-            checkKnown(test->getTargetType()->toString(), node->getLocation());
+            check(test->getTargetType()->toString(), node->getLocation());
         }
         else if (auto* lambda = dynamic_cast<expressions::LambdaNode*>(node))
         {
@@ -283,25 +283,26 @@ namespace vm::compiler::validation
         {
             for (const auto& bound : parameter.constraints)
             {
-                checkKnown(bound, location);
+                check(bound, location);
             }
         }
     }
 
-    void TypeUseBoundsPass::checkKnown(const std::string& type, const ast::SourceLocation& location)
+    void TypeUseBoundsPass::requireKnownNames(const std::string& type, const ast::SourceLocation& location)
     {
-        if (reportUnknown)
+        if (!reportUnknown)
         {
-            if (const auto name = checker.unknownName(type, scope))
-            {
-                reportUnknown(*name, location);
-            }
+            return;
         }
-        check(type, location);
+        if (const auto name = checker.unknownName(type, scope))
+        {
+            reportUnknown(*name, location);
+        }
     }
 
     void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)
     {
+        requireKnownNames(type, location);
         checkBoundInStaticMember(type, location);
         // Most types take no arguments.
         if (type.find('<') == std::string::npos)
@@ -343,6 +344,7 @@ namespace vm::compiler::validation
     {
         for (const auto& type : types)
         {
+            requireKnownNames(type, location);
             if (const auto violation = checker.checkParent(type, scope))
             {
                 report(*violation, location);

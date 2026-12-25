@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
+#include "../overload/AccessibleOverloads.hpp"
 #include "../overload/ConstructorSelector.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -194,24 +195,16 @@ namespace vm::compiler::visitors
                                                   const runtimeTypes::klass::ConstructorDefinition& constructor,
                                                   const ast::SourceLocation& location)
     {
-        const ast::AccessModifier access = constructor.getAccessModifier();
-        if (access == ast::AccessModifier::PUBLIC)
-        {
-            return;
-        }
         // Lambda bodies compile in their enclosing class (FunctionCompiler_Lambda),
         // so the caller is the lexically enclosing class; empty at top level.
         const std::string caller = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : std::string();
-        const bool sameClass = caller == baseClassName;
-        bool subclass = false;
-        if (!sameClass && !caller.empty())
+        const ast::AccessModifier access = constructor.getAccessModifier();
+        if (overload::AccessibleOverloads(*ctx.env, caller).allows(access, baseClassName))
         {
-            auto callerDef = ctx.env->findClass(caller);
-            subclass = callerDef && callerDef->isSubclassOf(baseClassName);
+            return;
         }
-        vm::runtime::validation::AccessContext accessContext(caller, baseClassName, sameClass, subclass,
-                                                             false, location);
-        vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, accessContext);
+        const vm::runtime::validation::AccessContext refused(caller, baseClassName, false, false, false, location);
+        vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, refused);
     }
 
     value::Value ClassCompiler::compileNew(ast::NewNode* node)

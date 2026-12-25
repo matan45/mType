@@ -1064,6 +1064,9 @@ namespace tests::testSuite
             addSkippedTest(
                 "Integration: unload removes the registered native",
                 "fixture DLL not present");
+            addSkippedTest(
+                "Integration: a script's call after the unload is an error",
+                "fixture DLL not present");
             return;
         }
 
@@ -1119,6 +1122,27 @@ namespace tests::testSuite
                         "fixture native should be gone after unload");
                 require(!::plugin::PluginLoader::instance().isLoaded(fixturePath),
                         "isLoaded should report false after unload");
+            });
+
+        // MYT-754: the program of runScript is in no list of loaded programs, so
+        // its calls kept the address of the closed library and jumped there.
+        addInterpreterCallbackTest("Integration: a script's call after the unload is an error",
+            "",
+            [fixturePath](services::ScriptInterpreter& interp) {
+                const auto env = interp.getEnvironment();
+                const auto vm = interp.getVM();
+                ::plugin::PluginLoader::instance().load(fixturePath, env, vm);
+                LoadedPluginGuard guard{fixturePath, env, vm};
+                interp.runScript("mType/tests/testFiles/plugin/callAfterUnload.mt");
+                const auto sum = [&] { return interp.callStaticMethod("App", "sum", {::value::Value(int64_t{3})}); };
+                require(::value::asInt(sum()) == 24, "the plugin's function should add 7 to 0, 1 and 2");
+
+                ::plugin::PluginLoader::instance().unload(fixturePath, env, vm);
+                std::string message = "none";
+                try { (void)sum(); }
+                catch (const std::exception& e) { message = e.what(); }
+                require(message.find("Function not found: __pt_fixture_plus_seven") != std::string::npos,
+                        "wrong error of a call after the unload: " + message);
             });
 
         addCallbackTest("Integration: double-load of the same path throws",

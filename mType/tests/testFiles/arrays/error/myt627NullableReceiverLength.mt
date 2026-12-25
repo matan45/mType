@@ -6,5 +6,6 @@ class Rope {
     public constructor(int n) { this.length = n; }
 }
 
-Rope? r = new Rope(3);
+function find(): Rope? { return new Rope(3); }
+Rope? r = find();
 print(r.length);

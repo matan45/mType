@@ -1,8 +1,11 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <span>
+#include <utility>
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstancePool.hpp"
@@ -15,16 +18,16 @@ namespace vm::runtime
 {
     value::Value VirtualMachine::callFunctionFromJit(const std::string& funcName,
                                                       const utils::FunctionOwner& owner,
-                                                      std::span<const value::Value> args)
+                                                      std::span<value::Value> args)
     {
         const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
         size_t savedIP = instructionPointer;
         size_t savedCallStackDepth = callStack.size();
         size_t savedStackSize = stackManager->size();
 
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         for (size_t i = args.size(); i < owner.metadata->localCount; ++i)
         {
@@ -59,21 +62,7 @@ namespace vm::runtime
 
     namespace
     {
-        std::string simpleNameOf(const std::string& methodName)
-        {
-            std::string simpleMethodName = methodName;
-            size_t colonPos = simpleMethodName.find("::");
-            if (colonPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(colonPos + 2);
-            }
-            size_t slashPos = simpleMethodName.find('/');
-            if (slashPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(0, slashPos);
-            }
-            return simpleMethodName;
-        }
+        using runtimeTypes::klass::SignatureUtils;
 
         [[noreturn]] void throwMethodNotRunnable(
             const runtimeTypes::klass::ClassDefinition::MethodLookupResult& lookupResult,
@@ -82,7 +71,8 @@ namespace vm::runtime
         {
             if (!lookupResult.method)
             {
-                throw errors::RuntimeException("Instance method not found: " + simpleNameOf(methodName) +
+                throw errors::RuntimeException(
+                    "Instance method not found: " + SignatureUtils::extractSimpleName(methodName) +
                     " with " + std::to_string(argCount) + " arguments in class " + classDef.getName());
             }
             throw errors::RuntimeException("Method '" + lookupResult.qualifiedName + "' has no bytecode.");
@@ -95,13 +85,13 @@ namespace vm::runtime
         bool tryNativeObjectMethod(const value::Value& receiver,
                                    const runtimeTypes::klass::ObjectInstance& instance,
                                    const std::string& methodName,
-                                   const std::vector<value::Value>& args,
+                                   std::span<const value::Value> args,
                                    const std::shared_ptr<environment::Environment>& environment,
                                    VirtualMachine* vm,
                                    const bytecode::BytecodeProgram* program,
                                    value::Value& out)
         {
-            std::string simpleMethodName = simpleNameOf(methodName);
+            std::string simpleMethodName = SignatureUtils::extractSimpleName(methodName);
             if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName))
             {
                 return false;
@@ -123,7 +113,7 @@ namespace vm::runtime
     value::Value VirtualMachine::callMethodFromJit(
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& methodName,
-        const std::vector<value::Value>& args)
+        std::span<value::Value> args)
     {
         if (!program || !instance)
         {
@@ -133,7 +123,7 @@ namespace vm::runtime
         auto classDef = instance->getClassDefinition();
         size_t argCount = args.size();
 
-        auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+        const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
         if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
         const bool runs = lookupResult.method &&
             !utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
@@ -155,7 +145,7 @@ namespace vm::runtime
     value::Value VirtualMachine::callMethodFromJit(
         const value::Value& receiver,
         const std::string& methodName,
-        const std::vector<value::Value>& args)
+        std::span<value::Value> args)
     {
         if (value::isObject(receiver))
         {
@@ -176,7 +166,7 @@ namespace vm::runtime
             auto classDef = raw->getClassDefinition();
             size_t argCount = args.size();
 
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
+            const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
             if (lookupResult.method) utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             const bool runs = lookupResult.method &&
                 !utils::EqualsOverload::rejects(methodName, lookupResult, *raw, args, environment);
@@ -228,7 +218,7 @@ namespace vm::runtime
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         if (!program || !instance || !funcMetadata)
@@ -262,9 +252,9 @@ namespace vm::runtime
         size_t savedStackSize = stackManager->size();
 
         stackManager->push(instance);
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         size_t pushedSlots = 1 + args.size();
         for (size_t i = pushedSlots; i < funcMetadata->localCount; ++i)
@@ -307,7 +297,7 @@ namespace vm::runtime
         const value::Value& receiver,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         if (value::isObject(receiver))
@@ -350,7 +340,7 @@ namespace vm::runtime
         const value::Value& receiverValue,
         const std::string& qualifiedName,
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-        const std::vector<value::Value>& args,
+        std::span<value::Value> args,
         const bytecode::BytecodeProgram* calleeProgram)
     {
         // MYT-208: STACK_OBJECT-receiver counterpart to callMethodFromJitDirect:
@@ -386,9 +376,9 @@ namespace vm::runtime
         // tag for the callee's LOAD_LOCAL and keeps the operand stack
         // refcount-free. Then args, then null-fill remaining locals.
         stackManager->push(receiverValue);
-        for (const auto& arg : args)
+        for (auto& arg : args)
         {
-            stackManager->push(arg);
+            stackManager->push(std::move(arg));
         }
         size_t pushedSlots = 1 + args.size();
         for (size_t i = pushedSlots; i < funcMetadata->localCount; ++i)

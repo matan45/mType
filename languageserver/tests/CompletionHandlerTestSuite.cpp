@@ -1958,6 +1958,23 @@ function topLevelFn(): void {}
     registerMyt718CompletionTests(harness);
     registerMyt724CompletionTests(harness);
     registerMyt744CompletionTests(harness);
+
+    harness.addTest("MYT-749 members of an element that may be null", []() {
+        const std::string head =
+            "class Apple { public function peel(): void {} }\n"
+            "class Box<T> { public T item; public constructor(T item) { this.item = item; } }\n"
+            "Apple?[] all = new Apple?[2];\n"
+            "Apple[]?[] rows = [[new Apple()], null];\n"
+            "Box<Apple?[]> box = new Box<Apple?[]>(all);\n";
+        for (const std::string receiver : {"all[0]?", "rows[0][0]", "box.item[0]?", "rows[0]"})
+        {
+            const auto items = completeMarked("file:///myt749.mt", head + receiver + ".|hashCode();\n");
+            require(hasItemWithLabel(items, "peel") == (receiver != "rows[0]"), receiver + ": members of Apple");
+        }
+        const auto items = completeMarked("file:///myt749.mt",
+                                          head + "for (Apple? one : all) { if (one != null) { one.|hashCode(); } }\n");
+        require(hasItemWithLabel(items, "peel"), "the loop variable is an Apple");
+    });
 }
 
 } // namespace mtype::lsp::test

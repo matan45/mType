@@ -28,6 +28,31 @@ if (await isReady()) { ... }     // not: if (isReady())
 if (flag == true) { ... }        // Bool? flag: false and null both go on
 ```
 
+### Null checks
+
+After a check, a variable or a field that may be `null` is used like one that may not. The compiler follows every way that leads to a line: a check counts where it was made on all of them, and an assignment of a value that cannot be `null` counts like a check.
+
+```mtype
+function area(Shape? shape): float {
+    if (shape == null) {
+        shape = new Circle(1.0);
+    }
+    return shape.area();       // set on both ways
+}
+
+function depth(Node start): int {
+    int steps = 0;
+    Node? node = start.next;
+    while (node != null) {
+        steps++;
+        node = node.next;      // node may be null again after this line
+    }
+    return steps;
+}
+```
+
+A check inside a branch does not count after it, unless the other branch leaves with `return`, `throw`, `break` or `continue`. Only variables and fields are followed, not calls or array elements: copy `map.get(key)` or `items[i]` to a variable and check that.
+
 ## Conditional expression
 
 `condition ? a : b` evaluates one of its two branches. Where the value is used for something with a type (a declaration, an assignment, an argument, a return value, a field, an array element, the result of a lambda), each branch must have that type:
@@ -88,6 +113,8 @@ for (String word : list) {
     print(word);
 }
 ```
+
+The source must not be `null`: one that may be needs a check before the loop (compile error).
 
 When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
 

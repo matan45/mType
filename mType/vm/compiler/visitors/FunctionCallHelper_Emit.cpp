@@ -1,5 +1,6 @@
 #include "FunctionCallHelper.hpp"
 #include "BoxUnboxing.hpp"
+#include "ElementRead.hpp"
 #include "ImplicitReceiverCall.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
@@ -146,9 +147,17 @@ namespace vm::compiler::visitors
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
+        // MYT-749: `print(a[i])` shows null; a native checks its own arguments.
+        const auto natives = ctx.env->getNativeRegistry();
+        const bool isNative = funcMetadata ? funcMetadata->isNative
+                                           : natives && natives->hasNativeFunction(plainFunctionName);
 
         for (size_t i = 0; i < arguments.size(); ++i)
         {
+            if (isNative)
+            {
+                ElementRead::setTakesNull(arguments[i].get(), true);
+            }
             if (funcMetadata && i < funcMetadata->parameterTypes.size())
             {
                 // Natives convert their own int arguments.

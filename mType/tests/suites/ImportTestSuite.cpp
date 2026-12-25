@@ -299,7 +299,7 @@ namespace tests::testSuite
         }
         const std::string aliasError = "mType/tests/testFiles/import/error/alias/";
         addTestFromFile("Import Alias - Not Visible In Another File", aliasError + "aliasOfAnotherFile.mt",
-                        TestType::ERROR_EXPECTED, "Undefined class or interface: 'Crate'");
+                        TestType::ERROR_EXPECTED, "Undefined type 'Crate'");
         addTestFromFile("Import Alias - Class Of The Same Name", aliasError + "aliasRedeclaredClass.mt",
                         TestType::ERROR_EXPECTED, "'Crate' is the import alias of 'Box' in this file");
         addTestFromFile("Import Alias - Function Of The Same Name", aliasError + "aliasRedeclaredFunction.mt",

@@ -5,7 +5,6 @@
 #include "ParameterValidator.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include "../types/ObjectEqualsFallback.hpp"
-#include "../../../environment/registry/SignatureUtils.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -37,6 +36,6 @@ namespace vm::compiler::visitors
         ctx.popGenericTypeBindings();
         TypedArgumentCompiler::compile(ctx, arguments, callee.parameters(), !callee.isNative());
         emitBindTypeArgs(ctx, &call, callee.positionalTypeArguments());
-        return runtimeTypes::klass::SignatureUtils::hasSignature(resolved) ? resolved : name;
+        return resolved;
     }
 }

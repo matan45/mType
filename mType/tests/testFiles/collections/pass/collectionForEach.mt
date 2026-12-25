@@ -32,11 +32,11 @@ co.forEach(x -> print("ArrayQueue via Collection " + x.getValue()));
 st.forEach(x -> print("Stack " + x.getValue()));
 hs.forEach(x -> print("HashSet " + x.getValue()));
 
-// A null that reaches forEach() at run time: an unset array element. A
+// A null that reaches forEach() at run time: a field nothing has set. A
 // `Consumer<Int>?` argument is a compile error since MYT-615.
-Consumer<Int>[] unset = new Consumer<Int>[1];
+class Unset { public Consumer<Int> action; }
 try {
-    al.forEach(unset[0]);
+    al.forEach(new Unset().action);
 } catch (IllegalArgumentException e) {
     print("null action: " + e.getMessage());
 }

@@ -36,7 +36,7 @@
 #include "../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../ast/nodes/expressions/AwaitExpression.hpp"
-#include "../../vm/compiler/analysis/AstChildren.hpp"
+#include "../../ast/utils/AstChildren.hpp"
 #include "../../token/TokenType.hpp"
 
 namespace optimizer::passes::detail
@@ -46,7 +46,7 @@ namespace optimizer::passes::detail
     namespace func = ast::nodes::functions;
     namespace klass = ast::nodes::classes;
 
-    using vm::compiler::analysis::AstChildren;
+    using ast::utils::AstChildren;
 
     namespace
     {

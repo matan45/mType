@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include "ExceptionTableWriter.hpp"
+#include "NullFlowOfTry.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -33,6 +34,7 @@ namespace vm::compiler::visitors
         const uint32_t nestingLevel = ctx.exceptionManager.getNestingLevel();
         ctx.emitter.emitWithLocation(bytecode::OpCode::TRY_BEGIN, node);
 
+        NullFlowOfTry flow(ctx.nullNarrowing, *node);
         std::vector<size_t> endJumps;
         const Region body = compileInScope(node->getTryBlock());
         compileEnd(node, endJumps);
@@ -42,6 +44,7 @@ namespace vm::compiler::visitors
         std::vector<Region> regions{body};
         for (const auto& clause : node->getCatchBlocks())
         {
+            flow.enterCatch();
             regions.push_back(compileCatch(clause.get(), body, nestingLevel));
             compileEnd(clause.get(), endJumps);
         }
@@ -49,12 +52,14 @@ namespace vm::compiler::visitors
         const auto context = ctx.exceptionManager.exitTry();
         if (finallyBlock)
         {
+            flow.enterFinally();
             const size_t finallyOffset = compileFinally(finallyBlock, *context.finallyEntry, *locals);
             for (const Region& region : regions)
             {
                 addExceptionHandler(ctx, {region.start, region.end, SIZE_MAX, finallyOffset, "", nestingLevel});
             }
         }
+        flow.finish();
         for (const size_t jump : endJumps)
         {
             ctx.emitter.patchJump(jump);

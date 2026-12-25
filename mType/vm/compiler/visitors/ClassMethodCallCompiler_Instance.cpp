@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "InstanceCallee.hpp"
 #include "KeptArguments.hpp"
@@ -72,7 +73,9 @@ namespace vm::compiler::visitors
     std::string ClassCompiler::instanceReceiverType(const ast::MethodCallNode& node) const
     {
         // MYT-723, MYT-724: Object, for its methods on an interface, array or promise.
-        const std::string declared = ctx.typeInference.inferExpressionClassName(node.getObject());
+        const std::string declared = ctx.typeInference.receiverByBound(
+            ctx.typeInference.inferExpressionClassName(node.getObject()), node.getMethodName(),
+            node.getArgumentCount());
         requirePromiseMember(ctx, declared, node);
         const std::string receiverType = types::ObjectMethodFallback::receiverTypeOf(
             *ctx.env, declared, node.getMethodName(), node.getArgumentCount());
@@ -100,6 +103,7 @@ namespace vm::compiler::visitors
         // argument of are not this method's.
         ctx.pushGenericTypeBindings(callee.bindings());
         validateInstanceCall(node, receiverType, callee);
+        ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
 
         // `?.` needs the receiver first in any case: null skips the arguments.
         if (!lateReceiver || node->getIsSafe())

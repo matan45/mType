@@ -52,6 +52,9 @@ namespace vm::bytecode
     //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
     //       names in the operand that was the count of an unused list.
     //   23: MYT-757 the libraries the program was compiled with;
+    //       MYT-750 a call of an instance method is named after the class or
+    //       interface that declares the method ("Bag::put/T"); it was the
+    //       static type of the receiver, or no type for an interface;
     //       MYT-752 a type that names type parameters marks them ("Box<#T>",
     //       TYPE_PARAMETER_MARK), and a function keeps the bounds of its type
     //       parameters;

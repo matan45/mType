@@ -1,6 +1,6 @@
 #include "LibraryNativeCalls.hpp"
 
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
@@ -72,7 +72,7 @@ namespace vm::compiler::analysis
                 {
                     if (auto* initializer = constructor->getSuperInitializer()) rename(initializer);
                 }
-                AstChildren::forEach(node, [this](ast::ASTNode* child) { rename(child); });
+                ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { rename(child); });
             }
 
             bool inLibrary(const ast::ASTNode* statement)

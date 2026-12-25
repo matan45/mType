@@ -1,4 +1,5 @@
 #include "ClassParser.hpp"
+#include "../environment/registry/SignatureUtils.hpp"
 #include <cstddef>
 #include <utility>
 #include "ParserContextState.hpp"
@@ -148,6 +149,7 @@ namespace parser
                 {
                     if (auto* ctorNode = dynamic_cast<ast::nodes::classes::ConstructorNode*>(constructor.get()))
                     {
+                        requireNewConstructorSignature(*classNodePtr, *ctorNode);
                         for (auto& annotation : annotations)
                         {
                             ctorNode->addAnnotation(annotation);
@@ -210,6 +212,27 @@ namespace parser
         }
     }
 
+    // As for methods. Two of one signature used to be found only by a `new`,
+    // which called them ambiguous and asked for a cast that could not help.
+    void ClassParser::requireNewConstructorSignature(const ast::nodes::classes::ClassNode& classNode,
+                                                     const ast::nodes::classes::ConstructorNode& constructor)
+    {
+        const auto signatureOf = [](const ast::nodes::classes::ConstructorNode& node) {
+            return runtimeTypes::klass::SignatureUtils::generateTypeSignature(node.getParametersWithTypes());
+        };
+        const std::string signature = signatureOf(constructor);
+        for (const auto& declared : classNode.getConstructors())
+        {
+            const auto* first = dynamic_cast<const ast::nodes::classes::ConstructorNode*>(declared.get());
+            if (first && signatureOf(*first) == signature)
+            {
+                throw ParseException("Duplicate constructor declaration: 'constructor(" + signature +
+                                         ")' has already been declared in class '" + classNode.getClassName() + "'",
+                                     constructor.getLocation());
+            }
+        }
+    }
+
     std::string ClassParser::buildMethodSignature(const ast::nodes::classes::MethodNode* methodNode) const
     {
         const std::string& methodName = methodNode->getName();
@@ -219,7 +242,7 @@ namespace parser
         for (size_t i = 0; i < params.size(); ++i)
         {
             if (i > 0) signature += ",";
-            signature += params[i].second->toString();
+            signature += runtimeTypes::klass::SignatureUtils::signatureType(params[i].second->toString());
         }
         signature += ")";
 
@@ -886,6 +909,17 @@ namespace parser
 
         std::string className = parseClassNameWithGenerics();
 
+        // MYT-749: `new Int?[n]`.
+        if (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET)
+        {
+            if (currentType != TokenType::IDENTIFIER)
+            {
+                throw ParseException("Primitive types cannot be nullable. Use boxed type instead",
+                                     tokenStream.current().location);
+            }
+            tokenStream.advance();
+            className += "?";
+        }
         if (tokenStream.check(TokenType::LBRACKET))
         {
             return parseArrayCreation(className);

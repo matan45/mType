@@ -136,12 +136,21 @@ print(shelf.store(new Basket<Apple>()));   // apples
 - **Access** may not be narrowed, and a `final` method may not be overridden.
 - **A static method** may not have the name and parameter types of an inherited instance method, nor an instance method those of an inherited static one: `static function toString(): string` is a compile error. A static method may hide an inherited static one.
 - A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
+- **A private method**, as one without a modifier is, is not overridden. A subclass's method of the same name is another method, calls in the parent still run the private one, and `@Override` on it is a compile error: declare the parent's method `public` or `protected`. An `abstract` method is always inherited.
 
 The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`. A call that knows its argument only as an `Object` or a type parameter (a `HashMap` comparing keys) runs `equals(Point other)` for a `Point` and `Object`'s `equals` for anything else.
 
 ## Overloading
 
-A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class or interface to its nearest supertype (also the interfaces of a superclass; `Object` comes last), a wrapper to its primitive.
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst:
+
+| Rank | Argument and parameter | Example |
+|---|---|---|
+| 1 | the same type | an `Int` for `Int`, also for the `T` of a `Bag<Int>` |
+| 2 | `int` to `float` | `5` for `float` |
+| 3 | a primitive to its wrapper | `5` for `Int` |
+| 4 | a class or interface to its nearest supertype, also the interfaces of a superclass; `Object` comes last | a `Dog` for `Animal` |
+| 5 | a wrapper to its primitive | an `Int` for `int` |
 
 ```mtype
 class Animal { }
@@ -157,6 +166,34 @@ new Report(new Dog());   // dog, whatever the declaration order
 Animal pet = new Dog();
 new Report(pet);         // animal: the declared type of `pet` decides
 ```
+
+The type parameters of the receiver's class count as the types they are bound to, so an `Int` goes to `remove(T)` and an `int` to `remove(int)`:
+
+```mtype
+class Bag<T> {
+    public function remove(int index): string { return "at an index"; }
+    public function remove(T item): string { return "an item"; }
+}
+
+Bag<Int> bag = new Bag<Int>();
+print(bag.remove(3));            // at an index
+print(bag.remove(new Int(3)));   // an item
+```
+
+An argument that may be null fits only a parameter that takes null. `f(A a)` and `f(A? a)` have the same parameter types, and so have `f(A[] a)` and `f(A?[] a)`. A class cannot declare both, neither as methods nor as constructors:
+
+```mtype
+class Printer {
+    public function show(Dog dog): string { return "a dog"; }
+    public function show(Animal? animal): string { return "an animal or nothing"; }
+}
+
+Dog? found = null;
+print(new Printer().show(found));       // an animal or nothing
+print(new Printer().show(new Dog()));   // a dog
+```
+
+An overload that the caller may not access counts only when no other fits. The method that is called is the one the compiler picked, or one that overrides it: an overload that only a subclass declares is not called through a variable of the parent's type.
 
 A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
 
@@ -261,11 +298,14 @@ if (maybe != null) {
 ```
 
 Accessing a field or method on a not-proven-non-null receiver is a compile error,
-so you normally have to narrow with an `if (x != null)` check first.
+so you normally have to narrow with an `if (x != null)` check first
+([Null checks](control-flow.md#null-checks)).
 
-A field or an array element that was never assigned holds `null` whatever its
-declared type. Using it (a field, a method, a length, an element, a `for`-each
-source, an `await`) throws a `NullPointerException` that a `catch` can take.
+A field that was never assigned holds `null` whatever its declared type. Using
+it (a field, a method, a length, an element, a `for`-each source, an `await`)
+throws a `NullPointerException` that a `catch` can take. So does reading an
+element of a class array that was never set
+([Elements that may be null](arrays.md#elements-that-may-be-null)).
 
 ### Safe Navigation (`?.`)
 

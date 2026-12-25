@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <utility>
-#include "../analysis/AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../analysis/ClosureAssignmentScan.hpp"
 #include "../types/TypeParameterNullability.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -182,7 +182,7 @@ namespace vm::compiler::validation
         if (node && !visitDeclaration(node) && !visitVariableUse(node) && !visitBranch(node) &&
             !visitLoop(node) && !visitJump(node))
         {
-            analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
+            ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
         }
     }
 

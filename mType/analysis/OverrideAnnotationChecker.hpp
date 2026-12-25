@@ -1,12 +1,8 @@
 #pragma once
 
 #include <vector>
+#include "AbstractMethodCheck.hpp"
 #include "../diagnostics/Diagnostic.hpp"
-
-namespace runtimeTypes::klass
-{
-    class ClassDefinition;
-}
 
 namespace analysis
 {
@@ -21,19 +17,19 @@ namespace analysis
      *   - That ancestor method is not `private` (private members aren't
      *     visible to subclasses, so the child isn't actually overriding).
      *
-     * The function is **pure read-only** against the `ClassDefinition` —
-     * it does not mutate the registry, the class, or any annotation. Both
-     * the bytecode-compile path (`ClassRegistrar::validateMethodOverrides`)
-     * and the LSP path (`DocumentManager::parseDocument`) call into it.
+     * The function is **pure read-only** against the `ClassDefinition`s —
+     * it does not mutate the registry, the class, or any annotation. The
+     * compiler (`ClassRegistrar`) gives it the linked parents, the language
+     * server (`InheritanceAnalyzer`) those it found by name.
      *
      * Threading: safe to call from any thread as long as the
-     * `ClassDefinition` is not being mutated concurrently. Both call
+     * `ClassDefinition`s are not being mutated concurrently. Both call
      * sites in the codebase satisfy that invariant.
      */
     class OverrideAnnotationChecker
     {
     public:
-        static std::vector<diagnostics::Diagnostic> check(
-            const runtimeTypes::klass::ClassDefinition& cls);
+        /// The methods of the first class of `chain`.
+        static std::vector<diagnostics::Diagnostic> check(const AbstractMethodCheck::ClassChain& chain);
     };
 }

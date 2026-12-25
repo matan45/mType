@@ -30,8 +30,8 @@ namespace vm::compiler::overload
          * @param arguments The call arguments for type inference
          * @param location Source location for error reporting
          * @param typeArguments The explicit type arguments of the call (e.g., ["Int", "String"])
-         * @return Mangled method name (e.g., "Calc::add/int,int"), or the plain name when
-         *         the class or the method is not known
+         * @return Mangled method name after the class or interface that declares the method
+         *         (e.g., "Calc::add/int,int", MYT-750), or the plain name when it is not known
          */
         std::string resolveInstanceMethodOverload(
             const std::string& className,
@@ -58,9 +58,11 @@ namespace vm::compiler::overload
     private:
         visitors::CompilerContext& ctx;
 
+        // `receiverType` is "" for a static call.
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethod(
             const std::string& qualifiedName,
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+            const std::string& receiverType,
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& overloads,
             const Arguments& arguments,
             const std::vector<std::string>& typeArguments,

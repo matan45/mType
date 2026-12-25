@@ -312,8 +312,8 @@ namespace vm::jit
 
         // 1. Box new value once (shared by both paths). In boxed-types mode
         //    the new value may still be a raw primitive slot type, so
-        //    emitGetBoxedValueAddr will materialise a boxed Value into
-        //    callArgs; we want that to happen exactly once.
+        //    emitGetBoxedValueAddr will materialise a boxed Value in its
+        //    slot; we want that to happen exactly once.
         Gp newValAddr = emitGetBoxedValueAddr(s, newValIdx, valType);
 
         // 2. Shape guard. On mismatch / null bridge / wrong variant → slow.

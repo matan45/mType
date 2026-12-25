@@ -8,9 +8,9 @@ class Dog {
     public function bark(): int { return 1; }
 }
 class Kennel {
-    public static function first(Dog[] dogs): int { return dogs[0].bark(); }
+    public Dog dog; public static function first(Kennel k): int { return k.dog.bark(); }
 }
-function open(): int { return Kennel::first(new Dog[1]); }
+function open(): int { return Kennel::first(new Kennel()); }
 function again(): int {
     try {
         return open();

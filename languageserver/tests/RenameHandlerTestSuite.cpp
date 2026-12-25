@@ -504,6 +504,22 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "the declaration and both uses in a.mt, got " + std::to_string(totalEdits(res.edit)));
     });
 
+    harness.addTest("MYT-749 renames a class in the type of an array whose elements may be null", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "class Foo { }\n"
+            "class Box<T> { public T item; public constructor(T item) { this.item = item; } }\n"
+            "Foo?[] a = new Foo?[2];\n"
+            "Object o = a;\n"
+            "Foo?[] b = (Foo?[]) o;\n"
+            "Box<Foo?[]> box = new Box<Foo?[]>(b);\n");
+        RenameHandler handler(docMgr.get());
+
+        auto res = handler.rename("file:///test.mt", {0, 7}, "Bar");
+        require(res.ok, "rename should succeed: " + res.error);
+        require(totalEdits(res.edit) == 7,
+            "the declaration and six uses, got " + std::to_string(totalEdits(res.edit)));
+    });
+
     registerMyt756RenameHandlerTests(harness);
 }
 

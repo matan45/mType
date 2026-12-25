@@ -13,6 +13,7 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
+#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
@@ -365,6 +366,10 @@ namespace vm::compiler::types
 
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node)) {
             return inferCastType(castExpr);
+        }
+
+        if (dynamic_cast<ast::nodes::expressions::InstanceOfExpression*>(node)) {
+            return value::ValueType::BOOL;
         }
 
         if (auto* memberAccess = dynamic_cast<ast::MemberAccessNode*>(node)) {

@@ -1,4 +1,5 @@
 #include "NullableSpelling.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
@@ -24,5 +25,20 @@ namespace vm::compiler::types
     {
         const std::string box = boxName(typeName);
         return box.empty() ? "'" + typeName + "?'" : "the box type '" + box + "?'";
+    }
+
+    bool NullableSpelling::addsNullElements(std::string target, std::string source)
+    {
+        using ::types::TypeConversionUtils;
+        while (TypeConversionUtils::hasArraySuffix(target) && TypeConversionUtils::hasArraySuffix(source))
+        {
+            target = TypeConversionUtils::peelArrayDimension(target);
+            source = TypeConversionUtils::peelArrayDimension(source);
+            if (TypeConversionUtils::isNullableType(source) && !TypeConversionUtils::isNullableType(target))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

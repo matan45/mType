@@ -593,7 +593,7 @@ class Method extends AccessibleObject {
     // MYT-659: final, and the body only forwards to the native: a call on a
     // receiver typed Method compiles to the native itself (no frame for this
     // method; constants/StdlibContract.hpp reflect::FORWARDERS).
-    public final function invoke(Object? instance, Object[] args): Object {
+    public final function invoke(Object? instance, Object?[] args): Object {
         return __reflect_methodInvoke(this, instance, args);
     }
 
@@ -681,7 +681,7 @@ class Constructor extends AccessibleObject {
     // MYT-659: final, and the body only forwards to the native: a call on a
     // receiver typed Constructor compiles to the native itself (no frame for this
     // method; constants/StdlibContract.hpp reflect::FORWARDERS).
-    public final function newInstance(Object[] args): Object {
+    public final function newInstance(Object?[] args): Object {
         return __reflect_constructorNewInstance(this, args);
     }
 

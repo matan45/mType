@@ -13,5 +13,6 @@ class Dog extends Animal {
     }
 }
 
-Animal? a = new Dog();
+function find(): Animal? { return new Dog(); }
+Animal? a = find();
 print(a.speak());

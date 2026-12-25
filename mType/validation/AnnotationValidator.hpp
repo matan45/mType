@@ -192,17 +192,6 @@ namespace validation
             const SourceLocation& location);
 
         /**
-         * @brief Generate descriptive error message for invalid @Override
-         *
-         * @param methodName The method with invalid @Override annotation
-         * @param className The containing class name
-         * @return Formatted error message
-         */
-        static std::string generateOverrideErrorMessage(
-            const std::string& methodName,
-            const std::string& className);
-
-        /**
          * @brief Parse comma-separated exception class names from annotation parameter
          *
          * @param exceptionsParam The comma-separated string of exception class names

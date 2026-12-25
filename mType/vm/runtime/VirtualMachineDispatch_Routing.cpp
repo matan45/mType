@@ -325,7 +325,9 @@ namespace vm::runtime
             break;
         case OpCode::NEW_ARRAY_MULTI: arrayExecutor->handleNewArrayMulti(instr);
             break;
-        case OpCode::ARRAY_GET: arrayExecutor->handleArrayGet();
+        case OpCode::ARRAY_GET:
+            if (instr.hasOperands()) arrayExecutor->handleCheckedArrayGet(instr);
+            else arrayExecutor->handleArrayGet();
             break;
         case OpCode::ARRAY_SET: arrayExecutor->handleArraySet();
             break;

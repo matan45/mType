@@ -98,14 +98,8 @@ namespace optimizer::passes
 
     std::unique_ptr<ast::ASTNode> DeadCodeEliminationPass::DCETransformer::visitDefaultCaseNode(DefaultCaseNode* node)
     {
-        size_t originalSize = node->getStatements().size();
+        // A change can lie deeper than in the number of statements.
         auto transformedStatements = transformStatements(node->getStatements());
-
-        if (transformedStatements.size() == originalSize)
-        {
-            return nullptr;
-        }
-
         auto newDefaultCase = std::make_unique<DefaultCaseNode>(node->getLocation());
 
         for (auto& stmt : transformedStatements)

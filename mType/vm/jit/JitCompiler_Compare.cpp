@@ -184,9 +184,7 @@ namespace vm::jit
                 cc.jmp(done);
             }
             cc.bind(slow);
-            Gp primAddr = cc.new_gp64();
-            cc.lea(primAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-            emitBox(s, primAddr, primIdx, primType);
+            Gp primAddr = emitGetBoxedValueAddr(s, primIdx, primType);
             Gp boxedAddr = emitBoxedOperandAddr(s, boxedIdx);
             emitValuePairCompare(s, kind, result, leftBoxed ? boxedAddr : primAddr,
                                  leftBoxed ? primAddr : boxedAddr);

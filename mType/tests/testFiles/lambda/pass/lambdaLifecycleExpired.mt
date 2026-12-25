@@ -103,10 +103,8 @@ function main(): void {
 
     print("Massive array results: " + result1 + ", " + result2 + ", " + result3);
 
-    // Clear array to test cleanup
-    for (int i = 0; i < 100; i++) {
-        massiveArray[i] = null;
-    }
+    // Drop the array to test cleanup
+    massiveArray = new Callback[100];
 
     print("Lambda lifecycle test completed!");
 }

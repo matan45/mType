@@ -75,53 +75,6 @@ namespace vm::jit
         }
     }
 
-    void emitBoxCallArgs(JitEmissionState& s, size_t argCount, size_t destStartSlot)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            int stackIdx = s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i);
-            SlotType argType = (stackIdx >= 0 && stackIdx < static_cast<int>(s.slotTypes.size()))
-                             ? s.slotTypes[stackIdx] : SlotType::INT;
-            Gp destAddr = cc.new_gp64();
-            cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
-                                  + static_cast<int32_t>((i + destStartSlot) * valueSize)));
-
-            if (s.usesBoxedTypes && isBoxedSlotType(argType))
-            {
-                Gp srcAddr = cc.new_gp64();
-                cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
-                InvokeNode* cpInv;
-                cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                          FuncSignature::build<void, value::Value*, const value::Value*>());
-                cpInv->set_arg(0, destAddr);
-                cpInv->set_arg(1, srcAddr);
-            }
-            else
-            {
-                emitBox(s, destAddr, stackIdx, argType);
-            }
-        }
-    }
-
-    void emitPopAndDestroyArgs(JitEmissionState& s, size_t argCount)
-    {
-        // popType pops from top-to-bottom, so match with top-to-bottom indices
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (s.usesBoxedTypes && isBoxedSlotType(at))
-            {
-                // i=0 is the topmost arg (at stackDepth-1), i=1 is next, etc.
-                int idx = s.stackDepth - 1 - static_cast<int>(i);
-                emitValueDestroy(s, idx);
-            }
-        }
-        s.stackDepth -= static_cast<int>(argCount);
-    }
-
     InlineEmitStateSnapshot snapshotEmitStateForInline(const JitEmissionState& s)
     {
         return { s.stackDepth, s.slotTypes, s.localTypes, s.arrayInfoCache, s.currentIP };

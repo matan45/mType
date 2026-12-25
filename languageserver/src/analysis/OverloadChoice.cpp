@@ -17,7 +17,7 @@
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
-#include "../../../mType/vm/compiler/overload/OverloadResolver.hpp"
+#include "../../../mType/vm/compiler/overload/AccessibleOverloads.hpp"
 #include "../../../mType/vm/compiler/types/OperandKind.hpp"
 
 #include <algorithm>
@@ -28,10 +28,18 @@ namespace mtype::lsp::analysis
     {
         using value::ParameterType;
         using value::ValueType;
+        using vm::compiler::overload::AccessibleOverloads;
         using vm::compiler::overload::OverloadResolver;
 
-        ParameterType parameterTypeNamed(const std::string& name, const environment::Environment& env)
+        ParameterType parameterTypeNamed(const std::string& spelled, const environment::Environment& env)
         {
+            using ::types::TypeConversionUtils;
+            if (TypeConversionUtils::isNullableType(spelled)) {
+                auto type = parameterTypeNamed(TypeConversionUtils::stripNullable(spelled), env);
+                type.nullable = true;
+                return type;
+            }
+            const std::string& name = spelled;
             if (name == "int") return ParameterType(ValueType::INT);
             if (name == "float") return ParameterType(ValueType::FLOAT);
             if (name == "bool") return ParameterType(ValueType::BOOL);
@@ -61,15 +69,39 @@ namespace mtype::lsp::analysis
         const auto arguments = fitting.size() > 1 && !signature ? argumentTypes(call) : std::nullopt;
         if (!arguments) return fitting.front();
 
-        std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>> overloads;
+        AccessibleOverloads::Overloads overloads;
         for (const auto* hit : fitting) overloads.push_back(hit->method);
-        const auto typeParameters = OverloadResolver::classTypeParameters(env_.findClass(fitting.front()->owner));
-        const auto result = OverloadResolver::resolveMethodOverload(overloads, *arguments, call.typeArguments, env_,
-                                                                    &typeParameters);
+        const auto callSite = callSiteOf(fitting, call.callerClass);
+        const auto resolve = [&](const AccessibleOverloads::Overloads& among) {
+            return OverloadResolver::resolveMethodOverload(among, *arguments, call.typeArguments, env_, callSite);
+        };
+        const auto result = resolve(AccessibleOverloads(env_, call.callerClass)
+            .forCall(overloads, env_.findClass(fitting.front()->owner), [&](const auto& accessible) {
+                const auto among = resolve(accessible);
+                return among.hasViableCandidates && !among.nullArgument;
+            }));
         const auto chosen = std::find_if(fitting.begin(), fitting.end(), [&](const MethodHit* hit) {
             return !result.isAmbiguous && hit->method == result.selectedOverload;
         });
         return chosen == fitting.end() ? fitting.front() : *chosen;
+    }
+
+    OverloadResolver::CallSite OverloadChoice::callSiteOf(const std::vector<const MethodHit*>& hits,
+                                                          const std::string& callerClass) const
+    {
+        OverloadResolver::CallSite callSite;
+        for (const auto* hit : hits) {
+            auto& bindings = callSite.bindings[hit->method.get()];
+            bindings = hit->typeArgs;
+            const auto owner = env_.findClass(hit->owner);
+            if (!owner) continue;
+            for (const auto& parameter : owner->getGenericParameters()) {
+                // In the class itself its T is a type like any other.
+                if (hit->owner == callerClass && !hit->isStatic) bindings.emplace(parameter.name, parameter.name);
+                if (!bindings.contains(parameter.name)) callSite.open.insert(parameter.name);
+            }
+        }
+        return callSite;
     }
 
     std::shared_ptr<runtimeTypes::global::FunctionDefinition> OverloadChoice::function(const std::string& name,
@@ -115,7 +147,7 @@ namespace mtype::lsp::analysis
         const auto operand = [this](const ast::ASTNode* node) { return argumentType(node); };
         const vm::compiler::types::OperandKinds kinds(env_, nullptr);
         if (const auto type = argument ? operationType(*argument, operand, kinds) : std::nullopt) return type;
-        const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(argument)));
+        const std::string name = typeNameOf(resolver_.resolve(argument));
         if (const auto* literal = dynamic_cast<const nodes::ArrayLiteralNode*>(argument)) {
             std::vector<ParameterType> elements;
             for (const auto& element : literal->getElements()) {

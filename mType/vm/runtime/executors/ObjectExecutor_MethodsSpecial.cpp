@@ -212,21 +212,22 @@ namespace vm::runtime
     {
         if (instr.numOperands() < 2 || !context.stackManager) return false;
 
-        const std::string& rawMethodName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-        const std::string methodName =
-            runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
         const size_t argCount = static_cast<size_t>(instr.inlineOperands[1]);
 
         if (context.stackManager->size() <= argCount) return false;
 
-        value::Value objectValue = context.stackManager->peek(argCount);
-        if (!value::isAnyObject(objectValue)) return false;
+        // Every call comes by here: nothing is copied before the store is known.
+        const value::Value& receiver = context.stackManager->peekRef(argCount);
+        if (!value::isAnyObject(receiver)) return false;
 
-        auto* instance = value::asObjectInstanceRaw(objectValue);
-        if (!instance) return false;
+        auto* instance = value::asObjectInstanceRaw(receiver);
+        if (!instance || !instance->getSpecializedCollection()) return false;
 
+        const std::string methodName = runtimeTypes::klass::SignatureUtils::extractSimpleName(
+            context.program->getConstantPool().getString(instr.inlineOperands[0]));
         if (!value::NativeStoreCall::accepts(*instance, methodName, argCount)) return false;
 
+        value::Value objectValue = receiver;
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)
         {

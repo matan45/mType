@@ -122,6 +122,10 @@ namespace vm::jit
             cc.lea(boxedBase, boxedArea);
             extent.setBoxed(boxedArea, boxedBase);
         }
+        else
+        {
+            extent.setArguments(cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8));
+        }
 
         Gp progPtr = cc.new_gp64("progPtr");
         if (usesBoxedTypes)

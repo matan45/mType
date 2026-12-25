@@ -1,6 +1,6 @@
 #include "NestedReferenceCollector.hpp"
 
-#include "AstChildren.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -50,7 +50,7 @@ namespace vm::compiler::analysis
                 }
                 const bool outer = inNestedFn;
                 inNestedFn = inNestedFn || opensNestedContext(node);
-                if (!AstChildren::forEach(node, [this](ast::ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { walk(child); }))
                 {
                     pessimistic = true;
                 }

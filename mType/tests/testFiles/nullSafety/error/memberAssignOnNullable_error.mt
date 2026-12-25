@@ -7,6 +7,7 @@ class Box {
     }
 }
 
-Box? b = new Box(10);
+function find(): Box? { return new Box(10); }
+Box? b = find();
 b.value = 20;
 print("Should not reach here");

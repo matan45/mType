@@ -23,10 +23,10 @@ class Document implements Serializable {
 }
 
 class SortedList<T extends Comparable<T>> {
-    private List<T> items;
+    private T? first;
 
     constructor() {
-        this.items = new List<T>();
+        this.first = null;
     }
 }
 

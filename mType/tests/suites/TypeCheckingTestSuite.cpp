@@ -623,7 +623,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-609 Void Call Initializer Cannot Be Inferred",
                         errorPath + "myt609InferVoidCallLocal.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x'");
+                        "Cannot use the result of 'nothing()' as a value: it returns void");
 
         // === MYT-611: a box compares with a variable of its primitive ===
         addOutputVerificationTest("MYT-611 Box Ordered Against An Int Or Float Variable",
@@ -643,19 +643,19 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 Void Method Declared Later In The Class",
                         errorPath + "myt611VoidInstanceMethodLaterDeclared.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'later()' as a value: it returns void");
         addTestFromFile("MYT-611 Void Method Called By Its Bare Name",
                         errorPath + "myt611VoidBareInstanceMethodCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'later()' as a value: it returns void");
         addTestFromFile("MYT-611 Inherited Void Method",
                         errorPath + "myt611VoidInheritedMethodInferred.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
         addTestFromFile("MYT-611 Void Method Through An Interface",
                         errorPath + "myt611VoidInterfaceMethodInferred.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'go()' as a value: it returns void");
         addOutputVerificationTest("MYT-611 Later-Declared Method Types An Inferred Local",
                         passPath + "myt611LaterDeclaredMethodInferred.mt");
 
@@ -708,6 +708,18 @@ namespace tests::testSuite
                         errorPath + "myt612VoidAsConstructorArgument.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot use the result of 'quiet()' as a value: it returns void");
+
+        // === MYT-748: a void call is a statement and nothing else ===
+        for (const std::string place : {"Interpolation", "Concat", "CompoundConcat", "Equality", "Not", "Condition",
+                                        "And", "Cast", "IsClassOf", "Switch", "Match", "Receiver", "Sum", "Throw"})
+        {
+            addTestFromFile("MYT-748 Void Call As A Value: " + place, errorPath + "voidValue" + place + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot use the result of 'quiet()' as a value: it returns void");
+        }
+        addTestFromFile("MYT-748 Void Call As A Value: Method", errorPath + "voidValueMethod.mt",
+                        TestType::ERROR_EXPECTED, "Cannot use the result of 'ring()' as a value: it returns void");
+        addOutputVerificationTest("MYT-748 Void Call Statements", passPath + "voidCallStatements.mt");
+        addMtcRoundTripTest("MYT-748 Void Call Statements (.mtc)", passPath + "voidCallStatements.mt");
 
         // === MYT-612: `==` between references follows Java's rule ===
         addOutputVerificationTest("MYT-612 Parent And Child References Compare",

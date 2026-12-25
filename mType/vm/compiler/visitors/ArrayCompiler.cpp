@@ -1,8 +1,10 @@
 #include "ArrayCompiler.hpp"
 #include "ArrayOperand.hpp"
 #include "CompoundRead.hpp"
+#include "ElementRead.hpp"
 #include "ElementTarget.hpp"
 #include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +43,13 @@ namespace vm::compiler::visitors
             if (auto* newNode = dynamic_cast<ast::NewNode*>(element)) return "object:" + newNode->getClassName();
             return "unknown";
         }
+
+        // MYT-749: an array does not know at run time that it may hold null.
+        std::string runTimeElementType(const std::string& declared)
+        {
+            using ::types::TypeConversionUtils;
+            return TypeConversionUtils::eraseNullableArguments(TypeConversionUtils::stripNullable(declared));
+        }
     }
 
     ArrayCompiler::ArrayCompiler(CompilerContext& context)
@@ -53,8 +62,7 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
-        const std::string elementTypeName =
-            ::types::TypeConversionUtils::eraseNullableArguments(node->getElementTypeInfo().toString());
+        const std::string elementTypeName = runTimeElementType(node->getElementTypeInfo().toString());
 
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
@@ -89,8 +97,10 @@ namespace vm::compiler::visitors
     {
         // MYT-606: built with its element type (it used to be "Object" for
         // every literal), so it answers isClassOf and casts like `new X[n]`.
-        const std::string elementType = ArrayLiteralElementType(ctx).choose(node);
+        const std::string declared = ArrayLiteralElementType(ctx).choose(node);
+        const std::string elementType = ::types::TypeConversionUtils::stripNullable(declared);
         validateLiteralElements(node, elementType);
+        requireNonNullElements(node, declared);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                        static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(
@@ -102,9 +112,28 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // MYT-749: `Int[] a = [one, maybe]` with an `Int? maybe` is refused.
+    void ArrayCompiler::requireNonNullElements(ast::ArrayLiteralNode* node, const std::string& elementType)
+    {
+        const bool takesNull = ::types::TypeConversionUtils::isNullableType(elementType) ||
+            typeParamInScopeMayBeNullable(ctx, elementType);
+        for (const auto& element : node->getElements())
+        {
+            ElementRead::setTakesNull(element.get(), takesNull);
+            if (!takesNull && !types::NullableSpelling::isPrimitive(elementType) &&
+                ctx.typeInference.inferExpressionNullable(element.get()))
+            {
+                throw errors::TypeException("Cannot store a value that may be null in an element of '" + elementType +
+                                                "[]'. Declare the array as '" + elementType + "?[]'.",
+                                            element->getLocation());
+            }
+        }
+    }
+
     void ArrayCompiler::emitNewArray(const std::string& elementType, ast::ASTNode* node)
     {
-        const uint64_t typeNameIndex = ctx.program.getConstantPool().addString(markTypeParameters(ctx, elementType));
+        const uint64_t typeNameIndex =
+            ctx.program.getConstantPool().addString(markTypeParameters(ctx, runTimeElementType(elementType)));
         // The second operand says that the element type names a type parameter:
         // what that stands for is looked up when it runs.
         if (mentionsTypeParamInScope(ctx, elementType)) {
@@ -187,9 +216,7 @@ namespace vm::compiler::visitors
 
         // Compile index expression
         IntOperand::compile(ctx, node->getIndex(), "Array index");
-
-        // Emit ARRAY_GET to retrieve element with source location
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
+        ElementRead::emit(ctx, node, node);
 
         return std::monostate{};
     }
@@ -198,7 +225,7 @@ namespace vm::compiler::visitors
     {
         ast::ASTNode* read = node->getCompoundRead();
         const ElementTarget target(ctx, node, read, [&] {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, read);
+            ElementRead::emit(ctx, dynamic_cast<ast::IndexAccessNode*>(read), read);
         });
 
         ArrayOperand::compile(ctx, node->getObject());
@@ -208,7 +235,9 @@ namespace vm::compiler::visitors
         IntOperand::compile(ctx, node->getIndex(), "Array index");
         target.keepIndex();
 
-        const std::string elementType = indexedElementType(node->getObject());
+        const std::string elementType = ElementRead::elementType(ctx, node->getObject());
+        ElementRead::setTakesNull(node->getValue(), ::types::TypeConversionUtils::isNullableType(elementType) ||
+                                                        typeParamInScopeMayBeNullable(ctx, elementType));
         VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
 
         ConditionalBranches::forEach(ctx, node->getValue(), node->getLocation(),
@@ -236,25 +265,9 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
-    std::string ArrayCompiler::indexedElementType(ast::ASTNode* arrayNode)
+    bool ArrayCompiler::tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& declaredElementType)
     {
-        if (ctx.typeInference.inferExpressionType(arrayNode) != value::ValueType::ARRAY)
-        {
-            return "";
-        }
-        std::string arrayClassName = ctx.typeInference.inferExpressionClassName(arrayNode);
-        // Element type of the array ("Int[]" -> "Int"). MYT-599: peel a
-        // trailing `[]` only, so "Box<Int[]>[]" gives "Box<Int[]>". MYT-600:
-        // peel ONE dimension, so the element of "Num[][]" is "Num[]".
-        if (!::types::TypeConversionUtils::hasArraySuffix(arrayClassName))
-        {
-            return "";
-        }
-        return ::types::TypeConversionUtils::peelArrayDimension(arrayClassName);
-    }
-
-    bool ArrayCompiler::tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType)
-    {
+        const std::string elementType = ::types::TypeConversionUtils::stripNullable(declaredElementType);
         value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
         if (!((elementType == "Int" && valueType == value::ValueType::INT) ||
               (elementType == "Float" && valueType == value::ValueType::FLOAT) ||
@@ -282,9 +295,11 @@ namespace vm::compiler::visitors
         return true;
     }
 
-    void ArrayCompiler::validateElementStore(const std::string& elementType, ast::ASTNode* value,
+    void ArrayCompiler::validateElementStore(const std::string& declaredElementType, ast::ASTNode* value,
                                              const ast::SourceLocation& location)
     {
+        const bool takesNull = ::types::TypeConversionUtils::isNullableType(declaredElementType);
+        const std::string elementType = ::types::TypeConversionUtils::stripNullable(declaredElementType);
         // Type validation: ensure value is compatible with array element type.
         // Only object and array elements are validated (not primitives).
         if (elementType.empty())
@@ -322,8 +337,12 @@ namespace vm::compiler::visitors
             ctx.typeValidator.validateAssignment(
                 elementValueType, elementType,           // Expected: array element type
                 valueType, valueClassName,               // Actual: value being assigned
-                isNullValue, location
+                isNullValue, location, takesNull || typeParamInScopeMayBeNullable(ctx, elementType)
             );
+            if (!takesNull)
+            {
+                NullableValueCheck::requireNonNull(ctx, value, elementType, location);
+            }
         }
     }
 }
