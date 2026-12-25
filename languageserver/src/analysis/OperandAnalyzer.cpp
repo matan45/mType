@@ -5,18 +5,21 @@
 #include "../DocumentManager.hpp"
 
 #include "../../../mType/ast/nodes/expressions/BinaryExpNode.hpp"
+#include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../mType/ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../mType/ast/nodes/statements/CaseNode.hpp"
 #include "../../../mType/ast/nodes/statements/DoWhileNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForNode.hpp"
 #include "../../../mType/ast/nodes/statements/IfNode.hpp"
+#include "../../../mType/ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../mType/ast/nodes/statements/MatchNode.hpp"
 #include "../../../mType/ast/nodes/statements/SwitchNode.hpp"
 #include "../../../mType/ast/nodes/statements/WhileNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/types/BuiltinPromise.hpp"
+#include "../../../mType/vm/compiler/types/ElementAccess.hpp"
 #include "../../../mType/vm/compiler/types/OperatorErrorText.hpp"
 
 #include <string>
@@ -29,6 +32,7 @@ namespace nodes = ast::nodes::expressions;
 namespace statements = ast::nodes::statements;
 using analysis::OperandTypes;
 using value::ValueType;
+using vm::compiler::types::ElementAccess;
 using vm::compiler::types::OperatorErrorText;
 using vm::compiler::types::OperatorTable;
 using vm::compiler::types::TypeValidator;
@@ -69,6 +73,11 @@ private:
             check(node, [&] { checkBinary(typesHere(), *binary); });
         } else if (auto* unary = dynamic_cast<const nodes::UnaryExpNode*>(node)) {
             check(node, [&] { checkUnary(typesHere(), *unary); });
+        } else if (auto* element = dynamic_cast<const nodes::IndexAccessNode*>(node)) {
+            check(node, [&] { checkElement(typesHere(), element->getCollection()); });
+        } else if (auto* store = dynamic_cast<const statements::IndexAssignmentNode*>(node)) {
+            // `a[i] += 1` reads `a[i]` too, which was judged as such.
+            if (!store->getCompoundRead()) check(node, [&] { checkElement(typesHere(), store->getObject()); });
         } else {
             checkCases(node);
         }
@@ -121,6 +130,22 @@ private:
         if (mayBeNull(types, condition)) {
             throw errors::TypeException(OperatorErrorText::conditionMayBeNull(place), condition->getLocation());
         }
+    }
+
+    // `array` in `array[i]`.
+    void checkElement(OperandTypes& types, const ast::ASTNode* array) const {
+        const auto type = types.of(array);
+        if (type.type == ValueType::VOID || type.type == ValueType::NULL_TYPE || type.type == ValueType::ARRAY) return;
+        const auto& environment = *document().environment;
+        // An `Object` and a type parameter may stand for an array.
+        const bool mayBeArray = type.type == ValueType::OBJECT &&
+                                (ElementAccess::shapeOf(environment, type.className) !=
+                                     ElementAccess::ArrayShape::NotArray ||
+                                 types.isOfTypeParameter(array));
+        if (mayBeArray) return;
+        throw errors::TypeException(
+            ElementAccess::errorText(environment, TypeValidator::operandText(type.type, type.className)),
+            array->getLocation());
     }
 
     // `place` names what must be a bool, as OperatorErrorText does.

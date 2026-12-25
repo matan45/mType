@@ -201,21 +201,7 @@ namespace vm::compiler::types
                 typeName = declaredMethodCallReturnType(methodCall);
             }
         }
-        typeName = ::types::TypeConversionUtils::stripNullable(typeName);
-        if (typeName.empty()) {
-            return ArrayShape::Unknown;
-        }
-        // The spellings valueTypeOfName takes for an array, and the
-        // legacy `array` keyword.
-        if (::types::TypeConversionUtils::hasArraySuffix(typeName) || typeName.rfind("Array<", 0) == 0 ||
-            typeName == "Array" || typeName == "array") {
-            return ArrayShape::Array;
-        }
-        const std::string baseName = ::types::TypeConversionUtils::extractBaseTypeName(typeName);
-        if (baseName != "Object" && (environment->findClass(baseName) || environment->findInterface(baseName))) {
-            return ArrayShape::NotArray;
-        }
-        return ArrayShape::Unknown;
+        return environment ? ElementAccess::shapeOf(*environment, typeName) : ArrayShape::Unknown;
     }
 
     value::ValueType TypeInferenceEngine::inferMethodCallType(ast::MethodCallNode* methodCall) const

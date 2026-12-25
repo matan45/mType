@@ -1,5 +1,6 @@
-// MYT-756 — operands an operator does not take, conditions that are no bool
-// and case labels that can never match (OperandAnalyzer), with the compiler's texts. Registered into
+// MYT-756 — operands an operator does not take, conditions that are no bool,
+// indexing what is no array and case labels that can never match
+// (OperandAnalyzer), with the compiler's texts. Registered into
 // DiagnosticsHandlerTestSuite.
 
 #include "DiagnosticsHandlerTestSuite.hpp"
@@ -41,7 +42,8 @@ void requireOperandErrors(const std::string& source, const std::string& expected
 
 bool isOperandError(const std::string& message) {
     for (const char* start : {"Invalid operation: cannot apply", "Cannot apply '", "The operand of '", "An operand of '",
-                              "Switch case value of type", "Match case value of type", "The condition of '"}) {
+                              "Switch case value of type", "Match case value of type", "The condition of '",
+                              "Cannot index a value"}) {
         if (message.rfind(start, 0) == 0) return true;
     }
     return false;
@@ -237,6 +239,49 @@ void registerConditionTests(LspTestHarness& harness) {
     });
 }
 
+void registerElementTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-748 indexing something that is no array is reported", []() {
+        const std::string only = "': only arrays have elements";
+        requireOperandErrors(BOXES +
+            "class Door { public int[] f = [1]; public function m(): void { print(this[0]); print(this.f[0]); } }\n"
+            "class Row<T> { public function get(int i): int { return i; } public function set(int i, T v): void { } }\n"
+            "class Dict { public function get(string k): int { return 1; } public function put(string k, int v): void { } }\n"
+            "string s = \"a\";\n"
+            "Row<Int> row = new Row<Int>();\n"
+            "Dict dict = new Dict();\n"
+            "int[] cells = [1];\n"
+            "print(s[0]);\n"
+            "row[0] = new Int(1);\n"
+            "row[0] += 1;\n"
+            "print(dict[1] + 1);\n"
+            "print(cells[0][1]);\n"
+            "s[0]++;\n"
+            "print(new Int(5)[0]);\n",
+            "2:70: Cannot index a value of type 'Door" + only + "\n"
+            "9:7: Cannot index a value of type 'string" + only + "\n"
+            "10:1: Cannot index a value of type 'Row<Int>" + only + ". Use get(...) and set(...)\n"
+            "11:1: Cannot index a value of type 'Row<Int>" + only + ". Use get(...) and set(...)\n"
+            "12:7: Cannot index a value of type 'Dict" + only + ". Use get(...) and put(...)\n"
+            "13:12: Cannot index a value of type 'int" + only + "\n"
+            "14:1: Cannot index a value of type 'string" + only + "\n"
+            "15:17: Cannot index a value of type 'Int" + only + "\n");
+    });
+
+    harness.addTest("MYT-748 indexing an array and what may be one is silent", []() {
+        requireOperandErrors(BOXES +
+            "class Door { }\n"
+            "Door[][] doors = new Door[2][2];\n"
+            "print(doors[0][1] == null);\n"
+            "Object o = new int[2];\n"
+            "print(o[0]);\n"
+            "function <T> first(T t): Object { return t[0]; }\n"
+            "function <T extends Int> bound(T t): Object { return t[0]; }\n"
+            "print([1, 2][0]);\n",
+            "");
+    });
+}
+
 void registerCaseLabelTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a case label that can never match is reported", []() {
@@ -295,6 +340,7 @@ void registerMyt756DiagnosticsTests(LspTestHarness& harness) {
     registerOperandTests(harness);
     registerNullableOperandTests(harness);
     registerConditionTests(harness);
+    registerElementTests(harness);
     registerCaseLabelTests(harness);
     registerUncertainOperandTests(harness);
 

@@ -44,6 +44,10 @@ namespace mtype::lsp::analysis
         // Whether the declared type of the variable, field or call has a `?`.
         bool isDeclaredNullable(const ast::ASTNode* expression) const;
 
+        // Whether the declared type is a type parameter in scope; `of` gives
+        // its bound for one that is bounded by a number, Bool or String.
+        bool isOfTypeParameter(const ast::ASTNode* expression) const;
+
         // The operation was reported; what is made of its result is not.
         void forget(const ast::ASTNode* operation);
 

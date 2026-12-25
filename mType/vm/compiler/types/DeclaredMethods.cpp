@@ -22,8 +22,11 @@ namespace vm::compiler::types
         Result result = Result::No;
         for (const auto& overload : classDef->getAllInstanceMethodOverloadsInHierarchy(methodName))
         {
-            // getParameters() counts `this`.
-            if (overload->getParameters().size() == argCount + 1)
+            // The compiler registers `this` as a parameter, the language server
+            // does not.
+            const auto& parameters = overload->getParametersWithTypes();
+            const size_t receivers = !parameters.empty() && parameters.front().first == "this" ? 1 : 0;
+            if (parameters.size() == argCount + receivers)
             {
                 return Result::Yes;
             }

@@ -3,12 +3,14 @@
 #include "CompletionScope.hpp"
 #include "DeclaredTypes.hpp"
 #include "OperationTypes.hpp"
+#include "TypeNames.hpp"
 #include "../DocumentManager.hpp"
 
 #include "../../../mType/ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../mType/ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/utils/InterfaceShape.hpp"
+#include "../../../mType/types/TypeConversionUtils.hpp"
 
 #include <utility>
 
@@ -72,6 +74,12 @@ namespace mtype::lsp::analysis
         }
         const auto type = resolver_.resolve(expression);
         return type && type->isNullable();
+    }
+
+    bool OperandTypes::isOfTypeParameter(const ast::ASTNode* expression) const
+    {
+        const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(expression)));
+        return typeParameterBounds(name, scope_.enclosingCallable, scope_.enclosingClass).has_value();
     }
 
     ParameterType OperandTypes::named(ParameterType type) const

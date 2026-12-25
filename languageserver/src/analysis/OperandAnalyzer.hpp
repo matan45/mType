@@ -10,9 +10,10 @@ struct Document;
 
 /**
  * MYT-756 - operands that an operator does not take, conditions that are no
- * bool, and case labels that can never match, with the compiler's text and code
- * (OperatorTable, TypeValidator, OperatorErrorText). Unlike the compiler it lists
- * every one in the document.
+ * bool, `a[i]` of something that is no array, and case labels that can never
+ * match, with the compiler's text and code (OperatorTable, TypeValidator,
+ * OperatorErrorText, ElementAccess). Unlike the compiler it lists every one in
+ * the document.
  *
  * It judges only operands whose type is certain (TypeCertainty), and a nullable
  * one only when nothing near it can have checked it (OperandNullness). The

@@ -10,6 +10,7 @@
 #include "../variables/GlobalVariableRegistry.hpp"
 #include "../../../token/TokenType.hpp"
 #include "ConditionalType.hpp"
+#include "ElementAccess.hpp"
 #include "ExpectedTypeContext.hpp"
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
@@ -118,12 +119,9 @@ namespace vm::compiler::types
         std::string declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const;
 
         // MYT-619: what the static type of an expression says about it being
-        // an array. NotArray needs positive evidence, a registered class or
-        // interface other than Object: `Object`, a type parameter and an
-        // unknown type can all hold an array, so they are Unknown. A method
-        // call whose type is not inferred (an unbound `T[]`) is judged by its
-        // declared return type.
-        enum class ArrayShape { Array, NotArray, Unknown };
+        // an array. A method call whose type is not inferred (an unbound
+        // `T[]`) is judged by its declared return type.
+        using ArrayShape = ElementAccess::ArrayShape;
         ArrayShape staticArrayShape(ast::ASTNode* expr) const;
 
         // MYT-611: the parameter types of the interface method a call on

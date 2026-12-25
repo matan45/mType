@@ -699,6 +699,10 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/TypeValidator_Operators.cpp",
       "mType/vm/compiler/types/OperandKind.cpp",
 
+      -- MYT-748: indexing, shared the same way.
+      "mType/vm/compiler/types/DeclaredMethods.cpp",
+      "mType/vm/compiler/types/ElementAccess.cpp",
+
       -- MYT-735: the definite-assignment check, shared the same way.
       "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
       "mType/vm/compiler/types/TypeParameterNullability.cpp",
