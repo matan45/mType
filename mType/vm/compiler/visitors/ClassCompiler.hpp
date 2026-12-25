@@ -20,6 +20,8 @@
 
 namespace vm::compiler::visitors
 {
+    class InstanceCallee;
+
     /**
      * Compiles class-related nodes to bytecode
      * Handles: classes, fields, object creation, member access, method calls
@@ -90,6 +92,13 @@ namespace vm::compiler::visitors
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
+        // The type an instance call is checked and resolved on; "" when it is
+        // not known. Object for its methods on a receiver that is no class.
+        std::string instanceReceiverType(const ast::MethodCallNode& node) const;
+        void validateInstanceCall(ast::MethodCallNode* node, const std::string& receiverType,
+                                  const InstanceCallee& callee);
+        // The call itself, with the receiver and the arguments on the stack.
+        void emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee, const std::string& callName);
         // MYT-631: compileInstanceMethodCall, with the receiver written back
         // when the call changes a value object held in a variable, a field
         // or an array element (ValueFieldWriteBack::emitCall).
@@ -119,9 +128,6 @@ namespace vm::compiler::visitors
         // A call on a primitive runs the method of its box class: checked
         // against that class when the program has it.
         void validatePrimitiveReceiverMethod(ast::MethodCallNode* node);
-
-        // Helper method for auto-boxing method arguments
-        bool tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType);
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);

@@ -275,50 +275,6 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
-    bool ClassCompiler::tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType)
-    {
-        bool isBoxType = (expectedType == "Int" ||
-                          expectedType == "Float" ||
-                          expectedType == "Bool" ||
-                          expectedType == "String");
-
-        if (!isBoxType || !argument)
-        {
-            return false;
-        }
-
-        value::ValueType argType = ctx.typeInference.inferExpressionType(argument);
-        bool needsBoxing = false;
-
-        if (expectedType == "Int" && argType == value::ValueType::INT) needsBoxing = true;
-        else if (expectedType == "Float" && argType == value::ValueType::FLOAT) needsBoxing = true;
-        else if (expectedType == "Bool" && argType == value::ValueType::BOOL) needsBoxing = true;
-        else if (expectedType == "String" && argType == value::ValueType::STRING) needsBoxing = true;
-
-        if (!needsBoxing)
-        {
-            return false;
-        }
-
-        argument->accept(ctx.visitor);
-
-        size_t classNameIndex = ctx.program.getConstantPool().addString(expectedType);
-        auto boxClassDef = ctx.env->findClass(expectedType);
-        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-        if (boxIsValue) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, argument);
-        } else {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
-        }
-
-        return true;
-    }
-
     bool ClassCompiler::isReceiverNonNullable(ast::ASTNode* receiverNode)
     {
         return !ctx.typeInference.inferExpressionNullable(receiverNode);

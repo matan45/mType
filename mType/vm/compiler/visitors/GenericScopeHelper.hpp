@@ -64,6 +64,9 @@ namespace vm::compiler::visitors
     // scope. The type parameters of a callee do not.
     bool namesKnownTypes(const CompilerContext& ctx, const std::string& typeText);
 
+    // Refuses a primitive among the type arguments a program writes.
+    void requireObjectTypeArguments(const std::vector<std::string>& typeArguments, const ast::SourceLocation& location);
+
     // Emits the test `value isClassOf typeText` for the value on the stack.
     // A type that mentions a type parameter in scope ("T", "Pair<T>", "T[]")
     // is read through the parameter's binding at run time.

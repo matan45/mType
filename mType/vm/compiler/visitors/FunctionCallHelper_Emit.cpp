@@ -1,8 +1,6 @@
 #include "FunctionCallHelper.hpp"
 #include "BoxUnboxing.hpp"
-#include "ExpectedTypeScope.hpp"
 #include "ImplicitReceiverCall.hpp"
-#include "NumericWidening.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -149,17 +147,10 @@ namespace vm::compiler::visitors
         {
             if (funcMetadata && i < funcMetadata->parameterTypes.size())
             {
-                std::string expectedType = ctx.resolveGenericType(funcMetadata->parameterTypes[i]);
-                value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-
-                compileArgumentWithAutoBoxing(arguments[i].get(), expectedType, expectedValueType);
-                // MYT-606: an int argument to a float parameter arrives as a
-                // float (compiled callees already widened on JIT entry; the
-                // interpreter did not). Natives convert their own arguments.
-                if (!funcMetadata->isNative)
-                {
-                    NumericWidening::widenTo(ctx, expectedValueType, arguments[i].get());
-                }
+                // Natives convert their own int arguments.
+                TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
+                                                  ctx.resolveGenericType(funcMetadata->parameterTypes[i]),
+                                                  !funcMetadata->isNative);
             }
             else
             {
@@ -238,24 +229,6 @@ namespace vm::compiler::visitors
                                              static_cast<uint64_t>(nameIndex),
                                              static_cast<uint64_t>(arguments.size()), node);
             }
-        }
-    }
-
-    void FunctionCallHelper::compileArgumentWithAutoBoxing(ast::ASTNode* argument,
-                                                          const std::string& expectedTypeName,
-                                                          value::ValueType expectedType)
-    {
-        {
-            // Lambdas need the target type to infer SAM parameter types when
-            // passed directly as function arguments.
-            ExpectedTypeScope scope(ctx, expectedType == value::ValueType::OBJECT
-                ? ExpectedTypeScope::forArgument(ctx, argument, expectedTypeName) : types::ExpectedTypeContext::none());
-            argument->accept(ctx.visitor);
-        }
-        if (!BoxUnboxing::boxTo(ctx, expectedTypeName, argument))
-        {
-            BoxUnboxing::unboxTo(ctx, expectedType, argument, ctx.typeInference.inferExpressionType(argument),
-                                 ctx.typeInference.inferExpressionClassName(argument));
         }
     }
 }

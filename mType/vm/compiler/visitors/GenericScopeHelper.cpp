@@ -6,6 +6,7 @@
 #include <unordered_set>
 #include <vector>
 #include "../../bytecode/OpCode.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -179,6 +180,24 @@ namespace vm::compiler::visitors
                 name == "Object" || name == "Promise" ||
                 ::types::TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT;
         });
+    }
+
+    void requireObjectTypeArguments(const std::vector<std::string>& typeArguments, const ast::SourceLocation& location)
+    {
+        for (const std::string& typeArgument : typeArguments)
+        {
+            if (::types::TypeConversionUtils::stringToValueType(typeArgument) == value::ValueType::OBJECT)
+            {
+                continue;
+            }
+            throw errors::TypeException("Generic type argument '" + typeArgument + "' is a primitive type. " +
+                                            "Generics only support object types. Use wrapper classes instead:\n" +
+                                            "  - Use 'Int' instead of 'int'\n" +
+                                            "  - Use 'Float' instead of 'float'\n" +
+                                            "  - Use 'Bool' instead of 'bool'\n" +
+                                            "  - Use 'String' instead of 'string'",
+                                        location);
+        }
     }
 
     void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node)

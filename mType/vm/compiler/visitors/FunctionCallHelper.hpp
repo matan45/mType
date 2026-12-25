@@ -88,11 +88,6 @@ namespace vm::compiler::visitors
         void emitRegularFunctionCall(ast::FunctionCallNode* node, const std::string& functionName,
                                     const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
-        // Phase 4: Auto-boxing helper
-        void compileArgumentWithAutoBoxing(ast::ASTNode* argument,
-                                          const std::string& expectedTypeName,
-                                          value::ValueType expectedType);
-
         // MYT-228: emit BIND_TYPE_ARGS for the current call if pendingBindings_
         // is set and non-empty. Call this immediately before each terminal
         // CALL_* emit, AFTER arguments have been pushed onto the operand

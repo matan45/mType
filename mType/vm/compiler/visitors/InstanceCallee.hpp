@@ -1,0 +1,66 @@
+#pragma once
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "CompilerContext.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../environment/registry/MethodDefinition.hpp"
+
+namespace vm::compiler::visitors
+{
+    /**
+     * The method that `receiver.m<A>(args)` calls, as the static type of the
+     * receiver declares it: its parameters, and what the call binds of the type
+     * parameters they name. Nothing is known of it when the receiver's type is
+     * not known.
+     */
+    class InstanceCallee
+    {
+    public:
+        using Bindings = std::unordered_map<std::string, std::string>;
+
+        // `receiverType` is "" when it is not known, `callName` the resolved
+        // name of the call. Throws a TypeException when the type arguments of
+        // the call do not fit the method.
+        InstanceCallee(const CompilerContext& context, const ast::MethodCallNode& call,
+                       const std::string& receiverType, const std::string& callName);
+
+        // The class or interface the receiver has: no `?`, no type arguments.
+        const std::string& receiverClass() const { return className; }
+        bool hasInterfaceReceiver() const { return onInterface; }
+        // Whether the call is resolved to a method of a class.
+        bool isClassMethod() const;
+        // "ArrayList::add/T": under the class that declares the method.
+        const std::string& declaringName() const { return declaredName; }
+        bool isNative() const { return metadata && metadata->isNative; }
+
+        // The type arguments of the receiver and those of the call, by the
+        // names of the type parameters they stand for.
+        const Bindings& bindings() const { return typeBindings; }
+        // Those of the call alone, by position ("#0", "#1").
+        const Bindings& positionalTypeArguments() const { return positional; }
+
+        // What the method takes, seen through the bindings, without `?`. "" or
+        // no entry for a parameter that is not known.
+        std::vector<std::string> parameterTypes() const;
+
+    private:
+        const CompilerContext& ctx;
+        const ast::MethodCallNode& node;
+        std::string receiver;
+        std::string className;
+        std::string declaredName;
+        bool onInterface;
+        const bytecode::BytecodeProgram::FunctionMetadata* metadata = nullptr;
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> definition;
+        Bindings typeBindings;
+        Bindings positional;
+
+        void findDeclaration();
+        void bindTypeArguments();
+        void requireTypeArgumentCount(size_t declared) const;
+        std::vector<std::string> declaredParameterTypes() const;
+    };
+}
