@@ -62,7 +62,7 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        return expected.isActive && namesKnownTypes(ctx, type) ? type : baseName;
+        return expected.isActive && namesKnownTypes(ctx, type) ? markTypeParameters(ctx, type) : baseName;
     }
 
     std::string LambdaTarget::resolve(const ::types::UnifiedTypePtr& type) const

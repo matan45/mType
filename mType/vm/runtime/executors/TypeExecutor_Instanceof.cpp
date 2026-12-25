@@ -19,9 +19,7 @@ namespace vm::runtime
             throw errors::RuntimeException(
                 "Type parameter '" + typeText + "' is not bound in this context");
         }
-        return checkInstanceOfByName(val, *bound, environment) ||
-               (!utils::isBareTypeName(typeText) && *bound != typeText &&
-                checkInstanceOfByName(val, typeText, environment));
+        return checkInstanceOfByName(val, *bound, environment);
     }
 
     bool TypeExecutor::checkInstanceofObject(

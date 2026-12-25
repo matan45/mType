@@ -1723,6 +1723,10 @@ namespace tests::testSuite
                         passPath + "myt752TypeParameterIsAType.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
+        addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
+        addMtcRoundTripTest("MYT-752 An Object Of An Unknown Type Argument (.mtc)",
+                        passPath + "myt752ObjectOfUnknownArgument.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
                  {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
                  {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},

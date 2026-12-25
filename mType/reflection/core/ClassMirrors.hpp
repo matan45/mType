@@ -60,8 +60,9 @@ namespace reflection
         static value::Value mirrorFor(const std::shared_ptr<environment::Environment>& env,
                                       const std::string& typeName);
 
-        /// The runtime type name of an array ("int[]", "Animal[][]"); empty
-        /// when the array's element type cannot be told.
+        /// The runtime type name of an array ("int[]", "Animal[][]") as far as it
+        /// is known (a Box[] where nothing bound the T of Box<T>); empty when the
+        /// array's element type cannot be told.
         static std::string arrayTypeName(const value::Value& array);
     };
 }

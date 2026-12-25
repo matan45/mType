@@ -1,0 +1,14 @@
+T is not known
+yes, yes
+yes, yes
+yes, Cannot cast Pair<Pear, T> to Pair<*, Pear>: incompatible types in inheritance hierarchy
+false false false false
+yes, Cannot cast Box<Pear> to Box<Box<*>>: incompatible types in inheritance hierarchy
+T is Pear
+yes, Cannot cast Box<T> to Box<Pear>: incompatible types in inheritance hierarchy
+yes, cannot cast T[] to Pear[]
+true false true false
+yes, Cannot cast Box<Box<T>> to Box<Box<Pear>>: incompatible types in inheritance hierarchy
+T is the class
+Cannot cast Box<Pear> to Box<T>: incompatible types in inheritance hierarchy, yes
+false true true false

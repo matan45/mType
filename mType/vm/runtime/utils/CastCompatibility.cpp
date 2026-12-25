@@ -4,6 +4,7 @@
 #include <string_view>
 #include <unordered_set>
 #include "RuntimeSubtypeChecker.hpp"
+#include "UnknownTypeArgument.hpp"
 #include "../../compiler/types/SupertypeProjector.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -18,9 +19,6 @@ namespace vm::runtime::utils
         using ::types::TypeConversionUtils;
         using ::types::TypeSubstitutionService;
 
-        // Stands for an argument the object did not record. No type has the name.
-        constexpr const char* UNRECORDED = "*";
-
         bool isKnownName(const std::string& name, const environment::Environment& env)
         {
             static const std::unordered_set<std::string> builtIn{"int",  "float",  "bool",    "string",
@@ -32,7 +30,7 @@ namespace vm::runtime::utils
         bool isUnknownName(const std::string& type, const environment::Environment& env)
         {
             const auto identifiers = TypeConversionUtils::typeIdentifiers(type);
-            return type == UNRECORDED ||
+            return type == UNKNOWN_TYPE_ARGUMENT ||
                    (identifiers.size() == 1 && identifiers.front() == type && !isKnownName(type, env));
         }
 
@@ -69,7 +67,7 @@ namespace vm::runtime::utils
             std::string type = receiverType + "<";
             for (size_t i = 0; i < count; ++i)
             {
-                type += std::string(i > 0 ? "," : "") + UNRECORDED;
+                type += std::string(i > 0 ? "," : "") + UNKNOWN_TYPE_ARGUMENT;
             }
             return type + ">";
         }
@@ -83,7 +81,8 @@ namespace vm::runtime::utils
             return false;
         }
         const auto identifiers = TypeConversionUtils::typeIdentifiers(typeName);
-        return !std::all_of(identifiers.begin(), identifiers.end(),
+        return namesUnknownArgument(typeName) ||
+               !std::all_of(identifiers.begin(), identifiers.end(),
                             [env](const std::string& name) { return isKnownName(name, *env); });
     }
 

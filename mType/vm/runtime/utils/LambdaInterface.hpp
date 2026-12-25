@@ -21,7 +21,7 @@ namespace vm::runtime::utils
     {
     public:
         // Empty for a lambda made where only an Object was asked for. A type
-        // parameter that nothing binds keeps its name.
+        // parameter that nothing binds is an UNKNOWN_TYPE_ARGUMENT.
         static std::string of(const BytecodeLambda& lambda);
 
         // `lambda isClassOf targetType`.

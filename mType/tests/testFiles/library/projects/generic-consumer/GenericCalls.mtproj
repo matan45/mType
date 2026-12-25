@@ -1,0 +1,9 @@
+<Project Name="GenericCalls" Version="1.0.0">
+  <Source>
+    <Include>src/GenericCalls.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="GenericLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

@@ -168,7 +168,7 @@ namespace vm::compiler::visitors
         // Store the FULL class name including generics (e.g., "Box<Int>"),
         // without a nested `?`: `Box<Int?>` is no other type at run time.
         size_t classNameIndex = ctx.program.getConstantPool().addString(
-            ::types::TypeConversionUtils::eraseNullableArguments(fullClassName));
+            markTypeParameters(ctx, ::types::TypeConversionUtils::eraseNullableArguments(fullClassName)));
 
         std::vector<uint64_t> operands{classNameIndex, arguments.size()};
         if (classDef)
