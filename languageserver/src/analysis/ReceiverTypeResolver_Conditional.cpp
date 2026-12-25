@@ -44,13 +44,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
     const auto right = typeOf(node.getFalseExpression());
     if (env_) {
         TypeValidator validator(env_);
-        const auto boundsOf = [this](const std::string& name) {
-            return analysis::typeParameterBounds(name, enclosingCallable(), enclosingMembers().cls);
-        };
-        validator.setTypeParameterOracle([&](const std::string& name) { return boundsOf(name).has_value(); });
-        validator.setTypeParameterBounds([&](const std::string& name) {
-            return boundsOf(name).value_or(std::vector<std::string>{});
-        });
+        analysis::useTypeParameters(validator, enclosingCallable(), enclosingMembers().cls);
         const auto facts = vm::compiler::types::analyzeNullCondition(node.getCondition());
         const auto common = ConditionalType(*env_, validator).of(
             branchOf(node.getTrueExpression(), left, facts.whenTrueNonNull),

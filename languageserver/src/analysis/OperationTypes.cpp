@@ -14,6 +14,7 @@
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/token/TokenType.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
+#include "../../../mType/vm/compiler/types/OperandKind.hpp"
 
 namespace mtype::lsp::analysis
 {
@@ -22,6 +23,9 @@ namespace mtype::lsp::analysis
         namespace nodes = ast::nodes::expressions;
         using value::ParameterType;
         using value::ValueType;
+        using vm::compiler::types::OperandKind;
+        using vm::compiler::types::OperandKinds;
+        using vm::compiler::types::OperatorTable;
         using Op = token::TokenType;
         using Type = std::optional<ParameterType>;
 
@@ -29,22 +33,6 @@ namespace mtype::lsp::analysis
         bool isOneOf(const ast::ASTNode* node)
         {
             return (dynamic_cast<const Nodes*>(node) || ...);
-        }
-
-        bool isOrdering(Op op)
-        {
-            return op == Op::LESS || op == Op::GREATER || op == Op::LESS_EQUALS || op == Op::GREATER_EQUALS;
-        }
-
-        bool isArithmetic(Op op)
-        {
-            return op == Op::PLUS || op == Op::MINUS || op == Op::MULTIPLY || op == Op::DIVIDE;
-        }
-
-        bool isInteger(Op op)
-        {
-            return op == Op::MODULO || op == Op::BITWISE_AND || op == Op::BITWISE_OR || op == Op::BITWISE_XOR ||
-                   op == Op::LEFT_SHIFT || op == Op::RIGHT_SHIFT;
         }
 
         // What an Int, Float, Bool or String holds; VOID for any other type.
@@ -63,7 +51,7 @@ namespace mtype::lsp::analysis
         Type calledBox(const nodes::BinaryExpNode& operation, const Type& left, const Type& right)
         {
             const Op op = operation.getOperator();
-            if (!left || !right || !(isArithmetic(op) || op == Op::MODULO || isOrdering(op))) {
+            if (!left || !right || !(OperatorTable::isArithmetic(op) || OperatorTable::isOrdering(op))) {
                 return std::nullopt;
             }
             const ValueType leftHeld = heldBy(left);
@@ -79,15 +67,10 @@ namespace mtype::lsp::analysis
             return leftHeld == rightHeld || (leftLiteral && left->basicType == rightHeld) ? right : std::nullopt;
         }
 
-        // Whether `operand + other`, no box call, puts two texts together
-        // because of this operand.
-        bool makesText(const Type& operand, const Type& other)
+        OperandKind kindOf(const Type& type, const OperandKinds& kinds)
         {
-            if (!operand) return false;
-            if (operand->basicType == ValueType::STRING) return true;
-            const ValueType held = heldBy(operand);
-            if (held == ValueType::STRING || held == ValueType::BOOL) return other.has_value();
-            return operand->basicType == ValueType::BOOL && other && other->basicType == ValueType::OBJECT;
+            return type ? kinds.of(type->basicType, type->basicType == ValueType::OBJECT ? type->toString() : "")
+                        : OperandKind::Unknown;
         }
 
         ValueType numberIn(const Type& type)
@@ -97,28 +80,27 @@ namespace mtype::lsp::analysis
             return type ? type->basicType : ValueType::VOID;
         }
 
-        Type binaryType(const nodes::BinaryExpNode& operation, const OperandType& typeOf)
+        Type binaryType(const nodes::BinaryExpNode& operation, const OperandType& typeOf, const OperandKinds& kinds)
         {
             const Op op = operation.getOperator();
-            if (op == Op::AND || op == Op::OR || op == Op::EQUALS || op == Op::NOT_EQUALS) {
+            if (op == Op::AND || op == Op::OR || OperatorTable::isEquality(op)) {
                 return ParameterType(ValueType::BOOL);
             }
             const Type left = typeOf(operation.getLeft());
             const Type right = typeOf(operation.getRight());
             const Type box = calledBox(operation, left, right);
-            if (isOrdering(op)) return box ? ParameterType::forClass("Bool") : ParameterType(ValueType::BOOL);
+            if (OperatorTable::isOrdering(op)) return box ? ParameterType::forClass("Bool") : ParameterType(ValueType::BOOL);
             if (box) return box;
 
-            const ValueType first = numberIn(left);
-            const ValueType second = numberIn(right);
-            if (op == Op::PLUS && (makesText(left, right) || makesText(right, left))) {
-                return ParameterType(ValueType::STRING);
-            }
-            if (isArithmetic(op) && (first == ValueType::FLOAT || second == ValueType::FLOAT)) {
+            const OperandKind first = kindOf(left, kinds);
+            const OperandKind second = kindOf(right, kinds);
+            if (op == Op::PLUS && OperatorTable::joinsTexts(first, second)) return ParameterType(ValueType::STRING);
+            if (!OperatorTable::takes(op, first, second)) return std::nullopt;
+            if (OperatorTable::isArithmetic(op) && (first == OperandKind::Float || second == OperandKind::Float)) {
                 return ParameterType(ValueType::FLOAT);
             }
-            const bool integers = first == ValueType::INT && second == ValueType::INT;
-            return integers && (isArithmetic(op) || isInteger(op)) ? Type(ParameterType(ValueType::INT)) : std::nullopt;
+            const bool integers = first == OperandKind::Int && second == OperandKind::Int;
+            return integers ? Type(ParameterType(ValueType::INT)) : std::nullopt;
         }
 
         Type unaryType(const nodes::UnaryExpNode& operation, const OperandType& typeOf)
@@ -145,10 +127,11 @@ namespace mtype::lsp::analysis
         }
     }
 
-    std::optional<ParameterType> operationType(const ast::ASTNode& expression, const OperandType& typeOf)
+    std::optional<ParameterType> operationType(const ast::ASTNode& expression, const OperandType& typeOf,
+                                               const OperandKinds& kinds)
     {
         if (const auto* binary = dynamic_cast<const nodes::BinaryExpNode*>(&expression)) {
-            return binaryType(*binary, typeOf);
+            return binaryType(*binary, typeOf, kinds);
         }
         if (const auto* unary = dynamic_cast<const nodes::UnaryExpNode*>(&expression)) {
             return unaryType(*unary, typeOf);

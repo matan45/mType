@@ -13,4 +13,6 @@ void registerMyt735DiagnosticsTests(LspTestHarness& harness);
 void registerDuplicateCaseDiagnosticsTests(LspTestHarness& harness);
 // MYT-742 — abstract methods left out, hierarchies too deep (DiagnosticsHandlerTestSuite_Myt742.cpp).
 void registerMyt742DiagnosticsTests(LspTestHarness& harness);
+// MYT-756 — operands and case labels of a wrong type (DiagnosticsHandlerTestSuite_Myt756.cpp).
+void registerMyt756DiagnosticsTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test
