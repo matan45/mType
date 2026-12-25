@@ -34,6 +34,11 @@ namespace reflection
             return {ReflectionErrors::className(kind), RUNTIME_EXCEPTION, EXCEPTION, nullptr};
         }
 
+        std::string prefixedMessage(ReflectionErrors::Kind kind, const std::string& message)
+        {
+            return std::string(ReflectionErrors::className(kind)) + ": " + message;
+        }
+
         value::Value newException(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                                   const std::string& message)
         {
@@ -64,18 +69,20 @@ namespace reflection
     void ReflectionErrors::raise(const std::shared_ptr<environment::Environment>& env,
                                  Kind kind, const std::string& message)
     {
-        const std::string prefixed = std::string(className(kind)) + ": " + message;
-        if (env)
+        if (env) raise(*env, kind, message);
+        throw errors::RuntimeException(prefixedMessage(kind, message));
+    }
+
+    void ReflectionErrors::raise(const environment::Environment& env, Kind kind, const std::string& message)
+    {
+        const auto chain = fallbackChain(kind);
+        for (size_t level = 0; level < chain.size() && chain[level]; ++level)
         {
-            const auto chain = fallbackChain(kind);
-            for (size_t level = 0; level < chain.size() && chain[level]; ++level)
-            {
-                auto classDef = env->findClass(chain[level]);
-                if (!classDef) continue;
-                const std::string& text = level == 0 ? message : prefixed;
-                throw errors::UserException(newException(classDef, text), classDef->getName());
-            }
+            auto classDef = env.findClass(chain[level]);
+            if (!classDef) continue;
+            const std::string text = level == 0 ? message : prefixedMessage(kind, message);
+            throw errors::UserException(newException(classDef, text), classDef->getName());
         }
-        throw errors::RuntimeException(prefixed);
+        throw errors::RuntimeException(prefixedMessage(kind, message));
     }
 }

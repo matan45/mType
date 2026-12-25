@@ -11,6 +11,7 @@
 #include "../../environment/Environment.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "ReflectionErrors.hpp"
 
 namespace reflection
 {
@@ -59,7 +60,7 @@ namespace reflection
         }
     }
 
-    ReflectionContext::ReflectionContext() : epoch(takeEpoch())
+    ReflectionContext::ReflectionContext(const environment::Environment& owner) : owner(owner), epoch(takeEpoch())
     {
     }
 
@@ -84,15 +85,17 @@ namespace reflection
         {
             if (serial < nextSerial && handleTypeMap.find(id) == handleTypeMap.end())
             {
-                throw errors::RuntimeException("Stale reflection handle: its class was unloaded");
+                ReflectionErrors::raise(owner, ReflectionErrors::Kind::IllegalState,
+                                        "Stale reflection handle: its class was unloaded");
             }
             return;
         }
         if (std::find(pastEpochs.begin(), pastEpochs.end(), idEpoch) != pastEpochs.end())
         {
-            throw errors::RuntimeException(
+            ReflectionErrors::raise(
+                owner, ReflectionErrors::Kind::IllegalState,
                 "Stale reflection handle: issued before the environment was rebuilt (epoch " +
-                std::to_string(idEpoch) + ", current " + std::to_string(epoch) + ")");
+                    std::to_string(idEpoch) + ", current " + std::to_string(epoch) + ")");
         }
         if (epochWasIssued(idEpoch))
         {
@@ -133,7 +136,7 @@ namespace reflection
         {
             return *existing;
         }
-        auto context = std::make_shared<ReflectionContext>();
+        auto context = std::make_shared<ReflectionContext>(env);
         ReflectionContext* raw = context.get();
         environment::Environment::ServiceHooks hooks;
         hooks.onReset = [raw]() { raw->reset(); };

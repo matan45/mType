@@ -184,6 +184,7 @@ namespace tests::testSuite
         setupNetErrorTests();
         setupLargeDeclarationTests();
         setupBuildParsingTests();
+        setupPackageTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

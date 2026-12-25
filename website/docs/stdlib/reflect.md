@@ -697,7 +697,7 @@ print(item == closed.getField("item"));                    // true: one Field pe
 print(item != Class::forName("Holder").getField("item"));  // true: the closed type's own (MYT-558)
 ```
 
-A rebuild of the environment (`ScriptInterpreter::resetForRebuild`) and the unload of a library retire the reflection objects of the types they replace or remove; using one afterwards fails with "Stale reflection handle".
+A rebuild of the environment (`ScriptInterpreter::resetForRebuild`) and the unload of a library retire the reflection objects of the types they replace or remove; using one afterwards throws an `IllegalStateException` whose message starts with "Stale reflection handle". Ask for the class again to get a new one.
 
 ## Errors
 
@@ -714,7 +714,7 @@ A failed reflective operation throws a typed exception from `lib/exceptions/` th
 | a bad argument: an ambiguous lookup by parameter count, an annotation key that is missing or of another type, a receiver, argument or field value that does not fit, `null` where it is not allowed, a reflection object not created by reflection | `IllegalArgumentException` |
 | `Field.set` on a field of a value-class instance; `Array::newInstance` of an array component | `UnsupportedOperationException` |
 | `Array::get` / `Array::set` with an index out of range | `IndexOutOfBoundsException` |
-| a `Library` whose library was unloaded since; `getClass()` on an object of an unloaded library | `IllegalStateException` |
+| a `Class`, `Field`, `Method`, `Constructor` or `Library` kept from before its library was unloaded, or from before a rebuild; `getClass()` on an object of an unloaded library | `IllegalStateException` |
 
 All but `IllegalArgumentException`, `UnsupportedOperationException`, `IndexOutOfBoundsException` and `IllegalStateException` extend `ReflectiveOperationException`, which extends `RuntimeException` (as those four do).
 
@@ -770,7 +770,7 @@ print(helper.getLibrary() == main);                      // true
 print(helper.getSourceFile().endsWith("discovery.mt"));  // true: where it is declared
 ```
 
-`Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program or another loaded library has too, such as a copy of `Class` the library bundles, stays), and a `Library` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
+`Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program or another loaded library has too, such as a copy of `Class` the library bundles, stays), and a `Library` or `Class` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
 
 An object can outlive the library that declared its class. Its methods cannot: they have no code any more, also when another version of the library was loaded since, whose methods belong to another class of the same name.
 
