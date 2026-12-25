@@ -135,8 +135,6 @@ namespace vm::jit
         {
             entry.argCount = argCount;
             entry.resolved = true;
-            entry.trivialConstructorFastPath = false;
-            entry.defaultNoCtorFastPath = false;
             entry.classDef.reset();
             entry.genericTypeBindings.clear();
             entry.trivialFieldIndexAssignments.clear();
@@ -170,7 +168,6 @@ namespace vm::jit
                 {
                     entry.classDef = std::move(classDef);
                     entry.genericTypeBindings = std::move(genericTypeBindings);
-                    entry.defaultNoCtorFastPath = true;
                 }
                 return;
             }
@@ -189,16 +186,15 @@ namespace vm::jit
             entry.genericTypeBindings = std::move(genericTypeBindings);
             entry.trivialFieldIndexAssignments =
                 constructor->getTrivialFieldIndexAssignments();
-            entry.trivialConstructorFastPath = true;
         }
 
-        bool tryCreateObjectFromCachedConstruction(value::Value* dest,
-                                                   JitContext* ctx,
-                                                   uint32_t classIndex,
-                                                   size_t argCount)
+        // The object of a trivial constructor, or of a class without one, or
+        // null: the constructor has to run.
+        std::shared_ptr<runtimeTypes::klass::ObjectInstance> createFromCachedConstruction(
+            JitContext* ctx, uint32_t classIndex, size_t argCount)
         {
-            if (!dest || !ctx || !ctx->program || argCount > UINT32_MAX)
-                return false;
+            if (!ctx->program || argCount > UINT32_MAX)
+                return nullptr;
 
             const uint64_t key = makeObjectConstructionCacheKey(classIndex, argCount);
             auto& entry = ctx->program->objectConstructionCache[key];
@@ -208,7 +204,7 @@ namespace vm::jit
             }
 
             if (!entry.classDef || entry.argCount != argCount)
-                return false;
+                return nullptr;
 
             // MYT-612: the cache keeps the spelled type arguments; a type
             // parameter among them takes this creation's frame binding.
@@ -223,76 +219,103 @@ namespace vm::jit
                     entry.classDef, resolved ? *resolved : entry.genericTypeBindings);
             };
 
-            if (entry.trivialConstructorFastPath)
+            auto instance = acquire();
+            instance->initializeFields();
+            for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
             {
-                auto instance = acquire();
-                instance->initializeFields();
-                for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
+                if (paramIdx < argCount)
                 {
-                    if (paramIdx < argCount)
-                    {
-                        instance->setFieldByIndex(fieldIdx, ctx->callArgs[paramIdx]);
-                    }
+                    instance->setFieldByIndex(fieldIdx, ctx->callArgs[paramIdx]);
                 }
-                *dest = value::Value(std::move(instance));
-                return true;
             }
-
-            if (entry.defaultNoCtorFastPath)
-            {
-                auto instance = acquire();
-                instance->initializeFields();
-                *dest = value::Value(std::move(instance));
-                return true;
-            }
-
-            return false;
+            return instance;
         }
     }
 
     namespace
     {
-        // Runs `create` on the arguments of the call; the object replaces them.
-        template <typename Create>
-        void createInto(value::Value* dest, JitContext* ctx, size_t argCount, const Create& create)
+        value::Value newObject(JitContext* ctx, uint32_t classIndex, std::span<value::Value> args)
+        {
+            if (auto instance = createFromCachedConstruction(ctx, classIndex, args.size()))
+                return value::Value(std::move(instance));
+            return ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
+        }
+
+        value::Value newValueObject(JitContext* ctx, uint32_t classIndex, std::span<value::Value> args)
+        {
+            value::Value created;
+            if (!vm::runtime::utils::tryCreatePrimitiveValueObjectCached(
+                    ctx->program, classIndex, args, ctx->environment, created))
+            {
+                created = ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
+                jit_object_to_value(&created);
+            }
+            return created;
+        }
+
+        // Calls VirtualMachine::createStackObject which hits the trivial-ctor
+        // fast path with acquireRaw + push to current frame's stackObjects +
+        // STACK_OBJECT emit. Non-trivial ctors fall back to OBJECT (heap)
+        // inside createStackObject.
+        value::Value newOnStack(JitContext* ctx, uint32_t classIndex, std::span<value::Value> args)
+        {
+            return ctx->vm->createStackObject(ctx->program->getConstantPool().getString(classIndex), args);
+        }
+
+        value::Value newWithConstructor(JitContext* ctx, uint32_t classIndex, std::span<value::Value> args,
+                                        uint32_t signatureIndex, bytecode::OpCode opcode)
+        {
+            const auto& constants = ctx->program->getConstantPool();
+            const std::string& className = constants.getString(classIndex);
+            const std::string& signature = constants.getString(signatureIndex);
+            if (opcode == bytecode::OpCode::NEW_STACK) return ctx->vm->createStackObject(className, args, &signature);
+            auto created = ctx->vm->createObjectFromJit(className, args, &signature);
+            if (opcode == bytecode::OpCode::NEW_VALUE_OBJECT) jit_object_to_value(&created);
+            return created;
+        }
+
+        // Runs `Create` on the arguments of the call; the object replaces them.
+        // Every `new` of compiled code comes through here: with the function as
+        // a template argument the helpers below are only a jump to it, and the
+        // object is moved once, from the result into its slot.
+        template <auto Create, typename... Options>
+        void createInto(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount, Options... options)
         {
             JitCallArguments arguments(ctx, argCount);
             if (ctx->pendingException) return;
-            value::Value created;
             try
             {
                 if (!ctx->vm) throw errors::RuntimeException("JIT: cannot create an object without a VM");
-                create(created, std::span<value::Value>(ctx->callArgs, argCount));
+                arguments.replaceWith(
+                    dest, Create(ctx, classIndex, std::span<value::Value>(ctx->callArgs, argCount), options...));
             }
             catch (...)
             {
                 keepPendingException(ctx);
-                return;
             }
-            arguments.replaceWith(dest, std::move(created));
         }
     }
 
-    void jit_new_object(value::Value* dest, JitContext* ctx,
-                         uint32_t classIndex, size_t argCount)
+    void jit_new_object(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount)
     {
-        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
-            if (tryCreateObjectFromCachedConstruction(&created, ctx, classIndex, argCount))
-                return;
-            created = ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
-        });
+        createInto<newObject>(dest, ctx, classIndex, argCount);
     }
 
-    void jit_new_value_object(value::Value* dest, JitContext* ctx,
-                              uint32_t classIndex, size_t argCount)
+    void jit_new_value_object(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount)
     {
-        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
-            if (vm::runtime::utils::tryCreatePrimitiveValueObjectCached(
-                    ctx->program, classIndex, args, ctx->environment, created))
-                return;
-            created = ctx->vm->createObjectFromJit(ctx->program->getConstantPool().getString(classIndex), args);
-            jit_object_to_value(&created);
-        });
+        createInto<newValueObject>(dest, ctx, classIndex, argCount);
+    }
+
+    void jit_new_stack(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount)
+    {
+        createInto<newOnStack>(dest, ctx, classIndex, argCount);
+    }
+
+    void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
+                                  uint32_t signatureIndex, uint32_t opcode)
+    {
+        createInto<newWithConstructor>(dest, ctx, classIndex, argCount, signatureIndex,
+                                       static_cast<bytecode::OpCode>(opcode));
     }
 
     // Per-scope NEW_STACK release helpers. Hot path: JIT calls these once per
@@ -312,35 +335,6 @@ namespace vm::jit
         if (vm::runtime::RuntimeFlags::disableStackScopeRelease || !ctx->vm) return;
         auto& callStack = ctx->vm->getCallStackMutable();
         if (!callStack.empty()) callStack.back().leaveStackObjectScope();
-    }
-
-    // Calls VirtualMachine::createStackObject which hits the trivial-ctor fast
-    // path with acquireRaw + push to current frame's stackObjects + STACK_OBJECT
-    // emit. Non-trivial ctors fall back to OBJECT (heap) inside createStackObject.
-    void jit_new_stack(value::Value* dest, JitContext* ctx,
-                        uint32_t classIndex, size_t argCount)
-    {
-        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
-            created = ctx->vm->createStackObject(ctx->program->getConstantPool().getString(classIndex), args);
-        });
-    }
-
-    void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
-                                  uint32_t signatureIndex, uint32_t opcode)
-    {
-        createInto(dest, ctx, argCount, [&](value::Value& created, std::span<value::Value> args) {
-            const auto& constants = ctx->program->getConstantPool();
-            const std::string& className = constants.getString(classIndex);
-            const std::string& signature = constants.getString(signatureIndex);
-            const auto kind = static_cast<bytecode::OpCode>(opcode);
-            if (kind == bytecode::OpCode::NEW_STACK)
-            {
-                created = ctx->vm->createStackObject(className, args, &signature);
-                return;
-            }
-            created = ctx->vm->createObjectFromJit(className, args, &signature);
-            if (kind == bytecode::OpCode::NEW_VALUE_OBJECT) jit_object_to_value(&created);
-        });
     }
 
     void jit_value_to_object(value::Value* val)

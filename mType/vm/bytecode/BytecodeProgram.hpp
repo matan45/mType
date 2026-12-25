@@ -623,10 +623,9 @@ namespace vm::bytecode
         // helper now resolves that once and reuses it when the constructor
         // choice is unambiguous for the arity.
         //
-        // `resolved && !trivialConstructorFastPath && !defaultNoCtorFastPath`
-        // means "known unsafe for the direct path"; callers must fall back to
-        // VirtualMachine::createObject to preserve overload/access/error
-        // behavior.
+        // `resolved` without a `classDef` means "known unsafe for the direct
+        // path"; callers must fall back to VirtualMachine::createObject to
+        // preserve overload/access/error behavior.
         struct ObjectConstructionResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -634,8 +633,6 @@ namespace vm::bytecode
             std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
             size_t argCount = 0;
             bool resolved = false;
-            bool trivialConstructorFastPath = false;
-            bool defaultNoCtorFastPath = false;
         };
         mutable std::unordered_map<uint64_t, ObjectConstructionResolution> objectConstructionCache;
 
