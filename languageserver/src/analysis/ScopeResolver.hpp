@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -37,4 +38,23 @@ namespace mtype::lsp::analysis
     // The result borrows the AST `path` points into.
     CompletionScope resolveScope(const std::vector<const ast::ASTNode*>& path,
                                  const std::shared_ptr<environment::Environment>& env = nullptr);
+
+    // MYT-756 — resolveScope for one place after the other. For a walk in
+    // source order it looks at each declaration once; resolving every place
+    // from the root reads all the declarations before it each time.
+    class ScopeResolver
+    {
+    public:
+        explicit ScopeResolver(std::shared_ptr<environment::Environment> env = nullptr);
+        ~ScopeResolver();
+        ScopeResolver(const ScopeResolver&) = delete;
+        ScopeResolver& operator=(const ScopeResolver&) = delete;
+
+        // The same object every time; the next call changes what is in it.
+        const CompletionScope& at(const std::vector<const ast::ASTNode*>& path);
+
+    private:
+        class Collector;
+        std::unique_ptr<Collector> collector_;
+    };
 }

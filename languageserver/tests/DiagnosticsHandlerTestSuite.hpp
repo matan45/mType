@@ -15,4 +15,6 @@ void registerDuplicateCaseDiagnosticsTests(LspTestHarness& harness);
 void registerMyt742DiagnosticsTests(LspTestHarness& harness);
 // MYT-751, 753, 748 — this(...), private constructors, tests of types (DiagnosticsHandlerTestSuite_Myt751.cpp).
 void registerMyt751DiagnosticsTests(LspTestHarness& harness);
+// MYT-756 — operands and case labels of a wrong type (DiagnosticsHandlerTestSuite_Myt756.cpp).
+void registerMyt756DiagnosticsTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

@@ -1,13 +1,13 @@
 s1,s1.5,sfalse 1s,1.5s,falses s1,1.5s,strue,sx,xs
-s1,s1.5,sfalse,ss 1s,1.5s,falses,t0.5,0.5t false1,false1.5,1false,1true
+s1,s1.5,sfalse,ss 1s,1.5s,falses,t0.5,0.5t
 ps1.5 s1.52true tag0.5Tag plains
 S2.5 s12.5ss1 some0.5 s1.5 one s12.51 3s3 true 2 string s1.5
 s2,s1.5,strue 2s,1.5s,trues s1,1.5s,strue,sx,xs
-s2,s1.5,strue,ss 2s,1.5s,trues,t0.5,0.5t true2,true1.5,1true,2true
+s2,s1.5,strue,ss 2s,1.5s,trues,t0.5,0.5t
 ps1.5 s1.52true tag0.5Tag plains
 S2.5 s12.5ss2 some0.5 s1.5 two s12.52 3s3 true 2 string s1.5
 s3,s1.5,sfalse 3s,1.5s,falses s1,1.5s,strue,sx,xs
-s3,s1.5,sfalse,ss 3s,1.5s,falses,t0.5,0.5t false3,false1.5,1false,3true
+s3,s1.5,sfalse,ss 3s,1.5s,falses,t0.5,0.5t
 ps1.5 s1.52true tag0.5Tag plains
 S2.5 s12.5ss3 some0.5 s1.5 other s12.53 3s3 true 2 string s1.5
 3.5 4 1.5

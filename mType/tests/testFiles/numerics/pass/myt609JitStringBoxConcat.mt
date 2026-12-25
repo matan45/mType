@@ -3,9 +3,10 @@
 // an operand was a raw string ("Invalid binary operation"; it used to crash).
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/String.mt";
+import * from "../support/Held.mt";
 
-function cat(Object a): Object {
-    return a + 1;
+function <T> cat(T a): T {
+    return keep<T>(a).as(new Same<T>()).get() + 1;
 }
 
 Object? last = null;

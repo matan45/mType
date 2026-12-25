@@ -2,6 +2,7 @@
 #include "CompilerContext.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/OperatorErrorText.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -39,10 +40,7 @@ namespace vm::compiler::visitors
     {
         if (ctx.typeInference.inferExpressionNullable(operand))
         {
-            throw errors::TypeException(
-                "Cannot apply '" + symbol + "' to a nullable operand. " +
-                    "Add a null check (if (x != null) { ... }) or change the operand's declared type to non-nullable.",
-                operand->getLocation());
+            throw errors::TypeException(types::OperatorErrorText::mayBeNull(symbol), operand->getLocation());
         }
     }
 

@@ -1,4 +1,5 @@
 #include "BoxOperatorPlan.hpp"
+#include "OperandKind.hpp"
 #include "TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
@@ -70,27 +71,12 @@ namespace vm::compiler::types
             }
         }
 
-        bool isOrderingComparison(Op op)
-        {
-            return op == Op::LESS || op == Op::GREATER || op == Op::LESS_EQUALS || op == Op::GREATER_EQUALS;
-        }
-
-        bool isArithmetic(Op op)
-        {
-            return op == Op::PLUS || op == Op::MINUS || op == Op::MULTIPLY || op == Op::DIVIDE || op == Op::MODULO;
-        }
-
         value::ValueType numericOfBox(const std::string& className)
         {
             if (className == "Int") return value::ValueType::INT;
             if (className == "Float") return value::ValueType::FLOAT;
             return value::ValueType::VOID;
         }
-    }
-
-    bool BoxOperatorPlan::isEquality(token::TokenType op)
-    {
-        return op == Op::EQUALS || op == Op::NOT_EQUALS;
     }
 
     std::optional<BoxOperatorPlan> BoxOperatorPlan::of(const TypeInferenceEngine& inference,
@@ -102,7 +88,7 @@ namespace vm::compiler::types
         BoxOperatorPlan plan;
         if (leftType == value::ValueType::OBJECT)
         {
-            plan.boxClass = inference.inferExpressionClassName(left);
+            plan.boxClass = inference.inferOperandClassName(left);
         }
         else
         {
@@ -122,39 +108,21 @@ namespace vm::compiler::types
         }
 
         const std::string rightClass = rightType == value::ValueType::OBJECT
-            ? inference.inferExpressionClassName(right) : boxOfPrimitive(rightType);
+            ? inference.inferOperandClassName(right) : boxOfPrimitive(rightType);
         // Operands of two box classes are not a box call (they are unboxed).
         if (rightClass != plan.boxClass)
         {
             return std::nullopt;
         }
         plan.methodName = methodFor(op, plan.boxClass);
-        // A Bool has no add(), a Float no modulo(): the operator then does what
-        // it does with the primitives.
+        // A Bool has no add(): the operator then does what it does with the
+        // primitives.
         if (plan.methodName.empty() || !inference.hasInstanceMethod(plan.boxClass, plan.methodName, 1))
         {
             return std::nullopt;
         }
         plan.boxRight = rightType != value::ValueType::OBJECT;
         return plan;
-    }
-
-    value::ValueType BoxOperatorPlan::checkedOperand(value::ValueType type, const std::string& className,
-                                                     value::ValueType otherType, const std::string& otherClassName,
-                                                     token::TokenType op)
-    {
-        if (type != value::ValueType::OBJECT || (className != "Bool" && className != "String"))
-        {
-            return type;
-        }
-        const bool otherIsBool = otherType == value::ValueType::BOOL ||
-                                 (otherType == value::ValueType::OBJECT && otherClassName == "Bool");
-        const bool isText = op == Op::PLUS && !(className == "Bool" && otherIsBool);
-        if (!isArithmetic(op) || isText)
-        {
-            return type;
-        }
-        return className == "Bool" ? value::ValueType::BOOL : value::ValueType::STRING;
     }
 
     value::ValueType BoxOperatorPlan::unboxedOperand(value::ValueType type, const std::string& className,
@@ -167,16 +135,20 @@ namespace vm::compiler::types
         }
         const value::ValueType numeric = numericOfBox(className);
         const bool otherIsNumber = otherType == value::ValueType::INT || otherType == value::ValueType::FLOAT;
+        if (OperatorTable::isBitwise(op) && numeric == value::ValueType::INT)
+        {
+            return numeric;
+        }
         const bool otherIsNumericBox =
             otherType == value::ValueType::OBJECT && numericOfBox(otherClassName) != value::ValueType::VOID;
         if (numeric != value::ValueType::VOID &&
-            (isOrderingComparison(op) || (isEquality(op) && otherIsNumber) ||
-             (isArithmetic(op) && (otherIsNumber || otherIsNumericBox))))
+            (OperatorTable::isOrdering(op) || (OperatorTable::isEquality(op) && otherIsNumber) ||
+             (OperatorTable::isArithmetic(op) && (otherIsNumber || otherIsNumericBox))))
         {
             return numeric;
         }
         // MYT-611: `flag == b` and `name == s`, a box against its primitive.
-        if (isEquality(op))
+        if (OperatorTable::isEquality(op))
         {
             if (className == "Bool" && otherType == value::ValueType::BOOL)
             {

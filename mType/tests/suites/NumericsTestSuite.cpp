@@ -266,5 +266,17 @@ namespace tests::testSuite
                         errorPath + "boxMethodResultOnPrimitiveMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "Invalid operation: cannot apply '<' to string and int");
+
+        // === MYT-755: `%` on floats; a constant division by zero is an error ===
+        addOutputVerificationTest("MYT-755 Float Modulo", passPath + "myt755FloatModulo.mt");
+        addMtcRoundTripTest("MYT-755 Float Modulo (.mtc)", passPath + "myt755FloatModulo.mt");
+        addTestFromFile("MYT-755 Float Modulo By Zero", errorPath + "myt755FloatModuloByZero.mt",
+                        TestType::ERROR_EXPECTED, "myt755FloatModuloByZero.mt:1:51: Runtime error: Modulo by zero");
+        addTestFromFile("MYT-755 Constant Division By Zero", errorPath + "myt755ConstantDivisionByZero.mt",
+                        TestType::ERROR_EXPECTED, "Division by zero");
+        addTestFromFile("MYT-755 Constant Modulo By Zero", errorPath + "myt755ConstantModuloByZero.mt",
+                        TestType::ERROR_EXPECTED, "Modulo by zero");
+        addTestFromFile("MYT-755 Constant Float Division By Zero", errorPath + "myt755ConstantFloatDivisionByZero.mt",
+                        TestType::ERROR_EXPECTED, "Division by zero");
     }
 }

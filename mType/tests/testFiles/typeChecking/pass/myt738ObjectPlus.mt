@@ -85,9 +85,9 @@ function contexts(Point p, int i): string {
 interface Source { function get(): int; }
 function source(Source s): string { string text = s + 1; return text + (1.5 + s); }
 
-// What may be a number is still added.
-function sum(Object a, int b): int { return a + b; }
-function <T> total(T a, T b): int { return a + b; }
+// What may be a number is added after a cast (MYT-755).
+function sum(Object a, int b): int { return (Int) a + b; }
+function <T> total(T a, T b): int { return (Int) a + (Int) b; }
 
 for (int round = 1; round < 4; round++) {
     Point p = new Point(round);

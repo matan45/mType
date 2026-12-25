@@ -30,6 +30,7 @@
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "analysis/DuplicateCaseAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
+#include "analysis/OperandAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
 #include "analysis/InterfaceConformance.hpp"
@@ -419,6 +420,10 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 doc->diagnostics.push_back(std::move(d));
             }
             for (auto& d : UnknownFieldAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-756 — operands and case labels of a wrong type.
+            for (auto& d : OperandAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
             // MYT-742 — abstract methods left out, hierarchies too deep.

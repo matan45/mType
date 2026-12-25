@@ -39,10 +39,12 @@ namespace mtype::lsp::analysis
         std::shared_ptr<runtimeTypes::global::FunctionDefinition> function(const std::string& name,
                                                                            const Call& call) const;
 
+        // The type of any expression as an operand or argument.
+        std::optional<value::ParameterType> argumentType(const ast::ASTNode* argument) const;
+
     private:
         // nullopt when the type of one of them is unknown.
         std::optional<std::vector<value::ParameterType>> argumentTypes(const Call& call) const;
-        std::optional<value::ParameterType> argumentType(const ast::ASTNode* argument) const;
 
         const environment::Environment& env_;
         const ReceiverTypeResolver& resolver_;

@@ -1,4 +1,5 @@
 #pragma once
+#include "OperandKind.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../errors/SourceLocation.hpp"
@@ -76,30 +77,18 @@ namespace vm::compiler::types
         // type parameter of 'wrap' and may be any type)"), else "".
         std::string typeParameterNote(const std::string& target, const std::string& source) const;
 
-        // Binary operation validation
-        void validateBinaryOperation(
-            value::ValueType leftType,
-            value::ValueType rightType,
-            token::TokenType op,
-            bool leftIsNull,
-            bool rightIsNull,
-            const ast::SourceLocation& location
-        ) const;
+        // What the operands of an operator are here (MYT-755).
+        OperandKinds operandKinds() const;
 
-        // Binary operation validation with class names (for object comparison checking)
-        void validateBinaryOperation(
-            value::ValueType leftType,
-            const std::string& leftClassName,
-            value::ValueType rightType,
-            const std::string& rightClassName,
-            token::TokenType op,
-            bool leftIsNull,
-            bool rightIsNull,
-            const ast::SourceLocation& location
-        ) const;
+        // Throws unless `left op right` compiles; a null literal has NULL_TYPE.
+        void validateBinaryOperation(value::ValueType leftType, const std::string& leftClassName,
+                                     value::ValueType rightType, const std::string& rightClassName,
+                                     token::TokenType op, const ast::SourceLocation& location) const;
 
         // The operator as written ("+"), for messages.
         static std::string binaryOperatorText(token::TokenType op);
+        // The type of an operand, for messages.
+        static std::string operandText(value::ValueType type, const std::string& className);
 
         // Whether `left == right` compiles for operands of these types (a type
         // that is not known, and null, compare with anything).
@@ -182,19 +171,5 @@ namespace vm::compiler::types
                                                  value::ValueType valueType, const ast::SourceLocation& location) const;
         void validatePrimitiveTypeAssignment(value::ValueType varType, value::ValueType valueType,
                                              const ast::SourceLocation& location) const;
-
-        // Helper methods for validateBinaryOperation
-        bool isArithmeticOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op) const;
-        bool isComparisonOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
-                                       bool leftIsNull, bool rightIsNull) const;
-        bool isComparisonOperationValid(value::ValueType leftType, const std::string& leftClassName,
-                                       value::ValueType rightType, const std::string& rightClassName,
-                                       token::TokenType op, bool leftIsNull, bool rightIsNull) const;
-        bool isLogicalOperationValid(value::ValueType leftType, value::ValueType rightType) const;
-        bool isBitwiseOperationValid(value::ValueType leftType, value::ValueType rightType) const;
-        void throwBinaryOperationError(const std::string& leftText, const std::string& rightText, token::TokenType op,
-                                       const ast::SourceLocation& location) const;
-        void throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
-                                       const ast::SourceLocation& location) const;
     };
 }

@@ -19,7 +19,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-738 Int Plus String Object", errorPath + "myt738IntPlusStringBox.mt",
                         TestType::ERROR_EXPECTED, "cannot assign string to int");
         addTestFromFile("MYT-738 Bool Object Plus Float", errorPath + "myt738BoolBoxPlusFloat.mt",
-                        TestType::ERROR_EXPECTED, "cannot assign string to float");
+                        TestType::ERROR_EXPECTED, "cannot apply '+' to Bool and float");
         addTestFromFile("MYT-738 Compound Plus String Object", errorPath + "myt738CompoundPlusStringBox.mt",
                         TestType::ERROR_EXPECTED, "cannot assign string to float");
         addTestFromFile("MYT-738 String Object Plus Int As An Argument", errorPath + "myt738StringBoxPlusArgument.mt",
@@ -41,11 +41,11 @@ namespace tests::testSuite
                  {"Interface Plus Int", "myt738InterfacePlusInt", "cannot assign string to int"},
                  {"Bounded Type Parameter Plus Int", "myt738BoundedPlusInt", "expected int but got string"},
                  // A Bool or String object has no operator its primitive lacks.
-                 {"Bool Object Plus Bool Object", "myt738BoolBoxPlusBoolBox", "cannot apply '+' to bool and bool"},
-                 {"Bool Plus Bool Object", "myt738BoolPlusBoolBox", "cannot apply '+' to bool and bool"},
-                 {"Compound Plus Bool", "myt738CompoundPlusBoolBox", "cannot apply '+' to bool and bool"},
-                 {"String Object Minus String", "myt738StringBoxMinus", "cannot apply '-' to string and string"},
-                 {"Bool Object Times Int", "myt738BoolBoxTimesInt", "cannot apply '*' to bool and int"}})
+                 {"Bool Object Plus Bool Object", "myt738BoolBoxPlusBoolBox", "cannot apply '+' to Bool and Bool"},
+                 {"Bool Plus Bool Object", "myt738BoolPlusBoolBox", "cannot apply '+' to bool and Bool"},
+                 {"Compound Plus Bool", "myt738CompoundPlusBoolBox", "cannot apply '+' to Bool and bool"},
+                 {"String Object Minus String", "myt738StringBoxMinus", "cannot apply '-' to String and string"},
+                 {"Bool Object Times Int", "myt738BoolBoxTimesInt", "cannot apply '*' to Bool and int"}})
         {
             addTestFromFile("MYT-738 " + name, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }

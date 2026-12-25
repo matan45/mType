@@ -18,6 +18,7 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
 #include "../../../mType/vm/compiler/overload/OverloadResolver.hpp"
+#include "../../../mType/vm/compiler/types/OperandKind.hpp"
 
 #include <algorithm>
 
@@ -112,7 +113,8 @@ namespace mtype::lsp::analysis
             return ParameterType::forLambda(lambda->getParameters().size());
         }
         const auto operand = [this](const ast::ASTNode* node) { return argumentType(node); };
-        if (const auto type = argument ? operationType(*argument, operand) : std::nullopt) return type;
+        const vm::compiler::types::OperandKinds kinds(env_, nullptr);
+        if (const auto type = argument ? operationType(*argument, operand, kinds) : std::nullopt) return type;
         const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(argument)));
         if (const auto* literal = dynamic_cast<const nodes::ArrayLiteralNode*>(argument)) {
             std::vector<ParameterType> elements;

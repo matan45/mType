@@ -28,6 +28,8 @@
 #include "../../../mType/ast/nodes/statements/SwitchNode.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace mtype::lsp::analysis
 {
@@ -52,208 +54,295 @@ namespace mtype::lsp::analysis
             auto* left = dynamic_cast<const ast::nodes::expressions::VariableNode*>(binary->getLeft());
             return left && left->getName() == assignment.getVariableName();
         }
+    }
 
-        class ScopeCollector
+    class ScopeResolver::Collector
+    {
+    public:
+        explicit Collector(std::shared_ptr<environment::Environment> env) : env_(std::move(env)) {}
+
+        const CompletionScope& at(const std::vector<const ast::ASTNode*>& path)
         {
-        public:
-            explicit ScopeCollector(const std::shared_ptr<environment::Environment>& env) : env_(env) {}
-
-            CompletionScope collect(const std::vector<const ast::ASTNode*>& path)
-            {
-                for (std::size_t i = 0; i + 1 < path.size(); ++i) {
-                    enter(path[i], path[i + 1]);
-                }
-                inferUntypedBindings();
-                return std::move(scope_);
+            const std::size_t steps = path.empty() ? 0 : path.size() - 1;
+            std::size_t same = 0;
+            while (same < std::min(steps, steps_.size()) && steps_[same].node == path[same] &&
+                   steps_[same].child == path[same + 1]) {
+                ++same;
             }
-
-        private:
-            void enter(const ast::ASTNode* node, const ast::ASTNode* child)
-            {
-                if (enterContainer(node, child)) return;
-                if (enterDeclarationScope(node, child)) return;
-                enterBoundary(node);
+            // Another child of a node on the last path: go on from the last one.
+            const bool sameNode = same < std::min(steps, steps_.size()) && steps_[same].node == path[same];
+            leaveTo(sameNode ? same + 1 : same);
+            if (sameNode && goOn(steps_[same], path[same + 1])) {
+                ++same;
+            } else {
+                leaveTo(same);
             }
+            for (; same < steps; ++same) enter(path[same], path[same + 1]);
+            return scope_;
+        }
 
-            // Program, Block, Switch, Case / Default: declarations before the child.
-            bool enterContainer(const ast::ASTNode* node, const ast::ASTNode* child)
-            {
-                namespace st = ast::nodes::statements;
-                if (auto* p = dynamic_cast<const st::ProgramNode*>(node)) {
-                    statementsBefore(p->getStatements(), child, /*global=*/true);
-                } else if (auto* b = dynamic_cast<const st::BlockNode*>(node)) {
-                    statementsBefore(b->getStatements(), child, false);
-                } else if (auto* s = dynamic_cast<const st::SwitchNode*>(node)) {
-                    casesBefore(s->getCases(), child);
-                } else if (auto* c = dynamic_cast<const st::CaseNode*>(node)) {
-                    if (c->getValue() != child) statementsBefore(c->getStatements(), child, false);
-                } else if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(node)) {
-                    statementsBefore(d->getStatements(), child, false);
-                } else {
-                    return false;
-                }
-                return true;
-            }
-
-            // For / ForEach / Catch / MatchCase / Lambda: the binding they introduce.
-            bool enterDeclarationScope(const ast::ASTNode* node, const ast::ASTNode* child)
-            {
-                namespace st = ast::nodes::statements;
-                if (auto* f = dynamic_cast<const st::ForNode*>(node)) {
-                    auto* init = dynamic_cast<const AssignmentNode*>(f->getInitialization());
-                    if (init && init != child) declare(*init, BindingKind::LoopVariable, false);
-                } else if (auto* fe = dynamic_cast<const st::ForEachNode*>(node)) {
-                    if (fe->getBody() == child) {
-                        add({fe->getVariableName(), BindingKind::LoopVariable, declaredTypeOf(*fe),
-                             fe->getVariableTypeInfo().isNullable, false, fe, nullptr});
-                    }
-                } else if (auto* c = dynamic_cast<const st::CatchNode*>(node)) {
-                    add({c->getVariableName(), BindingKind::CatchVariable,
-                         unifiedTypeFromTypeName(c->getExceptionType()), false, false, c, nullptr});
-                } else if (auto* m = dynamic_cast<const st::MatchCaseNode*>(node)) {
-                    if (m->getPatternKind() == st::PatternKind::TYPE && m->getBody() == child) {
-                        add({m->getBindingName(), BindingKind::PatternVariable,
-                             unifiedTypeFromTypeName(m->getTypeName()), false, false, m, nullptr});
-                    }
-                } else if (auto* l = dynamic_cast<const ast::nodes::expressions::LambdaNode*>(node)) {
-                    insideLambda_ = true;
-                    for (const auto& param : l->getParameters()) {
-                        add({param.name, BindingKind::LambdaParameter, unifiedTypeOf(param.type.get()),
-                             false, false, l, nullptr});
-                    }
-                } else {
-                    return false;
-                }
-                return true;
-            }
-
-            // Class and callable bodies don't see the locals around them.
-            void enterBoundary(const ast::ASTNode* node)
-            {
-                if (auto* cls = dynamic_cast<const ast::nodes::classes::ClassNode*>(node)) {
-                    dropLocals();
-                    scope_.enclosingClass = cls;
-                } else if (isCallable(node)) {
-                    dropLocals();
-                    insideLambda_ = false;
-                    scope_.enclosingCallable = node;
-                    for (auto& [name, type] : callableParameters(*node)) {
-                        add({name, BindingKind::Parameter, std::move(type), false, false, node, nullptr});
-                    }
-                }
-            }
-
-            // All switch cases share one scope (ControlFlowCompiler::compileSwitch):
-            // inside case k, every statement of cases 0..k-1 is visible. Nothing
-            // when the child is the switch expression itself.
-            void casesBefore(const Statements& cases, const ast::ASTNode* child)
-            {
-                namespace st = ast::nodes::statements;
-                const auto at = std::find_if(cases.begin(), cases.end(),
-                                             [child](const auto& c) { return c.get() == child; });
-                for (auto it = cases.begin(); it != at && at != cases.end(); ++it) {
-                    if (auto* c = dynamic_cast<const st::CaseNode*>(it->get())) {
-                        statementsBefore(c->getStatements(), nullptr, false);
-                    } else if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(it->get())) {
-                        statementsBefore(d->getStatements(), nullptr, false);
-                    }
-                }
-            }
-
-            void statementsBefore(const Statements& statements, const ast::ASTNode* child, bool global)
-            {
-                for (const auto& statement : statements) {
-                    if (statement.get() == child) return;
-                    auto* assignment = dynamic_cast<const AssignmentNode*>(statement.get());
-                    if (!assignment) continue;
-                    if (assignment->getVariableType() != value::ValueType::VOID) {
-                        declare(*assignment, BindingKind::Local, global);
-                    } else if (!global && declaresUntyped(*assignment)) {
-                        add({assignment->getVariableName(), BindingKind::Local, nullptr, false, false,
-                             assignment, assignment->getValue()});
-                    }
-                }
-            }
-
-            void declare(const AssignmentNode& assignment, BindingKind kind, bool global)
-            {
-                add({assignment.getVariableName(), kind, declaredTypeOf(assignment),
-                     assignment.isNullableType(), global, &assignment, nullptr});
-            }
-
-            // StatementCompiler_VarStorage emitVariableReassignment: a new
-            // type-inferred local only in a real function frame (a callable or
-            // a lambda) for a name that is no local, global or field.
-            bool declaresUntyped(const AssignmentNode& assignment) const
-            {
-                const auto& name = assignment.getVariableName();
-                if (!scope_.enclosingCallable && !insideLambda_) return false;
-                if (name.empty() || scope_.find(name) || readsItself(assignment)) return false;
-                return !isFieldOfEnclosingClass(name);
-            }
-
-            bool isFieldOfEnclosingClass(const std::string& name) const
-            {
-                const auto* cls = scope_.enclosingClass;
-                if (!cls) return false;
-                for (const auto& field : cls->getFields()) {
-                    auto* f = dynamic_cast<const ast::nodes::classes::FieldNode*>(field.get());
-                    if (f && f->getName() == name) return true;
-                }
-                if (!env_ || !cls->hasParentClass()) return false;
-                const TypeHierarchy hierarchy(*env_);
-                const auto& parent = cls->getParentClassName();
-                return hierarchy.fieldNamed(parent, name, MemberScope::Instance).has_value()
-                    || hierarchy.fieldNamed(parent, name, MemberScope::Static).has_value();
-            }
-
-            void add(ScopeBinding binding)
-            {
-                if (!binding.name.empty()) scope_.bindings.push_back(std::move(binding));
-            }
-
-            void dropLocals()
-            {
-                auto& bindings = scope_.bindings;
-                bindings.erase(std::remove_if(bindings.begin(), bindings.end(),
-                                              [](const ScopeBinding& b) { return !b.global; }),
-                               bindings.end());
-            }
-
-            // In declaration order, each through only the bindings before it,
-            // as the compiler compiles a right-hand side before its target.
-            void inferUntypedBindings()
-            {
-                auto& bindings = scope_.bindings;
-                for (std::size_t i = 0; i < bindings.size(); ++i) {
-                    if (bindings[i].type || !bindings[i].initializer) continue;
-                    CompletionScope before;
-                    before.bindings.assign(bindings.begin(), bindings.begin() + static_cast<std::ptrdiff_t>(i));
-                    before.enclosingClass = scope_.enclosingClass;
-                    before.enclosingCallable = scope_.enclosingCallable;
-                    bindings[i].type = typeOfInitializer(*bindings[i].initializer, before);
-                }
-            }
-
-            ::types::UnifiedTypePtr typeOfInitializer(const ast::ASTNode& value, const CompletionScope& before) const
-            {
-                if (auto literal = literalTypeOf(&value)) return literal;
-                if (auto* cast = dynamic_cast<const ast::nodes::expressions::CastExpression*>(&value)) {
-                    return unifiedTypeOf(cast->getTargetType());
-                }
-                const ReceiverTypeResolver resolver(env_, nullptr, 0, 0, &before);
-                return resolver.resolve(&value);
-            }
-
-            std::shared_ptr<environment::Environment> env_;
-            CompletionScope scope_;
-            bool insideLambda_ = false;
+    private:
+        // One node of the path, with what to put back when the path leaves it.
+        struct Step
+        {
+            const ast::ASTNode* node = nullptr;
+            const ast::ASTNode* child = nullptr;
+            std::size_t statementsRead = 0;   // of a list of statements
+            std::size_t bindingsKept = 0;     // the scope before the node, but for `hidden`
+            std::vector<ScopeBinding> hidden; // locals around a class or callable
+            const ast::nodes::classes::ClassNode* enclosingClass = nullptr;
+            const ast::ASTNode* enclosingCallable = nullptr;
+            bool insideLambda = false;
         };
+
+        void enter(const ast::ASTNode* node, const ast::ASTNode* child)
+        {
+            Step step;
+            step.node = node;
+            step.child = child;
+            step.bindingsKept = scope_.bindings.size();
+            step.enclosingClass = scope_.enclosingClass;
+            step.enclosingCallable = scope_.enclosingCallable;
+            step.insideLambda = insideLambda_;
+            steps_.push_back(std::move(step));
+            declareFor(node, child);
+        }
+
+        void leaveTo(std::size_t count)
+        {
+            while (steps_.size() > count) {
+                Step& step = steps_.back();
+                auto& bindings = scope_.bindings;
+                bindings.erase(bindings.begin() + static_cast<std::ptrdiff_t>(step.bindingsKept), bindings.end());
+                std::move(step.hidden.begin(), step.hidden.end(), std::back_inserter(bindings));
+                scope_.enclosingClass = step.enclosingClass;
+                scope_.enclosingCallable = step.enclosingCallable;
+                insideLambda_ = step.insideLambda;
+                steps_.pop_back();
+            }
+        }
+
+        // Declares what stands between the statement the step was at and
+        // `child`; false when `child` is no later statement of the same list.
+        bool goOn(Step& step, const ast::ASTNode* child)
+        {
+            const Statements* statements = statementsOf(step.node, child);
+            if (!statements || !contains(*statements, child, step.statementsRead)) return false;
+            step.child = child;
+            step.statementsRead = statementsBefore(*statements, child, isProgram(step.node), step.statementsRead);
+            return true;
+        }
+
+        void declareFor(const ast::ASTNode* node, const ast::ASTNode* child)
+        {
+            if (enterContainer(node, child)) return;
+            if (enterDeclarationScope(node, child)) return;
+            enterBoundary(node);
+        }
+
+        static bool isProgram(const ast::ASTNode* node)
+        {
+            return dynamic_cast<const ast::nodes::statements::ProgramNode*>(node) != nullptr;
+        }
+
+        static bool contains(const Statements& statements, const ast::ASTNode* child, std::size_t from)
+        {
+            return std::any_of(statements.begin() + static_cast<std::ptrdiff_t>(from), statements.end(),
+                               [child](const auto& statement) { return statement.get() == child; });
+        }
+
+        // The list `child` is a statement of, or null.
+        static const Statements* statementsOf(const ast::ASTNode* node, const ast::ASTNode* child)
+        {
+            namespace st = ast::nodes::statements;
+            if (auto* p = dynamic_cast<const st::ProgramNode*>(node)) return &p->getStatements();
+            if (auto* b = dynamic_cast<const st::BlockNode*>(node)) return &b->getStatements();
+            if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(node)) return &d->getStatements();
+            auto* c = dynamic_cast<const st::CaseNode*>(node);
+            return c && c->getValue() != child ? &c->getStatements() : nullptr;
+        }
+
+        // Program, Block, Switch, Case / Default: declarations before the child.
+        bool enterContainer(const ast::ASTNode* node, const ast::ASTNode* child)
+        {
+            namespace st = ast::nodes::statements;
+            if (const Statements* statements = statementsOf(node, child)) {
+                steps_.back().statementsRead = statementsBefore(*statements, child, isProgram(node), 0);
+            } else if (auto* s = dynamic_cast<const st::SwitchNode*>(node)) {
+                casesBefore(s->getCases(), child);
+            } else {
+                return dynamic_cast<const st::CaseNode*>(node) != nullptr;
+            }
+            return true;
+        }
+
+        // For / ForEach / Catch / MatchCase / Lambda: the binding they introduce.
+        bool enterDeclarationScope(const ast::ASTNode* node, const ast::ASTNode* child)
+        {
+            namespace st = ast::nodes::statements;
+            if (auto* f = dynamic_cast<const st::ForNode*>(node)) {
+                auto* init = dynamic_cast<const AssignmentNode*>(f->getInitialization());
+                if (init && init != child) declare(*init, BindingKind::LoopVariable, false);
+            } else if (auto* fe = dynamic_cast<const st::ForEachNode*>(node)) {
+                if (fe->getBody() == child) {
+                    add({fe->getVariableName(), BindingKind::LoopVariable, declaredTypeOf(*fe),
+                         fe->getVariableTypeInfo().isNullable, false, fe, nullptr});
+                }
+            } else if (auto* c = dynamic_cast<const st::CatchNode*>(node)) {
+                add({c->getVariableName(), BindingKind::CatchVariable,
+                     unifiedTypeFromTypeName(c->getExceptionType()), false, false, c, nullptr});
+            } else if (auto* m = dynamic_cast<const st::MatchCaseNode*>(node)) {
+                if (m->getPatternKind() == st::PatternKind::TYPE && m->getBody() == child) {
+                    add({m->getBindingName(), BindingKind::PatternVariable,
+                         unifiedTypeFromTypeName(m->getTypeName()), false, false, m, nullptr});
+                }
+            } else if (auto* l = dynamic_cast<const ast::nodes::expressions::LambdaNode*>(node)) {
+                insideLambda_ = true;
+                for (const auto& param : l->getParameters()) {
+                    add({param.name, BindingKind::LambdaParameter, unifiedTypeOf(param.type.get()),
+                         false, false, l, nullptr});
+                }
+            } else {
+                return false;
+            }
+            return true;
+        }
+
+        // Class and callable bodies don't see the locals around them.
+        void enterBoundary(const ast::ASTNode* node)
+        {
+            if (auto* cls = dynamic_cast<const ast::nodes::classes::ClassNode*>(node)) {
+                hideLocals();
+                scope_.enclosingClass = cls;
+            } else if (isCallable(node)) {
+                hideLocals();
+                insideLambda_ = false;
+                scope_.enclosingCallable = node;
+                for (auto& [name, type] : callableParameters(*node)) {
+                    add({name, BindingKind::Parameter, std::move(type), false, false, node, nullptr});
+                }
+            }
+        }
+
+        // All switch cases share one scope (ControlFlowCompiler::compileSwitch):
+        // inside case k, every statement of cases 0..k-1 is visible. Nothing
+        // when the child is the switch expression itself.
+        void casesBefore(const Statements& cases, const ast::ASTNode* child)
+        {
+            namespace st = ast::nodes::statements;
+            const auto at = std::find_if(cases.begin(), cases.end(),
+                                         [child](const auto& c) { return c.get() == child; });
+            for (auto it = cases.begin(); it != at && at != cases.end(); ++it) {
+                if (auto* c = dynamic_cast<const st::CaseNode*>(it->get())) {
+                    statementsBefore(c->getStatements(), nullptr, false, 0);
+                } else if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(it->get())) {
+                    statementsBefore(d->getStatements(), nullptr, false, 0);
+                }
+            }
+        }
+
+        // Declares the statements from `from` up to `child` and returns where
+        // that is, or their number.
+        std::size_t statementsBefore(const Statements& statements, const ast::ASTNode* child, bool global,
+                                     std::size_t from)
+        {
+            for (; from < statements.size() && statements[from].get() != child; ++from) {
+                auto* assignment = dynamic_cast<const AssignmentNode*>(statements[from].get());
+                if (!assignment) continue;
+                if (assignment->getVariableType() != value::ValueType::VOID) {
+                    declare(*assignment, BindingKind::Local, global);
+                } else if (!global && declaresUntyped(*assignment)) {
+                    // Through only the bindings before it, as the compiler
+                    // compiles a right-hand side before its target.
+                    add({assignment->getVariableName(), BindingKind::Local,
+                         typeOfInitializer(assignment->getValue()), false, false, assignment,
+                         assignment->getValue()});
+                }
+            }
+            return from;
+        }
+
+        void declare(const AssignmentNode& assignment, BindingKind kind, bool global)
+        {
+            add({assignment.getVariableName(), kind, declaredTypeOf(assignment),
+                 assignment.isNullableType(), global, &assignment, nullptr});
+        }
+
+        // StatementCompiler_VarStorage emitVariableReassignment: a new
+        // type-inferred local only in a real function frame (a callable or
+        // a lambda) for a name that is no local, global or field.
+        bool declaresUntyped(const AssignmentNode& assignment) const
+        {
+            const auto& name = assignment.getVariableName();
+            if (!scope_.enclosingCallable && !insideLambda_) return false;
+            if (name.empty() || scope_.find(name) || readsItself(assignment)) return false;
+            return !isFieldOfEnclosingClass(name);
+        }
+
+        bool isFieldOfEnclosingClass(const std::string& name) const
+        {
+            const auto* cls = scope_.enclosingClass;
+            if (!cls) return false;
+            for (const auto& field : cls->getFields()) {
+                auto* f = dynamic_cast<const ast::nodes::classes::FieldNode*>(field.get());
+                if (f && f->getName() == name) return true;
+            }
+            if (!env_ || !cls->hasParentClass()) return false;
+            const TypeHierarchy hierarchy(*env_);
+            const auto& parent = cls->getParentClassName();
+            return hierarchy.fieldNamed(parent, name, MemberScope::Instance).has_value()
+                || hierarchy.fieldNamed(parent, name, MemberScope::Static).has_value();
+        }
+
+        void add(ScopeBinding binding)
+        {
+            if (!binding.name.empty()) scope_.bindings.push_back(std::move(binding));
+        }
+
+        // Until the path leaves the node. The globals are the program's, so
+        // they come before every local.
+        void hideLocals()
+        {
+            auto& bindings = scope_.bindings;
+            const auto locals = std::find_if(bindings.begin(), bindings.end(),
+                                             [](const ScopeBinding& b) { return !b.global; });
+            Step& step = steps_.back();
+            step.bindingsKept = static_cast<std::size_t>(locals - bindings.begin());
+            step.hidden.assign(std::make_move_iterator(locals), std::make_move_iterator(bindings.end()));
+            bindings.erase(locals, bindings.end());
+        }
+
+        ::types::UnifiedTypePtr typeOfInitializer(const ast::ASTNode* value) const
+        {
+            if (auto literal = literalTypeOf(value)) return literal;
+            if (auto* cast = dynamic_cast<const ast::nodes::expressions::CastExpression*>(value)) {
+                return unifiedTypeOf(cast->getTargetType());
+            }
+            const ReceiverTypeResolver resolver(env_, nullptr, 0, 0, &scope_);
+            return resolver.resolve(value);
+        }
+
+        std::shared_ptr<environment::Environment> env_;
+        CompletionScope scope_;
+        std::vector<Step> steps_;  // of the last path
+        bool insideLambda_ = false;
+    };
+
+    ScopeResolver::ScopeResolver(std::shared_ptr<environment::Environment> env)
+        : collector_(std::make_unique<Collector>(std::move(env)))
+    {
+    }
+
+    ScopeResolver::~ScopeResolver() = default;
+
+    const CompletionScope& ScopeResolver::at(const std::vector<const ast::ASTNode*>& path)
+    {
+        return collector_->at(path);
     }
 
     CompletionScope resolveScope(const std::vector<const ast::ASTNode*>& path,
                                  const std::shared_ptr<environment::Environment>& env)
     {
-        return ScopeCollector(env).collect(path);
+        return ScopeResolver(env).at(path);
     }
 }

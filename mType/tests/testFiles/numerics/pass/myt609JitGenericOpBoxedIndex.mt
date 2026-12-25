@@ -4,25 +4,26 @@
 // array access, which reads it directly. It was not, so the JIT read a stale
 // index (23000 instead of 15000 for `a - b`).
 import * from "../../lib/primitives/Int.mt";
+import * from "../support/Held.mt";
 
-function sub(int[] arr, Object a, Object b): int {
-    return arr[a - b];
+function sub(int[] arr, Int a, Int b): int {
+    return arr[keep<Int>(a).as(new Same<Int>()).get() - keep<Int>(b).as(new Same<Int>()).get()];
 }
 
-function div(int[] arr, Object a, Object b): int {
-    return arr[a / b];
+function div(int[] arr, Int a, Int b): int {
+    return arr[keep<Int>(a).as(new Same<Int>()).get() / keep<Int>(b).as(new Same<Int>()).get()];
 }
 
-function mod(int[] arr, Object a, Object b): int {
-    return arr[a % b];
+function mod(int[] arr, Int a, Int b): int {
+    return arr[keep<Int>(a).as(new Same<Int>()).get() % keep<Int>(b).as(new Same<Int>()).get()];
 }
 
-function add(int[] arr, Object a, Object b): int {
-    return arr[a + b];
+function add(int[] arr, Int a, Int b): int {
+    return arr[keep<Int>(a).as(new Same<Int>()).get() + keep<Int>(b).as(new Same<Int>()).get()];
 }
 
-function castBack(int[] arr, Object a, Object b): int {
-    return arr[(int) (a - b)];
+function castBack(int[] arr, Int a, Int b): int {
+    return arr[(int) (keep<Int>(a).as(new Same<Int>()).get() - keep<Int>(b).as(new Same<Int>()).get())];
 }
 
 int[] arr = new int[10];

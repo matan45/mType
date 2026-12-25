@@ -13,6 +13,7 @@ namespace ast::nodes::statements {
     class AssignmentNode;
     class ForEachNode;
 }
+namespace vm::compiler::types { class TypeValidator; }
 
 namespace mtype::lsp::analysis
 {
@@ -44,6 +45,11 @@ namespace mtype::lsp::analysis
     std::optional<std::vector<std::string>> typeParameterBounds(const std::string& name,
                                                                 const ast::ASTNode* callable,
                                                                 const ast::nodes::classes::ClassNode* cls);
+
+    // Tells `validator` the type parameters of `callable` and `cls`, which it
+    // borrows.
+    void useTypeParameters(vm::compiler::types::TypeValidator& validator, const ast::ASTNode* callable,
+                           const ast::nodes::classes::ClassNode* cls);
 
     // int / float / string / bool for an integer, float, string or bool
     // literal; null for anything else.

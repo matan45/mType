@@ -59,15 +59,15 @@ namespace tests::testSuite
                             passPath + "myt743RaisedErrorTrace_pass.mt");
 
         addTestFromFile("MYT-743 Operator Error Names Its Place", errorPath + "myt743OperatorErrorPlace.mt",
-                        TestType::ERROR_EXPECTED, "myt743OperatorErrorPlace.mt:3:14: Runtime error: GE requires numeric operands");
+                        TestType::ERROR_EXPECTED, "myt743OperatorErrorPlace.mt:3:14: Runtime error: Modulo by zero");
         addTestFromFile("MYT-743 Uncaught Exception Of A Subclass Keeps Its Message",
                         errorPath + "myt743UncaughtSubclassMessage.mt", TestType::ERROR_EXPECTED,
                         "StockException: only 3 left");
 
         addInterpreterCallbackTest("MYT-743 Report Of An Operator Error", "", [](services::ScriptInterpreter& interp) {
             requireReport(reportOf(interp, errorPath + "myt743OperatorErrorPlace.mt"), "MT-E5005",
-                          "GE requires numeric operands", 3,
-                          {"compare/string,string (" + errorPath + "myt743OperatorErrorPlace.mt:6:24)", "__script_main__ ("});
+                          "Modulo by zero", 3,
+                          {"rest/float,float (" + errorPath + "myt743OperatorErrorPlace.mt:6:21)", "__script_main__ ("});
         });
         addInterpreterCallbackTest("MYT-743 Report Of An Uncaught Exception", "", [](services::ScriptInterpreter& interp) {
             requireReport(reportOf(interp, errorPath + "myt743UncaughtSubclassMessage.mt"), "MT-E5003",

@@ -104,11 +104,6 @@ namespace vm::compiler
             return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
                    context.globalRegistry.exists(name);
         });
-        typeInference.setTypeParameterBounds(
-            [this](const std::string& name) -> std::optional<std::vector<std::string>> {
-                if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
-                return visitors::typeParamBoundsInScope(context, name);
-            });
         // MYT-600, MYT-752: a type parameter in scope (class, method, function),
         // whatever its spelling, is a type of its own.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {

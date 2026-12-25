@@ -37,6 +37,11 @@ namespace vm::compiler::visitors
             return isFloat ? emission::ArithmeticSpecialization::FLOAT : emission::ArithmeticSpecialization::NONE;
         }
 
+        value::ValueType typeOrNull(ast::ASTNode* operand, value::ValueType type)
+        {
+            return dynamic_cast<ast::NullNode*>(operand) ? value::ValueType::NULL_TYPE : type;
+        }
+
         bool isEmptyText(ast::ASTNode* node)
         {
             const auto* text = dynamic_cast<ast::StringNode*>(node);
@@ -66,7 +71,7 @@ namespace vm::compiler::visitors
         auto op = node->getOperator();
 
         auto leftType = ctx.typeInference.inferExpressionType(node->getLeft());
-        auto leftClassName = ctx.typeInference.inferExpressionClassName(node->getLeft());
+        auto leftClassName = ctx.typeInference.inferOperandClassName(node->getLeft());
 
         // Handle short-circuit logical operators before normal right-side
         // inference so null guards on the left narrow nullable receivers on
@@ -77,7 +82,7 @@ namespace vm::compiler::visitors
         }
 
         auto rightType = ctx.typeInference.inferExpressionType(node->getRight());
-        auto rightClassName = ctx.typeInference.inferExpressionClassName(node->getRight());
+        auto rightClassName = ctx.typeInference.inferOperandClassName(node->getRight());
 
         // Operator overloading FIRST for Box types (Int/Float/Bool/String):
         // transforms operators into method calls (e.g. a + b → a.add(b)).
@@ -100,24 +105,17 @@ namespace vm::compiler::visitors
     {
         const auto op = node->getOperator();
         // MYT-609: an operand unboxed from a box counts as the primitive it
-        // becomes. MYT-611: the operation is validated on those types, so
-        // `boxedInt < i` is accepted like `boxedInt < 6` (which the overload
-        // path above takes); it used to be rejected as "object and int".
-        // MYT-612: and an Int/Float box in arithmetic facing a number, so
-        // `intVar + boxedInt` is an int add (types::BoxOperatorPlan, which
+        // becomes, in a comparison and (MYT-612) in arithmetic facing a number,
+        // so `intVar + boxedInt` is an int add (types::BoxOperatorPlan, which
         // type inference shares).
         const value::ValueType leftOperand =
             types::BoxOperatorPlan::unboxedOperand(leftType, leftClassName, rightType, rightClassName, op);
         const value::ValueType rightOperand =
             types::BoxOperatorPlan::unboxedOperand(rightType, rightClassName, leftType, leftClassName, op);
 
-        // Validate binary operation (only for non-overloaded operators)
-        bool leftIsNull = dynamic_cast<ast::NullNode*>(node->getLeft()) != nullptr;
-        bool rightIsNull = dynamic_cast<ast::NullNode*>(node->getRight()) != nullptr;
         ctx.typeValidator.validateBinaryOperation(
-            leftOperand, leftOperand == leftType ? leftClassName : std::string(),
-            rightOperand, rightOperand == rightType ? rightClassName : std::string(),
-            op, leftIsNull, rightIsNull, node->getLocation());
+            typeOrNull(node->getLeft(), leftType), leftClassName,
+            typeOrNull(node->getRight(), rightType), rightClassName, op, node->getLocation());
 
         compileLeftOperand(node->getLeft());
         convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
@@ -125,7 +123,7 @@ namespace vm::compiler::visitors
         convertBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
         // A null box stays null in `==` and `!=`: no typed opcode there.
-        const bool mayBeNull = types::BoxOperatorPlan::isEquality(op) &&
+        const bool mayBeNull = types::OperatorTable::isEquality(op) &&
                                (leftOperand != leftType || rightOperand != rightType);
         const auto spec = mayBeNull ? emission::ArithmeticSpecialization::NONE
                                     : specializationOf(op, leftOperand, rightOperand);
@@ -158,10 +156,9 @@ namespace vm::compiler::visitors
                 ctx.typeInference.inferExpressionClassName(node->getRight());
         }
 
-        bool leftIsNull = dynamic_cast<ast::NullNode*>(node->getLeft()) != nullptr;
-        bool rightIsNull = dynamic_cast<ast::NullNode*>(node->getRight()) != nullptr;
-        ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName,
-                                                  op, leftIsNull, rightIsNull, node->getLocation());
+        ctx.typeValidator.validateBinaryOperation(typeOrNull(node->getLeft(), leftType), leftClassName,
+                                                  typeOrNull(node->getRight(), rightType), rightClassName,
+                                                  op, node->getLocation());
 
         const std::string symbol = op == token::TokenType::AND ? "&&" : "||";
         compileLeftOperand(node->getLeft());

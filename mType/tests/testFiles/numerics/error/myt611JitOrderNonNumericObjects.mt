@@ -2,13 +2,14 @@
 // with the interpreter's error. `less` is compiled after 300 calls with Int
 // boxes (which compare by value) and then called with two plain objects.
 import * from "../../lib/primitives/Int.mt";
+import * from "../support/Held.mt";
 
 class Node {
     public constructor() {}
 }
 
-function less(Object a, Object b): bool {
-    return a < b;
+function <T> less(T a, T b): bool {
+    return keep<T>(a).as(new Same<T>()).get() < keep<T>(b).as(new Same<T>()).get();
 }
 
 int lows = 0;

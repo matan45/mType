@@ -434,7 +434,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-743 Error In An Async Body Keeps Its Place",
                         errorPath + "myt743AsyncErrorPlace.mt",
                         TestType::ERROR_EXPECTED,
-                        "myt743AsyncErrorPlace.mt:6:23: Runtime error: GE requires numeric operands");
+                        "myt743AsyncErrorPlace.mt:6:24: Runtime error: Modulo by zero");
 
         // === MYT-738: awaits in try, catch and finally blocks ===
         addOutputVerificationTest("MYT-738 Await In Try, Catch And Finally",

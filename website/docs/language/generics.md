@@ -104,6 +104,14 @@ function <T extends Animal> talk(T one): string {
 }
 ```
 
+Operators follow the bound as well: a `T extends Int` counts as an `Int`, while a plain `T` may or may not be a number. Generic code that adds or compares sizes needs such a bound, a cast, or a function that does it:
+
+```mtype
+function <T> next(T one): int { return one + 1; }            // error: cannot apply '+' to T and int
+function <T extends Int> next(T one): int { return one + 1; } // fine
+function <T> show(T one): string { return "" + one; }         // fine: the result is a text
+```
+
 Several bounds are written by repeating the type parameter, one bound after the other. It stays one type parameter, so a use takes one type argument, which must satisfy every bound:
 
 ```mtype

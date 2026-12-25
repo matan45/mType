@@ -15,6 +15,7 @@
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
+#include "../../../mType/vm/compiler/types/TypeValidator.hpp"
 
 namespace mtype::lsp::analysis
 {
@@ -104,6 +105,18 @@ namespace mtype::lsp::analysis
         }
         if (cls) return boundsIn(cls->getGenericParameters(), name);
         return std::nullopt;
+    }
+
+    void useTypeParameters(vm::compiler::types::TypeValidator& validator, const ast::ASTNode* callable,
+                           const ast::nodes::classes::ClassNode* cls)
+    {
+        const auto boundsOf = [callable, cls](const std::string& name) {
+            return typeParameterBounds(name, callable, cls);
+        };
+        validator.setTypeParameterOracle([boundsOf](const std::string& name) { return boundsOf(name).has_value(); });
+        validator.setTypeParameterBounds([boundsOf](const std::string& name) {
+            return boundsOf(name).value_or(std::vector<std::string>{});
+        });
     }
 
     ::types::UnifiedTypePtr literalTypeOf(const ast::ASTNode* node)

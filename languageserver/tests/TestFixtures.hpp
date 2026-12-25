@@ -33,8 +33,9 @@ inline std::string errorsOf(const std::string& source, const std::string& uri = 
     return text;
 }
 
-inline void requireErrors(const std::string& source, const std::string& expected) {
-    const std::string errors = errorsOf(source);
+inline void requireErrors(const std::string& source, const std::string& expected,
+                          const std::string& uri = "file:///errors.mt") {
+    const std::string errors = errorsOf(source, uri);
     require(errors == expected, "expected:\n" + expected + "got:\n" + errors);
 }
 

@@ -80,6 +80,11 @@ namespace vm::compiler::visitors
             {
                 BoxUnboxing::emitGetValue(ctx, node->getOperand());
             }
+            // `+x` is x, checked and unboxed.
+            if (op == token::TokenType::PLUS)
+            {
+                return std::monostate{};
+            }
         }
 
         bytecode::OpCode opcode = ctx.emitter.getUnaryOpCode(op);

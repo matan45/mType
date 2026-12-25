@@ -74,7 +74,43 @@ print(count != 2);      // true
 print(count == null);   // true
 ```
 
+Two boxes of different classes are never equal: `new Int(2) == new Float(2.0)` is `false`, although `2 == 2.0` is `true`. Compare the values: `a.getValue() == b.getValue()`.
+
 The arithmetic operators and `<`, `<=`, `>`, `>=` need a value: `count + 1` or `count < 2` on an `Int?` is a compile error until a null check comes first (`if (count != null) { ... }`).
+
+## Operators
+
+What an operator takes follows from the types of its operands. Anything else is a compile error. A box counts as the value it holds, and a `T extends Int` as an `Int`.
+
+| Operator | Operands | Result |
+|---|---|---|
+| `+` | two numbers (`int`, `float`, `Int`, `Float`) | the sum: an integer when both are, otherwise a floating-point number |
+| `+` | a text (`string`, `String`) and anything | the two joined as a text |
+| `+` | an object that is never a number, such as one of your own class, and a number, a `bool` or another object | the two joined as a text |
+| `-` `*` `/` `%` | two numbers | as for the sum |
+| `+x` `-x` | a number | a number of the same kind |
+| `<` `<=` `>` `>=` | two numbers | `bool` |
+| `==` `!=` | two numbers, two bools, two texts, or two objects of which one can be an instance of the other's type; `null` and anything | `bool` |
+| `&` `\|` `^` `<<` `>>` `~x` | integers (`int`, `Int`) | `int` |
+| `&&` `\|\|` `!x` | bools (`bool`, `Bool`) | `bool` |
+
+`true < false`, `"a" < "b"`, `true + 1` and `new Int(1) == new String("1")` are errors, for instance. For the order of two strings see `compareTo` of `String`.
+
+An `Object`, a type parameter without a bound, or an interface that `Int` implements (`Comparable<Int>`) may or may not hold a number. Cast it before you count with it or compare its size. Beside a text, or an object that is never a number, no cast is needed, since the result is a text whatever it holds:
+
+```mtype
+import * from "lib/primitives/Int.mt";
+
+Object o = new Int(2);
+int next = (Int) o + 1;       // 3; `o + 1` is a compile error
+string shown = "" + o + 1;    // "21"
+```
+
+`/` on two integers cuts off the fraction (`7 / 2` is `3`, `-7 / 2` is `-3`). `%` is the remainder and has the sign of the left operand: `-7 % 3` is `-1`, `7.5 % 2` is `1.5`. Dividing by zero throws "Division by zero" or "Modulo by zero", also with floating-point numbers.
+
+An operand that may be `null` needs a null check first. The exceptions are `==` and `!=`, and `+` beside a `string`, where a null reads `null`: `"n = " + n`. A `String?` as the left operand of a string literal, or beside another `String`, still needs the check: with `String? s`, `"a" + s` works and `s + "b"` is a compile error.
+
+The compiler does not know every type, for example that of a lambda parameter passed to some generic methods. An operator on such a value is checked by the same rules when it runs.
 
 ## `Box<T>`
 
@@ -98,7 +134,7 @@ Useful when a closure or a generic API needs a value that can be replaced.
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
 | `int` → `Int` | Implicit where an `Int` is wanted: a variable, field, array element, argument or result. Or `new Int(n)`. |
 | `Int` → `int` | Implicit where an `int` is wanted. Or `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or an object that is no number (a `String`, a `Bool`, an object of your own class), whatever the other side is. `bool + bool` is a compile error, also with `Bool` objects. A value that may be `null` needs a null check first, except beside a `string` (`"n = " + n`). |
+| anything → `string` | string interpolation `$"{value}"` or `+` beside a `string`, as in `"" + value`. See [Operators](#operators). |
 
 The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
 

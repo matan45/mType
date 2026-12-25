@@ -5,26 +5,21 @@
 #include "DeclaredTypes.hpp"
 #include "ReceiverTypeResolver.hpp"
 #include "ScopeResolver.hpp"
+#include "TypeCertainty.hpp"
 #include "TypeHierarchy.hpp"
 #include "TypeNames.hpp"
 #include "../DocumentManager.hpp"
 
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/MemberAccessNode.hpp"
-#include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../mType/ast/nodes/classes/NewNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMemberAssignmentNode.hpp"
-#include "../../../mType/ast/nodes/expressions/CastExpression.hpp"
-#include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
-#include "../../../mType/ast/nodes/expressions/StringNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../../../mType/diagnostics/ExceptionConverter.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
-#include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/errors/FieldNotFoundException.hpp"
 #include "../../../mType/errors/TypeException.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
@@ -43,7 +38,6 @@ namespace {
 
 using ast::nodes::classes::ClassNode;
 using ast::nodes::classes::MemberAccessNode;
-using ast::nodes::classes::MethodCallNode;
 using ast::nodes::expressions::VariableNode;
 using vm::compiler::validation::UnknownFieldText;
 
@@ -57,7 +51,7 @@ struct FieldUse {
 class FieldUseWalker {
 public:
     explicit FieldUseWalker(const Document& doc)
-        : doc_(doc), hierarchy_(*doc.environment) {}
+        : doc_(doc), hierarchy_(*doc.environment), scopes_(doc.environment) {}
 
     std::vector<diagnostics::Diagnostic> run() {
         for (const auto& root : doc_.ast) visit(root.get());
@@ -68,6 +62,7 @@ private:
     const Document& doc_;
     const analysis::TypeHierarchy hierarchy_;
     std::vector<const ast::ASTNode*> path_;  // root -> the node being visited
+    analysis::ScopeResolver scopes_;
     std::set<std::tuple<int, int, std::string>> reported_;
     std::vector<diagnostics::Diagnostic> out_;
 
@@ -123,9 +118,9 @@ private:
     }
 
     void checkReceiver(const FieldUse& use, const errors::SourceLocation& location) {
-        const auto scope = analysis::resolveScope(path_, doc_.environment);
+        const auto& scope = scopes_.at(path_);
         const ReceiverTypeResolver resolver(doc_.environment, &doc_.ast, 0, 0, &scope);
-        if (!isCertain(use.receiver, resolver, scope)) return;
+        if (!analysis::TypeCertainty(hierarchy_, resolver, scope).isCertain(use.receiver)) return;
         auto declared = resolver.resolve(use.receiver);
         if (!declared) declared = analysis::literalTypeOf(use.receiver);  // "abc".length
         if (!declared) return;
@@ -212,38 +207,6 @@ private:
             {"int", "Int"}, {"float", "Float"}, {"string", "String"}, {"bool", "Bool"}};
         const auto box = boxes.find(type);
         return box == boxes.end() ? type : box->second;
-    }
-
-    bool isCertain(const ast::ASTNode* node, const ReceiverTypeResolver& resolver,
-                   const analysis::CompletionScope& scope) const {
-        if (auto* variable = dynamic_cast<const VariableNode*>(node)) {
-            const auto* binding = scope.find(variable->getName());
-            return !binding || !binding->initializer || isCertain(binding->initializer, resolver, scope);
-        }
-        if (auto* access = dynamic_cast<const MemberAccessNode*>(node)) {
-            return access->getIsStaticAccess() || isCertain(access->getObject(), resolver, scope);
-        }
-        if (auto* element = dynamic_cast<const ast::nodes::expressions::IndexAccessNode*>(node)) {
-            return isCertain(element->getCollection(), resolver, scope);
-        }
-        if (auto* call = dynamic_cast<const MethodCallNode*>(node)) {
-            return !call->getIsStaticCall() && isCertain(call->getObject(), resolver, scope)
-                && meansOneMethod(resolver.resolveTypeName(call->getObject(), call->getMethodName()),
-                                  call->getMethodName());
-        }
-        return dynamic_cast<const ast::nodes::classes::NewNode*>(node)
-            || dynamic_cast<const ast::nodes::classes::SuperMemberAccessNode*>(node)
-            || dynamic_cast<const ast::nodes::expressions::CastExpression*>(node)
-            || dynamic_cast<const ast::nodes::expressions::StringNode*>(node);
-    }
-
-    // The resolver picks an overload by its number of arguments alone when it
-    // does not know their types, and does not infer the type arguments of a
-    // generic method.
-    bool meansOneMethod(const std::string& type, const std::string& method) const {
-        const auto hits = hierarchy_.methodsNamed(type, method, analysis::MemberScope::Instance);
-        return hits.size() == 1 && hits.front().method
-            && hits.front().method->getGenericTypeParameters().empty();
     }
 };
 

@@ -123,8 +123,12 @@ std::optional<Value> ConstantEvaluator::evaluateFloatArithmetic(
             auto result = SafeArithmetic::safeDivide(left, right);
             return result.has_value() ? std::optional<Value>(*result) : std::nullopt;
         }
+        case TokenType::MODULO: {
+            auto result = SafeArithmetic::safeModulo(left, right);
+            return result.has_value() ? std::optional<Value>(*result) : std::nullopt;
+        }
         default:
-            return std::nullopt; // Modulo not supported for floats
+            return std::nullopt;
     }
 }
 
@@ -206,11 +210,7 @@ std::optional<Value> ConstantEvaluator::compareStrings(
     switch (op) {
         case TokenType::EQUALS: return left == right;
         case TokenType::NOT_EQUALS: return left != right;
-        case TokenType::LESS: return left < right; // Lexicographic
-        case TokenType::LESS_EQUALS: return left <= right;
-        case TokenType::GREATER: return left > right;
-        case TokenType::GREATER_EQUALS: return left >= right;
-        default: return std::nullopt;
+        default: return std::nullopt; // No <, >, <=, >= for strings
     }
 }
 
