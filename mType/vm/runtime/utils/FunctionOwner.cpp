@@ -2,11 +2,23 @@
 
 namespace vm::runtime::utils
 {
+    namespace
+    {
+        // MYT-754: a native the compiler knew has an entry without code. Callers
+        // ask the native registry first, so here that native is gone.
+        const bytecode::BytecodeProgram::FunctionMetadata* scriptFunction(const bytecode::BytecodeProgram& program,
+                                                                          const std::string& name)
+        {
+            const auto* found = program.getFunction(name);
+            return found && !found->isNative ? found : nullptr;
+        }
+    }
+
     FunctionOwner findFunctionOwner(const std::string& name,
                                     const bytecode::BytecodeProgram* caller, size_t callerIndex,
                                     const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms)
     {
-        if (const auto* own = caller->getFunction(name))
+        if (const auto* own = scriptFunction(*caller, name))
         {
             return {caller, callerIndex, own};
         }
@@ -16,7 +28,7 @@ namespace vm::runtime::utils
         for (size_t n = 0; n < loadedPrograms.size(); ++n)
         {
             const size_t i = (first + n) % loadedPrograms.size();
-            if (const auto* found = loadedPrograms[i]->getFunction(name))
+            if (const auto* found = scriptFunction(*loadedPrograms[i], name))
             {
                 return {loadedPrograms[i], i, found};
             }

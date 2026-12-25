@@ -68,7 +68,7 @@ The runtime exposes two natives:
 | Function | Purpose |
 |---|---|
 | `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws on architecture mismatch, missing entry point, or ABI version mismatch. |
-| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. |
+| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. A later call of one of them fails with `Function not found`. |
 
 ### Plugin author quick start
 

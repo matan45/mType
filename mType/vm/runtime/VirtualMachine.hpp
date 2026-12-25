@@ -440,6 +440,9 @@ namespace vm::runtime
         const std::vector<const bytecode::BytecodeProgram*>& getLoadedPrograms() const {
             return loadedPrograms;
         }
+        // Every program of this VM once. getLoadedPrograms() lacks the main
+        // one while a script runs without setProgram and without libraries.
+        std::vector<const bytecode::BytecodeProgram*> getPrograms() const;
 
         // MYT-197: resolve the BytecodeProgram that owns a given frame's
         // FunctionNameHandle. Use when formatting a frame that may not be

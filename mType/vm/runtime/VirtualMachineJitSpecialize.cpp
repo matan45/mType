@@ -344,12 +344,10 @@ namespace vm::runtime
         // entries in caller programs' CachedInstructionState maps; those
         // tables live per-BytecodeProgram, not in the global ICTable, so we
         // must visit them all to avoid jumping into freed native code on the
-        // next warm dispatch. The list is empty while the main program is
-        // the only one.
-        if (program) program->clearCachedJitFnPtrFor(removedPtr);
-        for (const auto* prog : getLoadedPrograms())
+        // next warm dispatch.
+        for (const auto* prog : getPrograms())
         {
-            if (prog) prog->clearCachedJitFnPtrFor(removedPtr);
+            prog->clearCachedJitFnPtrFor(removedPtr);
         }
     }
 
