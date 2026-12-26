@@ -30,10 +30,16 @@ The server finds the reflection library for [`getClass()` without an import](../
 Find references, rename and the callers of the call hierarchy look at every `.mt` file below the opened folder, except in hidden folders and in `bin`, `obj`, `build` and `node_modules`. A file need not be open. When it is, the text in the editor counts, not the one on disk. The answer does not depend on what you opened or searched before, and it is complete also while the server still indexes the workspace after its start.
 
 - **A call belongs to the class of its receiver.** `list.add(1)` is a reference to `ArrayList.add`, and to the method of a parent or an interface that it overrides or implements, when `list` is an `ArrayList`. Where the server does not know the type of the receiver, the call counts for every class that has a method of that name.
-- **Type names** count in declarations, type annotations, `extends`, `implements`, type arguments, `new` and `Class::member`, but not in comments and texts.
-- **Local variables and parameters** are found by their scope: another variable of the same name in another function or block does not count. A variable of the top-level code is also found in the files that import it. While a file does not parse, its variables are searched for by name.
+- **Type names** count in declarations, type annotations, `extends`, `implements`, type arguments, `new` and `Class::member`, but not in comments and texts. With `import { Foo as Bar }` the uses of `Bar` count for `Foo`.
+- **Two programs in one folder** can each have a class, function or variable of the same name. A name means the one that the file declares or imports, or the one of a program that brings both files together with its imports.
+- **Local variables and parameters** are found by their scope: another variable of the same name in another function or block does not count. A variable of the top-level code is also found in the other files of its programs. While a file does not parse, its variables are searched for by name.
 - **A field** belongs to the class that declares it, and is found in every file by the type of the receiver, like a call.
-- **Rename** changes all of these files that use the name, or refuses with a message. It refuses names of the standard library, and names that it cannot tell apart, such as a method that two unrelated classes declare. A constructor parameter that fills a field by its name (`constructor(int k) {}` sets `this.k`) is renamed with the field.
+- **Rename** changes every place that means the name, in all of these files, or refuses with a message. It leaves other things of the same name alone: a variable, a member of another class, the `length` of an array, a function of the language.
+  - It refuses when it cannot tell what a place means, and names the file and the line: a call on an object whose type it does not know, when several classes have such a method, or a file with a syntax error that uses the name.
+  - It refuses names that others rely on: those of the standard library and of annotations, the methods that every object has (`toString`, `equals`, `hashCode`, ...), and the methods that the engine calls on a `@Script` class (`onStart`, `onUpdate`, `onDestroy`, ...).
+  - A constructor parameter that fills a field by its name (`constructor(int k) {}` sets `this.k`) is renamed with the field, and so are the calls of the methods that `@Getter` and `@Setter` generate from it.
+  - The `Bar` of `import { Foo as Bar }` is a name of its file: a rename of `Bar` changes that file only, one of `Foo` leaves `Bar` alone.
+  - It does not check whether the new name is already in use, and does not change names in texts, such as `getMethod("run", 0)`.
 
 ## Projects
 
