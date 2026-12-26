@@ -2,7 +2,6 @@
 #include "../../../value/PromiseValue.hpp"
 #include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/ValueObject.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../jit/OSRManager.hpp"
@@ -49,16 +48,10 @@ namespace vm::runtime
             CallFrame frame = std::move(context.callStack.back());
 
             // MYT-197: resolve the frame's interned handle to a string only
-            // when the gated profiler / debugger hook actually fires. Both
-            // gates short-circuit when disabled, keeping the hot path free
-            // of std::string materialisation.
+            // when the gated profiler hook actually fires, keeping the hot
+            // path free of std::string materialisation.
             if (vm::profiler::ProfilerHookHelper::isProfilingEnabled()) {
                 vm::profiler::ProfilerHookHelper::onFunctionExit(vm->frameName(frame));
-            }
-
-            // Notify debugger of function exit BEFORE popping the call stack
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                debugger::DebugHookHelper::exitFunctionHook(vm->frameName(frame));
             }
 
             // MYT-208: release stack-promoted allocations BEFORE pop. Normal

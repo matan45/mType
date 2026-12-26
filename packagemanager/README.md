@@ -31,7 +31,9 @@ mtpm --help | --version
 
 All commands accept an optional trailing `.mtproj` path; otherwise the nearest `.mtproj` in the current directory is used.
 
-Version specs accept exact versions (`1.2.3`), caret (`^1.2.0` ≡ `>=1.2.0 <2.0.0`), tilde (`~1.2.0` ≡ `>=1.2.0 <1.3.0`), and explicit ranges (`>=1.0.0 <2.0.0`). Pre-release suffixes (`1.0.0-alpha`) are not supported.
+Version specs accept exact versions (`1.2.3`, `=1.2.3`), short ones (`1.2`, `1.x`), caret (`^1.2.0` ≡ `>=1.2.0 <2.0.0`), tilde (`~1.2.0` ≡ `>=1.2.0 <1.3.0`), comparisons that must all hold (`>=1.0.0 <2.0.0`, also with a comma), alternatives (`^1.0.0 || ^2.0.0`), and `*` or `latest` for any version. `mType` reads them with the same code. Pre-release suffixes (`1.0.0-alpha`) are not supported.
+
+`mtpm add` of a package that the project lists already changes its entry. A command that fails leaves the `.mtproj` as it was.
 
 The default registry lives at `~/.mtype/registry/`. Override with the `MTYPE_REGISTRY` environment variable.
 
@@ -108,7 +110,9 @@ packagemanager/
 ├── mtpm.sln / mtpm.vcxproj   # generated
 └── src/
     ├── Main.cpp              # CLI dispatch
-    ├── SemVer.{hpp,cpp}      # version parsing and range matching
+    ├── SemVer.{hpp,cpp}      # version parsing
+    ├── SemVerRange.*         # ranges of versions, for mType too
+    ├── PackageEntries.*      # <Package> entries in the text of a .mtproj
     ├── PackageManifest.*     # mtpkg.json read/write
     ├── Lockfile.*            # mtproj.lock read/write
     ├── PackageRegistry.*     # local registry + git-source registration

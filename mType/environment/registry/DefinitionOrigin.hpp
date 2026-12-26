@@ -15,8 +15,9 @@ namespace runtimeTypes::klass
      *
      * `sourceFile` is the file that declares it: the class name's location
      * when compiled from source; for a .mtc or .mtcLib, the debug location of
-     * its first code (no format records a class's file, MYT-58); empty when
-     * unknown. Paths use '/' separators.
+     * a class's first code (no format records its file, MYT-58), and what the
+     * metadata of an interface says; empty when unknown. Paths use '/'
+     * separators.
      *
      * `shape` is the declaration's vm::bytecode::DeclarationShape (MYT-718),
      * by which TypeDeclarationClash knows a second declaration of the name; 0

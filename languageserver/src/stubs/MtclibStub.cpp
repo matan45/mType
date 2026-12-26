@@ -6,6 +6,9 @@
 
 namespace project::mtclib
 {
+    // Of the loader that EnvironmentBuilder makes; it is never asked for a file.
+    MtcPathResolver::MtcPathResolver() = default;
+
     void LibraryNatives::registerAll(std::shared_ptr<environment::Environment> env,
                                      std::shared_ptr<TransitiveDependencyLoader> loader) {
         // No-op for LSP

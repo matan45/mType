@@ -12,7 +12,7 @@ Full flag list of the `mType` executable, grouped by purpose. `mType --help` pri
 | Flag | Description |
 |---|---|
 | `mType <script.mt>` | Run a script file, with the [packages](projects.md#running-with-packages) of the `.mtproj` above it. A compiled `.mtc` file runs the same way. |
-| `--debug <script.mt>` | Run with the debugger (breakpoints, stepping). |
+| `--debug <script.mt>` | Run with the debugger (breakpoints, stepping). The program ends with its script, with exit code 1 after an error. |
 | `--gc-stats <script.mt>` | Run and print GC statistics after execution. |
 | `--jit-stats <script.mt>` | Run and print JIT statistics after execution. |
 | `--no-jit <script.mt>` | Disable JIT compilation (JIT is on by default). |

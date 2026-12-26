@@ -9,6 +9,7 @@
 #include "../../vm/runtime/RuntimeFlags.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/ParityRun.hpp"
 
 // MYT-743: a stack trace has the same lines and places whether the code was
@@ -107,6 +108,8 @@ namespace tests::testSuite
         addInterpreterCallbackTest("MYT-743 Traces In Compiled Code: a call of itself in return is a loop", "",
                                    [](services::ScriptInterpreter&) { requireOneLinePerLoop(tracePath + "selfTailCall.mt"); });
         addInterpreterCallbackTest("MYT-743 Same Traces In Compiled Code: a program and its library", "",
-                                   [](services::ScriptInterpreter&) { requireSameLibraryTraces(tracePath + "library/"); });
+                                   [](services::ScriptInterpreter&) {
+                                       requireSameLibraryTraces(TempTestFiles::copyOf("error/trace/library"));
+                                   });
     }
 }

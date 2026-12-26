@@ -16,6 +16,6 @@ namespace services
     LoadedOrigins::DefinitionOrigin LoadedOrigins::ofInterface(const std::string& library,
                                                                const BytecodeProgram::InterfaceMetadata& metadata)
     {
-        return DefinitionOrigin{library, LoadedSourceFiles::ofInterface(metadata), DeclarationShape::of(metadata)};
+        return DefinitionOrigin{library, metadata.sourceFile, DeclarationShape::of(metadata)};
     }
 }

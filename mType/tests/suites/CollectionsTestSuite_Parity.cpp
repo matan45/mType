@@ -1,6 +1,7 @@
 #include "CollectionsTestSuite.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include <cstdio>
 #include <filesystem>
@@ -77,7 +78,7 @@ namespace tests::testSuite
         // consumer's libs/ (both removed by `cleanup`). Returns the copy.
         fs::path installParityLib(const fs::path& consumerRoot, RemoveOnExit& cleanup)
         {
-            return installLibrary(kParity + "lib/ParityLib.mtproj", consumerRoot, cleanup);
+            return installLibrary(TempTestFiles::copyOf("parity") + "lib/ParityLib.mtproj", consumerRoot, cleanup);
         }
 
         void requireSameOutput(const std::string& consumerName, const fs::path& consumerRoot, const std::string& output)
@@ -98,7 +99,7 @@ namespace tests::testSuite
                                          const std::string& consumerName)
         {
             RemoveOnExit cleanup;
-            const fs::path consumerRoot = kParity + consumerDir;
+            const fs::path consumerRoot = TempTestFiles::copyOf("parity") + consumerDir;
             const fs::path library = installParityLib(consumerRoot, cleanup);
             value::Value args = std::make_shared<value::NativeArray>(0, value::ValueType::STRING);
             const std::string output = runConsumerInProcess(
@@ -112,7 +113,7 @@ namespace tests::testSuite
         void runLibraryConsumer(const std::string& consumerDir, const std::string& consumerName)
         {
             RemoveOnExit cleanup;
-            const fs::path consumerRoot = kParity + consumerDir;
+            const fs::path consumerRoot = TempTestFiles::copyOf("parity") + consumerDir;
             installParityLib(consumerRoot, cleanup);
             requireSameOutput(consumerName, consumerRoot,
                               runConsumerExe((consumerRoot / (consumerName + ".mtproj")).string(), cleanup));

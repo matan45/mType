@@ -29,6 +29,10 @@ namespace project
     public:
         DependencyGraphBuilder();
 
+        // Follow the imports that leave the project too, as the compile of a
+        // single file does. Otherwise one is an error.
+        void followAllImports() { staysInProject = false; }
+
         // Build graph for a single project
         DependencyGraph build(const ProjectConfig& config);
 
@@ -42,6 +46,8 @@ namespace project
         DependencyGraph build(const WorkspaceConfig& config);
 
     private:
+        bool staysInProject = true;
+
         // Walk an AST subtree collecting ImportNode children
         void collectImportNodes(
             ast::ASTNode* node,

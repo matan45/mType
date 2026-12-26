@@ -76,6 +76,9 @@ namespace environment::registry
     {
         const auto registry = environment.getInterfaceRegistry();
         const auto registered = registry ? registry->findInterface(name) : nullptr;
+        // An interface has no code that could differ: the same shape is the
+        // same declaration, in whatever file it is.
+        if (registered && registered->getOrigin().shape == candidate.shape) return std::nullopt;
         return registered ? compare("interface", name, registered->getOrigin(), candidate) : std::nullopt;
     }
 }

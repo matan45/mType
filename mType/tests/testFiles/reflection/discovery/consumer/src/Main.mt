@@ -33,7 +33,7 @@ class App {
         Class circle = Class::forName("Circle");
         print("Circle: same Library=" + (circle.getLibrary() == library) + " file=" +
               circle.getSourceFile().endsWith("Shapes.mt"));
-        print("Measured file: [" + Class::forName("Measured").getSourceFile() + "]");
+        print("Measured: file=" + Class::forName("Measured").getSourceFile().endsWith("Shapes.mt"));
     }
 
     public static function main(string[] args): void {

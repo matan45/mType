@@ -265,15 +265,9 @@ namespace runMain::commands
         // Run in debug mode if --debug / --debug-port flag present
         if (flags.debugMode)
         {
-            if (flags.debugPort > 0)
-            {
-                runInDebugModePort(flags.filename, execMode, flags.debugPort);
-            }
-            else
-            {
-                runInDebugMode(flags.filename, execMode);
-            }
-            return 0;
+            return flags.debugPort > 0
+                ? runInDebugModePort(flags.filename, execMode, flags.debugPort)
+                : runInDebugMode(flags.filename, execMode);
         }
 
         GcRuntimeGuard guard;

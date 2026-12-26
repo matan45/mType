@@ -240,10 +240,9 @@ class Class {
     }
 
     // MYT-556: the file that declares the class or interface ('/'
-    // separators): where it was compiled from, or for a .mtc or .mtcLib where
-    // the debug locations of its code say. "" when unknown (an interface
-    // without annotations from a .mtc, an array, a primitive, a type
-    // parameter). A string, not string?: primitives are not nullable.
+    // separators): where it was compiled from, also in a .mtc or .mtcLib. ""
+    // when unknown (an array, a primitive, a type parameter). A string, not
+    // string?: primitives are not nullable.
     public function getSourceFile(): string {
         return __reflect_getClassSourceFile(this);
     }

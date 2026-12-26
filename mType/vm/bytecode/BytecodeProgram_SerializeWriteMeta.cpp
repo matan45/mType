@@ -230,6 +230,7 @@ namespace vm::bytecode
         // v19 (MYT-545): annotations and generic-parameter bounds.
         writeAnnotationList(out, meta.annotations);
         BytecodeIOHelper::writeStringVectorList(out, meta.genericParameterBounds);
+        BytecodeIOHelper::writeString(out, meta.sourceFile);  // v23 (MYT-757)
     }
 
     void BytecodeProgram::writeInterfaces(std::ostream& out) const {

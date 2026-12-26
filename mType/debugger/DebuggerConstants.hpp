@@ -7,6 +7,9 @@ namespace debugger
 {
     namespace constants
     {
+        /// @brief The frame of the script's own code, as the debugger shows it
+        constexpr const char* SCRIPT_FRAME = "<main>";
+
         /// @brief Initial value for reference IDs in variable inspectors
         /// Start at 1000 to avoid confusion with scope handles and other low-numbered IDs
         constexpr int64_t INITIAL_REFERENCE_ID = 1000;

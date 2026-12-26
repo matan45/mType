@@ -11,7 +11,6 @@ namespace gc
     CycleDetector::CycleDetector(GCTracker& tracker, SuspectBuffer& suspects)
         : tracker(tracker)
         , suspects(suspects)
-        , timeLimit(std::chrono::milliseconds(config::MAX_CYCLE_DETECTION_TIME_MS))
     {
     }
 
@@ -25,59 +24,34 @@ namespace gc
         externalRoots = roots;
     }
 
-    CollectionResult CycleDetector::collectCycles(std::chrono::milliseconds maxTime)
+    CollectionResult CycleDetector::collectCycles(std::optional<std::chrono::milliseconds> markingTime)
     {
         CollectionResult result;
-        startTime = std::chrono::steady_clock::now();
-        timeLimit = maxTime;
+        const auto startTime = std::chrono::steady_clock::now();
 
         resetState();
-
-        // Extract suspects before processing
-        auto suspectList = suspects.extractSuspects();
-
-        // Phase 1: Mark potential cycle roots
-        auto unprocessed = markRoots(suspectList);
-
-        if (shouldAbort())
-        {
-            // Re-insert unprocessed suspects so they aren't lost
-            for (void* obj : unprocessed)
-            {
-                suspects.addSuspect(obj);
-            }
-            result.completed = false;
-            result.duration = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - startTime);
-            return result;
-        }
-
-        // Phase 2: Scan from roots
+        const auto postponed = markRoots(suspects.extractSuspects(), markingTime);
         scanRoots();
-
-        if (shouldAbort())
-        {
-            result.completed = false;
-            result.duration = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - startTime);
-            return result;
-        }
-
-        // Phase 3: Collect garbage
         collectRoots();
 
         result.objectsScanned = visited.size();
         result.objectsCollected = toFree.size();
         result.cyclesFound = toFree.empty() ? 0 : 1;  // Simplified: count as 1 if any cycles found
-        result.completed = true;
+        result.completed = postponed.empty();
         result.duration = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - startTime);
 
-        // Break reference cycles by clearing all fields in collected objects
-        // IMPORTANT: We must keep all objects alive while clearing to avoid
-        // destroying objects while still iterating. We do this by first collecting
-        // shared_ptrs to all objects, then clearing fields.
+        breakCollectedCycles();
+        keepSuspects(postponed);
+        return result;
+    }
 
+    // Break reference cycles by clearing all fields in collected objects
+    // IMPORTANT: We must keep all objects alive while clearing to avoid
+    // destroying objects while still iterating. We do this by first collecting
+    // shared_ptrs to all objects, then clearing fields.
+    void CycleDetector::breakCollectedCycles()
+    {
         // First, get shared_ptrs to keep all objects alive during clearing
         // Use a vector of pairs to track which objects we successfully locked
         std::vector<std::pair<void*, std::shared_ptr<void>>> liveRefs;
@@ -120,41 +94,47 @@ namespace gc
                 tracker.unregisterObject(obj);
             }
         }
-
-        return result;
     }
 
-    std::vector<void*> CycleDetector::markRoots(const std::vector<void*>& suspectList)
+    void CycleDetector::keepSuspects(const std::vector<void*>& postponed)
     {
-        std::vector<void*> unprocessed;
-        size_t i = 0;
-
-        for (; i < suspectList.size(); ++i)
+        for (void* obj : postponed)
         {
-            if (shouldAbort())
-            {
-                // Collect remaining unprocessed suspects
-                for (size_t j = i; j < suspectList.size(); ++j)
-                {
-                    unprocessed.push_back(suspectList[j]);
-                }
-                return unprocessed;
-            }
-
-            void* obj = suspectList[i];
+            // Without a header it was collected with the others.
             GCObjectHeader* header = tracker.getHeader(obj);
             if (!header) continue;
 
+            header->color = config::ObjectColor::PURPLE;
+            header->buffered = suspects.addSuspect(obj);
+        }
+    }
+
+    std::vector<void*> CycleDetector::markRoots(const std::vector<void*>& suspectList,
+                                                std::optional<std::chrono::milliseconds> markingTime)
+    {
+        const auto startTime = std::chrono::steady_clock::now();
+        const auto isTimeUp = [&]() {
+            return markingTime && std::chrono::steady_clock::now() - startTime >= *markingTime;
+        };
+
+        std::vector<void*> postponed;
+        for (void* obj : suspectList)
+        {
+            GCObjectHeader* header = tracker.getHeader(obj);
+            if (!header) continue;
+
+            header->buffered = false;
             // Only process purple (potential cycle root) objects
-            if (header->color == config::ObjectColor::PURPLE)
+            if (header->color != config::ObjectColor::PURPLE) continue;
+
+            // One is taken in any case, so that every collection gets on.
+            if (!postponed.empty() || (!roots.empty() && isTimeUp()))
             {
-                markGray(obj);
-                roots.push_back(obj);
+                postponed.push_back(obj);
+                continue;
             }
-            else
-            {
-                header->buffered = false;
-            }
+            markGray(obj);
+            roots.push_back(obj);
         }
 
         // Mark external roots as black (definitely reachable)
@@ -167,14 +147,13 @@ namespace gc
             }
         }
 
-        return unprocessed;
+        return postponed;
     }
 
     void CycleDetector::scanRoots()
     {
         for (void* root : roots)
         {
-            if (shouldAbort()) return;
             scan(root);
         }
     }
@@ -183,13 +162,6 @@ namespace gc
     {
         for (void* root : roots)
         {
-            if (shouldAbort()) return;
-
-            GCObjectHeader* header = tracker.getHeader(root);
-            if (!header) continue;
-
-            header->buffered = false;
-
             collectWhite(root);
         }
     }
@@ -201,7 +173,7 @@ namespace gc
         std::stack<void*> workStack;
         workStack.push(object);
 
-        while (!workStack.empty() && workStack.size() < config::MAX_TRAVERSAL_DEPTH)
+        while (!workStack.empty())
         {
             void* current = workStack.top();
             workStack.pop();
@@ -243,7 +215,7 @@ namespace gc
         std::stack<void*> workStack;
         workStack.push(object);
 
-        while (!workStack.empty() && workStack.size() < config::MAX_TRAVERSAL_DEPTH)
+        while (!workStack.empty())
         {
             void* current = workStack.top();
             workStack.pop();
@@ -281,7 +253,7 @@ namespace gc
         std::stack<void*> workStack;
         workStack.push(object);
 
-        while (!workStack.empty() && workStack.size() < config::MAX_TRAVERSAL_DEPTH)
+        while (!workStack.empty())
         {
             void* current = workStack.top();
             workStack.pop();
@@ -324,7 +296,7 @@ namespace gc
         std::stack<void*> workStack;
         workStack.push(object);
 
-        while (!workStack.empty() && workStack.size() < config::MAX_TRAVERSAL_DEPTH)
+        while (!workStack.empty())
         {
             void* current = workStack.top();
             workStack.pop();
@@ -382,12 +354,6 @@ namespace gc
                 referenceVisitor(object, callback);
             }
         }
-    }
-
-    bool CycleDetector::shouldAbort() const
-    {
-        auto elapsed = std::chrono::steady_clock::now() - startTime;
-        return elapsed >= timeLimit;
     }
 
     void CycleDetector::resetState()

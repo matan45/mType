@@ -3,8 +3,6 @@
 #include "executors/ExceptionExecutor.hpp"
 #include "executors/LambdaExecutor.hpp"
 #include "executors/TypeExecutor.hpp"
-#include "../../debugger/DebugContext.hpp"
-#include "../../debugger/DebugHookHelper.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
@@ -79,20 +77,9 @@ namespace vm::runtime
 
         // Debug
         case OpCode::BREAKPOINT:
-            if (debuggingEnabled && debugger::DebugHookHelper::isDebuggingEnabled())
+            if (isDebugActive())
             {
-                auto sourceLoc = program->getSourceLocation(instructionPointer);
-                if (sourceLoc)
-                {
-                    errors::SourceLocation location(sourceLoc->filename,
-                                                    static_cast<int>(sourceLoc->line),
-                                                    static_cast<int>(sourceLoc->column));
-
-                    if (debugger::DebugHookHelper::shouldPause(location))
-                    {
-                        debugger::DebugHookHelper::waitForResume();
-                    }
-                }
+                debugPauseIfNeeded();
             }
             break;
         case OpCode::LINE:

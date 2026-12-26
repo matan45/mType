@@ -8,11 +8,14 @@ namespace tests::testFramework
 {
     // Files in a temporary folder given to an mType process of its own: for
     // what only the command line shows, and for errors that would end the
-    // test's process.
+    // test's process. The user's libraries are not seen: the home folder of the
+    // process is HOME, below the temporary folder.
     class CommandLineProject
     {
     public:
         using Files = std::map<std::string, std::string>;
+        inline static const std::string HOME = "home";
+        inline static const std::string REGISTRY = HOME + "/.mtype/registry";
 
         CommandLineProject(const std::string& name, const Files& files);
 
@@ -21,6 +24,12 @@ namespace tests::testFramework
         // not known.
         std::string mType(const std::string& options, const std::string& file,
                           const std::string& optionsAfter = "") const;
+
+        // Runs `mType --debug <file>` for a debugger that sends `commands` and
+        // then keeps the program's input open, or closes it. Gives what the
+        // program printed, stderr included, and "ended with <0 or 1>".
+        enum class Input { Open, Closed };
+        std::string debug(const std::string& file, const std::string& commands, Input after = Input::Open) const;
 
         // Starts the commands in this folder of the project, not in the test's.
         void startIn(const std::string& subfolder);
@@ -35,6 +44,7 @@ namespace tests::testFramework
 
     private:
         std::string run(const std::string& command) const;
+        std::string textOf(const std::string& file) const;
 
         std::filesystem::path folder;
         std::string start;  // goes before a command

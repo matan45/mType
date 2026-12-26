@@ -54,6 +54,11 @@ namespace vm::runtime::utils
                                           size_t currentIP,
                                           std::optional<size_t> unwindFloor = std::nullopt);
 
+        // MYT-757: whether a catch block of a running call will take `e`, in
+        // the end: a finally block only passes it on, and so does a native
+        // call. In an async function it becomes the rejection of its promise.
+        bool isCaught(const errors::UserException& e, size_t currentIP) const;
+
     private:
         const bytecode::BytecodeProgram*& program;  // Reference to executionCtx->program for cross-library support
         std::shared_ptr<StackManager> stackManager;
@@ -69,13 +74,15 @@ namespace vm::runtime::utils
          * Returns function/lambda/global exception table based on call stack
          */
         const bytecode::ExceptionTable* getExceptionTable() const;
+        static const bytecode::ExceptionTable* tableOf(const bytecode::BytecodeProgram& program,
+                                                       const CallFrame& frame);
 
         void unwindCallFrames(size_t targetIP, std::optional<size_t> unwindFloor);
         void cleanupStack(size_t targetFrameBase);
         // Drops what the interrupted expressions of the top frame left on the
         // operand stack, above its locals.
         void dropOperands();
-        bool isAsyncFrame(const CallFrame& frame) const;
+        static bool isAsyncFrame(const bytecode::BytecodeProgram& program, const CallFrame& frame);
 
         // Pops the top frame while searching for a handler; returns its
         // return address (the call site to search in the caller's table).

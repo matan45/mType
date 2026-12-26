@@ -8,9 +8,7 @@
 #include "../../../value/NativeStoreCall.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/NativeArray.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
@@ -65,23 +63,6 @@ namespace vm::runtime
 
         const std::string& frameNameStr = context.program->getFrameName(frameName);
         vm::profiler::ProfilerHookHelper::onFunctionEntry(frameNameStr);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            // The call site is in the caller's program.
-            auto sourceLoc = callerProgram->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);
-            } else {
-                auto lambdaStartLoc = context.program->getSourceLocation(lambdaStart);
-                if (lambdaStartLoc) {
-                    errors::SourceLocation errorsLoc(lambdaStartLoc->filename, lambdaStartLoc->line, lambdaStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errors::SourceLocation());
-                }
-            }
-        }
 
         // Create a SharedStackFrame for this lambda invocation to support nested closures.
         // Link it to the parent frame so nested lambdas can access parent variables.

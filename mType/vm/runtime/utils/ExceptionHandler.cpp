@@ -124,11 +124,16 @@ namespace vm::runtime::utils
             // Global scope
             return &program->getGlobalExceptionTable();
         }
+        return tableOf(*program, callStack.back());
+    }
 
-        // Get function name from current call frame.
+    const bytecode::ExceptionTable* ExceptionHandler::tableOf(const bytecode::BytecodeProgram& program,
+                                                              const CallFrame& frame)
+    {
+        // Get function name from the call frame.
         // MYT-197: try O(1) handle-keyed metadata first.
-        bytecode::FunctionNameHandle functionNameHandle = callStack.back().functionName;
-        const auto* funcMetadata = program->getFunctionMeta(functionNameHandle);
+        bytecode::FunctionNameHandle functionNameHandle = frame.functionName;
+        const auto* funcMetadata = program.getFunctionMeta(functionNameHandle);
         if (funcMetadata && funcMetadata->exceptionTable.size() > 0)
         {
             return &funcMetadata->exceptionTable;
@@ -140,8 +145,8 @@ namespace vm::runtime::utils
         // — resolving the handle here is fine.
         if (!funcMetadata || funcMetadata->exceptionTable.size() == 0)
         {
-            const std::string& functionName = program->getFrameName(functionNameHandle);
-            for (const auto& [fname, fmeta] : program->getFunctions())
+            const std::string& functionName = program.getFrameName(functionNameHandle);
+            for (const auto& [fname, fmeta] : program.getFunctions())
             {
                 if (fname.rfind(functionName, 0) == 0 && fname.size() > functionName.size()
                     && (fname[functionName.size()] == '/' || fname[functionName.size()] == '$')
@@ -159,11 +164,11 @@ namespace vm::runtime::utils
         }
 
         // Lambda without metadata - check if originatingLambda has a function name
-        if (callStack.back().originatingLambda)
+        if (frame.originatingLambda)
         {
             bytecode::FunctionNameHandle lambdaFuncHandle =
-                callStack.back().originatingLambda->functionName;
-            const auto* lambdaMetadata = program->getFunctionMeta(lambdaFuncHandle);
+                frame.originatingLambda->functionName;
+            const auto* lambdaMetadata = program.getFunctionMeta(lambdaFuncHandle);
             if (lambdaMetadata)
             {
                 return &lambdaMetadata->exceptionTable;
@@ -171,14 +176,35 @@ namespace vm::runtime::utils
         }
 
         // Fallback to global table
-        return &program->getGlobalExceptionTable();
+        return &program.getGlobalExceptionTable();
     }
 
-    bool ExceptionHandler::isAsyncFrame(const CallFrame& frame) const
+    bool ExceptionHandler::isAsyncFrame(const bytecode::BytecodeProgram& program, const CallFrame& frame)
     {
         // MYT-197: O(1) handle-keyed metadata lookup.
-        const auto* fm = program->getFunctionMeta(frame.functionName);
+        const auto* fm = program.getFunctionMeta(frame.functionName);
         return fm && fm->isAsync;
+    }
+
+    bool ExceptionHandler::isCaught(const errors::UserException& e, size_t currentIP) const
+    {
+        const auto takes = [&e](const bytecode::ExceptionTable& table, size_t ip) {
+            return table.hasCatch(ip, e.getExceptionTypeName(), e.getExceptionValue());
+        };
+        if (callStack.empty())
+        {
+            return takes(program->getGlobalExceptionTable(), currentIP);
+        }
+        size_t ip = currentIP;
+        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        {
+            const bool isLoaded = loadedPrograms && frame->programIndex < loadedPrograms->size();
+            const auto& owner = isLoaded ? *(*loadedPrograms)[frame->programIndex] : *program;
+            if (takes(*tableOf(owner, *frame), ip)) return true;
+            if (isAsyncFrame(owner, *frame)) return false;
+            ip = frame->returnAddress;
+        }
+        return false;
     }
 
     size_t ExceptionHandler::popFrameForSearch()
@@ -272,7 +298,7 @@ namespace vm::runtime::utils
             // Leave the frame on the call stack so VirtualMachineLoop's
             // async-rejection path can turn the uncaught exception into a
             // rejection of the function's Promise.
-            if (isAsyncFrame(callStack.back()))
+            if (isAsyncFrame(*program, callStack.back()))
             {
                 return result;  // handled=false, frame intact
             }

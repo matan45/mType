@@ -40,8 +40,9 @@ namespace project
         const std::vector<std::string>& additionalRoots,
         services::ParsedFiles& parsedFiles)
     {
-        const auto graph = DependencyGraphBuilder().build(config, workspaceAliases, additionalRoots);
-        const auto roots = graph.roots();
+        DependencyGraphBuilder builder;
+        builder.followAllImports();  // what may be imported was decided by the compile
+        const auto roots = builder.build(config, workspaceAliases, additionalRoots).roots();
         const std::unordered_set<std::string> entries(roots.begin(), roots.end());
 
         std::vector<std::string> others;

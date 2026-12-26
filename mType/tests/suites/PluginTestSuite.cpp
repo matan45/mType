@@ -28,6 +28,7 @@
 #include "../../project/mtclib/MtcLibSerializer.hpp"
 #include "../../reflection/core/ProgramCatalog.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -1465,7 +1466,7 @@ namespace tests::testSuite
                 const auto root = tests::testFramework::TestTempDir::path() / "mtype_myt663_plugin";
                 cleanup.paths.push_back(root);
                 const auto path = installLibrary(
-                    "mType/tests/testFiles/reflection/discovery/shapes/DiscoveryShapes.mtproj", root, cleanup);
+                    TempTestFiles::copyOf("reflection/discovery") + "shapes/DiscoveryShapes.mtproj", root, cleanup);
                 std::ifstream in(path, std::ios::binary);
                 const auto library = ::project::mtclib::MtcLibSerializer::deserialize(in);
                 in.close();

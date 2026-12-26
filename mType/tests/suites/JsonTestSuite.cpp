@@ -19,7 +19,7 @@ namespace tests::testSuite
             constexpr int64_t CALLS = 200;
             const size_t before = gc::GC::getStats()->objectsCollected.load();
             api.callFunction(function, { value::Value(CALLS) });
-            gc::GC::forceCollect();
+            if (!gc::GC::forceCollect()) throw std::runtime_error("the collection did not run");
             const size_t collected = gc::GC::getStats()->objectsCollected.load() - before;
             // The last call's object may still be held by a register or slot.
             const size_t wanted = perCall * (static_cast<size_t>(CALLS) - 1);

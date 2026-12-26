@@ -231,6 +231,7 @@ namespace vm::bytecode
             // v19 (MYT-545): annotations and generic-parameter bounds.
             readAnnotationList(in, meta.annotations);
             meta.genericParameterBounds = in.stringVectorList(limits::MAX_PARAMETERS_PER_FUNCTION);
+            meta.sourceFile = in.string();  // v23 (MYT-757)
         }
 
         void readAnnotationParam(BytecodeReader& in, Program::AnnotationParamSchemaData& param) {

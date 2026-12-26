@@ -51,7 +51,8 @@ namespace vm::bytecode
     //       MYT-739 the program is a SealedBlock (its size and checksum first);
     //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
     //       names in the operand that was the count of an unused list.
-    //   23: MYT-757 the libraries the program was compiled with;
+    //   23: MYT-757 the libraries the program was compiled with, and the file
+    //       that declares each interface;
     //       MYT-750 a call of an instance method is named after the class or
     //       interface that declares the method ("Bag::put/T"); it was the
     //       static type of the receiver, or no type for an interface;

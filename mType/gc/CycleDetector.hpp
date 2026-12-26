@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <chrono>
+#include <optional>
 #include "GCConfig.hpp"
 #include "GCTracker.hpp"
 #include "SuspectBuffer.hpp"
@@ -22,7 +23,7 @@ namespace gc
         size_t cyclesFound = 0;
         size_t objectsCollected = 0;
         std::chrono::microseconds duration{0};
-        bool completed = true;  // false if aborted due to time limit
+        bool completed = true;  // false if the time was up before every suspect was examined
     };
 
     /**
@@ -36,8 +37,9 @@ namespace gc
      * 2. SCAN_ROOTS: Trace from roots, coloring white objects
      * 3. COLLECT_ROOTS: Identify and collect white (garbage) objects
      *
-     * This implementation is synchronous with time limits to ensure
-     * pause times remain bounded.
+     * This implementation is synchronous. Its pause is bounded by the time it
+     * takes suspects for: those it has taken are examined to the end, and the
+     * others stay suspects for the next collection.
      */
     class CycleDetector
     {
@@ -73,10 +75,6 @@ namespace gc
         // bridge's references internal to the candidate garbage.
         std::unordered_map<const void*, uint32_t> bridgeRemaining;
 
-        // Time limiting
-        std::chrono::steady_clock::time_point startTime;
-        std::chrono::milliseconds timeLimit;
-
     public:
         CycleDetector(GCTracker& tracker, SuspectBuffer& suspects);
         ~CycleDetector() = default;
@@ -84,20 +82,23 @@ namespace gc
         // Set the reference visitor callback
         void setReferenceVisitor(ReferenceVisitor visitor);
 
-        // Main collection interface
-        CollectionResult collectCycles(
-            std::chrono::milliseconds maxTime = std::chrono::milliseconds(config::MAX_CYCLE_DETECTION_TIME_MS)
-        );
+        // Takes suspects for `markingTime` (all of them without one), and
+        // collects the garbage found from them.
+        CollectionResult collectCycles(std::optional<std::chrono::milliseconds> markingTime);
 
         // Root set for external reachability check
         void setExternalRoots(const std::vector<void*>& externalRoots);
 
     private:
         // Bacon algorithm phases
-        // markRoots returns any unprocessed suspects (on abort) for re-insertion
-        std::vector<void*> markRoots(const std::vector<void*>& suspectList);
+        // markRoots returns the suspects it had no time for
+        std::vector<void*> markRoots(const std::vector<void*>& suspectList,
+                                     std::optional<std::chrono::milliseconds> markingTime);
         void scanRoots();
         void collectRoots();
+
+        void breakCollectedCycles();
+        void keepSuspects(const std::vector<void*>& postponed);
 
         // Object operations
         void markGray(void* object);
@@ -109,7 +110,6 @@ namespace gc
         void forEachReference(void* object, std::function<void(const Edge&)> callback);
         bool releaseEdge(const Edge& edge);  // true when the child loses a unit
         bool retainEdge(const Edge& edge);   // true when the child regains one
-        bool shouldAbort() const;
         void resetState();
 
         // External roots (from VM stack, globals, etc.)

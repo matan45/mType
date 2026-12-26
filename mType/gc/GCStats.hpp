@@ -19,7 +19,7 @@ namespace gc
         std::atomic<size_t> totalCollections{0};
         std::atomic<size_t> cyclesDetected{0};
         std::atomic<size_t> objectsCollected{0};
-        std::atomic<size_t> abortedCollections{0};
+        std::atomic<size_t> unfinishedCollections{0};  // left suspects for the next one
 
         // Object tracking
         std::atomic<size_t> totalAllocations{0};
@@ -41,7 +41,7 @@ namespace gc
             totalCollections = 0;
             cyclesDetected = 0;
             objectsCollected = 0;
-            abortedCollections = 0;
+            unfinishedCollections = 0;
             totalAllocations = 0;
             currentTrackedObjects = 0;
             peakTrackedObjects = 0;
@@ -68,7 +68,7 @@ namespace gc
 
             if (!completed)
             {
-                abortedCollections++;
+                unfinishedCollections++;
             }
         }
 
@@ -116,7 +116,7 @@ namespace gc
             std::cout << "Total Collections: " << totalCollections.load() << "\n";
             std::cout << "Cycles Detected: " << cyclesDetected.load() << "\n";
             std::cout << "Objects Collected: " << objectsCollected.load() << "\n";
-            std::cout << "Aborted Collections: " << abortedCollections.load() << "\n";
+            std::cout << "Unfinished Collections: " << unfinishedCollections.load() << "\n";
             std::cout << "Total Allocations: " << totalAllocations.load() << "\n";
             std::cout << "Current Tracked Objects: " << currentTrackedObjects.load() << "\n";
             std::cout << "Peak Tracked Objects: " << peakTrackedObjects.load() << "\n";

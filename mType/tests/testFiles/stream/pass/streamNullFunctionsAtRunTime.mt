@@ -10,6 +10,7 @@ import * from "../../lib/stream/Streams.mt";
 import * from "../../lib/functional/Predicate.mt";
 import * from "../../lib/functional/Consumer.mt";
 import * from "../../lib/functional/Comparator.mt";
+import * from "../../lib/functional/Function.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/IllegalArgumentException.mt";
 
@@ -22,6 +23,8 @@ class Unset {
     public Predicate<Int> predicate;
     public Consumer<Int> consumer;
     public Comparator<Int> comparator;
+    public Function<Int, Int> mapper;
+    public Function<Int, Stream<Int>> streams;
 }
 Unset unset = new Unset();
 
@@ -31,6 +34,8 @@ try { list.stream().anyMatch(unset.predicate); } catch (IllegalArgumentException
 try { list.stream().allMatch(unset.predicate); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 try { list.stream().noneMatch(unset.predicate); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 try { list.stream().sorted(unset.comparator); } catch (IllegalArgumentException e) { print(e.getMessage()); }
+try { list.stream().map(unset.mapper); } catch (IllegalArgumentException e) { print(e.getMessage()); }
+try { list.stream().flatMap(unset.streams); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 
 // Expected output:
 // Stream.filter: predicate cannot be null
@@ -39,3 +44,5 @@ try { list.stream().sorted(unset.comparator); } catch (IllegalArgumentException 
 // Stream.allMatch: predicate cannot be null
 // Stream.noneMatch: predicate cannot be null
 // Stream.sorted: comparator cannot be null
+// Stream.map: mapper cannot be null
+// Stream.flatMap: mapper cannot be null

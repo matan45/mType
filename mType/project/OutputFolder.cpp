@@ -35,9 +35,15 @@ namespace project
         if (!fs::exists(folder)) return std::nullopt;
 
         const std::string refused = "Cannot clean project '" + config.name + "': its output folder " + folder.string();
+        if (!fs::is_directory(folder)) throw std::runtime_error(refused + " is a file");
         if (!isBelow(folder, config.projectRoot))
         {
             throw std::runtime_error(refused + " is not below the project folder. Delete what the build wrote yourself");
+        }
+        const fs::path libraries = fs::path(config.projectRoot) / "libs";
+        if (fs::exists(libraries) && (fs::equivalent(folder, libraries) || isBelow(libraries, folder)))
+        {
+            throw std::runtime_error(refused + " has the libraries of the project: " + libraries.string());
         }
         if (const auto source = sourceFileIn(folder))
         {

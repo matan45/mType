@@ -20,12 +20,9 @@
 #include "utils/FrameTrace.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
-#include "../../errors/SourceLocation.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
-#include "../../debugger/DebugContext.hpp"
-#include "../../debugger/DebugHookHelper.hpp"
 #include "../profiler/ProfilerHookHelper.hpp"
 #include "../profiler/ProfilerContext.hpp"
 #include "../../gc/GC.hpp"
@@ -81,37 +78,6 @@ namespace vm::runtime
         // tracks cross-library program switches during exception handling
         exceptionHandler = std::make_unique<utils::ExceptionHandler>(
             executionCtx->program, stackManager, callStack, &loadedPrograms);
-    }
-
-    // VK-1378: Shared debug gate. interpretLoop caches the result of
-    // isDebugActive() and refreshes it on the GC interval; the interop invoke
-    // loops compute it once per call. Both then call debugPauseIfNeeded()
-    // before each executeInstruction so breakpoints honour every interpreter
-    // execution path, not just interpretLoop. (The JIT mini-interpreter is
-    // deliberately excluded.)
-    bool VirtualMachine::isDebugActive() const
-    {
-        return debuggingEnabled && debugger::DebugHookHelper::isDebuggingEnabled();
-    }
-
-    void VirtualMachine::debugPauseIfNeeded()
-    {
-        // MYT-549: the executing program's source map. The instruction pointer
-        // indexes the program the loops fetch from, which is a library's
-        // inside a library frame (an interop call into a library, a
-        // cross-library CALL); main's map gave the wrong file and line.
-        const auto* executing = executionCtx && executionCtx->program ? executionCtx->program : program;
-        auto* loc = executing->getSourceLocation(instructionPointer);
-        if (loc && loc->line > 0 && !loc->filename.empty())
-        {
-            errors::SourceLocation location(loc->filename,
-                                            static_cast<int>(loc->line),
-                                            static_cast<int>(loc->column));
-            if (debugger::DebugHookHelper::shouldPause(location))
-            {
-                debugger::DebugHookHelper::waitForResume();
-            }
-        }
     }
 
     value::Value VirtualMachine::interpretLoop()
@@ -246,23 +212,9 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
+                debugStopAtException(e);
                 // Delegate exception handling to ExceptionHandler.
                 auto result = exceptionHandler->handleUserException(e, instructionPointer);
-
-                // Debug hook: break on thrown exception.
-                if (debugActive)
-                {
-                    bool isUncaught = !result.handled;
-                    auto* exLoc = program->getSourceLocation(instructionPointer);
-                    errors::SourceLocation exLocation = exLoc
-                        ? errors::SourceLocation(exLoc->filename, static_cast<int>(exLoc->line), static_cast<int>(exLoc->column))
-                        : errors::SourceLocation(currentSourceFile, currentSourceLine, 0);
-                    debugger::DebugHookHelper::handleException(
-                        e.getExceptionTypeName(),
-                        e.what(),
-                        exLocation,
-                        isUncaught);
-                }
 
                 if (!result.handled)
                 {

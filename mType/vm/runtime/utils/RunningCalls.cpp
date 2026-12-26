@@ -47,6 +47,16 @@ namespace vm::runtime::utils
                 }
             }
         }
+
+        // The call of `stack[index]`; the last one is at `instruction`.
+        RunningCall callOf(const VirtualMachine& vm, const std::vector<CallFrame>& stack, std::size_t index,
+                           std::size_t instruction)
+        {
+            const auto& frame = stack[index];
+            // A frame's returnAddress is the call instruction itself.
+            if (index + 1 < stack.size()) instruction = stack[index + 1].returnAddress;
+            return {&vm.frameName(frame), vm.programForFrame(frame), instruction, frame.startedNatively};
+        }
     }
 
     std::vector<RunningCall> runningCalls(const VirtualMachine& vm)
@@ -58,16 +68,32 @@ namespace vm::runtime::utils
         auto next = activations.begin();
         for (std::size_t index = 0; index < stack.size(); ++index)
         {
-            const auto& frame = stack[index];
-            // A frame's returnAddress is the call instruction itself.
-            const std::size_t instruction =
-                index + 1 < stack.size() ? stack[index + 1].returnAddress : vm.getInstructionPointer();
-            calls.push_back({&vm.frameName(frame), vm.programForFrame(frame), instruction, frame.startedNatively});
+            calls.push_back(callOf(vm, stack, index, vm.getInstructionPointer()));
             // Compiled code entered with this frame as the last one: it is this
             // frame's, or called by it. The code moves neither the VM's
             // instruction pointer nor writes a returnAddress.
             for (; next != activations.end() && (*next)->frames == index + 1; ++next) addCompiled(calls, **next);
         }
         return calls;
+    }
+
+    std::vector<RunningCall> waitingCalls(const VirtualMachine& vm)
+    {
+        std::vector<RunningCall> calls;
+        for (const auto& waiting : vm.waitingExecutions())
+        {
+            for (std::size_t index = 0; index < waiting.frames->size(); ++index)
+            {
+                calls.push_back(callOf(vm, *waiting.frames, index, waiting.awaitAt));
+            }
+        }
+        return calls;
+    }
+
+    std::optional<errors::SourceLocation> placeOf(const RunningCall& call)
+    {
+        const auto* location = call.program ? call.program->getSourceLocation(call.instruction) : nullptr;
+        if (!location) return std::nullopt;
+        return errors::SourceLocation(location->filename, location->line, location->column);
     }
 }
