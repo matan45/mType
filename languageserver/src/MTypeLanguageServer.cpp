@@ -53,8 +53,8 @@ namespace mtype::lsp
         }
     }
 
-    MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out)
-        : reader_(std::make_shared<MessageReader>(in)), out_(out)
+    MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out, std::chrono::milliseconds patience)
+        : reader_(std::make_shared<MessageReader>(in)), patience_(patience), out_(out)
     {
         documentManager_ = std::make_unique<DocumentManager>();
         // workspace symbol index, populated lazily during
@@ -174,7 +174,7 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::handleMessages()
     {
-        MessageQueue messages(reader_);
+        MessageQueue messages(reader_, patience_);
         while (!shouldExit_)
         {
             const auto message = messages.next();
@@ -236,7 +236,6 @@ namespace mtype::lsp
         Failure failure{0, "", false};
         try
         {
-            cancellation().throwIfCancelled();  // while it waited for an earlier one
             reply = JsonRpc::createResponse(id, callRequestHandler(method, params));
         }
         catch (...)
@@ -262,6 +261,7 @@ namespace mtype::lsp
         {
             throw RpcError(ErrorCode::ServerNotInitialized, "the server is not initialized");
         }
+        cancellation().throwIfCancelled();  // while it waited for an earlier one
         const auto handler = requestHandlers_.find(method);
         if (handler == requestHandlers_.end())
         {

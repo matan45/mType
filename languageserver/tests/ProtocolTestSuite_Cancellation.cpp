@@ -42,7 +42,7 @@ json untilCancelled(LspSession& session) {
 struct WaitingSession {
     LspSession session;
 
-    WaitingSession() {
+    explicit WaitingSession(std::chrono::milliseconds patience = std::chrono::minutes(5)) : session(patience) {
         session.initialize();
         session.server().onRequest("test/wait", [this](const json&) { return untilCancelled(session); });
     }
@@ -161,6 +161,41 @@ void registerSessionTests(LspTestHarness& harness) {
     });
 }
 
+void registerEndTests(LspTestHarness& harness) {
+    harness.addTest("MYT-756 exit cancels what still runs or waits", []() {
+        WaitingSession ws;
+        ws.wait(1);
+        ws.session.request(2, "workspace/symbol", {{"query", ""}});
+        ws.session.notify("exit");
+        ws.session.pump();
+        ws.session.requireError(1, ErrorCode::RequestCancelled);
+        ws.session.requireError(2, ErrorCode::RequestCancelled);
+        require(ws.session.exitCode() == 1, "no shutdown, so the exit code is 1");
+    });
+
+    harness.addTest("MYT-756 exit leaves shutdown and the answers after it alone", []() {
+        WaitingSession ws;
+        ws.wait(1);
+        ws.session.request(2, "shutdown");
+        ws.session.request(3, "workspace/symbol", {{"query", ""}});
+        ws.session.notify("exit");
+        ws.session.pump();
+        ws.session.requireError(1, ErrorCode::RequestCancelled);
+        require(ws.session.result(2).is_null(), "shutdown is answered");
+        ws.session.requireError(3, ErrorCode::InvalidRequest);
+        require(ws.session.exitCode() == 0, "a clean end");
+    });
+
+    harness.addTest("MYT-756 the end of the input leaves a request some time, not all of it", []() {
+        WaitingSession ws(std::chrono::milliseconds(50));
+        ws.wait(1);
+        ws.session.request(2, "workspace/symbol", {{"query", ""}});
+        ws.session.pump();
+        ws.session.requireError(1, ErrorCode::RequestCancelled);
+        ws.session.requireError(2, ErrorCode::RequestCancelled);
+    });
+}
+
 void registerInputTests(LspTestHarness& harness) {
     harness.addTest("MYT-756 exit ends the server though its input stays open", []() {
         for (const bool shutdown : {true, false}) {
@@ -193,7 +228,7 @@ void registerInputTests(LspTestHarness& harness) {
         const std::shared_ptr<MessageReader> reader(new MessageReader(*in), [input, in](MessageReader* r) { delete r; });
         const auto start = std::chrono::steady_clock::now();
         {
-            MessageQueue queue(reader);
+            MessageQueue queue(reader, std::chrono::seconds(1));
             const auto message = queue.next();
             require(message && message->body.at("method") == "a" && !message->cancellation, "the first message");
         }
@@ -239,6 +274,7 @@ void registerHandlerTests(LspTestHarness& harness) {
 
 void ProtocolTestSuite::registerCancellationTests(LspTestHarness& harness) {
     registerSessionTests(harness);
+    registerEndTests(harness);
     registerInputTests(harness);
     registerHandlerTests(harness);
 }

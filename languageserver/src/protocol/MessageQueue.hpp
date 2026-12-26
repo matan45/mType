@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -26,13 +27,19 @@ struct ClientMessage {
 // state of the server.
 //
 // The reading ends with the input or with `exit`, after which a client sends
-// nothing: the thread never waits for input that nobody asked for, and is gone
-// when next() has handed out the last message. Should the queue be destroyed
-// before that, by an exception, the thread is left to itself: nothing can end
-// a read from stdin, and to wait for it would keep the process alive.
+// nothing: the thread never waits for input that nobody asked for. Requests
+// that are not answered then are cancelled: after `exit` at once, for a client
+// sends that when it waits for no answer any more; at the end of the input
+// after a time, because that is a client that died, or one that wrote all its
+// requests and reads the answers now.
+//
+// The queue waits for the thread when that has stopped reading. Should it be
+// destroyed before, by an exception, the thread is left to itself: nothing can
+// end a read from stdin, and to wait for it would keep the process alive.
 class MessageQueue {
 public:
-    explicit MessageQueue(std::shared_ptr<MessageReader> reader);
+    // `patience`: how long requests may still take after the end of the input.
+    MessageQueue(std::shared_ptr<MessageReader> reader, std::chrono::milliseconds patience);
     ~MessageQueue();
     MessageQueue(const MessageQueue&) = delete;
     MessageQueue& operator=(const MessageQueue&) = delete;
