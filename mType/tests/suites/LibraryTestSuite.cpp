@@ -172,6 +172,7 @@ namespace tests::testSuite
         setupWaitTests();
         setupGenericArgumentTests();
         setupFunctionCallTests();
+        setupNullableParameterTests();
         setupSharedProgramTests();
         setupCachedSiteTests();
         setupFieldAccessTests();

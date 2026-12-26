@@ -35,7 +35,8 @@ namespace vm::runtime::utils
         }
         const Function* otherCount = nullptr;
         std::vector<const Function*> found;
-        for (const auto* function : program.findFunctionsCalled(name))
+        // A host may write "f/Apple?" for "f/Apple", as for a method.
+        for (const auto* function : program.findFunctionsCalled(SignatureUtils::signatureType(name)))
         {
             if (function->isNative) continue;
             if (function->parameterTypes.size() != argCount)

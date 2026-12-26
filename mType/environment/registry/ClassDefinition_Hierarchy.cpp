@@ -1,6 +1,8 @@
 #include "ClassDefinition.hpp"
 #include <algorithm>
+#include <iterator>
 #include <set>
+#include <vector>
 #include "OverrideSignature.hpp"
 #include "SignatureUtils.hpp"
 #include "../../types/TypeSubstitutionService.hpp"
@@ -119,87 +121,21 @@ namespace runtimeTypes::klass
         return levels;
     }
 
-    std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllInstanceMethodOverloadsInHierarchy(const std::string& methodName) const
-    {
-        auto allOverloads = getAllInstanceMethodOverloads(methodName);
-
-        // MYT-499: `take(T[])` of a `Tray<T>` is overridden by `take(Apple[])` of
-        // a `Tray<Apple>` subclass. Its declared signature differs, so it used
-        // to stay a candidate and made `a.take(xs)` ambiguous. The same holds
-        // for a nested `?` and a renamed method type parameter (MYT-732).
-        const auto levels = ancestorTypeBindings();
-        size_t level = 0;
-        std::set<std::string> overridden;  // signatures declared below `parent`
-        for (const auto& overload : allOverloads) {
-            overridden.insert(OverrideSignature::ignoringNullability(OverrideSignature::of(*overload)));
-        }
-
-        // MYT-750: not inherited. Offered only when there is no other, so that
-        // the call is refused for the access.
-        std::vector<std::shared_ptr<MethodDefinition>> hidden;
-        auto parent = getParentClass();
-        while (parent) {
-            const OverrideSignature::Bindings bindings =
-                level < levels.size() ? levels[level] : OverrideSignature::Bindings{};
-            ++level;
-            std::vector<std::string> declaredHere;
-            for (const auto& overload : parent->getAllInstanceMethodOverloads(methodName)) {
-                if (!OverrideSignature::isInherited(*overload)) {
-                    hidden.push_back(overload);
-                    continue;
-                }
-                const std::string bound =
-                    OverrideSignature::ignoringNullability(OverrideSignature::of(*overload, bindings));
-                declaredHere.push_back(bound);
-                if (overridden.count(bound) == 0) {
-                    allOverloads.push_back(overload);
-                }
-            }
-            overridden.insert(declaredHere.begin(), declaredHere.end());
-            parent = parent->getParentClass();
-        }
-
-        return allOverloads.empty() ? hidden : allOverloads;
-    }
-
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllStaticMethodOverloadsInHierarchy(const std::string& methodName) const
     {
-        std::vector<std::shared_ptr<MethodDefinition>> allOverloads;
-        std::set<std::string> seenSignatures;
-
-        auto getSignature = [](const std::shared_ptr<MethodDefinition>& method) {
-            std::string sig = method->getName() + "(";
-            const auto& params = method->getParametersWithTypes();
-            size_t startIdx = (!method->isStatic() && !params.empty() && params[0].first == "this") ? 1 : 0;
-            for (size_t i = startIdx; i < params.size(); ++i) {
-                if (i > startIdx) sig += ",";
-                sig += params[i].second.toString();
-            }
-            sig += ")";
-            return sig;
+        auto methods = getAllStaticMethodOverloads(methodName);
+        // f(Apple) of a class hides the f(Apple?) of its parent: one signature (MYT-750).
+        std::set<std::string> seen;
+        const auto isNew = [&seen](const std::shared_ptr<MethodDefinition>& method) {
+            return seen.insert(SignatureUtils::signatureType(OverrideSignature::exact(*method))).second;
         };
-
-        auto localOverloads = getAllStaticMethodOverloads(methodName);
-        for (const auto& overload : localOverloads) {
-            std::string sig = getSignature(overload);
-            if (seenSignatures.insert(sig).second) {
-                allOverloads.push_back(overload);
-            }
+        std::erase_if(methods, [&isNew](const auto& method) { return !isNew(method); });
+        for (auto parent = getParentClass(); parent; parent = parent->getParentClass())
+        {
+            const auto inherited = parent->getAllStaticMethodOverloads(methodName);
+            std::copy_if(inherited.begin(), inherited.end(), std::back_inserter(methods), isNew);
         }
-
-        auto parent = getParentClass();
-        while (parent) {
-            auto parentOverloads = parent->getAllStaticMethodOverloads(methodName);
-            for (const auto& overload : parentOverloads) {
-                std::string sig = getSignature(overload);
-                if (seenSignatures.insert(sig).second) {
-                    allOverloads.push_back(overload);
-                }
-            }
-            parent = parent->getParentClass();
-        }
-
-        return allOverloads;
+        return methods;
     }
 
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getSyntheticInstanceMethodOverloads(

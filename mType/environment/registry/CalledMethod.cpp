@@ -20,7 +20,8 @@ namespace runtimeTypes::klass
             declaringType.clear();
             SignatureUtils::parseFunctionName(callName, name, signature);
         }
-        signature = TypeConversionUtils::canonicalTypeName(signature);
+        // A host may write the `?` of a parameter.
+        signature = SignatureUtils::signatureType(TypeConversionUtils::canonicalTypeName(signature));
     }
 
     bool CalledMethod::spells(const std::string& declared) const
@@ -28,14 +29,14 @@ namespace runtimeTypes::klass
         return OverrideSignature::ignoringNullability(declared) == OverrideSignature::ignoringNullability(signature);
     }
 
-    bool CalledMethod::renames(const std::string& declared,
-                               const std::vector<ast::GenericTypeParameter>& typeParameters,
-                               const environment::Environment& environment) const
+    std::string CalledMethod::renamed(const std::string& declared,
+                                      const std::vector<ast::GenericTypeParameter>& typeParameters,
+                                      const environment::Environment& environment) const
     {
-        const std::string plain = OverrideSignature::ignoringNullability(declared);
-        const auto names = TypeConversionUtils::typeIdentifiers(plain);
+        const std::string spelled = TypeConversionUtils::canonicalTypeName(declared);
+        const auto names = TypeConversionUtils::typeIdentifiers(spelled);
         const auto called = TypeConversionUtils::typeIdentifiers(signature);
-        if (names.size() != called.size()) return false;
+        if (names.size() != called.size()) return "";
         OverrideSignature::Bindings renamed;
         std::unordered_set<std::string> used;
         for (std::size_t i = 0; i < names.size(); ++i)
@@ -47,9 +48,10 @@ namespace runtimeTypes::klass
             if (!used.insert(called[i]).second || environment.findClass(called[i]) ||
                 environment.findInterface(called[i]) || vm::compiler::types::ConditionalType::isPrimitive(called[i]))
             {
-                return false;
+                return "";
             }
         }
-        return !renamed.empty() && spells(OverrideSignature::bind(plain, renamed));
+        const std::string result = OverrideSignature::bind(spelled, renamed);
+        return !renamed.empty() && spells(result) ? result : "";
     }
 }

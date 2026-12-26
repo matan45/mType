@@ -1,5 +1,6 @@
 #include "MethodDefinition.hpp"
 #include <cstddef>
+#include "SignatureUtils.hpp"
 #include "../../parser/TypeParser.hpp"
 #include "../../ast/nodes/expressions/LambdaInterfaceInvocationNode.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -408,13 +409,8 @@ namespace runtimeTypes::klass
         for (size_t i = startIndex; i < parameters.size(); ++i) {
             if (i > startIndex) signature += ",";
 
-            const auto& paramType = parameters[i].second;
-
-            // MYT-282: route through the ParameterType overload so ARRAY-tag
-            // parameters serialize as `int[]`, `Animal[]`, etc. (instead of
-            // collapsing to "array"), preserving overload-resolution keys
-            // for array-typed methods.
-            signature += ::types::TypeConversionUtils::getTypeDisplayName(paramType);
+            // Without its `?`, as the name of a call has it.
+            signature += SignatureUtils::signatureType(SignatureUtils::getTypeName(parameters[i].second));
         }
         return signature;
     }

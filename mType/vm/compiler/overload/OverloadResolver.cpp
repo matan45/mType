@@ -324,7 +324,8 @@ namespace vm::compiler::overload
         if (isArray) {
             return {};
         }
-        if (argumentType.bounds) {
+        const std::string source = plainObjectName(argumentType);
+        if (argumentType.bounds && source != target) {
             // An argument of a type parameter is what its bounds are, one step on.
             ParameterConversion best;
             for (const auto& bound : *argumentType.bounds) {
@@ -338,9 +339,11 @@ namespace vm::compiler::overload
             }
             return best;
         }
-        const std::string source = plainObjectName(argumentType);
         if (source.empty() || target.empty()) {
             return {};
+        }
+        if (source == target) {
+            return {ConversionType::INHERITANCE, 0};  // `T` for a `T?`, which has its `?` in the name
         }
 
         const std::string targetBase = ::types::TypeConversionUtils::extractBaseTypeName(target);

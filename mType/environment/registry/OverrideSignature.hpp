@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace runtimeTypes::klass
 {
@@ -15,9 +16,10 @@ namespace runtimeTypes::klass
      * and the run-time call lookup compare these, so that a call runs whatever
      * the check accepted.
      *
-     * Spaces do not count, nor does a `?` inside type arguments (MYT-499). The
-     * outer `?` of a parameter does. A generic method's own type parameters are
-     * written by position ("#0"), so `<A> m(A x)` overrides `<T> m(T x)`.
+     * Spaces do not count, nor does a `?` inside type arguments (MYT-499; but
+     * see overriddenOf). The outer `?` of a parameter does. A generic method's
+     * own type parameters are written by position ("#0"), so `<A> m(A x)`
+     * overrides `<T> m(T x)`.
      */
     class OverrideSignature
     {
@@ -56,6 +58,17 @@ namespace runtimeTypes::klass
         // `method`'s own type parameters -> "#0", "#1". Empty for a method that
         // has none, or was loaded without their names.
         static Bindings positions(const MethodDefinition& method);
+
+        // The same with the `?` of its type arguments: the signature that tells
+        // two methods of one class apart.
+        static std::string exact(const MethodDefinition& method, const Bindings& bindings = {});
+
+        // The one of `methods`, those of a name in one ancestor, that `method`
+        // overrides; null when it overrides none. A class may have two that
+        // differ in a `?` inside a type argument only: then it counts.
+        static std::shared_ptr<MethodDefinition> overriddenOf(
+            const std::vector<std::shared_ptr<MethodDefinition>>& methods, const Bindings& bindings,
+            const MethodDefinition& method, const Bindings& ownBindings = {});
 
         // "Bag<T>,int" as declared, without the `this` that a compiled
         // instance method has and one the language server read has not.
