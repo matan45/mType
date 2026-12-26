@@ -91,6 +91,26 @@ namespace tests::testSuite
             requireError("Function 'single' takes 1 argument(s) but got 0", [&] { api.callFunction("single"); });
             requireError("noSuchFunction", [&] { api.callFunction("noSuchFunction"); });
         }
+
+        void checkConstructors(ScriptAPI& api)
+        {
+            const Value none(nullptr);
+            const auto kindOf = [&api](const std::string& type, const Value& argument) {
+                return api.callMethod(api.createObject(type, {argument}), "kind");
+            };
+            requireResult("int", kindOf("Crate", kOne), "Crate of an int");
+            requireResult("Apple", kindOf("Crate", api.callFunction("newApple")), "Crate of an Apple");
+            requireResult("Bag", kindOf("Crate", api.callFunction("newBigBag")), "Crate of a BigBag");
+            requireResult("Named", kindOf("Crate", api.createObject("Label")), "Crate of a Label");
+            requireResult("Bag", kindOf("Crate/Bag", none), "Crate/Bag of null");
+            requireResult("Apple", kindOf("Crate/Apple?", none), "Crate/Apple? of null");
+            requireError("Several constructors of 'Crate' fit these arguments equally well: 'Crate/Apple', "
+                         "'Crate/Bag'. Give the parameter types with the class",
+                         [&] { api.createObject("Crate", {none}); });
+            requireError("Crate", [&] { api.createObject("Crate/float", {kOne}); });
+            requireError("Crate", [&] { api.createObject("Crate", {kOne, kOne}); });
+            requireError("NoSuchClass", [&] { api.createObject("NoSuchClass/int", {kOne}); });
+        }
     }
 
     void ScriptApiNativeTestSuite::setupCallNameTests()
@@ -99,5 +119,6 @@ namespace tests::testSuite
         addCallbackTest("MYT-750 A host names a method", script, checkMethods);
         addCallbackTest("MYT-750 A host names a static method", script, checkStaticMethods);
         addCallbackTest("MYT-750 A host names a function", script, checkFunctions);
+        addCallbackTest("MYT-750 A host names a constructor", script, checkConstructors);
     }
 }

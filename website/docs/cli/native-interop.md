@@ -232,7 +232,7 @@ value::Value promise = api.callMethod(gameObj, "onInteropTest", {
 // Pump the event loop until the promise settles.
 ```
 
-`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance; `callStaticMethod(className, name, args)` runs a static method. When a name has several overloads with that many parameters, the parameter types follow it, as for [plugins](#reentrancy): `api.callMethod(bag, "put/Apple", {apple})`. Async methods are detected automatically and scheduled via the VM's event loop — the call returns a promise `Value` representing the in-flight task.
+`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance; `callStaticMethod(className, name, args)` runs a static method. When a name has several overloads with that many parameters, the parameter types follow it, as for [plugins](#reentrancy): `api.callMethod(bag, "put/Apple", {apple})`. `createObject(className, args)` runs the constructor that fits the arguments; when several fit equally well, as `null` does for a `Point?` and a `Size?`, that is an error that names them, and the parameter types follow the class: `api.createObject("Shape/Point", {Value(nullptr)})`. Async methods are detected automatically and scheduled via the VM's event loop — the call returns a promise `Value` representing the in-flight task.
 
 ## CLI Helpers
 

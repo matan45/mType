@@ -16,6 +16,18 @@ class BigBag extends Bag {
     @Override public function put(Apple apple): string { return "big Apple"; }
 }
 
+interface Named {}
+class Label implements Named {}
+class Crate {
+    private string text;
+    public constructor(Object o) { this.text = "Object"; }
+    public constructor(int n) { this.text = "int"; }
+    public constructor(Apple? a) { this.text = "Apple"; }
+    public constructor(Bag? b) { this.text = "Bag"; }
+    public constructor(Named n) { this.text = "Named"; }
+    public function kind(): string { return this.text; }
+}
+
 function scale(int n): string { return "int"; }
 function scale(string s): string { return "string"; }
 function scale(int a, int b): string { return "two"; }

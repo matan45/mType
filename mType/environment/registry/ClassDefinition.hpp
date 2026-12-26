@@ -140,11 +140,15 @@ namespace runtimeTypes::klass
         bool hasStaticField(const std::string& fieldName) const;
         bool hasStaticMethod(const std::string& methodName) const;
         ConstructorDefinition* findConstructor(size_t argCount) const;
-        // For a caller without a compile-time choice (the host API, old
-        // bytecode): the constructor of this arity that fits the values best
+        // For an instruction that names none (the class had one of this arity
+        // when it was compiled): the constructor that fits the values best
         // (MYT-721: exact types and classes first, then a conversion; the
         // first declared on a tie, or when none fits).
         ConstructorDefinition* findConstructorByTypes(std::span<const value::Value> args) const;
+        // The constructor a host means: the one with the parameter types it
+        // gives ("int,Apple"), or, with none given, the one that fits the
+        // values best. Throws when several fit equally well.
+        ConstructorDefinition* findConstructorNamed(const std::string& types, std::span<const value::Value> args) const;
         // MYT-721: the constructor the compiler chose, named by its
         // getTypeSignature(); nullptr when the class has none like it.
         ConstructorDefinition* findConstructorBySignature(const std::string& signature, size_t argCount) const;
