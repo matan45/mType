@@ -109,13 +109,14 @@ void ProtocolTestSuite::registerColumnTests(LspTestHarness& harness) {
         const json item = ws.ask("textDocument/prepareCallHierarchy", ws.at(2, 20)).at(0);
         requireText(text(item.at("selectionRange")), "1:20-24");
         std::vector<std::string> calls;
-        const json callers = ws.ask("callHierarchy/incomingCalls", {{"item", item}});
-        for (const json& call : callers) {
+        json walk;
+        for (const json& call : ws.ask("callHierarchy/incomingCalls", {{"item", item}})) {
             const std::string file = fileOf(call.at("from").at("uri").get<std::string>());
+            if (file == "closed.mt") walk = call.at("from");
             for (const json& range : call.at("fromRanges")) calls.push_back(file + ":" + text(range));
         }
-        requireSameSet(calls, {"closed.mt:1:60-64"}, "bark");  // the call in main.mt has no function around it
-        const json called = ws.ask("callHierarchy/outgoingCalls", {{"item", callers.at(0).at("from")}}).at(0);
+        requireSameSet(calls, {"closed.mt:1:60-64", "main.mt:2:19-23"}, "bark");
+        const json called = ws.ask("callHierarchy/outgoingCalls", {{"item", walk}}).at(0);
         requireText(fileOf(called.at("to").at("uri").get<std::string>()), "Dog.mt");
         requireText(text(called.at("fromRanges").at(0)), "1:60-64");
     });
