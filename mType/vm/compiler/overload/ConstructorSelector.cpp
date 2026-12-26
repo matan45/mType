@@ -144,24 +144,16 @@ namespace vm::compiler::overload
         const TypeParameterNames& typeParameters) const
     {
         const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        std::vector<Ranked> best;
+        std::vector<Ranked> ranked;
         for (const auto* constructor : usable)
         {
-            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
-            if (!ranked.takesLambdas)
+            auto candidate = rank(*constructor, argumentTypes, bindings, typeParameters);
+            if (candidate.takesLambdas)
             {
-                continue;
-            }
-            if (best.empty() || ranked.match.isBetterThan(best.front().match))
-            {
-                best.assign(1, std::move(ranked));
-            }
-            else if (!best.front().match.isBetterThan(ranked.match))
-            {
-                best.push_back(std::move(ranked));
+                ranked.push_back(std::move(candidate));
             }
         }
-        return best;
+        return CandidateMatch::unbeaten(ranked, [](const Ranked& one) -> const CandidateMatch& { return one.match; });
     }
 
     ConstructorSelector::Ranked ConstructorSelector::rank(const Constructor& constructor,

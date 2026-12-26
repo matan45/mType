@@ -312,7 +312,8 @@ namespace tests::testSuite
         for (const std::string fixture : {"ownTypeParameterBesideParents", "nullableArgumentChoosesOverload",
                                           "boxArgumentPrefersTypeParameter", "isClassOfArgument",
                                           "boundedArgumentFitsOverload", "ownEqualsBesideParents",
-                                          "typeParameterOfCaller", "accessibleOverloads"})
+                                          "typeParameterOfCaller", "accessibleOverloads",
+                                          "classNamedLikeTypeParameter"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -334,7 +335,10 @@ namespace tests::testSuite
                      "argument 1 may be null, and no overload takes null there"},
                  {"nullableConstructorArgument", "argument 2 may be null, and no overload takes null there"},
                  {"privateOverloadOnly", "Cannot access private method 'open' of class 'Safe'"},
-                 {"privateConstructorOverloadOnly", "Cannot access private constructor"}})
+                 {"privateConstructorOverloadOnly", "Cannot access private constructor"},
+                 {"ambiguousWithNarrowerThird", "2. put(Object,Apple,Apple)"},
+                 {"ambiguousWithNarrowerFirst", "2. Bag::put(Apple,Object,Object)"},
+                 {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"}})
         {
             addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }

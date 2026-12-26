@@ -1,5 +1,6 @@
 #include "OverloadResolver.hpp"
 
+#include <optional>
 #include "../types/SupertypeProjector.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -9,18 +10,6 @@
 // How the parameter types of the overloads read where a call is.
 namespace vm::compiler::overload
 {
-    OverloadResolver::TypeParameterNames OverloadResolver::classTypeParameters(
-        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
-    {
-        TypeParameterNames names;
-        for (auto current = classDef; current; current = current->getParentClass()) {
-            for (const auto& param : current->getGenericParameters()) {
-                names.insert(param.name);
-            }
-        }
-        return names;
-    }
-
     OverloadResolver::CallSite OverloadResolver::callSite(
         const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
@@ -28,23 +17,25 @@ namespace vm::compiler::overload
         const environment::Environment& environment)
     {
         CallSite result;
-        if (receiverType.empty()) {
-            result.open = classTypeParameters(classDef);
-            return result;
-        }
+        const auto leaveOpen = [&result](const runtimeTypes::klass::ClassDefinition& owner) {
+            TypeBindings bindings;
+            for (const auto& parameter : owner.getGenericParameters()) {
+                bindings[parameter.name] = openName(parameter.name);
+                result.open.insert(openName(parameter.name));
+            }
+            return bindings;
+        };
+        const bool isStatic = receiverType.empty();
         const vm::compiler::types::SupertypeProjector projector(environment);
         const std::string type = ::types::TypeConversionUtils::stripNullable(receiverType);
         for (auto owner = classDef; owner && !candidates.empty(); owner = owner->getParentClass()) {
             if (owner->getGenericParameters().empty()) continue;
-            const auto ofOwner = projector.ownerBindings(type, owner->getName());
-            if (!ofOwner) {
-                for (const auto& parameter : owner->getGenericParameters()) {
-                    result.open.insert(parameter.name);
-                }
-                continue;
-            }
-            for (const auto& method : owner->getAllInstanceMethodOverloads(candidates.front()->getName())) {
-                result.bindings[method.get()] = *ofOwner;
+            const std::string& name = candidates.front()->getName();
+            const auto ofReceiver = isStatic ? std::nullopt : projector.ownerBindings(type, owner->getName());
+            const TypeBindings bindings = ofReceiver ? *ofReceiver : leaveOpen(*owner);
+            for (const auto& method : isStatic ? owner->getAllStaticMethodOverloads(name)
+                                               : owner->getAllInstanceMethodOverloads(name)) {
+                result.bindings[method.get()] = bindings;
             }
         }
         return result;

@@ -1,7 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <functional>
+#include <iterator>
 #include <vector>
 #include <string>
 #include <memory>
@@ -73,6 +76,21 @@ namespace vm::compiler::overload
 
         // Check if equally good (ambiguous)
         bool isEquivalentTo(const CandidateMatch& other) const;
+
+        // Those of `candidates` that no other one beats: the best, or all that
+        // tie. compute(int,float) and compute(float,int) tie for (int,int): each
+        // wins one argument. `matchOf` gives a candidate's match.
+        template <typename Candidate, typename MatchOf>
+        static std::vector<Candidate> unbeaten(const std::vector<Candidate>& candidates, MatchOf matchOf)
+        {
+            std::vector<Candidate> best;
+            std::copy_if(candidates.begin(), candidates.end(), std::back_inserter(best), [&](const auto& candidate) {
+                return std::none_of(candidates.begin(), candidates.end(), [&](const auto& other) {
+                    return matchOf(other).isBetterThan(matchOf(candidate));
+                });
+            });
+            return best;
+        }
     };
 
     /**
@@ -125,8 +143,9 @@ namespace vm::compiler::overload
         {
             // Of each method, the type parameters of the class that declares it.
             std::unordered_map<const void*, TypeBindings> bindings;
-            // Those the receiver does not bind (a raw type, a static call):
-            // they take any object.
+            // What stands in the bindings for those the receiver does not bind
+            // (a raw type, a static call): they take any object. "T'", so that
+            // it is no class or type parameter T of another candidate.
             TypeParameterNames open;
             MayBeNull mayBeNull;
         };
@@ -137,11 +156,6 @@ namespace vm::compiler::overload
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
             const std::string& receiverType,
             const environment::Environment& environment);
-
-        // The type parameters of `classDef` and its ancestors (the scope of
-        // its methods' parameter types).
-        static TypeParameterNames classTypeParameters(
-            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef);
 
         /**
          * The overload a call runs (MYT-744: one rule for the call and for the
@@ -244,6 +258,10 @@ namespace vm::compiler::overload
 
             [[nodiscard]] TypeBindings bindingsOf(const void* candidate) const;
         };
+
+        // What stands for a type parameter that nothing binds: spelled apart
+        // from a class, and from a type parameter of the caller, of that name.
+        static std::string openName(const std::string& typeParameter) { return typeParameter + "'"; }
 
         // Whether null, or an argument that may be null, goes into the parameter.
         static bool takesNull(const value::ParameterType& parameter, const environment::Environment& environment,

@@ -53,8 +53,7 @@ namespace vm::compiler::overload
             if (own.size() == scope.typeArguments.size()) {
                 bindings[own[i].name] = scope.typeArguments[i];
             } else {
-                // Spelled apart from a type parameter of the caller with the same name.
-                const std::string name = own[i].name + "'";
+                const std::string name = openName(own[i].name);
                 bindings[own[i].name] = name;
                 open.insert(name);
             }
@@ -103,26 +102,9 @@ namespace vm::compiler::overload
 
         result.hasViableCandidates = true;
 
-        std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> bestMatches;
-        bestMatches.push_back(viableMatches[0]);
-
-        for (size_t i = 1; i < viableMatches.size(); ++i) {
-            const auto& current = viableMatches[i];
-            const auto& best = bestMatches[0];
-
-            if (current.second.isBetterThan(best.second)) {
-                bestMatches.clear();
-                bestMatches.push_back(current);
-            } else if (!best.second.isBetterThan(current.second)) {
-                // Neither candidate dominates the other (e.g. one wins on
-                // param[0], the other on param[1] — compute(int,float) vs
-                // compute(float,int) called with (int,int)). That's ambiguity,
-                // not "pick the first one". The earlier isEquivalentTo gate
-                // missed the mixed-conversion case because it only compared
-                // matching ConversionType+distance per slot.
-                bestMatches.push_back(current);
-            }
-        }
+        const auto bestMatches = CandidateMatch::unbeaten(viableMatches, [](const auto& viable) -> const CandidateMatch& {
+            return viable.second;
+        });
 
         if (bestMatches.size() > 1) {
             result.isAmbiguous = true;
