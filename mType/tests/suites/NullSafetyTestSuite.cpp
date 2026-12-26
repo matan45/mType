@@ -408,7 +408,7 @@ namespace tests::testSuite
     {
         for (const std::string fixture : {"orderOfParts", "orderOfLabels", "overloadByNullState",
                                           "safeCallProvesReceiver", "storedValueIsNotNull", "forUpdateAfterGuard",
-                                          "staticFieldFacts", "nestedCallsUnderChecks"})
+                                          "staticFieldFacts", "nestedCallsUnderChecks", "fieldClearedByCall"})
         {
             addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Null Flow: " + fixture + " (.mtc)", passPath + fixture + ".mt");

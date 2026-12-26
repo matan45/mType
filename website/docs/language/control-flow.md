@@ -19,7 +19,7 @@ if (x > 0) {
 }
 ```
 
-A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object, a promise or `null` is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
 
 ```mtype
 if (count != 0) { ... }          // not: if (count)
@@ -30,7 +30,7 @@ if (flag == true) { ... }        // Bool? flag: false and null both go on
 
 ### Null checks
 
-After a check, a variable or a field that may be `null` is used like one that may not. The compiler follows every way that leads to a line: a check counts where it was made on all of them, and an assignment of a value that cannot be `null` counts like a check.
+After a check, a variable or a field that may be `null` is used like one that may not. The compiler follows every way that leads to a line: a check counts where it was made on all of them, and an assignment of a value that cannot be `null` counts like a check. The parts of a statement are checked in the order in which they run: in `add(node.v, count(node = null), node.v)` only the last `node` may be `null`.
 
 ```mtype
 function area(Shape? shape): float {
@@ -52,6 +52,20 @@ function depth(Node start): int {
 ```
 
 A check inside a branch does not count after it, unless the other branch leaves with `return`, `throw`, `break` or `continue`. Only variables and fields are followed, not calls or array elements: copy `map.get(key)` or `items[i]` to a variable and check that.
+
+The compiler does not look into the methods that you call, and it does not know every reference to an object. A field that was checked or set counts as set until the code after it assigns the field itself:
+
+```mtype
+function first(): int {
+    if (this.head == null) {
+        return -1;
+    }
+    this.clear();              // sets this.head to null
+    return this.head.v;        // compiles, and throws a NullPointerException
+}
+```
+
+Copy the field to a local variable when a call in between may change it.
 
 ## Conditional expression
 

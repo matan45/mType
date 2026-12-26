@@ -1023,6 +1023,8 @@ namespace tests::testSuite
         addTestFromFile("MYT-748 Unknown Type Argument Of A Test",
                         errorPath + "myt748UnknownTypeArgumentOfTest.mt",
                         TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        addTestFromFile("MYT-749 Static Field Through A Subclass", errorPath + "staticFieldThroughSubclass.mt",
+                        TestType::ERROR_EXPECTED, "Type mismatch: cannot assign int to string");
         for (const auto& [fixture, place] : std::vector<std::pair<std::string, std::string>>{
                  {"voidParameter", "A parameter"}, {"voidConstructorParameter", "A parameter"},
                  {"voidInterfaceParameter", "A parameter"}, {"voidField", "A field"}, {"voidStaticField", "A field"},

@@ -1753,6 +1753,8 @@ namespace tests::testSuite
                         passPath + "myt749NullableBindingKept.mt");
         addMtcRoundTripTest("MYT-749 A Type Argument That May Be Null (.mtc)",
                         passPath + "myt749NullableBindingKept.mt");
+        addOutputVerificationTest("MYT-749 An Array As A Type Argument Without The Mark Of Its Elements",
+                        passPath + "myt749ArrayArgumentWithoutMark.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
         addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",

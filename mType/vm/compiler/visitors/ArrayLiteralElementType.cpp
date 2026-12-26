@@ -84,7 +84,8 @@ namespace vm::compiler::visitors
         {
             return targetElement;
         }
-        const std::string inferred = fromElements(literal) + (ctx.typeInference.mayHoldNull(literal->getElements()) ? "?" : "");
+        const bool mayHoldNull = ctx.typeInference.mayHoldNull(literal->getElements());
+        const std::string inferred = fromElements(literal) + (mayHoldNull ? "?" : "");
         // A literal headed for an object-typed array slot (`Int[]`, `Object[]`,
         // `T[]`) may later receive objects through it: never primitive storage.
         if (!targetElement.empty() && !isPrimitiveElement(targetElement) && isPrimitiveElement(inferred))

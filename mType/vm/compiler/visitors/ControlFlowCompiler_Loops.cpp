@@ -115,9 +115,7 @@ namespace vm::compiler::visitors
             {node->getBody(), node->getCondition(), node->getUpdate()}));
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
-
         size_t loopStart = ctx.program.getCurrentOffset();
-
         const types::NullConditionFacts facts = compileForCondition(node);
         size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
@@ -130,16 +128,10 @@ namespace vm::compiler::visitors
         ctx.nullNarrowing.assumeTrue(facts);
         const types::NullFlowState beforeBody = ctx.nullNarrowing.state();
         compileForUpdate(node);
-
-        // Jump back to condition
         ctx.emitter.emitLoop(loopStart);
 
-        // Body starts here
         ctx.emitter.patchJump(bodyJump);
-
         ctx.loopManager.enterLoop(loopStart, incrementStart);
-
-        // Compile body
         // MYT-271: braceless for-bodies need the same cleanup as braced.
         ctx.nullNarrowing.setState(beforeBody);
         ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
@@ -147,8 +139,6 @@ namespace vm::compiler::visitors
             statementCleanup::compileStatement(ctx, node->getBody());
         }
         leaveLoop(afterCondition, facts);
-
-        // Jump to increment
         ctx.emitter.emitLoop(incrementStart);
         endLoop(node, incrementStart);
         ctx.emitter.patchJump(exitJump);

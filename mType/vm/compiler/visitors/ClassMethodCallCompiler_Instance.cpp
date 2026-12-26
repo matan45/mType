@@ -82,6 +82,19 @@ namespace vm::compiler::visitors
             }
         }
 
+        // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
+        // null receiver is popped and null pushed (emitSkippedCall), any other
+        // makes the call. Returns the jump of the null, 0 for a plain `.`.
+        size_t emitReceiverTest(CompilerContext& ctx, ast::MethodCallNode& node)
+        {
+            if (!node.getIsSafe())
+            {
+                return 0;
+            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, &node);
+            return ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, &node);
+        }
+
         // Where a null receiver of `?.` goes: null is the result.
         void emitSkippedCall(CompilerContext& ctx, ast::MethodCallNode& node, size_t receiverIsNull)
         {
@@ -139,14 +152,7 @@ namespace vm::compiler::visitors
             compileReceiver(ctx, *node, valueReceiver);
         }
 
-        // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
-        // null receiver is popped and null pushed, any other makes the call.
-        size_t receiverIsNull = 0;
-        if (node->getIsSafe())
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-            receiverIsNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
-        }
+        const size_t receiverIsNull = emitReceiverTest(ctx, *node);
         // MYT-749: a null receiver skips the arguments and what they assign.
         const types::NullFlowState skipped = ctx.nullNarrowing.state();
         noteSafeReceiver(ctx, *node);

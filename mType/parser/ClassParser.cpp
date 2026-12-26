@@ -937,7 +937,7 @@ namespace parser
         std::vector<std::unique_ptr<ASTNode>> sizeExpressions = parseArrayDimensions();
         // `new Int[]?[2]`: the brackets before the `?` belong to the element type.
         while (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET &&
-               std::none_of(sizeExpressions.begin(), sizeExpressions.end(), [](const auto& size) { return size != nullptr; }))
+               std::all_of(sizeExpressions.begin(), sizeExpressions.end(), [](const auto& size) { return !size; }))
         {
             tokenStream.advance();
             for (size_t i = 0; i < sizeExpressions.size(); ++i)

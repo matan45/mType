@@ -102,7 +102,8 @@ namespace vm::compiler::types
     {
         const auto fromField = [](const std::string& path) {
             const size_t scope = path.rfind("::");
-            return path.starts_with("this.") ? path.substr(5) : scope == std::string::npos ? path : path.substr(scope + 2);
+            const size_t start = path.starts_with("this.") ? 5 : scope == std::string::npos ? 0 : scope + 2;
+            return path.substr(start);
         };
         const std::string read = fromField(key);
         const std::string stored = fromField(assigned);

@@ -83,25 +83,18 @@ namespace vm::compiler::visitors
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
-        if (!funcMetadata)
-        {
-            return;
-        }
-
         // Native functions handle their own parameter checking at runtime.
-        if (funcMetadata->isNative)
+        if (!funcMetadata || funcMetadata->isNative)
         {
             return;
         }
 
         if (funcMetadata->parameterCount != arguments.size())
         {
-            throw errors::EnvironmentException(
-                "Function '" + functionName + "' expects " +
-                std::to_string(funcMetadata->parameterCount) +
-                " parameter(s) but got " + std::to_string(arguments.size()),
-                node->getLocation()
-            );
+            throw errors::EnvironmentException("Function '" + functionName + "' expects " +
+                                                   std::to_string(funcMetadata->parameterCount) +
+                                                   " parameter(s) but got " + std::to_string(arguments.size()),
+                                               node->getLocation());
         }
 
         if (funcMetadata->parameterTypes.empty())
