@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace mtype::lsp {
@@ -42,7 +43,14 @@ public:
      * language server may read. The compiler reads it, so "not found" is not
      * certain here.
      */
-    bool ignoredOutsidePaths() const { return ignoredOutsidePaths_; }
+    bool ignoredOutsidePaths() const { return ignoredSearchPath_ || !ignoredAliases_.empty(); }
+
+    /**
+     * MYT-756 — whether `importPath`, which resolveImport does not find, may
+     * name a file in one of those paths: it uses an alias that was left out, or
+     * would be looked for in a search path that was.
+     */
+    bool mayBeOutside(const std::string& importPath) const;
 
     /**
      * The absolute path of the file or folder that `importPath` names in a
@@ -56,15 +64,17 @@ private:
     // .mtproj, whose <Alias> entries win: ProjectBuilder::buildMergedAliases.
     void addPackageAliases();
     void readProjectFile();
-    bool mayRead(const std::filesystem::path& path, const std::string& what);
+    void addAlias(const std::string& name, const std::filesystem::path& path, const std::string& what);
+    bool mayRead(const std::filesystem::path& path, const std::string& what) const;
 
     std::string projectFile_;
     std::string projectRoot_;
     std::string workspaceRoot_;
     std::vector<std::string> searchPaths_;
     std::unordered_map<std::string, std::string> aliases_;
+    std::unordered_set<std::string> ignoredAliases_;
     bool loaded_ = false;
-    bool ignoredOutsidePaths_ = false;
+    bool ignoredSearchPath_ = false;
 };
 
 } // namespace mtype::lsp
