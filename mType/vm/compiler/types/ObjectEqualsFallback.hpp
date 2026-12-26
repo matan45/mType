@@ -20,9 +20,11 @@ namespace vm::compiler::types
     class ObjectEqualsFallback
     {
     public:
-        // "Object" for such a call, otherwise `receiverType` itself. An
-        // argument of unknown type, a primitive and a literal null stay with
-        // the class: the ordinary checks speak about them.
+        // "Object" for such a call, otherwise `receiverType` itself. So for a
+        // primitive that no overload of the class takes: Object's equals does
+        // not take it either, and the error says to use its box class. An
+        // argument of unknown type and a literal null stay with the class:
+        // the ordinary checks speak about them.
         static std::string receiverTypeOf(const environment::Environment& env, const TypeInferenceEngine& inference,
                                           const std::string& receiverType, const std::string& methodName,
                                           const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);

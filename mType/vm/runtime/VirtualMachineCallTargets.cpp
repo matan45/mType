@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include "utils/CallTargetResolver.hpp"
+#include "utils/EqualsOverload.hpp"
 #include "utils/NativeObjectMethods.hpp"
 #include "utils/UnloadedClass.hpp"
 #include "../MethodSignature.hpp"
@@ -58,10 +59,9 @@ namespace vm::runtime
         // Fills program, index, body and frame name of `target` from the
         // programs; false when none has any of `names`.
         bool search(const VirtualMachine& vm, runtimeTypes::klass::CallTargetCache& cache,
-                    std::span<const std::string> names, const std::string& staticPrefix,
-                    utils::ResolvedCallTarget& target)
+                    std::span<const std::string> names, utils::ResolvedCallTarget& target)
         {
-            auto match = utils::CallTargetResolver::find(vm.getProgram(), vm.getLoadedPrograms(), names, staticPrefix);
+            auto match = utils::CallTargetResolver::find(vm.getProgram(), vm.getLoadedPrograms(), names);
             if (!match)
             {
                 return false;
@@ -85,13 +85,11 @@ namespace vm::runtime
         }
 
         /// What a body search needs besides the method: the class that
-        /// defines it, its mangled name (instance methods), the static
-        /// fallback prefix (empty: none) and whether the call has no receiver.
+        /// defines it, its mangled name and whether the call has no receiver.
         struct BodyQuery
         {
             const std::string& definingClassName;
             const std::string& qualifiedName;
-            const std::string& staticPrefix;
             bool isStatic;
         };
 
@@ -115,7 +113,7 @@ namespace vm::runtime
             const std::string legacy = legacyName(query.definingClassName, target.methodName,
                                                   method.getTypeSignature(), method.isStatic());
             const std::string names[] = {legacy, method.getLinkName(), query.qualifiedName};
-            if (search(vm, method.getCallTargetCache(), names, query.staticPrefix, target))
+            if (search(vm, method.getCallTargetCache(), names, target))
             {
                 return target;
             }
@@ -125,6 +123,21 @@ namespace vm::runtime
                 return target;
             }
             throwNoBytecode(query.isStatic ? "Static method" : "Method", legacy);
+        }
+
+        // The body of the method that `receiverClass` runs for `callName`.
+        utils::ResolvedCallTarget dispatchedTarget(const VirtualMachine& vm,
+                                                   const runtimeTypes::klass::ClassDefinition& receiverClass,
+                                                   const runtimeTypes::klass::ClassDefinition::MethodLookupResult& found,
+                                                   const std::string& callName)
+        {
+            utils::UnloadedClass::requireCallable(receiverClass, found, vm.getEnvironment());
+            auto target = bodyOf(vm, *found.method, BodyQuery{found.definingClassName, found.qualifiedName, false});
+            if (utils::EqualsOverload::needsArgumentCheck(callName, *found.method))
+            {
+                target.equalsOverload = found.method;
+            }
+            return target;
         }
 
         size_t userArity(const MethodDefinition& method)
@@ -146,48 +159,32 @@ namespace vm::runtime
         // One walk gives the dispatched method (an override wins) and the
         // class declaring it; the cache sits on that method. The cached
         // lookup is read in place (no shared_ptr or string copies per call).
-        const auto& lookup = receiverClass.findInstanceMethodCachedEntry(methodName, argCount);
-        if (!lookup.method)
+        const auto& lookup = receiverClass.findInstanceMethodForCallNameCached(methodName, argCount, *environment);
+        if (!lookup.method || userArity(*lookup.method) != argCount)
         {
             // MYT-46: typed, so the converter reports MT-E1007.
             throw errors::MethodNotFoundException(methodName, receiverClass.getName());
         }
-        utils::UnloadedClass::requireCallable(receiverClass, lookup, environment);
-        const std::string noPrefix;
-        return bodyOf(*this, *lookup.method,
-                      BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
+        return dispatchedTarget(*this, receiverClass, lookup, methodName);
     }
 
     utils::ResolvedCallTarget VirtualMachine::resolveStaticTarget(
         const runtimeTypes::klass::ClassDefinition& classDef, const std::string& methodName, size_t argCount)
     {
-        auto method = classDef.findStaticMethod(methodName, argCount);
+        const auto method = classDef.findStaticMethodNamed(methodName, argCount);
         if (!method)
         {
             throw errors::MethodNotFoundException(methodName, classDef.getName());  // MYT-46
         }
-        const std::string noQualifiedName;
-        const std::string prefix = method->isStatic() ? classDef.getName() + "::" + methodName : std::string();
-        return bodyOf(*this, *method, BodyQuery{classDef.getName(), noQualifiedName, prefix, true});
+        return resolveDeclaredTarget(*method, classDef.getName());
     }
 
     utils::ResolvedCallTarget VirtualMachine::resolveDeclaredTarget(const runtimeTypes::klass::MethodDefinition& method,
                                                                     const std::string& definingClassName)
     {
-        std::string qualifiedName;
-        std::string prefix;
-        if (!method.isStatic())
-        {
-            qualifiedName = MethodSignature::fromMethodDefinition(&method).toMangledName(definingClassName, false);
-        }
-        else if (auto classDef = environment ? environment->findClass(definingClassName) : nullptr;
-                 classDef && classDef->getAllStaticMethodOverloads(method.getName()).size() == 1)
-        {
-            // The prefix fallback picks a function by name only: safe for
-            // the one static overload of the name.
-            prefix = definingClassName + "::" + method.getName();
-        }
-        return bodyOf(*this, method, BodyQuery{definingClassName, qualifiedName, prefix, method.isStatic()});
+        const std::string qualifiedName =
+            MethodSignature::fromMethodDefinition(&method).toMangledName(definingClassName, method.isStatic());
+        return bodyOf(*this, method, BodyQuery{definingClassName, qualifiedName, method.isStatic()});
     }
 
     utils::ResolvedCallTarget VirtualMachine::resolveOverrideTarget(
@@ -198,26 +195,14 @@ namespace vm::runtime
         {
             return resolveDeclaredTarget(declared, declaringClassName);
         }
-        const std::string noPrefix;
         const auto lookup = receiverClass.findOverrideOf(declared, declaringClassName, *environment);
         if (lookup.method)
         {
-            utils::UnloadedClass::requireCallable(receiverClass, lookup, environment);
-            return bodyOf(*this, *lookup.method,
-                          BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
+            return dispatchedTarget(*this, receiverClass, lookup, declared.getName() + "/" + declared.getTypeSignature());
         }
         if (!declared.isAbstract())
         {
             return resolveDeclaredTarget(declared, declaringClassName);
-        }
-        // An interface (or abstract) method the signature did not find:
-        // compiled interface calls dispatch by name and arity.
-        const auto& byArity = receiverClass.findInstanceMethodCachedEntry(declared.getName(), userArity(declared));
-        if (byArity.method && !byArity.method->isAbstract())
-        {
-            utils::UnloadedClass::requireCallable(receiverClass, byArity, environment);
-            return bodyOf(*this, *byArity.method,
-                          BodyQuery{byArity.definingClassName, byArity.qualifiedName, noPrefix, false});
         }
         throw errors::MethodNotFoundException(declared.getName(), receiverClass.getName());
     }
@@ -237,7 +222,7 @@ namespace vm::runtime
         const std::string signature = ctor.getTypeSignature();
         const std::string legacy = signature.empty() ? className + "::<init>" : className + "::<init>/" + signature;
         const std::string names[] = {legacy, ctor.getLinkName()};
-        if (search(*this, ctor.getCallTargetCache(), names, std::string(), target))
+        if (search(*this, ctor.getCallTargetCache(), names, target))
         {
             return target;
         }

@@ -1,6 +1,5 @@
 #include "OverloadResolutionHelper.hpp"
 #include <cstddef>
-#include <cstdint>
 #include "OwnFunctionOverloads.hpp"
 #include "StaticMemberOwner.hpp"
 #include "../../../environment/registry/FunctionRegistry.hpp"
@@ -36,12 +35,7 @@ namespace vm::compiler::overload
 
         size_t parameterCountOf(const MethodDefinition& method)
         {
-            // The built-in Object.equals(Object) records no unified
-            // parameters: `p.equals()` chose it for having none.
-            const auto& parameters = method.getParametersWithTypes();
-            const bool countsThis = !parameters.empty() && parameters[0].first == "this";
-            const size_t declared = method.getUnifiedParameters().size();
-            return declared + (countsThis ? 1 : 0) == parameters.size() ? declared : SIZE_MAX;
+            return method.getUnifiedParameters().size();
         }
 
         size_t parameterCountOf(const FunctionDefinition& function)

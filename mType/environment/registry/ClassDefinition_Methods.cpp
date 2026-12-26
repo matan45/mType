@@ -2,7 +2,6 @@
 #include <utility>
 #include <algorithm>
 #include "SignatureUtils.hpp"
-#include "../../vm/MethodSignature.hpp"
 
 namespace runtimeTypes::klass
 {
@@ -100,53 +99,6 @@ namespace runtimeTypes::klass
             }
         }
         return nullptr;
-    }
-
-    ClassDefinition::MethodLookupResult ClassDefinition::findInstanceMethodCached(
-        const std::string& methodName, size_t argCount) const
-    {
-        return findInstanceMethodCachedEntry(methodName, argCount);
-    }
-
-    const ClassDefinition::MethodLookupResult& ClassDefinition::findInstanceMethodCachedEntry(
-        const std::string& methodName, size_t argCount) const
-    {
-        std::string cacheKey = methodName + "/" + std::to_string(argCount);
-
-        auto cacheIt = instanceMethodCache.find(cacheKey);
-        if (cacheIt != instanceMethodCache.end()) {
-            return cacheIt->second;
-        }
-
-        MethodLookupResult result;
-
-        auto method = findInstanceMethod(methodName, argCount);
-        if (method) {
-            result.method = method;
-            result.definingClassName = getName();
-            auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
-            result.qualifiedName = signature.toMangledName(result.definingClassName, false);
-            return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
-        }
-
-        auto current = parentClass.lock();
-        size_t depth = 0;
-
-        while (current && depth < MAX_INHERITANCE_DEPTH) {
-            method = current->findInstanceMethod(methodName, argCount);
-            if (method) {
-                result.method = method;
-                result.definingClassName = current->getName();
-                auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
-                result.qualifiedName = signature.toMangledName(result.definingClassName, false);
-                return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
-            }
-            current = current->parentClass.lock();
-            depth++;
-        }
-
-        // A miss is cached too (method null), as before.
-        return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
     }
 
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllInstanceMethodOverloads(const std::string& methodName) const
@@ -255,15 +207,5 @@ namespace runtimeTypes::klass
         }
 
         return nullptr;
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethod(const vm::MethodSignature& signature) const
-    {
-        return findInstanceMethod(signature.getMethodName(), signature.getParameterCount());
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethod(const vm::MethodSignature& signature) const
-    {
-        return findStaticMethod(signature.getMethodName(), signature.getParameterCount());
     }
 }

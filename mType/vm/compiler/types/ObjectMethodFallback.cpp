@@ -7,6 +7,7 @@
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../MethodSignature.hpp"
 
 namespace vm::compiler::types
 {
@@ -101,6 +102,8 @@ namespace vm::compiler::types
                 return methodName;
             }
         }
-        return std::string(OBJECT) + "::" + methodName;
+        // Object has one method of each name.
+        const auto method = env.findClass(OBJECT)->getAllInstanceMethodOverloads(methodName).front();
+        return vm::MethodSignature::fromMethodDefinition(method.get()).toMangledName(OBJECT, false);
     }
 }

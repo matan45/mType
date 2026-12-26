@@ -313,7 +313,8 @@ namespace tests::testSuite
                                           "boxArgumentPrefersTypeParameter", "isClassOfArgument",
                                           "boundedArgumentFitsOverload", "ownEqualsBesideParents",
                                           "typeParameterOfCaller", "accessibleOverloads",
-                                          "classNamedLikeTypeParameter"})
+                                          "equalsObjectBesideOwnType",
+                                          "privateOverloadOfGenericParent", "classNamedLikeTypeParameter"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");

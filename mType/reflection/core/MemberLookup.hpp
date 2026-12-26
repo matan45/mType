@@ -77,8 +77,6 @@ namespace reflection
             }
         }
 
-        static std::optional<MethodHit> findMethod(const ClassPtr& cls, const std::string& name,
-                                                   size_t paramCount, bool declaredOnly);
         static std::vector<MethodHit> methods(const ClassPtr& cls, bool declaredOnly);
         static std::vector<MethodHit> methodsNamed(const ClassPtr& cls, const std::string& name,
                                                    std::optional<size_t> arity, bool declaredOnly);

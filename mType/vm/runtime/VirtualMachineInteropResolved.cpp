@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <utility>
 #include "executors/ControlFlowExecutor.hpp"
+#include "utils/EqualsOverload.hpp"
 #include "utils/InteropCallShell.hpp"
 #include "utils/NativeObjectMethods.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -162,9 +163,12 @@ namespace vm::runtime
                                                    std::span<const value::Value> args,
                                                    std::optional<std::exception_ptr>& escaped)
     {
-        if (target.kind == utils::ResolvedCallTarget::Kind::NativeObjectMethod)
+        auto* instance = receiver ? value::asObjectInstanceRaw(*receiver) : nullptr;
+        const bool runsObjectEquals = target.equalsOverload && instance &&
+            utils::EqualsOverload::rejects(target.methodName, {target.equalsOverload, target.definingClassName, {}},
+                                           *instance, args, environment);
+        if (target.kind == utils::ResolvedCallTarget::Kind::NativeObjectMethod || runsObjectEquals)
         {
-            auto* instance = receiver ? value::asObjectInstanceRaw(*receiver) : nullptr;
             value::Value result;
             if (!instance || !utils::NativeObjectMethods::tryInvoke(*receiver, *instance, target.methodName, args,
                                                                     environment, this, program, result))
