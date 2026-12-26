@@ -1798,5 +1798,22 @@ namespace tests::testSuite
             addTestFromFile("MYT-752 Type Parameter: " + fixture, errorPath + fixture + ".mt",
                             TestType::ERROR_EXPECTED, message);
         }
+        registerCallTypeArgumentTests();
+    }
+
+    void GenericsTestSuite::registerCallTypeArgumentTests()
+    {
+        for (const std::string fixture : {"myt755BoundIsBool"})
+        {
+            addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
+                 {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})
+        {
+            addTestFromFile("Type Arguments Of A Call: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

@@ -24,7 +24,7 @@ namespace vm::compiler::visitors
                                         condition->getLocation());
         }
         BoxUnboxing::unboxTo(ctx, value::ValueType::BOOL, condition, type,
-                             TypeConversionUtils::stripNullable(className));
+                             ctx.typeValidator.operandKinds().readAs(TypeConversionUtils::stripNullable(className)));
     }
 
     void ConditionCompiler::operandToBool(CompilerContext& ctx, ast::ASTNode* operand, value::ValueType type,
@@ -36,14 +36,15 @@ namespace vm::compiler::visitors
             NullableValueCheck::requireNonNullOperand(ctx, operand, symbol);
         }
         BoxUnboxing::unboxTo(ctx, value::ValueType::BOOL, operand, type,
-                             TypeConversionUtils::stripNullable(className));
+                             ctx.typeValidator.operandKinds().readAs(TypeConversionUtils::stripNullable(className)));
     }
 
     bool ConditionCompiler::requireBool(CompilerContext& ctx, ast::ASTNode* condition, value::ValueType type,
                                         const std::string& className, const std::string& place)
     {
         const std::string name = TypeConversionUtils::stripNullable(className);
-        if (type == value::ValueType::BOOL || (type == value::ValueType::OBJECT && name == "Bool"))
+        if (type == value::ValueType::BOOL ||
+            (type == value::ValueType::OBJECT && ctx.typeValidator.operandKinds().readAs(name) == "Bool"))
         {
             return true;
         }
