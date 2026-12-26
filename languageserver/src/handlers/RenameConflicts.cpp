@@ -44,6 +44,23 @@ std::string declaredAlready(const std::string& name, const std::string& place) {
     return "'" + name + "' is declared already in " + place;
 }
 
+// Whether the compiler refuses the two under one name: it counts the object as
+// a first parameter of the later one, so `f()` behind `f(Dog other)` in `Dog`
+// repeats it.
+bool isRepeated(const ProgramType& type, const analysis::TypeMember& first, const analysis::TypeMember& later) {
+    if (first.isStatic || later.isStatic || first.arity != later.arity + 1) return false;
+    return first.paramTypes.front() == type.name() && first.nameRange.start.line <= later.nameRange.start.line;
+}
+
+// The same for `member` and the methods `name` of its type.
+bool isRepeatedWith(const ProgramType& type, const analysis::TypeMember& member, const std::string& name) {
+    const auto& members = type.facts.members;
+    return std::any_of(members.begin(), members.end(), [&](const analysis::TypeMember& other) {
+        const bool isMethod = other.kind == TypeMemberKind::Method && other.name == name;
+        return isMethod && (isRepeated(type, member, other) || isRepeated(type, other, member));
+    });
+}
+
 // Where the local that `meaning` declares is visible.
 TokenRange scopeOf(const Document& doc, const NameMeaning& meaning) {
     if (meaning.use.isUntyped) return analysis::callableAround(doc.tokens, meaning.token);
@@ -197,9 +214,10 @@ std::string RenameConflicts::ofMembers() {
         for (const auto& member : type->facts.members) {
             if (member.name != newName_ || (member.kind == TypeMemberKind::Method) != isMethod) continue;
             // The number of the arguments tells which overload is called; their types may not.
-            if (isMethod && !counts_.count(member.arity)) continue;
-            return declaredAlready(type->name() + "." + newName_, placeOf(*type, member.nameRange))
-                + (isMethod ? ", with as many parameters" : "");
+            const bool isOverload = isMethod && !counts_.count(member.arity);
+            if (isOverload && !isRepeatedWith(*type, member, target_.name)) continue;
+            const std::string how = isOverload ? ", and the compiler takes the two for one" : ", with as many parameters";
+            return declaredAlready(type->name() + "." + newName_, placeOf(*type, member.nameRange)) + (isMethod ? how : "");
         }
     }
     return "";

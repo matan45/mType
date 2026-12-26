@@ -196,6 +196,13 @@ void registerMethodTests(LspTestHarness& harness) {
         // Which of the two a call means depends on types.
         requireTaken(one(call + "    public function b(string s): int { return 2; }\n}\n"), "a", "b", {"'Dog.b'", "m.mt:3"});
         requireFree(one(call + "    public function b(int n, int m): int { return a(n) + b(n, m); }\n}\n"), "a", "b");
+        // The compiler takes the object for a first parameter of the method behind.
+        const std::string same = "class Dog {\n    public function a/*at*/(Dog other): int { return 1; }\n";
+        requireTaken(one(same + "    public function b(): int { return 2; }\n}\n"), "a", "b", {"'Dog.b'", "m.mt:3"});
+        requireTaken(one("class Dog {\n    public function b(Dog other, int n): int { return 1; }\n"
+                         "    public function a/*at*/(int n): int { return n; }\n}\n"), "a", "b", {"'Dog.b'", "m.mt:2"});
+        requireFree(one("class Dog {\n    public function b(): int { return 1; }\n"
+                        "    public function a/*at*/(Dog other): int { return 2; }\n}\n"), "a", "b");
         const Files family = {
             {"Base.mt", "class Base {\n    public function up(): int { return 1; }\n    public function a/*at*/(): int { return 1; }\n}\n"},
             {"m.mt", "import * from \"./Base.mt\";\nclass Dog extends Base {\n    public function down(): int { return 1; }\n"
