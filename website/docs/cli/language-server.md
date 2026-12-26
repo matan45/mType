@@ -38,7 +38,7 @@ Find references, rename and the callers of the call hierarchy look at every `.mt
 
 A file belongs to the `.mtproj` in its own folder or in the nearest folder above it, as for the compiler. So one opened folder may hold several projects, each with its own search paths, aliases and `mt_modules/`, and may itself lie inside of a project. A file below no `.mtproj` has no search paths and no aliases of its own. A changed `.mtproj` is read again at once when the editor reports the change (the VS Code extension does). One that cannot be read counts as a project without entries, and does not affect the others.
 
-Search paths and aliases that lead outside the opened folder and the project's folder are not read.
+Search paths and aliases that lead outside the opened folder and the project's folder are not read. An import that may be found there is not reported as missing, and what depends on it is left to the compiler. To have it checked in the editor, open a folder that holds both.
 
 ## Using Call Hierarchy
 
@@ -50,7 +50,7 @@ Place the cursor on a function, method, or constructor name (declaration or call
 
 A panel opens with two toggles at the top: **↑ Callers** (incoming) and **↓ Callees** (outgoing). Each row drills in recursively; clicking a row jumps to that call site. Cursor on a non-callable (variable, type annotation, keyword) is a silent no-op.
 
-A call inside a lambda belongs to the function or method around it. Overloads share one entry.
+A call inside a lambda belongs to the function or method around it. A call in the initial value of a field belongs to the field, and one in top-level code to the file, which is shown by its name. Overloads share one entry. `super.get()` is a call of the inherited method, not of one that overrides it.
 
 ## Protocol
 
@@ -59,7 +59,8 @@ The server reads and writes LSP messages on stdin and stdout; stderr carries fre
 - **Every request gets one reply.** Malformed params answer `-32602` (InvalidParams), a failure inside the server `-32603` (InternalError), an unknown method `-32601`. Both failures are also sent as `window/logMessage`, so they show in the editor's language-server log. A notification that fails is logged.
 - **Bad input doesn't end the session.** A message that isn't valid JSON, or a frame without a usable `Content-Length`, answers `-32700` with a `null` id, and the server goes on with the next message. Something that isn't a request object answers `-32600`.
 - **Order and cancellation.** Messages are handled one after the other, in the order they arrive. `$/cancelRequest` is seen at once, also while a request runs: a request that still waits is not run any more, and find references, rename and incoming calls stop at the next file. Both answer `-32800` (RequestCancelled). Other requests that already run are short and answer as usual.
-- **Lifecycle.** Requests before `initialize` answer `-32002`, and after `shutdown` `-32600`. The server ends with `exit` or when its input ends, after it has answered what came before. The process exit code is 0 after `shutdown`, otherwise 1.
+- **Edits and imports.** The errors of the edited document are sent after each edit. Those of the other open documents that import it, directly or through other files, follow when no message has come for a quarter of a second.
+- **Lifecycle.** Requests before `initialize` answer `-32002`, and after `shutdown` `-32600`. The server ends with `exit` or when its input ends, after it has answered what came before. `exit` cancels the requests that are not answered yet, and so does the end of the input after a second; they answer `-32800`. The process exit code is 0 after `shutdown`, otherwise 1.
 - **Commands.** Code lenses carry the command `mtype.showReferences` with the document URI, the position and the locations. It is a client-side command: the editor shows the locations itself (the VS Code extension registers it). The server has no commands of its own, so it doesn't advertise `executeCommandProvider`.
 
 ## Build
