@@ -1,6 +1,9 @@
 #include "ClassDefinition.hpp"
 #include <climits>
 #include <cstddef>
+#include <vector>
+#include "SignatureUtils.hpp"
+#include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
@@ -16,7 +19,7 @@ namespace runtimeTypes::klass
         constexpr int EXACT = 0;
         constexpr int CONVERTED = 1;      // int -> float, int -> Int
         constexpr int SUBCLASS = 2;
-        constexpr int UNKNOWN_FIT = 3;    // an interface, Object, a type parameter, an array
+        constexpr int UNKNOWN_FIT = 3;    // Object, a type parameter, an array
         constexpr int UNRELATED = 1000;   // chosen only when nothing fits
 
         value::ValueType tagForSelection(const value::Value& arg)
@@ -52,9 +55,7 @@ namespace runtimeTypes::klass
                 ::types::TypeConversionUtils::stripNullable(*parameter.className));
             if (actual->getName() == expected) return EXACT;
             if (expected == "Object") return UNKNOWN_FIT;
-            if (actual->isSubclassOf(expected)) return SUBCLASS;
-            if (actual->implementsInterface(expected)) return UNKNOWN_FIT;
-            return UNRELATED;
+            return actual->isSubclassOf(expected) || actual->implementsInterface(expected) ? SUBCLASS : UNRELATED;
         }
 
         int fit(const value::Value& arg, const value::ParameterType& parameter)
@@ -80,6 +81,37 @@ namespace runtimeTypes::klass
                 return CONVERTED;
             }
             return UNRELATED;
+        }
+
+        // Of the constructors that take as many arguments, those that fit the values best.
+        std::vector<ConstructorDefinition*> bestFitting(
+            const std::vector<std::shared_ptr<ConstructorDefinition>>& constructors, std::span<const value::Value> args)
+        {
+            std::vector<ConstructorDefinition*> best;
+            int bestScore = INT_MAX;
+            for (const auto& constructor : constructors)
+            {
+                if (constructor->getParameterCount() != args.size())
+                {
+                    continue;
+                }
+                const auto& params = constructor->getParametersWithTypes();
+                int score = 0;
+                for (size_t i = 0; i < args.size(); ++i)
+                {
+                    score += fit(args[i], params[i].second);
+                }
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best.clear();
+                }
+                if (score == bestScore)
+                {
+                    best.push_back(constructor.get());
+                }
+            }
+            return best;
         }
     }
 
@@ -125,23 +157,36 @@ namespace runtimeTypes::klass
         if (countConstructors(args.size()) < 2) {
             return findConstructor(args.size());
         }
+        return bestFitting(constructors, args).front();
+    }
 
-        ConstructorDefinition* best = nullptr;
-        int bestScore = INT_MAX;
-        for (const auto& constructor : constructors) {
-            if (constructor->getParameterCount() != args.size()) {
-                continue;
+    ConstructorDefinition* ClassDefinition::findConstructorNamed(const std::string& types,
+                                                                 std::span<const value::Value> args) const
+    {
+        if (!types.empty())
+        {
+            const std::string wanted = SignatureUtils::withoutNullability(types);
+            for (const auto& constructor : constructors)
+            {
+                if (constructor->getParameterCount() == args.size() &&
+                    SignatureUtils::withoutNullability(constructor->getTypeSignature()) == wanted)
+                {
+                    return constructor.get();
+                }
             }
-            const auto& params = constructor->getParametersWithTypes();
-            int score = 0;
-            for (size_t i = 0; i < args.size(); ++i) {
-                score += fit(args[i], params[i].second);
-            }
-            if (score < bestScore) {
-                bestScore = score;
-                best = constructor.get();
-            }
+            return nullptr;
         }
-        return best;
+        const auto best = bestFitting(constructors, args);
+        if (best.size() < 2)
+        {
+            return best.empty() ? nullptr : best.front();
+        }
+        std::string names;
+        for (const auto* constructor : best)
+        {
+            names += (names.empty() ? "'" : ", '") + getName() + "/" + constructor->getTypeSignature() + "'";
+        }
+        throw errors::RuntimeException("Several constructors of '" + getName() + "' fit these arguments equally well: " +
+                                       names + ". Give the parameter types with the class");
     }
 }

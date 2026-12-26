@@ -91,7 +91,10 @@ namespace services
         // program uses. Intended for C++ tests and FFI extensions.
         const std::shared_ptr<environment::Environment>& getEnvironment() const { return environment; }
 
-        // Object creation and manipulation
+        // Object creation and manipulation. The constructor is the one that
+        // fits the arguments; when several fit equally well (null for a
+        // Point? and for a Size?), the parameter types follow the class:
+        // createObject("Shape/Point", {null}).
         value::Value createObject(const std::string& className,
                                  const std::vector<value::Value>& constructorArgs = {});
 

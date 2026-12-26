@@ -58,6 +58,9 @@ namespace environment::registry::builtin
                 false,   // Not static
                 ast::AccessModifier::PUBLIC
             );
+            // A call of it is named after its parameter, "Object::equals/Object".
+            // It takes null, and answers false.
+            equalsMethod->setUnifiedParameters({{"other", ::types::UnifiedType::classType("Object")->makeNullable()}});
             objectClass->addInstanceMethod("equals", equalsMethod);
         }
 

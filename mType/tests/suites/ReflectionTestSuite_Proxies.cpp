@@ -23,6 +23,12 @@ namespace tests::testSuite
                                   passPath + "proxyHiddenFromDiscovery.mt");
         addMtcRoundTripTest("MYT-561 Proxy Forwards Every Call (.mtc)", passPath + "proxyForwarding.mt");
         addMtcRoundTripTest("MYT-561 Proxy Hot Loop Parity (.mtc)", passPath + "proxyHotLoop.mt");
+        // MYT-750: the method with the types of the interface's runs.
+        for (const std::string fixture : {"interfaceMethodOverloads", "proxyForwardsOverloads"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
         // MYT-652: the interface is declared in an imported file.
         addOutputVerificationTest("MYT-652 Proxy Of An Imported Interface", passPath + "proxyImportedInterface.mt");
 

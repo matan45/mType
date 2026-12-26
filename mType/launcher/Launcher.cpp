@@ -187,9 +187,10 @@ int main(int argc, char* argv[])
             argsArray->set(i, value::Value(std::string(argv[i + 1])));
         }
 
-        // Call static main(args)
+        // Call static main(args); the class may have other methods called main.
         value::Value argsValue = argsArray;
-        interpreter.callStaticMethod(entryClass, "main", { argsValue });
+        const bool isTyped = env->findClass(entryClass)->findStaticMethodNamed("main/string[]", 1) != nullptr;
+        interpreter.callStaticMethod(entryClass, isTyped ? "main/string[]" : "main", { argsValue });
 
         // Run GC cleanup
         if (gc::GC::isInitialized())

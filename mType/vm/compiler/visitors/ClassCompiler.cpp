@@ -6,6 +6,7 @@
 #include "../analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include <unordered_set>
+#include <utility>
 
 namespace vm::compiler::visitors
 {
@@ -21,6 +22,7 @@ namespace vm::compiler::visitors
     {
         auto previousClassNode = ctx.currentClassNode;
         ctx.currentClassNode = node;
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         for (const auto& method : node->getMethods())
         {
@@ -50,7 +52,10 @@ namespace vm::compiler::visitors
         // whole CallFrame push + ctor-bytecode interpret loop.
         markTrivialConstructors(node);
 
+        // The script goes on outside of the class: it has no access to its
+        // private members, and none of its names.
         ctx.currentClassNode = previousClassNode;
+        ctx.typeInference.setCurrentClassContext(previousClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         return std::monostate{};
     }
@@ -98,8 +103,9 @@ namespace vm::compiler::visitors
                                                     false);
         ctx.variableTracker.beginScope();
 
-        const bool previousStaticInitializer = ctx.inStaticFieldInitializer;
-        ctx.inStaticFieldInitializer = true;
+        // A bare name in an initial value means what it does in a static method.
+        const bool wasInStaticMethod = std::exchange(ctx.inStaticMethod, true);
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         for (const auto& fieldPtr : node->getFields())
         {
@@ -120,7 +126,8 @@ namespace vm::compiler::visitors
                                          fieldNode);
         }
 
-        ctx.inStaticFieldInitializer = previousStaticInitializer;
+        ctx.inStaticMethod = wasInStaticMethod;
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);

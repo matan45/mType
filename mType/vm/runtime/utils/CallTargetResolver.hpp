@@ -37,21 +37,13 @@ namespace vm::runtime::utils
      * program comes first, so a class compiled into both the main program and
      * a library (MYT-325) resolves to the main program's copy, as before.
      *
-     * Each program is tried with the exact names in order. Only if no program
-     * has any of them, and `staticPrefix` is not empty, the first function
-     * named `staticPrefix` + "/...$static" is taken (invokeStaticMethod's
-     * fallback for a method whose recorded type signature differs from the
-     * compiled name, such as "array" for "string[]").
+     * Each program is tried with the names in order.
      */
     class CallTargetResolver
     {
     public:
         static std::optional<FunctionMatch> find(const bytecode::BytecodeProgram* mainProgram,
                                                  const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms,
-                                                 std::span<const std::string> exactNames,
-                                                 const std::string& staticPrefix);
-
-        /// Whether `functionName` is a fallback match for `staticPrefix`.
-        static bool matchesStaticPrefix(const std::string& functionName, const std::string& staticPrefix);
+                                                 std::span<const std::string> names);
     };
 }

@@ -366,8 +366,6 @@ namespace vm::jit
                     }
                     auto resolution = vm::runtime::utils::MethodResolver::resolve(
                         lookupResult.qualifiedName,
-                        lookupResult.definingClassName,
-                        simpleMethodName,
                         ctx->program,
                         loadedPrograms,
                         startIndex);

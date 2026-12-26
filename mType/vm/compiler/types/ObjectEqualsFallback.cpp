@@ -5,6 +5,7 @@
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include <functional>
 
 namespace vm::compiler::types
 {
@@ -50,6 +51,20 @@ namespace vm::compiler::types
                    SupertypeProjector(env).farthest(argument, target).has_value();
         }
 
+        // The same for a primitive: it goes into its own type, an int into a
+        // float, and into its box class.
+        bool mayTakePrimitive(const environment::Environment& env, const TypeInferenceEngine& inference,
+                              const std::string& parameter, value::ValueType argument)
+        {
+            const value::ValueType primitive = TypeConversionUtils::stringToValueType(parameter);
+            if (primitive != value::ValueType::OBJECT)
+            {
+                return TypeConversionUtils::canImplicitlyConvert(argument, primitive);
+            }
+            return TypeConversionUtils::isBoxClassFor(argument, parameter) ||
+                   isTypeParameter(inference, parameter) || !isKnown(env, parameter);
+        }
+
         // The type of the only parameter, as the receiver binds it; empty when
         // the method does not have exactly one.
         std::string parameterType(const environment::Environment& env, const std::string& receiver,
@@ -72,8 +87,10 @@ namespace vm::compiler::types
             return declared;
         }
 
-        bool ownEqualsMayTake(const environment::Environment& env, const TypeInferenceEngine& inference,
-                              const std::string& receiver, const std::string& argument)
+        using TakesArgument = std::function<bool(const std::string& parameter)>;
+
+        bool ownEqualsMayTake(const environment::Environment& env, const std::string& receiver,
+                              const TakesArgument& takesArgument)
         {
             auto classDef = env.findClass(TypeConversionUtils::extractBaseTypeName(receiver));
             for (; classDef && classDef->getName() != OBJECT; classDef = classDef->getParentClass())
@@ -81,7 +98,7 @@ namespace vm::compiler::types
                 for (const auto& method : classDef->getAllInstanceMethodOverloads("equals"))
                 {
                     const std::string parameter = parameterType(env, receiver, classDef->getName(), *method);
-                    if (!parameter.empty() && mayTake(env, inference, parameter, argument))
+                    if (!parameter.empty() && takesArgument(parameter))
                     {
                         return true;
                     }
@@ -106,13 +123,23 @@ namespace vm::compiler::types
         {
             return receiverType;
         }
+        const value::ValueType type = inference.inferExpressionType(arguments[0].get());
+        if (!TypeConversionUtils::boxClassOf(type).empty())
+        {
+            const bool own = ownEqualsMayTake(env, receiver, [&](const std::string& parameter) {
+                return mayTakePrimitive(env, inference, parameter, type);
+            });
+            return own ? receiverType : OBJECT;
+        }
         const std::string argument =
             TypeConversionUtils::stripNullable(inference.inferExpressionClassName(arguments[0].get()));
-        const bool isKnownArgument = isTypeParameter(inference, argument) || isKnown(env, argument);
-        if (argument.empty() || !isKnownArgument || ownEqualsMayTake(env, inference, receiver, argument))
+        if (argument.empty() || (!isTypeParameter(inference, argument) && !isKnown(env, argument)))
         {
             return receiverType;
         }
-        return OBJECT;
+        const bool own = ownEqualsMayTake(env, receiver, [&](const std::string& parameter) {
+            return mayTake(env, inference, parameter, argument);
+        });
+        return own ? receiverType : OBJECT;
     }
 }

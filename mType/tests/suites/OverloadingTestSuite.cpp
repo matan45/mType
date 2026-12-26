@@ -89,10 +89,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED,
                     "ambiguous call to");
 
-        // Duplicate-signature errors (registration phase, MT-E0004).
-        // DuplicateSignatureException::formatMessage produces:
-        //   "Duplicate <type> signature: '<name>(<sig>)' has already been declared at <loc>"
-        // so the per-test substring is the type-specific phrase.
+        // Duplicate signatures: those of a class are found by the parser
+        // (MT-E0005), those of functions at registration (MT-E0004).
         addTestFromFile("Duplicate Method Signature",
                     errorPath + "duplicateMethodSignature.mt",
                     TestType::ERROR_EXPECTED,
@@ -312,7 +310,10 @@ namespace tests::testSuite
         for (const std::string fixture : {"ownTypeParameterBesideParents", "nullableArgumentChoosesOverload",
                                           "boxArgumentPrefersTypeParameter", "isClassOfArgument",
                                           "boundedArgumentFitsOverload", "ownEqualsBesideParents",
-                                          "typeParameterOfCaller", "accessibleOverloads"})
+                                          "typeParameterOfCaller", "accessibleOverloads",
+                                          "equalsObjectBesideOwnType", "staticOverloadOfTheCall",
+                                          "privateOverloadOfGenericParent", "classNamedLikeTypeParameter",
+                                          "overloadsTakingTheOwnClass"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -334,7 +335,11 @@ namespace tests::testSuite
                      "argument 1 may be null, and no overload takes null there"},
                  {"nullableConstructorArgument", "argument 2 may be null, and no overload takes null there"},
                  {"privateOverloadOnly", "Cannot access private method 'open' of class 'Safe'"},
-                 {"privateConstructorOverloadOnly", "Cannot access private constructor"}})
+                 {"privateConstructorOverloadOnly", "Cannot access private constructor"},
+                 {"ambiguousWithNarrowerThird", "2. put(Object,Apple,Apple)"},
+                 {"ambiguousWithNarrowerFirst", "2. Bag::put(Apple,Object,Object)"},
+                 {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"},
+                 {"unqualifiedStaticWrongCount", "Method 'Counter::next' expects 1 parameter(s) but got 0"}})
         {
             addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }

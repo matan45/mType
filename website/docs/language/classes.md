@@ -138,7 +138,7 @@ print(shelf.store(new Basket<Apple>()));   // apples
 - A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
 - **A private method**, as one without a modifier is, is not overridden. A subclass's method of the same name is another method, calls in the parent still run the private one, and `@Override` on it is a compile error: declare the parent's method `public` or `protected`. An `abstract` method is always inherited.
 
-The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`. A call that knows its argument only as an `Object` or a type parameter (a `HashMap` comparing keys) runs `equals(Point other)` for a `Point` and `Object`'s `equals` for anything else.
+The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`. A call that knows the object or its argument only as an `Object` or a type parameter (a `HashMap` comparing keys) runs the `equals(Object other)` of the class, whether or not it also has an `equals(Point other)`. A class with an `equals(Point other)` alone runs that for a `Point`, and `Object`'s `equals` for anything else.
 
 ## Overloading
 

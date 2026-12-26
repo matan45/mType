@@ -85,22 +85,6 @@ namespace reflection
         return out;
     }
 
-    std::optional<MethodHit> MemberLookup::findMethod(const ClassPtr& cls, const std::string& name,
-                                                      size_t paramCount, bool declaredOnly)
-    {
-        if (!cls) return std::nullopt;
-        const auto chain = declaredOnly ? std::vector<ClassPtr>{cls} : chainOf(cls);
-        for (const auto& level : chain)
-        {
-            if (auto method = level->findInstanceMethod(name, paramCount)) return MethodHit{level, method, name};
-        }
-        for (const auto& level : chain)
-        {
-            if (auto method = level->findStaticMethod(name, paramCount)) return MethodHit{level, method, name};
-        }
-        return std::nullopt;
-    }
-
     void MemberLookup::appendOwnMethods(const ClassPtr& level, bool declaredOnly,
                                         std::unordered_set<std::string>& seen, std::vector<MethodHit>& out)
     {

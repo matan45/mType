@@ -34,6 +34,9 @@ namespace vm::compiler::types
         bool boxLeft = false;    // a primitive literal on the left is boxed first
         bool boxRight = false;   // a primitive literal on the right is boxed first
 
+        // The name of that method's call: "Int::add/Int".
+        std::string callName() const { return boxClass + "::" + methodName + "/" + boxClass; }
+
         // The call `left op right` compiles to, if any: the left operand is a
         // box (or a primitive literal facing a box), the right one is a
         // variable, field, element, `new`, binary operation or literal of the

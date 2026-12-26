@@ -137,8 +137,8 @@ namespace vm::compiler::visitors
         {
             return false;
         }
-        // Other code does not reach a local that no lambda captured: only a
-        // store in the arguments changes it.
+        // Other code does not reach a local that no lambda uses: only a store
+        // in the arguments changes it.
         ast::ASTNode* root = call->getObject();
         while (auto* member = dynamic_cast<ast::MemberAccessNode*>(root))
         {
@@ -147,7 +147,7 @@ namespace vm::compiler::visitors
         }
         auto* variable = dynamic_cast<ast::VariableNode*>(root);
         const auto* local = variable ? ctx.variableTracker.findVisibleLocal(variable->getName(), frameStart()) : nullptr;
-        if (!local || local->isCaptured || isCapturedHere(local->name))
+        if (!local || isUsedByNestedCallable(local->name))
         {
             return true;
         }
@@ -157,11 +157,13 @@ namespace vm::compiler::visitors
         });
     }
 
-    bool ValueFieldWriteBack::isCapturedHere(const std::string& name) const
+    bool ValueFieldWriteBack::isUsedByNestedCallable(const std::string& name) const
     {
-        if (!ctx.functionFrameManager.isInFunction()) return false;
-        const auto& captured = ctx.functionFrameManager.currentFrame().capturedVariableNames;
-        return std::find(captured.begin(), captured.end(), name) != captured.end();
+        if (!ctx.namesInNestedCallables)
+        {
+            ctx.namesInNestedCallables = analysis::NestedReferenceCollector::collect(ctx.enclosingBodyRoot);
+        }
+        return ctx.namesInNestedCallables->pessimistic || ctx.namesInNestedCallables->names.contains(name);
     }
 
     bool ValueFieldWriteBack::readsReceiverLate(ast::MethodCallNode* call) const

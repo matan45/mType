@@ -81,18 +81,6 @@ namespace runtimeTypes::klass
         });
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodInHierarchy(const std::string& methodName, size_t argCount) const
-    {
-        auto method = findStaticMethod(methodName, argCount);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findStaticMethod(methodName, argCount);
-        });
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> ClassDefinition::getInheritanceChain() const
     {
         std::vector<std::shared_ptr<ClassDefinition>> chain;
@@ -214,44 +202,6 @@ namespace runtimeTypes::klass
         return allOverloads;
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
-    {
-        auto method = findInstanceMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findInstanceMethodBySignature(methodName, parameters);
-        });
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
-    {
-        auto method = findStaticMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findStaticMethodBySignature(methodName, parameters);
-        });
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodInHierarchy(const vm::MethodSignature& signature) const
-    {
-        return findInstanceMethodInHierarchy(signature.getMethodName(), signature.getParameterCount());
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodInHierarchy(const vm::MethodSignature& signature) const
-    {
-        return findStaticMethodInHierarchy(signature.getMethodName(), signature.getParameterCount());
-    }
-
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getSyntheticInstanceMethodOverloads(
         const std::string& methodName) const
     {
@@ -263,15 +213,10 @@ namespace runtimeTypes::klass
         const MethodDefinition& declared, const std::string& declaringType,
         const environment::Environment& environment) const
     {
-        // The name a compiled call of `declared` carries ("Base::m/int,Label").
-        const std::string callName =
-            SignatureUtils::buildQualifiedName(declaringType, declared.getName(), declared.getTypeSignature());
-        size_t arity = declared.getParameters().size();
-        if (!declared.isStatic() && arity > 0)
-        {
-            --arity;  // `this`
-        }
-        return findInstanceMethodForCallNameCached(callName, arity, environment);
+        // By the name a compiled call of `declared` carries ("Base::m/int,Label").
+        const auto signature = vm::MethodSignature::fromMethodDefinition(&declared);
+        return findInstanceMethodForCallNameCached(signature.toMangledName(declaringType, false),
+                                                   signature.getParameterCount(), environment);
     }
 
     std::string ClassDefinition::selfType() const

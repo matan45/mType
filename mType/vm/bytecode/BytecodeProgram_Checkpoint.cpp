@@ -86,6 +86,5 @@ namespace vm::bytecode
         }
         frameNameToMeta.resize(since.frameNames);
         invalidateFunctionRanges();
-        methodKeyIndexOwner = nullptr;
     }
 }

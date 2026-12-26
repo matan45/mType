@@ -838,17 +838,6 @@ namespace vm::bytecode
         const CodeLambdas& lambdasOf(size_t start, size_t end) const;
         const FunctionMetadata* getFunction(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
-        // MYT-650: an entry of getFunctions().
-        using FunctionEntry = std::unordered_map<std::string, FunctionMetadata>::value_type;
-        // MYT-650 (BytecodeProgram_MethodKeyIndex.cpp): the function named
-        // `methodKey` ("Class::method") or "<methodKey>/<signature>"; of several,
-        // the one a walk of getFunctions() meets first. nullptr when there is
-        // none. A lookup in an index built on first use: registerFunction, and
-        // a copy or move of the program, make the next call rebuild it.
-        const FunctionEntry* findFunctionByMethodKey(std::string_view methodKey) const;
-        // MYT-650: how many times that index has been built (a miss must not
-        // rebuild it).
-        size_t getMethodKeyIndexBuildCount() const { return methodKeyIndexBuilds; }
         // The functions a call by `callName` can mean, in the order they were
         // registered: those named "callName" or "callName/<signature>".
         std::vector<const FunctionMetadata*> findFunctionsCalled(const std::string& callName) const;
@@ -971,12 +960,6 @@ namespace vm::bytecode
         void refreshFunctionRanges() const;
         void requireFunctionRanges() const;
         long long containingFunctionRange(size_t offset) const;
-
-        // MYT-650: see BytecodeProgram_MethodKeyIndex.cpp.
-        mutable std::unordered_map<std::string_view, const FunctionEntry*> functionsByMethodKey;
-        mutable const BytecodeProgram* methodKeyIndexOwner = nullptr;
-        mutable size_t methodKeyIndexBuilds = 0;
-        void rebuildMethodKeyIndex() const;
 
         // MYT-368: maintain the FunctionMetadata.instructionCount invariant
         // when peephole / future passes mutate a function body in place.

@@ -47,16 +47,6 @@ namespace vm::compiler::visitors
         {
             genericParamNames = methodMetadata->genericTypeParameters;
         }
-        else if (auto classDef = ctx.env->findClass(className))
-        {
-            if (auto methodDef = classDef->getMethod(methodName))
-            {
-                for (const auto& p : methodDef->getGenericTypeParameters())
-                {
-                    genericParamNames.push_back(p.name);
-                }
-            }
-        }
 
         const auto& typeArgs = node->getGenericTypeArguments();
         for (size_t i = 0; i < genericParamNames.size() && i < typeArgs.size(); ++i)
@@ -140,23 +130,23 @@ namespace vm::compiler::visitors
             location);
     }
 
-    void ClassCompiler::validatePrimitiveReceiverMethod(ast::MethodCallNode* node)
+    std::string ClassCompiler::primitiveCallName(ast::MethodCallNode* node)
     {
+        const std::string& methodName = node->getMethodName();
         const std::string boxClass =
             types::boxOfPrimitive(ctx.typeInference.inferExpressionType(node->getObject()));
         if (boxClass.empty() || !ctx.env->findClass(boxClass))
         {
-            return;  // no primitive, or its box is not imported: the call says so when it runs
+            return methodName;  // no primitive, or its box is not imported: the call says so when it runs
         }
         const auto& arguments = node->getArguments();
-        const std::string& methodName = node->getMethodName();
         types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {boxClass}, methodName, arguments.size(),
                                                           node->getLocation());
         validateReceiverMethodExists(boxClass, methodName, arguments.size(), node->getLocation());
         if (types::ObjectEqualsFallback::receiverTypeOf(*ctx.env, ctx.typeInference, boxClass, methodName,
                                                         arguments) != boxClass)
         {
-            return;  // Object's equals, which takes any object
+            return methodName;  // Object's equals, which takes any object
         }
         const std::string resolved = overloadResolver->resolveInstanceMethodOverload(
             boxClass, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
@@ -164,6 +154,7 @@ namespace vm::compiler::visitors
         {
             paramValidator->validateMethodParameters(methodName, resolved, arguments, node->getLocation());
         }
+        return resolved;
     }
 
     void ClassCompiler::compileStaticMethodCall(ast::MethodCallNode* node)

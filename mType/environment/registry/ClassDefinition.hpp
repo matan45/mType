@@ -24,11 +24,6 @@ namespace environment
     class Environment; // Forward declaration
 }
 
-namespace vm
-{
-    class MethodSignature; // Forward declaration
-}
-
 namespace runtimeTypes::klass
 {
     class InterfaceRegistry; // Forward declaration
@@ -145,11 +140,15 @@ namespace runtimeTypes::klass
         bool hasStaticField(const std::string& fieldName) const;
         bool hasStaticMethod(const std::string& methodName) const;
         ConstructorDefinition* findConstructor(size_t argCount) const;
-        // For a caller without a compile-time choice (the host API, old
-        // bytecode): the constructor of this arity that fits the values best
+        // For an instruction that names none (the class had one of this arity
+        // when it was compiled): the constructor that fits the values best
         // (MYT-721: exact types and classes first, then a conversion; the
         // first declared on a tie, or when none fits).
         ConstructorDefinition* findConstructorByTypes(std::span<const value::Value> args) const;
+        // The constructor a host means: the one with the parameter types it
+        // gives ("int,Apple"), or, with none given, the one that fits the
+        // values best. Throws when several fit equally well.
+        ConstructorDefinition* findConstructorNamed(const std::string& types, std::span<const value::Value> args) const;
         // MYT-721: the constructor the compiler chose, named by its
         // getTypeSignature(); nullptr when the class has none like it.
         ConstructorDefinition* findConstructorBySignature(const std::string& signature, size_t argCount) const;
@@ -220,22 +219,6 @@ namespace runtimeTypes::klass
             const std::string& methodName) const;
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloadsInHierarchy(
             const std::string& methodName) const;
-
-        // Find method by signature (with type parameters)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-
-        // Find method by signature in hierarchy (searches parent classes)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
 
         // Find method by type signature string
         std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
@@ -375,15 +358,6 @@ namespace runtimeTypes::klass
         std::shared_ptr<MethodDefinition> findMethodInHierarchy(const std::string& methodName, size_t argCount) const;
         std::shared_ptr<MethodDefinition> findInstanceMethodInHierarchy(const std::string& methodName,
                                                                         size_t argCount) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodInHierarchy(const std::string& methodName,
-                                                                      size_t argCount) const;
-
-        // NEW: MethodSignature-based lookups (recommended over argCount-based methods)
-        // These eliminate confusion about implicit 'this' parameter counting
-        std::shared_ptr<MethodDefinition> findInstanceMethod(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findStaticMethod(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findInstanceMethodInHierarchy(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodInHierarchy(const vm::MethodSignature& signature) const;
 
         // PERFORMANCE: Cached method lookup result containing method, defining class, and qualified name
         struct MethodLookupResult {
@@ -394,18 +368,18 @@ namespace runtimeTypes::klass
 
         // PERFORMANCE: Cached instance method lookup - O(1) for repeated calls
         // Returns the method, defining class, and pre-built qualified name in a single traversal
-        MethodLookupResult findInstanceMethodCached(const std::string& methodName, size_t argCount) const;
-        // MYT-549: the same lookup without copying the result (a shared_ptr
-        // and two strings): the cached entry itself, whose `method` is null
-        // when nothing matches. Entries are never removed, so the reference
-        // stays valid as long as the class.
+        // MYT-549: without copying the result (a shared_ptr and two strings):
+        // the cached entry itself, whose `method` is null when nothing
+        // matches. Entries are never removed, so the reference stays valid as
+        // long as the class. Throws when the class has several overloads with
+        // that many parameters: a name does not choose between them.
         const MethodLookupResult& findInstanceMethodCachedEntry(const std::string& methodName, size_t argCount) const;
 
         // The method this class runs for a compiled call. The call is named
         // after a declaration, "Bag::put/T": the class or interface that
         // declares the method, and its parameter types as declared there
-        // (MYT-750). A bare name ("add") runs the first method with that many
-        // parameters. The cached entry, as above.
+        // (MYT-750). A host may leave the class out ("put/Apple") or give the
+        // name alone, as above. The cached entry, as above.
         const MethodLookupResult& findInstanceMethodForCallNameCached(
             const std::string& callName,
             size_t argCount,
@@ -416,6 +390,13 @@ namespace runtimeTypes::klass
         // is for running a method and passes over it.
         MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount,
                                                          const environment::Environment& environment) const;
+
+        // This class's static method that a compiled call names, "Math::max/int,int$static".
+        std::shared_ptr<MethodDefinition> findStaticMethodForCallName(const std::string& callName) const;
+
+        // The same for a name a host gives: "max", or "max/int,int" where the
+        // class has several with that many parameters (the name alone throws).
+        std::shared_ptr<MethodDefinition> findStaticMethodNamed(const std::string& name, size_t argCount) const;
 
         // The class as seen from inside itself: "Pair<K,V>", or "Pair" when it
         // has no type parameters.

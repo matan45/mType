@@ -9,12 +9,8 @@
 #include <utility>
 #include <vector>
 
-// MYT-650: MethodResolver's prefix fallback (the first function named
-// "Class::method" or "Class::method/<signature>") is answered by the program's
-// method-key index instead of a scan of every function. A native Object method
-// (hashCode, toString, equals of a class that declares none) always misses, so
-// its cost grew with the size of the program. These tests drive the resolver
-// on hand-built programs: no Environment, no VirtualMachine.
+// The functions of methods and calls by their names. These tests drive the
+// lookups on hand-built programs: no Environment, no VirtualMachine.
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -56,66 +52,24 @@ namespace tests::testSuite
             }
             return names;
         }
-
-        // The resolution a scan of getFunctions() gave before MYT-650.
-        std::string scanFirst(const BytecodeProgram& program, const std::string& prefix)
-        {
-            for (const auto& [name, metadata] : program.getFunctions())
-            {
-                if (name.rfind(prefix, 0) == 0 && (name.size() == prefix.size() || name[prefix.size()] == '/'))
-                {
-                    return name;
-                }
-            }
-            return "";
-        }
     }
 
     void ExecutorIsolationTestSuite::setupMethodResolverTests()
     {
-        addCallbackTest("MYT-650 Misses Of A Native Object Method Build The Index Once", "", [](ScriptAPI&) {
+        // MYT-750: a method is found by its full name. Another overload used to
+        // take its place.
+        addCallbackTest("MYT-750 Only The Method Asked For Is Found", "", [](ScriptAPI&) {
             BytecodeProgram program;
-            addFillers(program, 300);
-            addFunction(program, "Shape::area/int");
-            for (int i = 0; i < 1000; ++i)
+            for (const char* name : {"Bag::put/string", "Bag::put", "Bag::put/int", "Object::hashCode/x"})
             {
-                auto miss = MethodResolver::resolve("Object::hashCode", "Object", "hashCode", &program, nullptr, 0);
-                require(miss.funcMetadata == nullptr, "Object::hashCode has no function");
+                addFunction(program, name);
             }
-            require(program.getMethodKeyIndexBuildCount() == 1, "1000 misses built the index once");
-        });
-
-        addCallbackTest("MYT-650 Prefix Fallback Finds The Signed Function", "", [](ScriptAPI&) {
-            BytecodeProgram program;
-            addFillers(program, 20);
-            addFunction(program, "String::equals/String");
-            auto hit = MethodResolver::resolve("String::equals/object", "String", "equals", &program, nullptr, 0);
-            require(hit.funcMetadata == program.getFunction("String::equals/String"), "prefix hit");
-            require(hit.qualifiedName == "String::equals/String", "qualified name of the hit");
-        });
-
-        addCallbackTest("MYT-650 Method Key Ends At The Signature", "", [](ScriptAPI&) {
-            BytecodeProgram program;
-            addFunction(program, "Shape::m$static");
-            addFunction(program, "Shape::mx/int");
-            addFunction(program, "Shape::m2");
-            auto miss = MethodResolver::resolve("Shape::m/int", "Shape", "m", &program, nullptr, 0);
-            require(miss.funcMetadata == nullptr, "m$static, mx and m2 are not m");
-            addFunction(program, "Shape::m");
-            auto bare = MethodResolver::resolve("Shape::m/int", "Shape", "m", &program, nullptr, 0);
-            require(bare.qualifiedName == "Shape::m", "an unsigned name is its own key");
-        });
-
-        addCallbackTest("MYT-650 Registering A Function Rebuilds The Index", "", [](ScriptAPI&) {
-            BytecodeProgram program;
-            addFillers(program, 10);
-            auto before = MethodResolver::resolve("Object::toString", "Object", "toString", &program, nullptr, 0);
-            require(before.funcMetadata == nullptr, "no toString yet");
-            require(program.getMethodKeyIndexBuildCount() == 1, "built by the first miss");
-            addFunction(program, "Object::toString/x");
-            auto after = MethodResolver::resolve("Object::toString", "Object", "toString", &program, nullptr, 0);
-            require(after.qualifiedName == "Object::toString/x", "the new function is found");
-            require(program.getMethodKeyIndexBuildCount() == 2, "rebuilt once after the registration");
+            const auto hit = MethodResolver::resolve("Bag::put/int", &program, nullptr, 0);
+            require(hit.funcMetadata == program.getFunction("Bag::put/int"), "put(int)");
+            for (const char* name : {"Bag::put/float", "Bag::pu", "Object::hashCode"})
+            {
+                require(!MethodResolver::resolve(name, &program, nullptr, 0).funcMetadata, std::string(name) + " has none");
+            }
         });
 
         addCallbackTest("MYT-650 Hit In A Loaded Program", "", [](ScriptAPI&) {
@@ -123,48 +77,14 @@ namespace tests::testSuite
             BytecodeProgram libA;
             BytecodeProgram libB;
             addFillers(main, 5);
-            addFillers(libA, 5);
+            addFunction(libA, "Shape::area/string");
             addFunction(libB, "Shape::area/int");
-            std::vector<const BytecodeProgram*> loaded{&libA, &libB};
-            auto hit = MethodResolver::resolve("Shape::area", "Shape", "area", &main, &loaded, 0);
-            require(hit.program == &libB && hit.programIndex == 1, "found in the second loaded program");
-            require(hit.qualifiedName == "Shape::area/int", "qualified name in the library");
-            auto miss = MethodResolver::resolve("Object::equals", "Object", "equals", &main, &loaded, 0);
-            require(miss.funcMetadata == nullptr, "a miss everywhere");
-        });
-
-        addCallbackTest("MYT-650 A Cloned Program Answers From Its Own Functions", "", [](ScriptAPI&) {
-            BytecodeProgram original;
-            addFillers(original, 10);
-            addFunction(original, "String::equals/String");
-            auto first = MethodResolver::resolve("String::equals/object", "String", "equals", &original, nullptr, 0);
-            require(first.funcMetadata == original.getFunction("String::equals/String"), "original hit");
-            BytecodeProgram copy = original.clone();
-            auto second = MethodResolver::resolve("String::equals/object", "String", "equals", &copy, nullptr, 0);
-            require(second.funcMetadata == copy.getFunction("String::equals/String"), "the copy's own entry");
-            require(second.funcMetadata != first.funcMetadata, "not the original's entry");
-        });
-
-        addCallbackTest("MYT-650 Index Picks What The Old Scan Picked", "", [](ScriptAPI&) {
-            BytecodeProgram program;
-            addFillers(program, 50);
-            const std::vector<std::string> names{
-                "Calc::add/int", "Calc::add/float", "Calc::add/string", "Calc::add", "Calc::add/int,int",
-                "Calc::addAll/int", "Calc::sub/int", "Box::get", "Box::get/int"};
-            for (const auto& name : names)
-            {
-                addFunction(program, name);
-            }
-            const std::vector<std::pair<std::string, std::string>> keys{
-                {"Calc", "add"}, {"Calc", "addAll"}, {"Calc", "sub"}, {"Box", "get"}, {"Box", "set"}};
-            for (const auto& [owner, method] : keys)
-            {
-                const std::string prefix = owner + "::" + method;
-                auto result = MethodResolver::resolve(prefix + "/none", owner, method, &program, nullptr, 0);
-                const std::string expected = scanFirst(program, prefix);
-                const std::string actual = result.funcMetadata ? result.qualifiedName : "";
-                require(actual == expected, prefix + ": index gave '" + actual + "', the scan '" + expected + "'");
-            }
+            std::vector<const BytecodeProgram*> loaded{&libA, nullptr, &libB};
+            auto hit = MethodResolver::resolve("Shape::area/int", &main, &loaded, 0);
+            require(hit.program == &libB && hit.programIndex == 2, "found in the last loaded program");
+            require(hit.funcMetadata == libB.getFunction("Shape::area/int"), "the library's function");
+            auto miss = MethodResolver::resolve("Object::equals/Object", &main, &loaded, 0);
+            require(miss.funcMetadata == nullptr && miss.program == &main, "a miss everywhere");
         });
         setupCallNameTests();
     }

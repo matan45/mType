@@ -77,7 +77,9 @@ void appendMissingInterfaceMethods(
         const bool provided = analysis::classChainProvides(hierarchy, classDef, sig.name,
             [&sig](const runtimeTypes::klass::MethodDefinition& candidate,
                    const analysis::TypeArgMap& ownerArgs) {
-                return analysis::overloadMatchesSignature(candidate, sig, ownerArgs);
+                // A call through the interface runs a public method, as for the compiler.
+                return candidate.getAccessModifier() == ast::AccessModifier::PUBLIC &&
+                       analysis::overloadMatchesSignature(candidate, sig, ownerArgs);
             });
         if (provided) continue;
 

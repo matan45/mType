@@ -155,8 +155,9 @@ namespace vm::compiler::visitors
         bool isBareField(ast::ASTNode* target) const;
         // Whether evaluating the arguments may change the receiver.
         bool argumentsMayChange(ast::MethodCallNode* call) const;
-        // Whether `name` is a variable the lambda being compiled captured.
-        bool isCapturedHere(const std::string& name) const;
+        // Whether a lambda or function anywhere in the enclosing body uses the
+        // name: one that stands later in a loop may have run already.
+        bool isUsedByNestedCallable(const std::string& name) const;
         bool isInstanceFieldOfCurrentClass(const std::string& name) const;
         std::string staticFieldOfCurrentClass(const std::string& name) const;
         // Its declared type, and the field itself (null when `name` is not a

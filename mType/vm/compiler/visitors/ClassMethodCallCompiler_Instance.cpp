@@ -145,6 +145,7 @@ namespace vm::compiler::visitors
         // Also when there are none: the bindings of a call this one is an
         // argument of are not this method's.
         ctx.pushGenericTypeBindings(callee.bindings());
+        const std::string runName = receiverType.empty() ? primitiveCallName(node) : callName;
         validateInstanceCall(node, receiverType, callee);
         flow.reset();
         findingCallee.reset();
@@ -168,7 +169,7 @@ namespace vm::compiler::visitors
             requireNonNullCallReceiver(*node);
             readReceiverBelowArguments(ctx, *node, *valueReceiver);
         }
-        emitInstanceCall(node, callee, callName, lateReceiver);
+        emitInstanceCall(node, callee, runName, lateReceiver);
         if (node->getIsSafe())
         {
             emitSkippedCall(ctx, *node, receiverIsNull);
@@ -182,10 +183,6 @@ namespace vm::compiler::visitors
         const std::string& methodName = node->getMethodName();
         const auto& arguments = node->getArguments();
         validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
-        if (receiverType.empty())
-        {
-            validatePrimitiveReceiverMethod(node);
-        }
 
         ObjectEqualsArgument::require(ctx, receiverType, methodName, arguments, node->getLocation());
         if (!receiverType.empty())

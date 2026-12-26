@@ -9,6 +9,7 @@
 #include "OverrideSignature.hpp"
 #include "SignatureUtils.hpp"
 #include "../Environment.hpp"
+#include "../../errors/RuntimeException.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../vm/MethodSignature.hpp"
 
@@ -19,6 +20,10 @@ namespace runtimeTypes::klass
 {
     namespace
     {
+        constexpr const char* OBJECT = "Object";
+        constexpr const char* EQUALS = "equals";
+        constexpr const char* OBJECT_EQUALS = "Object::equals/Object";
+
         ClassDefinition::MethodLookupResult lookupResult(
             const std::shared_ptr<MethodDefinition>& method, const ClassDefinition& owner)
         {
@@ -85,6 +90,11 @@ namespace runtimeTypes::klass
                 {
                     continue;
                 }
+                // Mid<U>'s private put(U) is no override of the put(Apple) that a Low extends Mid<Apple> inherits.
+                if (overload.ancestor && !OverrideSignature::isInherited(*overload.method))
+                {
+                    continue;
+                }
                 // A nested `?` does not count, unless the class has two that differ in nothing else.
                 if (!found || (found->ancestor == overload.ancestor && overload.signature == wanted))
                 {
@@ -92,6 +102,77 @@ namespace runtimeTypes::klass
                 }
             }
             return found;
+        }
+
+        // Whether calls that know their receiver as another class may find the method.
+        bool isVisible(const SeenOverload& overload)
+        {
+            return OverrideSignature::isInherited(*overload.method);
+        }
+
+        size_t parameterCount(const MethodDefinition& method)
+        {
+            return method.getParameters().size() - (method.getParameters().empty() ? 0 : 1);  // `this`
+        }
+
+        // What answers for Object's equals when no class on the way down wrote
+        // an equals(Object): the nearest equals(Point) that one wrote. Whoever
+        // runs it checks the argument first (EqualsOverload).
+        const SeenOverload* orWrittenEquals(const std::vector<SeenOverload>& overloads, const SeenOverload* found)
+        {
+            const auto isWritten = [](const SeenOverload& overload) {
+                return !overload.method->isSynthetic() &&
+                       !(overload.ancestor && overload.ancestor->getName() == OBJECT);
+            };
+            if (found && isWritten(*found))
+            {
+                return found;
+            }
+            for (const auto& overload : overloads)
+            {
+                if (&overload == found)
+                {
+                    break;
+                }
+                if (isWritten(overload) && isVisible(overload) && !overload.method->isAbstract() &&
+                    parameterCount(*overload.method) == 1)
+                {
+                    return &overload;
+                }
+            }
+            return found;
+        }
+
+        // The methods that a name without parameter types may mean. A private
+        // one counts only when there is no other.
+        std::vector<const SeenOverload*> namedOverloads(const std::vector<SeenOverload>& overloads, size_t argCount)
+        {
+            std::vector<const SeenOverload*> visible;
+            std::vector<const SeenOverload*> hidden;
+            for (const auto& overload : overloads)
+            {
+                if (parameterCount(*overload.method) != argCount) continue;
+                auto& others = isVisible(overload) ? visible : hidden;
+                const std::string plain = SignatureUtils::withoutNullability(overload.signature);
+                const bool isOverridden = std::any_of(others.begin(), others.end(), [&](const SeenOverload* nearer) {
+                    return SignatureUtils::withoutNullability(nearer->signature) == plain &&
+                           (nearer->ancestor != overload.ancestor || nearer->signature == overload.signature);
+                });
+                if (!isOverridden) others.push_back(&overload);
+            }
+            return visible.empty() ? hidden : visible;
+        }
+
+        [[noreturn]] void refuseAmbiguousName(const std::string& className, const std::string& methodName,
+                                              const std::vector<std::string>& signatures)
+        {
+            std::string names;
+            for (const auto& signature : signatures)
+            {
+                names += (names.empty() ? "'" : ", '") + methodName + "/" + signature + "'";
+            }
+            throw errors::RuntimeException("Method name '" + methodName + "' is ambiguous: class '" + className +
+                                           "' has " + names + ". Give the parameter types with the name");
         }
 
         // The method that `called` means in the class it names: its own one, or
@@ -156,6 +237,19 @@ namespace runtimeTypes::klass
             return lookupResult(overload.method, overload.ancestor ? *overload.ancestor : receiver);
         }
 
+        // The same for a call that names no class above the receiver's: an
+        // interface, no class at all (a host's "put/Apple"), or Object, whose
+        // methods a value class has without a parent.
+        std::optional<std::string> seenElsewhere(const ClassDefinition& receiver, const CalledMethod& called,
+                                                 const environment::Environment& environment)
+        {
+            if (called.declaringType.empty() || called.declaringType == OBJECT)
+            {
+                return called.signature;
+            }
+            return InterfaceCallSignature::seenBy(receiver, called, environment);
+        }
+
         // The call names a declaration, `put(T)` of Bag<T>, and each class on
         // the way down may spell its override in its own way: `put(V)` of
         // Mid<V>, `put(Apple)`. They are the same method when the receiver
@@ -172,10 +266,79 @@ namespace runtimeTypes::klass
                 return resultOf(receiver, *declaration);
             }
             const auto seen = declaration ? std::optional<std::string>(declaration->signature)
-                                          : InterfaceCallSignature::seenBy(receiver, called, environment);
+                                          : seenElsewhere(receiver, called, environment);
             const auto* found = seen ? findSeen(overloads, *seen) : nullptr;
+            if (called.name == EQUALS && seen == OBJECT)
+            {
+                found = orWrittenEquals(overloads, found);
+            }
             return found ? resultOf(receiver, *found) : ClassDefinition::MethodLookupResult{};
         }
+    }
+
+    const ClassDefinition::MethodLookupResult& ClassDefinition::findInstanceMethodCachedEntry(
+        const std::string& methodName, size_t argCount) const
+    {
+        const std::string cacheKey = methodName + "/" + std::to_string(argCount);
+        const auto cached = instanceMethodCache.find(cacheKey);
+        if (cached != instanceMethodCache.end())
+        {
+            return cached->second;
+        }
+        const auto overloads = seenOverloads(*this, methodName);
+        const auto named = namedOverloads(overloads, argCount);
+        if (named.size() > 1)
+        {
+            std::vector<std::string> signatures;
+            for (const auto* overload : named) signatures.push_back(overload->spelled);
+            refuseAmbiguousName(getName(), methodName, signatures);
+        }
+        // A miss is cached too.
+        return instanceMethodCache.emplace(cacheKey, named.empty() ? MethodLookupResult{} : resultOf(*this, *named.front()))
+            .first->second;
+    }
+
+    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodForCallName(const std::string& callName) const
+    {
+        const std::string simpleName = SignatureUtils::extractSimpleName(callName.substr(0, callName.find('$')));
+        for (const auto& method : getAllStaticMethodOverloads(simpleName))
+        {
+            if (vm::MethodSignature::fromMethodDefinition(method.get()).toMangledName(getName(), true) == callName)
+            {
+                return method;
+            }
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodNamed(const std::string& name,
+                                                                              size_t argCount) const
+    {
+        const CalledMethod called(name);
+        const auto signatureOf = [](const MethodDefinition& method) {
+            return SignatureUtils::generateTypeSignatureFromNames(
+                vm::MethodSignature::fromMethodDefinition(&method).getParameterTypes());
+        };
+        auto named = getAllStaticMethodOverloads(called.name);
+        std::erase_if(named, [&](const auto& method) {
+            return method->getParameters().size() != argCount ||
+                   (!called.signature.empty() && !called.spells(signatureOf(*method)));
+        });
+        // As for instance methods, a private one counts only when there is no other.
+        const auto isHidden = [](const auto& method) {
+            return method->getAccessModifier() == ast::AccessModifier::PRIVATE;
+        };
+        if (!std::all_of(named.begin(), named.end(), isHidden))
+        {
+            std::erase_if(named, isHidden);
+        }
+        if (named.size() > 1)
+        {
+            std::vector<std::string> signatures;
+            for (const auto& method : named) signatures.push_back(signatureOf(*method));
+            refuseAmbiguousName(getName(), called.name, signatures);
+        }
+        return named.empty() ? nullptr : named.front();
     }
 
     const ClassDefinition::MethodLookupResult& ClassDefinition::findInstanceMethodForCallNameCached(
@@ -187,7 +350,11 @@ namespace runtimeTypes::klass
                                       (argCount == 0 && callName.find("::") != std::string::npos);
         if (!namesDeclaration)
         {
-            return findInstanceMethodCachedEntry(SignatureUtils::extractSimpleName(callName), argCount);
+            const std::string simpleName = SignatureUtils::extractSimpleName(callName);
+            // Every object has Object's equals, so that is the one the name alone means.
+            return argCount == 1 && simpleName == EQUALS
+                       ? findInstanceMethodForCallNameCached(OBJECT_EQUALS, argCount, environment)
+                       : findInstanceMethodCachedEntry(simpleName, argCount);
         }
         auto cached = instanceMethodCache.find(callName);
         if (cached != instanceMethodCache.end())
@@ -200,7 +367,7 @@ namespace runtimeTypes::klass
         {
             // Without parameters the name says all. A value class has Object's
             // methods, and no parent that they are declared in.
-            result = findInstanceMethodCached(called.name, argCount);
+            result = findInstanceMethodCachedEntry(called.name, argCount);
         }
         return instanceMethodCache.emplace(callName, std::move(result)).first->second;
     }

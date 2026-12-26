@@ -2,8 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include "../../bytecode/BytecodeProgram.hpp"
+
+namespace runtimeTypes::klass { class MethodDefinition; }
 
 namespace vm::runtime::utils
 {
@@ -40,5 +43,8 @@ namespace vm::runtime::utils
         std::string methodName;  // simple name; empty for a constructor
         bool isStatic = false;
         bool isAsync = false;
+        // The `equals(Point)` that answers for Object's equals: it runs for an
+        // argument that fits it only (EqualsOverload). Null for any other target.
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> equalsOverload;
     };
 }

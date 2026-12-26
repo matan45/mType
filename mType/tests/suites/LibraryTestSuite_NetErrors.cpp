@@ -243,6 +243,8 @@ namespace tests::testSuite
         // === MYT-644: loopback sockets (127.0.0.1, port 0) ===
         addOutputVerificationTest("MYT-644 loopback echo on a port the system picked",
                                   netPass + "myt644LoopbackEcho.mt");
+        addOutputVerificationTest("MYT-750 a consumer with another accept",
+                                  netPass + "consumerWithTwoAccepts.mt");
         addOutputVerificationTest("MYT-644 a refused connection is a ConnectionException",
                                   netPass + "myt644LoopbackRefused.mt");
         addOutputVerificationTest("MYT-644 a receive timeout is a TimeoutException",

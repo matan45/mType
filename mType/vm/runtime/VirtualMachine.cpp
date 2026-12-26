@@ -25,6 +25,7 @@
 #include "RuntimeFlags.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/FrameTrace.hpp"
+#include "utils/HostFunction.hpp"
 #include "../../constants/ExecutionMode.hpp"
 #include "../../errors/FunctionNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -231,8 +232,9 @@ namespace vm::runtime
             }
             requireNativeStackForInterop();  // MYT-642
 
-            auto* funcMetadata = program->getFunction(functionName);
-            if (!funcMetadata || funcMetadata->isNative)  // MYT-754: a native has no code here
+            // MYT-754: a native has no code here.
+            const auto* funcMetadata = utils::HostFunction::find(*program, functionName, args.size());
+            if (!funcMetadata)
             {
                 // MYT-46: typed throw → MT-E1010 NameFunctionNotFound.
                 throw errors::FunctionNotFoundException(functionName);

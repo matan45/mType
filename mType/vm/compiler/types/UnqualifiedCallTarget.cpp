@@ -8,7 +8,9 @@
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/FunctionRegistry.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
+#include "../../../environment/registry/NativeRegistry.hpp"
 
 namespace vm::compiler::types
 {
@@ -74,6 +76,22 @@ namespace vm::compiler::types
                 }
             }
             return 0;
+        }
+
+        // The class being compiled has static methods called `name`, and there
+        // is no function of that name.
+        bool namesOwnStaticOnly(const ast::ClassNode* classNode, const environment::Environment& env,
+                                const std::string& name)
+        {
+            const auto classDef = classNode ? env.findClass(classNode->getClassName()) : nullptr;
+            if (!classDef || classDef->getAllStaticMethodOverloads(name).empty())
+            {
+                return false;
+            }
+            const auto functions = env.getFunctionRegistry();
+            const auto natives = env.getNativeRegistry();
+            return (!functions || functions->getAllFunctionOverloads(name).empty()) &&
+                   (!natives || !natives->hasNativeFunction(name));
         }
 
         bool inheritsInstanceMethod(const environment::Environment& env, const std::string& className,
@@ -202,6 +220,11 @@ namespace vm::compiler::types
         {
             return *qualified;
         }
-        return instanceMethod(classNode, inInstanceMethod, written, argCount) ? written : call.getImportedName();
+        if (instanceMethod(classNode, inInstanceMethod, written, argCount))
+        {
+            return written;
+        }
+        const bool isOwnStatic = call.getImportedName() == written && namesOwnStaticOnly(classNode, env, written);
+        return isOwnStatic ? classNode->getClassName() + "::" + written : call.getImportedName();
     }
 }

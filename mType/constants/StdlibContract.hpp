@@ -90,6 +90,19 @@ namespace constants::stdlib {
         constexpr ContractMethod METHODS[] = { { HAS_NEXT, 0 }, { NEXT, 0 }, { CLOSE, 0 } };
     }
 
+    // lib/net/AsyncConsumer.mt
+    namespace asyncConsumer {
+        // Listed for the contract test only.
+        constexpr const char* NAME = "AsyncConsumer";
+        constexpr const char* ACCEPT = "accept";
+        // Read by: NetNatives_Server.cpp. With its interface and parameter: the
+        // consumer's class may have other methods called accept.
+        constexpr const char* ACCEPT_CALL = "AsyncConsumer::accept/T";
+
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+        constexpr ContractMethod METHODS[] = { { ACCEPT, 1 } };
+    }
+
     // lib/collections/ArrayList.mt
     // Read by: ControlFlowCompiler_ForEach.cpp (NAME, DATA, COUNT: for-each
     // fast path), JsonSerializer*.cpp, JsonDeserializer_Collections.cpp.
@@ -363,6 +376,7 @@ namespace constants::stdlib {
     constexpr ContractType INTERFACES[] = {
         { iterable::NAME, "Iterable.mt", {}, {}, iterable::METHODS },
         { iterator::NAME, "Iterator.mt", {}, {}, iterator::METHODS },
+        { asyncConsumer::NAME, "net/AsyncConsumer.mt", {}, asyncConsumer::TYPE_PARAMS, asyncConsumer::METHODS },
         { reflect::INVOCATION_HANDLER, "reflect/Proxy.mt", {}, {}, reflect::INVOCATION_HANDLER_METHODS },
     };
 

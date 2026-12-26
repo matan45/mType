@@ -821,5 +821,6 @@ namespace tests::testSuite
         setupNestedUnwindTests();
         setupAsyncLambdaTests();
         setupRebuildTests();
+        setupCallNameTests();
     }
 }

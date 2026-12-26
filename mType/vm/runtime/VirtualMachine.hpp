@@ -379,7 +379,9 @@ namespace vm::runtime
             return target.programTag == programTag;
         }
         // The method `receiverClass` dispatches `methodName` with `argCount`
-        // arguments to (an override wins). Throws MethodNotFoundException
+        // arguments to (an override wins). The name may carry parameter types
+        // ("put/Apple"), and must where the class has several overloads with
+        // that many parameters. Throws MethodNotFoundException
         // when there is none, and "has no bytecode" when it has no compiled
         // body (Object's own four methods resolve to Kind::NativeObjectMethod).
         utils::ResolvedCallTarget resolveInstanceTarget(const runtimeTypes::klass::ClassDefinition& receiverClass,

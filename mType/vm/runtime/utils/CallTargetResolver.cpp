@@ -1,13 +1,10 @@
 #include "CallTargetResolver.hpp"
 #include <cstddef>
-#include <string_view>
 
 namespace vm::runtime::utils
 {
     namespace
     {
-        constexpr std::string_view kStaticSuffix = "$static";
-
         struct SearchedProgram
         {
             const bytecode::BytecodeProgram* program;
@@ -40,45 +37,19 @@ namespace vm::runtime::utils
         }
     }
 
-    bool CallTargetResolver::matchesStaticPrefix(const std::string& functionName, const std::string& staticPrefix)
-    {
-        if (staticPrefix.empty() || functionName.size() <= staticPrefix.size() + kStaticSuffix.size() ||
-            functionName.compare(0, staticPrefix.size(), staticPrefix) != 0 ||
-            functionName[staticPrefix.size()] != '/')
-        {
-            return false;  // "Class::mOther..." is another method
-        }
-        return std::string_view(functionName).substr(functionName.size() - kStaticSuffix.size()) == kStaticSuffix;
-    }
-
     std::optional<FunctionMatch> CallTargetResolver::find(const bytecode::BytecodeProgram* mainProgram,
                                                           const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms,
-                                                          std::span<const std::string> exactNames,
-                                                          const std::string& staticPrefix)
+                                                          std::span<const std::string> names)
     {
         const auto order = searchOrder(mainProgram, loadedPrograms);
         for (const auto& searched : order)
         {
-            for (const auto& name : exactNames)
+            for (const auto& name : names)
             {
                 if (name.empty()) continue;
                 if (const auto* function = searched.program->getFunction(name))
                 {
                     return FunctionMatch{searched.program, searched.index, function, name, searched.cacheable};
-                }
-            }
-        }
-        if (staticPrefix.empty())
-        {
-            return std::nullopt;
-        }
-        for (const auto& searched : order)
-        {
-            for (const auto& [name, function] : searched.program->getFunctions())
-            {
-                if (matchesStaticPrefix(name, staticPrefix))
-                {
-                    return FunctionMatch{searched.program, searched.index, &function, name, searched.cacheable};
                 }
             }
         }

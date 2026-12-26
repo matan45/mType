@@ -64,128 +64,32 @@ namespace vm::runtime
                     "Static method call requires qualified name (ClassName::methodName): " + qualifiedName);
             }
 
-            std::string className = qualifiedName.substr(0, colonPos);
-            std::string methodName = qualifiedName.substr(colonPos + 2);
-
-            // methodName can be "max/int,int$static", "max$static", or just "max".
-            std::string simpleMethodName = methodName;
-
-            size_t staticPos = simpleMethodName.find("$static");
-            if (staticPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(0, staticPos);
-            }
-
-            size_t slashPos = simpleMethodName.find('/');
-            if (slashPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(0, slashPos);
-            }
-
-            auto classRegistry = environment->getClassRegistry();
-            auto classDef = classRegistry->findClass(className);
+            const std::string className = qualifiedName.substr(0, colonPos);
+            auto classDef = environment->getClassRegistry()->findClass(className);
             if (!classDef)
             {
                 throw errors::RuntimeException("Class not found: " + className);
             }
 
-            auto method = classDef->findStaticMethod(simpleMethodName, argCount);
+            // The compiler's choice among the overloads is in the name
+            // ("Math::max/int,int$static"). The arguments have no say in it: an
+            // Object that holds an A still goes to f(Object).
+            const auto method = classDef->findStaticMethodForCallName(qualifiedName);
             if (!method)
             {
-                throw errors::RuntimeException("Static method not found: " + className + "::" + simpleMethodName +
+                throw errors::RuntimeException("Static method not found: " +
+                    qualifiedName.substr(0, qualifiedName.find('$')) +
                     " with " + std::to_string(argCount) + " arguments");
             }
+            validateStaticMethodAccess(className, method->getName(), method->getAccessModifier());
 
-            validateStaticMethodAccess(className, simpleMethodName, method->getAccessModifier());
-
-            // MYT-197: $static suffix is baked into the constant pool at compile
-            // time (see FunctionCallHelper::emitStaticMethodCall), so
-            // qualifiedName already ends in $static — no per-call concat.
-            const std::string& staticQualifiedName = qualifiedName;
-
-            // Build type signature from runtime argument types for overload lookup.
-            std::string typeSignature;
-            for (size_t i = 0; i < args.size(); ++i)
-            {
-                if (i > 0) typeSignature += ",";
-                const auto& arg = args[i];
-                if (value::isInt(arg))
-                {
-                    typeSignature += "int";
-                }
-                else if (value::isFloat(arg))
-                {
-                    typeSignature += "float";
-                }
-                else if (value::isBool(arg))
-                {
-                    typeSignature += "bool";
-                }
-                // MYT-317: STRING_INLINE also classifies as "string".
-                else if (value::isAnyString(arg))
-                {
-                    typeSignature += "string";
-                }
-                else if (value::isAnyObject(arg))
-                {
-                    typeSignature += value::asObjectInstanceRaw(arg)->getTypeName();
-                }
-                else if (value::isNativeArray(arg))
-                {
-                    auto arr = value::asNativeArray(arg);
-                    switch (arr->getElementType())
-                    {
-                        case value::ValueType::INT: typeSignature += "int[]"; break;
-                        case value::ValueType::FLOAT: typeSignature += "float[]"; break;
-                        case value::ValueType::BOOL: typeSignature += "bool[]"; break;
-                        case value::ValueType::STRING: typeSignature += "string[]"; break;
-                        case value::ValueType::OBJECT:
-                            typeSignature += arr->getElementTypeName() + "[]";
-                            break;
-                        default: typeSignature += "any[]"; break;
-                    }
-                }
-                else if (value::isLambda(arg))
-                {
-                    typeSignature += "function";
-                }
-                else if (value::isVoid(arg) || value::isNullType(arg))
-                {
-                    typeSignature += "null";
-                }
-                else
-                {
-                    typeSignature += "any";
-                }
-            }
-
-            // Try ClassName::methodName/paramTypes$static first.
-            std::string signedQualifiedName = className + "::" + simpleMethodName;
-            if (!typeSignature.empty())
-            {
-                signedQualifiedName += "/" + typeSignature;
-            }
-            signedQualifiedName += "$static";
-
-            funcMetadata = context.program->getFunction(signedQualifiedName);
-
-            if (!funcMetadata)
-            {
-                funcMetadata = context.program->getFunction(staticQualifiedName);
-            }
-
-            if (!funcMetadata) {
-                const auto& loaded = vm->getLoadedPrograms();
-                for (size_t i = 0; i < loaded.size(); ++i) {
-                    funcMetadata = loaded[i]->getFunction(signedQualifiedName);
-                    if (!funcMetadata) {
-                        funcMetadata = loaded[i]->getFunction(staticQualifiedName);
-                    }
-                    if (funcMetadata) {
-                        targetProgramIndex = i;
-                        targetProgram = loaded[i];
-                        break;
-                    }
+            funcMetadata = context.program->getFunction(qualifiedName);
+            const auto& loaded = vm->getLoadedPrograms();
+            for (size_t i = 0; i < loaded.size() && !funcMetadata; ++i) {
+                funcMetadata = loaded[i]->getFunction(qualifiedName);
+                if (funcMetadata) {
+                    targetProgramIndex = i;
+                    targetProgram = loaded[i];
                 }
             }
 

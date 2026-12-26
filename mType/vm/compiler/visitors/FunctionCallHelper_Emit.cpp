@@ -142,8 +142,7 @@ namespace vm::compiler::visitors
 
         if (ctx.compileTimeValidator)
         {
-            std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-            ctx.compileTimeValidator->validateFunctionExists(plainFunctionName, node->getLocation(), currentClassName);
+            ctx.compileTimeValidator->validateFunctionExists(plainFunctionName, node->getLocation());
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
@@ -191,57 +190,25 @@ namespace vm::compiler::visitors
             }
         }
 
-        // A function imported under an alias is never the class's own static.
-        const bool callsImport = node->getImportedName() != node->getFunctionName();
-        bool isStaticMethodOfCurrentClass = false;
-        // A free function of that name was resolved already.
-        if (ctx.currentClassNode && !callsImport && resolvedFunctionName == plainFunctionName &&
-            !ctx.program.getFunction(plainFunctionName))
-        {
-            std::string currentClassName = ctx.currentClassNode->getClassName();
-            auto classRegistry = ctx.env->getClassRegistry();
-            auto classDef = classRegistry->findClass(currentClassName);
-            if (classDef)
-            {
-                const auto& staticMethods = classDef->getStaticMethods();
-                if (staticMethods.find(plainFunctionName) != staticMethods.end())
-                {
-                    isStaticMethodOfCurrentClass = true;
-                }
-            }
-        }
-
-        // MYT-228: all three terminal CALL_* paths below trigger pushCallFrame
+        // MYT-228: both terminal CALL_* paths below trigger pushCallFrame
         // which consumes ExecutionContext::pendingTypeArgs.
         emitBindTypeArgsIfNeeded(node);
 
-        if (isStaticMethodOfCurrentClass)
+        const auto* funcMeta = ctx.program.getFunction(resolvedFunctionName);
+        size_t funcIndex = ctx.program.getFunctionIndex(resolvedFunctionName);
+
+        if (funcMeta && !funcMeta->isNative && funcIndex != SIZE_MAX)
         {
-            // MYT-197: bake $static at compile time (use plain name, not resolved).
-            std::string qualifiedName = ctx.currentClassNode->getClassName() + "::" + plainFunctionName + "$static";
-            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_STATIC,
-                                         static_cast<uint64_t>(nameIndex),
+            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_FAST,
+                                         static_cast<uint64_t>(funcIndex),
                                          static_cast<uint64_t>(arguments.size()), node);
         }
         else
         {
-            const auto* funcMeta = ctx.program.getFunction(resolvedFunctionName);
-            size_t funcIndex = ctx.program.getFunctionIndex(resolvedFunctionName);
-
-            if (funcMeta && !funcMeta->isNative && funcIndex != SIZE_MAX)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_FAST,
-                                             static_cast<uint64_t>(funcIndex),
-                                             static_cast<uint64_t>(arguments.size()), node);
-            }
-            else
-            {
-                size_t nameIndex = ctx.program.getConstantPool().addString(resolvedFunctionName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL,
-                                             static_cast<uint64_t>(nameIndex),
-                                             static_cast<uint64_t>(arguments.size()), node);
-            }
+            size_t nameIndex = ctx.program.getConstantPool().addString(resolvedFunctionName);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL,
+                                         static_cast<uint64_t>(nameIndex),
+                                         static_cast<uint64_t>(arguments.size()), node);
         }
     }
 }

@@ -21,31 +21,19 @@ namespace vm::runtime
     std::pair<std::shared_ptr<runtimeTypes::klass::MethodDefinition>, std::string>
     ObjectInstanceHelper::findSuperMethod(const runtimeTypes::klass::ClassDefinition& cls,
                                           const std::string& methodName, size_t argCount) const {
-        std::string parentName = cls.getParentClassName();
         // MYT-721: the compiler names the overload it chose, after the class
-        // that declares it ("Parent::m/int", "Parent::m"). That lookup walks
-        // up by itself; a bare name is the first of its arity.
-        if (methodName.find("::") != std::string::npos) {
-            const auto parent = environment->getClassRegistry()->findClass(
-                ::types::TypeConversionUtils::extractBaseTypeName(parentName));
-            if (parent) {
-                const auto found = parent->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
-                return {found.method, found.definingClassName};
-            }
+        // that declares it ("Parent::m/int", "Parent::m"). The lookup walks up
+        // from the parent by itself.
+        const std::string parentName = ::types::TypeConversionUtils::extractBaseTypeName(cls.getParentClassName());
+        if (parentName.empty()) {
+            return {nullptr, std::string()};
         }
-        for (size_t depth = 0; depth < constants::security::MAX_INHERITANCE_DEPTH && !parentName.empty(); ++depth) {
-            // "BaseContainer<T>" -> "BaseContainer"
-            const std::string baseName = ::types::TypeConversionUtils::extractBaseTypeName(parentName);
-            auto ancestor = environment->getClassRegistry()->findClass(baseName);
-            if (!ancestor) {
-                throw errors::RuntimeException("Parent class not found: " + baseName);
-            }
-            if (auto method = ancestor->findMethod(methodName, argCount)) {
-                return {method, baseName};
-            }
-            parentName = ancestor->getParentClassName();
+        const auto parent = environment->getClassRegistry()->findClass(parentName);
+        if (!parent) {
+            throw errors::RuntimeException("Parent class not found: " + parentName);
         }
-        return {nullptr, std::string()};
+        const auto& found = parent->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
+        return {found.method, found.definingClassName};
     }
 
     void ObjectInstanceHelper::handleSuperInvoke(const bytecode::BytecodeProgram::Instruction& instr) {

@@ -1,0 +1,12 @@
+put: Apple
+box: Box<Apple>
+array: Apple[]
+ints: int[]
+text: string
+boxed: Int
+real: float
+Apple
+2100
+Apple
+int
+Apple

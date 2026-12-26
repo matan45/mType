@@ -36,6 +36,8 @@ class Circle implements Drawable {
 }
 ```
 
+The method that implements an interface's is `public` and not `static`; the class may inherit it.
+
 A class can implement multiple interfaces:
 
 ```mtype

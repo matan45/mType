@@ -53,7 +53,8 @@ namespace vm::compiler::types
                                                const environment::Environment& env,
                                                ast::FunctionCallNode& call);
 
-        // The name `call` compiles under: "S::name" for a static method call,
+        // The name `call` compiles under: "S::name" for a static method call
+        // (also with a wrong argument count, when nothing else has the name),
         // the written name for an instance method of the class, otherwise the
         // free function's own name (an import alias is replaced by it).
         static std::string nameOf(const ast::FunctionCallNode& call,

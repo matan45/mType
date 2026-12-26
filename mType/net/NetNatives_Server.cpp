@@ -7,6 +7,7 @@
 #include "SocketRegistry.hpp"
 #include "NetErrors.hpp"
 
+#include "../constants/StdlibContract.hpp"
 #include "../runtime/EventLoop.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -90,7 +91,8 @@ namespace net
                 if (!inst) return;
                 try {
                     const value::Value oneArg[] = { arg };
-                    vm->invokeMethod(inst, "accept", std::span<const value::Value>(oneArg));
+                    vm->invokeMethod(inst, constants::stdlib::asyncConsumer::ACCEPT_CALL,
+                                     std::span<const value::Value>(oneArg));
                 }
                 catch (const std::exception& e) {
                     std::cerr << "[net] server callback threw: " << e.what() << std::endl;

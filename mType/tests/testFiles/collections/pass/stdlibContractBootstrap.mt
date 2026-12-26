@@ -15,6 +15,7 @@ import * from "../../lib/iterators/ListIterator.mt";
 import * from "../../lib/stream/StreamImpl.mt";
 import * from "../../lib/Iterable.mt";
 import * from "../../lib/Iterator.mt";
+import * from "../../lib/net/AsyncConsumer.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/Float.mt";
 import * from "../../lib/primitives/Bool.mt";
