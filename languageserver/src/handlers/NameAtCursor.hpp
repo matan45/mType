@@ -16,8 +16,8 @@ bool declaresScriptVariable(const Document& doc, const std::string& name);
 // imports, "" for none.
 std::string importedVariableFile(DocumentManager& documents, const Document& doc, const std::string& name);
 
-// The uses in `doc` of the script variable `name` that `file` declares. None
-// unless `doc` is that file or imports it.
+// The uses in `doc` of the script variable `name` that `file` declares, when a
+// program has both files.
 std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string& name, const std::string& file);
 
 // The class whose field `name` a constructor parameter fills because it has

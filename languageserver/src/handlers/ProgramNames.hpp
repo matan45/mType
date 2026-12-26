@@ -39,10 +39,15 @@ public:
     analysis::ImportGraph& imports() { return imports_; }
     ProgramTypes& types() { return types_; }
 
-    // The files whose top-level function or script variable `name` is the one
-    // meant in `file`. Of the documents() only.
-    Files functionFiles(const std::string& name, const std::string& file);
+    // The files that declare what `name` means in `file`: a class, interface
+    // or function, or a script variable. Functions and variables are looked for
+    // in the documents() only.
+    Files topLevelFiles(const std::string& name, const std::string& file);
     Files variableFiles(const std::string& name, const std::string& file);
+
+    // The files of all programs that have one of `declaring`. First joins the
+    // documents() with `name` that no program connects with them.
+    analysis::ImportGraph::Files connectedWith(const Files& declaring, const std::string& name);
 
     // The environments of the programs with `doc`, for meaningsOf: its own
     // with all that the program imports. Empty when that adds nothing.
@@ -54,8 +59,9 @@ public:
     void joinDeclaring(const Document& doc, const std::string& name);
 
 private:
-    // In any program.
-    Files declaringFunction(const std::string& name) const;
+    Files functionFiles(const std::string& name, const std::string& file);
+    // In any program. The reference is good until the next call.
+    const Files& declaringFunction(const std::string& name);
     Files declaringType(const std::string& name) const;
     EnvironmentPtr environmentOf(const Document& doc, const std::string& root);
 
@@ -66,6 +72,8 @@ private:
     analysis::ImportGraph imports_;
     ProgramTypes types_;
     std::unordered_map<std::string, std::vector<EnvironmentPtr>> environments_;  // by canonical path
+    std::unordered_map<std::string, Files> functionsOf_;  // declaringFunction, of the first functionsRead_ documents
+    std::size_t functionsRead_ = 0;
 };
 
 } // namespace mtype::lsp

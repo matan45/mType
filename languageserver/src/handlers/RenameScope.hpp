@@ -54,7 +54,6 @@ private:
     // Whether a place means the target.
     Answer answer(const Document& doc, const callhier::NameMeaning& meaning);
     Answer answerOfFiles(const ProgramNames::Files& files);
-    Answer answerOfTopLevel(const std::string& file);
     Answer answerOfMember(const Receiver& receiver);
     Answer answerOfLocal(const Document& doc, const callhier::NameMeaning& meaning) const;
     // The same with what the programs know, and at last by the name alone.

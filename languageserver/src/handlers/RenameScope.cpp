@@ -162,22 +162,9 @@ std::vector<RenameTarget> RenameScope::accessors() const {
 void RenameScope::connect() {
     connected_ = {target_.file};
     if (target_.isOfOneDocument()) return;
-    const auto addPrograms = [this] {
-        connected_.clear();
-        const auto add = [this](const std::string& file) {
-            const auto& files = names_.imports().programsWith(file);
-            connected_.insert(files.begin(), files.end());
-        };
-        add(target_.file);
-        for (const auto* type : family_) add(type->file);
-    };
-    addPrograms();
-    for (const auto* doc : names_.documents()) {
-        cancellation_.throwIfCancelled();
-        if (connected_.count(canonicalPath(doc->uri)) || !analysis::mentions(doc->content, target_.name)) continue;
-        names_.joinDeclaring(*doc, target_.name);
-    }
-    addPrograms();
+    ProgramNames::Files declaring{target_.file};
+    for (const auto* type : family_) declaring.push_back(type->file);
+    connected_ = names_.connectedWith(declaring, target_.name);
 }
 
 // `Dog` and its `DogBuilder`, which @Builder generates, are renamed together
@@ -226,6 +213,7 @@ bool RenameScope::collectIn(const Document& doc, std::vector<std::size_t>& token
 RenameScope::Answer RenameScope::answer(const Document& doc, const NameMeaning& meaning) {
     const std::string file = canonicalPath(doc.uri);
     const bool isVariable = target_.kind == Kind::ScriptVariable;
+    const bool isTopLevel = target_.kind == Kind::TopLevel;
     switch (meaning.kind) {
         case NameMeaning::Kind::Local: return answerOfLocal(doc, meaning);
         case NameMeaning::Kind::ScriptVariable: return isVariable && file == target_.file ? Answer::Yes : Answer::No;
@@ -236,10 +224,10 @@ RenameScope::Answer RenameScope::answer(const Document& doc, const NameMeaning& 
             if (!target_.isMember()) return Answer::No;
             return answerOfMember({meaning.type, file, doc, meaning.kind == NameMeaning::Kind::Method});
         case NameMeaning::Kind::TopLevel:
-            return target_.kind == Kind::TopLevel ? answerOfTopLevel(file) : Answer::No;
+            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
         case NameMeaning::Kind::Listed:
             if (isVariable) return answerOfFiles(names_.variableFiles(target_.name, file));
-            return target_.kind == Kind::TopLevel ? answerOfTopLevel(file) : Answer::No;
+            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
         case NameMeaning::Kind::Alias: return target_.kind == Kind::Alias ? Answer::Yes : Answer::No;
         case NameMeaning::Kind::TypeParameter:
             return target_.kind == Kind::TypeParameter && meaning.scope == target_.scope ? Answer::Yes : Answer::No;
@@ -258,12 +246,6 @@ RenameScope::Answer RenameScope::answerOfFiles(const ProgramNames::Files& files)
                                     [this](const std::string& file) { return file != target_.file; });
     reason_ = "it is also declared in " + *other + ", which may be meant";
     return Answer::Unknown;
-}
-
-RenameScope::Answer RenameScope::answerOfTopLevel(const std::string& file) {
-    ProgramNames::Files files;
-    for (const auto* type : names_.types().find(target_.name, file)) files.push_back(type->file);
-    return answerOfFiles(files.empty() ? names_.functionFiles(target_.name, file) : files);
 }
 
 RenameScope::Answer RenameScope::answerOfLocal(const Document& doc, const NameMeaning& meaning) const {

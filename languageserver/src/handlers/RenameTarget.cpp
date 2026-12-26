@@ -32,9 +32,10 @@ public:
                 return declaredIn(Kind::ScriptVariable, names_.variableFiles(name_, file_));
             case NameMeaning::Kind::Field: return member(Kind::Field, TypeMemberKind::Field, meaning.type);
             case NameMeaning::Kind::Method: return member(Kind::Method, TypeMemberKind::Method, meaning.type);
-            case NameMeaning::Kind::TopLevel: return topLevel();
+            case NameMeaning::Kind::TopLevel:
+                return declaredIn(Kind::TopLevel, names_.topLevelFiles(name_, file_));
             case NameMeaning::Kind::Listed:
-                if (auto target = topLevel()) return target;
+                if (auto found = declaredIn(Kind::TopLevel, names_.topLevelFiles(name_, file_))) return found;
                 return declaredIn(Kind::ScriptVariable, names_.variableFiles(name_, file_));
             case NameMeaning::Kind::Alias: return target(Kind::Alias, file_);
             case NameMeaning::Kind::TypeParameter: {
@@ -60,12 +61,6 @@ private:
         if (files.empty()) return std::nullopt;
         const bool isOwn = std::find(files.begin(), files.end(), file_) != files.end();
         return target(kind, isOwn ? file_ : files.front());
-    }
-
-    std::optional<RenameTarget> topLevel() const {
-        ProgramNames::Files files;
-        for (const auto* type : names_.types().find(name_, file_)) files.push_back(type->file);
-        return declaredIn(Kind::TopLevel, files.empty() ? names_.functionFiles(name_, file_) : files);
     }
 
     std::optional<RenameTarget> local(const NameMeaning& meaning) const {

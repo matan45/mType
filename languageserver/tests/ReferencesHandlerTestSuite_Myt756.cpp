@@ -1,5 +1,6 @@
 #include "ReferencesHandlerTestSuite.hpp"
 #include "../src/handlers/ReferencesHandler.hpp"
+#include "MarkedPlaces.hpp"
 #include "NavigationFixture.hpp"
 
 #include <string>
@@ -171,6 +172,54 @@ void registerMyt756ReferencesHandlerTests(LspTestHarness& harness) {
         require(refs[0].range.start.line == 2 && refs[0].range.start.character == 8, "the outer call");
         require(refs[1].range.start.line == 3 && refs[1].range.start.character == 4, "the inner call");
         require(refs[1].range.end.line == 3 && refs[1].range.end.character == 7, "it ends behind the name");
+    });
+
+    harness.addTest("MYT-756 a use through an alias of an import is found", []() {
+        const Files files = {
+            {"a.mt", "class Foo/*class*/ { public static int limit = 3; }\n"
+                     "function make/*function*/(): Foo/*class*/ { return new Foo/*class*/(); }\n"},
+            {"m.mt", "import { Foo/*class*/ as Bar/*class*/, make/*function*/ as build/*function*/ } from \"./a.mt\";\n"
+                     "Bar/*class*/ b = new Bar/*class*/();\n"
+                     "print(Bar/*class*/::limit);\n"
+                     "Bar/*class*/ c = build/*function*/();\n"},
+            {"other.mt", "class Bar { }\nfunction build(): Bar { return new Bar(); }\nprint(build());\n"},
+        };
+        const std::vector<std::vector<std::string>> cases = {{"class", "Foo", "Bar"}, {"function", "make", "build"}};
+        for (const auto& spelling : cases) {
+            const std::string& meaning = spelling.front();
+            std::vector<Place> places = markedPlaces(files, spelling[1]).at(meaning);
+            const auto byAlias = markedPlaces(files, spelling[2]).at(meaning);
+            places.insert(places.end(), byAlias.begin(), byAlias.end());
+            requireFoundFromEach(files, places, false, meaning);
+        }
+    });
+
+    harness.addTest("MYT-756 references keep to the programs with the declaration", []() {
+        requireByMeaning({
+            {"a.mt", "class Dog/*a*/ { public function bark(): int { return 1; } }\nprint(new Dog/*a*/().bark());\n"},
+            {"b.mt", "class Dog/*b*/ { public function bark(): int { return 2; } }\n"},
+            {"useB.mt", "import * from \"./b.mt\";\nprint(new Dog/*b*/().bark());\n"},
+        }, "Dog", false);
+        requireByMeaning({
+            {"a.mt", "class Dog { public function bark/*a*/(): int { return 1; } }\nprint(new Dog().bark/*a*/());\n"},
+            {"b.mt", "class Dog { public function bark/*b*/(): int { return 2; } }\n"},
+            {"useB.mt", "import * from \"./b.mt\";\nprint(new Dog().bark/*b*/());\n"},
+        }, "bark", false);
+        requireByMeaning({
+            {"a.mt", "class Dog { public int age/*a*/ = 1; }\nprint(new Dog().age/*a*/);\n"},
+            {"b.mt", "class Dog { public int age/*b*/ = 2; }\n"},
+            {"useB.mt", "import * from \"./b.mt\";\nprint(new Dog().age/*b*/);\n"},
+        }, "age", false);
+    });
+
+    // main.mt has both; use.mt imports nothing.
+    harness.addTest("MYT-756 references reach the files that a program brings together", []() {
+        requireByMeaning({
+            {"limits.mt", "int limit/*variable*/ = 3;\n"},
+            {"use.mt", "function over(int n): bool { return n > limit/*variable*/; }\n"},
+            {"main.mt", "import { limit/*variable*/ } from \"./limits.mt\";\nimport * from \"./use.mt\";\nprint(over(limit/*variable*/));\n"},
+            {"other.mt", "int limit/*other*/ = 4;\nprint(limit/*other*/);\n"},
+        }, "limit", false);
     });
 
     harness.addTest("MYT-756 a workspace behind a link has each file once, in the client's spelling", []() {

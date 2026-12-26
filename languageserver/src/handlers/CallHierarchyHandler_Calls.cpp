@@ -143,6 +143,8 @@ std::vector<CallHierarchyIncomingCall> CallHierarchyHandler::handleIncoming(
     if (id.kind.empty()) return {};
     const std::string& name = id.kind == kKindConstructor ? id.className : id.name;
     analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get(), cancellation);
+    // Which methods override another one is known when all files are read.
+    if (workspaceIndex_) workspaceIndex_->waitUntilReady(cancellation);
     candidates.addFilesWith(name);
     candidates.addFile(item.uri);  // it may be outside of the workspace
     const CallResolver resolver(*documentManager_, candidates.uris(), typeGraphOf(workspaceIndex_.get()));

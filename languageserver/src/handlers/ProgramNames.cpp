@@ -79,6 +79,12 @@ Files ProgramNames::functionFiles(const std::string& name, const std::string& fi
     return among(declaringFunction(name), imports_.programsWith(file));
 }
 
+Files ProgramNames::topLevelFiles(const std::string& name, const std::string& file) {
+    std::set<std::string> files;
+    for (const auto* type : types_.find(name, file)) files.insert(type->file);
+    return files.empty() ? functionFiles(name, file) : Files{files.begin(), files.end()};
+}
+
 // A program has one script variable of a name.
 Files ProgramNames::variableFiles(const std::string& name, const std::string& file) {
     const Files files = declaring(documents(), [&](const Document& doc) {
@@ -86,6 +92,24 @@ Files ProgramNames::variableFiles(const std::string& name, const std::string& fi
     });
     const Files imported = among(files, imports_.importsOf(file));
     return imported.empty() ? among(files, imports_.programsWith(file)) : imported;
+}
+
+analysis::ImportGraph::Files ProgramNames::connectedWith(const Files& declaring, const std::string& name) {
+    const auto connected = [&] {
+        analysis::ImportGraph::Files all;
+        for (const auto& file : declaring) {
+            const auto& files = imports_.programsWith(file);
+            all.insert(files.begin(), files.end());
+        }
+        return all;
+    };
+    const auto byImports = connected();
+    for (const auto* doc : documents()) {
+        cancellation_.throwIfCancelled();
+        const bool isLoose = !byImports.count(canonicalPath(doc->uri)) && analysis::mentions(doc->content, name);
+        if (isLoose) joinDeclaring(*doc, name);
+    }
+    return connected();
 }
 
 const std::vector<ProgramNames::EnvironmentPtr>& ProgramNames::environmentsOf(const Document& doc) {
@@ -111,10 +135,17 @@ ProgramNames::EnvironmentPtr ProgramNames::environmentOf(const Document& doc, co
     return environment;
 }
 
-Files ProgramNames::declaringFunction(const std::string& name) const {
-    return declaring(documents(), [&](const Document& doc) {
-        return !callhier::collectFunctionsByName(&doc, name).empty();
-    });
+// Asked for every file with the name, and each time about all of them.
+const Files& ProgramNames::declaringFunction(const std::string& name) {
+    if (functionsRead_ != candidates_.uris().size()) functionsOf_.clear();
+    functionsRead_ = candidates_.uris().size();
+    const auto [it, isNew] = functionsOf_.try_emplace(name);
+    if (isNew) {
+        it->second = declaring(documents(), [&](const Document& doc) {
+            return !callhier::collectFunctionsByName(&doc, name).empty();
+        });
+    }
+    return it->second;
 }
 
 Files ProgramNames::declaringType(const std::string& name) const {
@@ -139,7 +170,7 @@ void ProgramNames::joinDeclaring(const Document& doc, const std::string& name) {
         if (files.size() == 1 && types_.find(type, file).empty()) joined.insert(files.front());
     }
     if (!analysis::isNativeFunction(name)) {
-        const Files files = declaringFunction(name);
+        const Files& files = declaringFunction(name);
         if (files.size() == 1 && functionFiles(name, file).empty() && callsUndeclared(doc, name)) joined.insert(files.front());
     }
     for (const auto& other : joined) imports_.join(file, other);

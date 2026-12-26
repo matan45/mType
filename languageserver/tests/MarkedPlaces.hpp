@@ -56,19 +56,23 @@ inline std::vector<std::string> found(NavigationFixture& f, const std::string& u
     return places;
 }
 
+// From each of the places exactly all of them are found.
+inline void requireFoundFromEach(const Files& files, const std::vector<Place>& places, bool isRename,
+                                 const std::string& meaning) {
+    std::vector<std::string> expected;
+    for (const auto& place : places) expected.push_back(spelled(place.file, place.at));
+    for (const auto& place : places) {
+        NavigationFixture f;
+        for (const auto& [file, text] : files) f.write(file, text);
+        const std::string uri = f.open(place.file);
+        const std::string what = std::string(isRename ? "rename" : "references") + " of '" + meaning + "' from ";
+        requireSameSet(found(f, uri, place.at, isRename), expected, what + spelled(uri, place.at));
+    }
+}
+
 // From each marked place exactly those with the same mark are found.
 inline void requireByMeaning(const Files& files, const std::string& name, bool isRename) {
-    for (const auto& [meaning, places] : markedPlaces(files, name)) {
-        std::vector<std::string> expected;
-        for (const auto& place : places) expected.push_back(spelled(place.file, place.at));
-        for (const auto& place : places) {
-            NavigationFixture f;
-            for (const auto& [file, text] : files) f.write(file, text);
-            const std::string uri = f.open(place.file);
-            const std::string what = std::string(isRename ? "rename" : "references") + " of '" + meaning + "' from ";
-            requireSameSet(found(f, uri, place.at, isRename), expected, what + spelled(uri, place.at));
-        }
-    }
+    for (const auto& [meaning, places] : markedPlaces(files, name)) requireFoundFromEach(files, places, isRename, meaning);
 }
 
 } // namespace mtype::lsp::test

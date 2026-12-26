@@ -61,8 +61,7 @@ std::string importedVariableFile(DocumentManager& documents, const Document& doc
 
 std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string& name, const std::string& file) {
     const bool isDeclaredHere = analysis::canonicalPath(doc.uri) == analysis::canonicalPath(file);
-    if (!isDeclaredHere && !imports(doc, file)) return {};
-    auto uses = usesOf(doc, name, !isDeclaredHere);
+    auto uses = usesOf(doc, name, !isDeclaredHere && imports(doc, file));
     const auto isOther = [isDeclaredHere](const NameUse& use) {
         return use.kind != Kind::Unbound && !(isDeclaredHere && use.isScriptVariable);
     };
