@@ -71,14 +71,18 @@ namespace mtype::lsp::analysis
 
     const Document* ReferenceCandidates::addFile(const std::string& file)
     {
-        if (const auto it = uriOf_.find(canonicalPath(file)); it != uriOf_.end()) {
-            return documents_.getDocument(it->second);
-        }
+        if (const Document* known = documentOf(file)) return known;
         std::string text;
         if (!utils::readFileText(UriUtils::uriToFilePath(file), text)) return nullptr;
         const Document* doc = load(file, text);
         std::sort(uris_.begin() + static_cast<std::ptrdiff_t>(openCount_), uris_.end());
         return doc;
+    }
+
+    const Document* ReferenceCandidates::documentOf(const std::string& file) const
+    {
+        const auto it = uriOf_.find(canonicalPath(file));
+        return it != uriOf_.end() ? documents_.getDocument(it->second) : nullptr;
     }
 
     const Document* ReferenceCandidates::load(const std::string& file, const std::string& text)

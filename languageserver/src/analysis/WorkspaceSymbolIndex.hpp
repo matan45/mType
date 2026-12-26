@@ -97,6 +97,13 @@ namespace mtype::lsp::analysis
         bool waitForReady(std::chrono::milliseconds timeout) const;
 
         /**
+         * MYT-756 — waits until that scan has read every file, for a search
+         * whose answer is wrong without all of them. `cancellation` ends the
+         * wait.
+         */
+        void waitUntilReady(const CancellationToken& cancellation) const;
+
+        /**
          * The editor opened `fileUri` (didOpen). Indexes the buffer and
          * marks the file as owned by it, so disk events and the workspace
          * scan leave it alone until `revertToDisk` (didClose).

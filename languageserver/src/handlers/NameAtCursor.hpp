@@ -20,10 +20,10 @@ std::string importedVariableFile(DocumentManager& documents, const Document& doc
 // unless `doc` is that file or imports it.
 std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string& name, const std::string& file);
 
-// Whether `use` is a constructor parameter that fills the field `name` because
-// it has its name: `constructor(int k) {}` sets `this.k`. Not when the body
-// says so itself, with `this.k = k;`.
-bool fillsFieldByName(const Document& doc, const NameUse& use, const std::string& name);
+// The class whose field `name` a constructor parameter fills because it has
+// its name: `constructor(int k) {}` sets `this.k`. "" for any other `use`,
+// and when the body says so itself, with `this.k = k;`.
+std::string classFilledByName(const Document& doc, const NameUse& use, const std::string& name);
 
 // MYT-756 — the variable or field at the cursor, for Find References and rename.
 struct NameAtCursor {

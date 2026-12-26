@@ -50,6 +50,7 @@ namespace mtype::lsp::analysis
         bool isAbstract = false;
         bool isFinal = false;
         bool isValueClass = false;
+        std::vector<std::string> annotations;   // of a class: "Script", "Getter", ...
         Range nameRange{};
         Range declRange{};
         std::vector<SupertypeEdge> supertypes;  // extends first, then implements

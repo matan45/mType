@@ -142,6 +142,12 @@ Range callNameRange(const Document& doc, const ::ast::ASTNode& call) {
     return nameTokenRange(&doc, call.getLocation(), name);
 }
 
+std::optional<std::size_t> callNameToken(const Document& doc, const ::ast::ASTNode& call) {
+    const auto* tok = nameTokenOf(doc, call, writtenName(call));
+    if (!tok) return std::nullopt;
+    return static_cast<std::size_t>(tok - doc.tokens.data());
+}
+
 AstPath callAt(const Document& doc, const Position& pos, const std::string& word) {
     AstPath found;
     forEachCall(doc, [&](const AstPath& path) {

@@ -154,6 +154,10 @@ public:
     std::optional<std::unordered_set<std::string>> importVisibleNames(const std::string& uri,
                                                                       const std::string& importPath);
 
+    // MYT-756 — the file that `import ... from "<importPath>"` names in the
+    // file `filePath`, as a canonical path; "" for none. DocumentManager_Imports.cpp.
+    std::string importedFile(const std::string& filePath, const std::string& importPath) const;
+
     // Query methods
     std::string getWordAtPosition(const std::string& uri, int line, int character) const;
     std::vector<std::string> getIdentifiersInScope(const std::string& uri, int line) const;

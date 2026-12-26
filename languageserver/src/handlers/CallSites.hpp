@@ -2,7 +2,9 @@
 
 #include "DeclarationNodes.hpp"
 
+#include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,10 @@ std::string calledName(const AstPath& path);
 // Where the call names what it calls: `run` in `a.run(1)`, `super` in
 // `super(1)`.
 Range callNameRange(const Document& doc, const ::ast::ASTNode& call);
+
+// The index of that name in the tokens; none when the text has no such name,
+// as for the `new Int(1)` that boxes the 1 in `Int i = 1;`.
+std::optional<std::size_t> callNameToken(const Document& doc, const ::ast::ASTNode& call);
 
 // The call whose name is at `pos`, where `word` stands; empty when there is none.
 AstPath callAt(const Document& doc, const Position& pos, const std::string& word);

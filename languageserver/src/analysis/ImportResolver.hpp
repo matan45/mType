@@ -55,8 +55,8 @@ public:
      *
      * @param astIsCurrent true when `doc->ast` was produced from the
      *        current content. Otherwise the imports of the retained
-     *        last-good AST are joined by a line regex over the current
-     *        text, and the summary is marked incomplete.
+     *        last-good AST are joined by those in the tokens of the
+     *        current text, and the summary is marked incomplete.
      */
     ImportSummary resolveImports(Document* doc, bool astIsCurrent);
 
@@ -109,6 +109,9 @@ public:
      */
     std::optional<std::unordered_set<std::string>> visibleNamesThrough(const std::string& fromFilePath,
                                                                        const std::string& importPath);
+
+    /** The canonical path of the file that `importPath` names in `fromFilePath`; "" for none. */
+    std::string importedFile(const std::string& fromFilePath, const std::string& importPath) const;
 
     /** One import statement, as far as resolution cares. */
     struct ImportSpec {

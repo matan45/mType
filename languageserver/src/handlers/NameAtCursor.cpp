@@ -70,17 +70,19 @@ std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string
     return uses;
 }
 
-bool fillsFieldByName(const Document& doc, const NameUse& use, const std::string& name) {
+std::string classFilledByName(const Document& doc, const NameUse& use, const std::string& name) {
     const auto* constructor = dynamic_cast<const nc::ConstructorNode*>(use.declaration);
-    if (!constructor || storesParameter(*constructor, name)) return false;
+    if (!constructor || storesParameter(*constructor, name)) return "";
     for (const auto& type : collectTypes(&doc)) {
         const auto constructors = collectConstructors(type);
         if (std::find(constructors.begin(), constructors.end(), constructor) == constructors.end()) continue;
         const auto bound = vm::compiler::visitors::ConstructorAutoBind::boundFields(
             *type.cls, constructor->getParametersWithTypes());
-        return std::any_of(bound.begin(), bound.end(), [&name](const auto& field) { return field.fieldName == name; });
+        const bool isFilled = std::any_of(bound.begin(), bound.end(),
+                                          [&name](const auto& field) { return field.fieldName == name; });
+        return isFilled ? type.name() : "";
     }
-    return false;
+    return "";
 }
 
 std::optional<NameAtCursor> nameAtCursor(DocumentManager& documents, const Document& doc, const std::string& name,
@@ -90,11 +92,11 @@ std::optional<NameAtCursor> nameAtCursor(DocumentManager& documents, const Docum
     found.name = name;
     found.uses = usesOf(doc, name);
     const NameUse* use = useAt(doc, found.uses, pos);
-    if (!use) return std::nullopt;
+    if (!use || use->kind == Kind::BuiltIn) return std::nullopt;
     if (use->isScriptVariable) found.scriptVariableFile = doc.uri;
     const bool isUnbound = use->kind == Kind::Unbound;
     if (isUnbound && doc.symbolLocations.count(name)) return std::nullopt;  // a type or a function
-    if (isUnbound || use->isDeclaredWithoutType()) {
+    if (isUnbound || use->isUntyped) {
         found.scriptVariableFile = importedVariableFile(documents, doc, name);
         if (!found.scriptVariableFile.empty()) {
             found.uses = usesOf(doc, name, true);

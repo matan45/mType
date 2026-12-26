@@ -57,4 +57,8 @@ namespace mtype::lsp::imports
     // The files that the document imports; a statement whose `;` is still
     // missing counts.
     std::vector<ImportedPath> scanImportedPaths(const std::vector<token::Token>& tokens, const std::string& content);
+
+    // The same for a text alone, for a search over many files. An import in a
+    // comment counts too.
+    std::vector<std::string> importedPathsIn(const std::string& content);
 }

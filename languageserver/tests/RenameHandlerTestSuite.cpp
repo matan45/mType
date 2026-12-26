@@ -212,10 +212,9 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!res.ok, "rename should reject empty new name");
     });
 
-    harness.addTest("rejects rename when symbol is shared with a member of an unrelated class", []() {
-        // Two unrelated classes both declare a method `foo`. Renaming
-        // one would silently rewrite identifier tokens that belong to
-        // the other — the v1 ambiguity gate must catch this.
+    harness.addTest("renames a member and leaves that of an unrelated class", []() {
+        // Two unrelated classes both declare a method `foo`. MYT-756: each
+        // occurrence is decided by the class it belongs to.
         const std::string src =
             "class A {\n"
             "    public function foo(): int { return 1; }\n"
@@ -227,15 +226,15 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         RenameHandler handler(f.docMgr.get());
 
         auto res = handler.rename("file:///t.mt", {1, 21}, "bar");
-        require(!res.ok, "rename should reject ambiguous member name");
+        require(res.ok, "rename should succeed: " + res.error);
+        const auto* edits = editsFor(res.edit, "file:///t.mt");
+        require(edits && edits->size() == 1 && edits->front().range.start.line == 1, "only the foo of A");
     });
 
-    harness.addTest("rejects cross-kind rename: top-level name shared with a class member", []() {
+    harness.addTest("renames a top-level name and leaves a class member of that name", []() {
         // Reviewer scenario for MYT-297 follow-up: a top-level
         // function `size` plus an unrelated class method `Box.size`.
-        // The token-only rename in collectOccurrencesInDoc would
-        // rewrite both declarations without scope awareness, so the
-        // ambiguity gate must catch the cross-kind collision.
+        // MYT-756: each is renamed without the other.
         const std::string src =
             "class Box {\n"
             "    public function size(): int { return 1; }\n"
@@ -247,14 +246,16 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         // Cursor on the top-level `function size` (line 3, col 9 — the
         // `s` of `size`).
         auto resTop = handler.rename("file:///t.mt", {3, 9}, "length");
-        require(!resTop.ok,
-            "top-level rename should reject when a class member shares the name");
+        require(resTop.ok, "rename should succeed: " + resTop.error);
+        const auto* topEdits = editsFor(resTop.edit, "file:///t.mt");
+        require(topEdits && topEdits->size() == 1 && topEdits->front().range.start.line == 3, "only the function");
 
         // Cursor on the class method `size` (line 1, col 21 — the `s`
         // of `size` after `public function `).
         auto resMember = handler.rename("file:///t.mt", {1, 21}, "length");
-        require(!resMember.ok,
-            "member rename should reject when a top-level symbol shares the name");
+        require(resMember.ok, "rename should succeed: " + resMember.error);
+        const auto* memberEdits = editsFor(resMember.edit, "file:///t.mt");
+        require(memberEdits && memberEdits->size() == 1 && memberEdits->front().range.start.line == 1, "only the method");
     });
 
     // ---- No-false-positive (canary) cases ----
@@ -338,7 +339,7 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(edits && edits->size() == 1 && edits->front().range.start.line == 0, "only the x of f");
     });
 
-    harness.addTest("rejects rename when the same top-level name exists in another file", []() {
+    harness.addTest("renames a class and leaves that of another program", []() {
         const std::string srcA =
             "class Foo {\n"
             "    public constructor() {}\n"
@@ -351,7 +352,9 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         RenameHandler handler(f.docMgr.get());
 
         auto res = handler.rename("file:///a.mt", {0, 6}, "Bar");
-        require(!res.ok, "rename should reject duplicate top-level name across files");
+        require(res.ok, "rename should succeed: " + res.error);
+        // MYT-756: no program has both files, so they are two classes.
+        require(totalEdits(res.edit) == 1 && editsFor(res.edit, "file:///a.mt"), "only the Foo of a.mt");
     });
 
     harness.addTest("renamed range matches identifier length exactly", []() {
@@ -522,6 +525,7 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
     });
 
     registerMyt756RenameHandlerTests(harness);
+    registerProgramRenameHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

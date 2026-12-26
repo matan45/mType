@@ -166,7 +166,7 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
         requireRefused(f, rank, {7, 5}, "its declaration was not found");
         const std::string dog = f.uriOf("Dog.mt");
         f.docMgr.openDocument(dog, kDog, 1);
-        requireRefused(f, dog, {1, 21}, "also declared in 'Cat'");
+        requireSameSet(renamed(f, dog, {1, 21}), {"Dog.mt:1:20", "both.mt:2:10"}, "bark of a Dog, not of a Cat");
     });
 
     harness.addTest("MYT-756 a closed file with a syntax error stops a rename only if it uses the name", []() {

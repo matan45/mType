@@ -109,6 +109,11 @@ namespace mtype::lsp::analysis
         return readyFuture_.wait_for(timeout) == std::future_status::ready;
     }
 
+    void WorkspaceSymbolIndex::waitUntilReady(const CancellationToken& cancellation) const
+    {
+        while (!waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
+    }
+
     void WorkspaceSymbolIndex::buildFromWorkspace(const std::string& workspaceRoot)
     {
         const auto files = utils::MtFileWalker::findMtFiles(workspaceRoot);

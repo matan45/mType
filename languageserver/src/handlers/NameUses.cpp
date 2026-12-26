@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -48,14 +49,16 @@ bool isStatement(const AstPath& path) {
 
 class Collector {
 public:
-    Collector(const Document& doc, const std::string& name, bool isImported)
-        : doc_(doc), name_(name), isImported_(isImported), scopes_(doc.environment) {}
+    Collector(const Document& doc, const std::string& name, bool isImported,
+              const std::shared_ptr<environment::Environment>& environment)
+        : doc_(doc), name_(name), isImported_(isImported), environment_(environment), scopes_(environment) {}
 
     std::vector<NameUse> collect() {
         forEachNode(doc_, [this](const AstPath& path) {
             if (!variable(path) && !variableOfStatement(path) && !parameters(path.back())) field(path);
         });
         importedNames();
+        variablesOfConditions();
         return std::move(uses_);
     }
 
@@ -102,6 +105,7 @@ private:
     void add(std::size_t token, NameUse use) {
         if (!isName(token) || !seen_.insert(token).second) return;
         use.token = token;
+        use.isUntyped = isUntyped(use.declaration);
         uses_.push_back(std::move(use));
     }
 
@@ -116,6 +120,7 @@ private:
     // A name without a receiver.
     void addPlain(const AstPath& path, std::size_t token) {
         if (!isName(token)) return;
+        callableOf_[token] = enclosingCallable(path);
         const auto& scope = scopes_.at(path);
         const auto* binding = scope.find(name_);
         if (binding && !(isImported_ && isUntyped(binding->declaration))) {
@@ -179,9 +184,27 @@ private:
         } else if (!isUntyped(&node)) {
             addDeclaration(writtenName(node.getLocation()), &node, path.size() == 2);
         } else if (!isImported_ && isStatement(path) && (scopes_.at(path), scopes_.declares(node))) {
-            addDeclaration(writtenName(node.getLocation()), &node);
+            const std::size_t token = writtenName(node.getLocation());
+            addDeclaration(token, &node);
+            callableOf_[token] = enclosingCallable(path);
         } else {
-            addPlain(path, writtenName(node.getLocation()));
+            const std::size_t token = writtenName(node.getLocation());
+            addPlain(path, token);
+            const bool isUnbound = !uses_.empty() && uses_.back().token == token && uses_.back().kind == Kind::Unbound;
+            if (isUnbound && !isImported_ && !isStatement(path)) assignedInConditions_.insert(enclosingCallable(path));
+        }
+    }
+
+    // `while ((x = next()) != null) {}` declares `x` for the rest of the
+    // function, which the scopes, that know only a statement `x = 1;`, miss.
+    void variablesOfConditions() {
+        for (auto& use : uses_) {
+            const auto callable = callableOf_.find(use.token);
+            if (callable == callableOf_.end() || !callable->second || !assignedInConditions_.count(callable->second)) continue;
+            if (use.kind != Kind::Unbound && !use.isUntyped) continue;
+            use.kind = Kind::Variable;
+            use.declaration = callable->second;
+            use.isUntyped = true;
         }
     }
 
@@ -242,9 +265,10 @@ private:
     }
 
     void memberOf(const AstPath& path, const ::ast::ASTNode* receiver, std::size_t token) {
-        const ReceiverTypeResolver resolver(doc_.environment, &doc_.ast, 0, 0, &scopes_.at(path));
+        const ReceiverTypeResolver resolver(environment_, &doc_.ast, 0, 0, &scopes_.at(path));
         const std::string type = resolver.resolveTypeName(receiver, name_);
-        if (!analysis::isArrayTypeName(type)) addField(token, type.empty() ? "" : ownerOf(type));
+        if (isBuiltIn(type)) add(token, {0, Kind::BuiltIn});
+        else addField(token, type.empty() ? "" : ownerOf(type));
     }
 
     // `import { name } from "..."`.
@@ -269,13 +293,13 @@ private:
 
     std::string superOwner(const AstPath& path) const {
         const auto* cls = enclosingType(path).cls;
-        return cls && doc_.environment ? ownerOf(analysis::TypeHierarchy(*doc_.environment).superTypeOf(cls->getClassName())) : "";
+        return cls && environment_ ? ownerOf(analysis::TypeHierarchy(*environment_).superTypeOf(cls->getClassName())) : "";
     }
 
     // The class that declares the field `name_` of a `type`.
     std::string ownerOf(const std::string& type) const {
-        if (doc_.environment) {
-            const analysis::TypeHierarchy hierarchy(*doc_.environment);
+        if (environment_) {
+            const analysis::TypeHierarchy hierarchy(*environment_);
             for (const auto members : {analysis::MemberScope::Instance, analysis::MemberScope::Static}) {
                 if (const auto hit = hierarchy.fieldNamed(type, name_, members)) return hit->owner;
             }
@@ -285,7 +309,7 @@ private:
 
     // The same for a bare `name_`; "" when it is no field.
     std::string plainFieldOwner(const analysis::CompletionScope& scope) const {
-        const ReceiverTypeResolver resolver(doc_.environment, &doc_.ast, 0, 0, &scope);
+        const ReceiverTypeResolver resolver(environment_, &doc_.ast, 0, 0, &scope);
         if (const auto hit = resolver.bareFieldHit(name_)) return hit->owner;
         // In the initial value of another field.
         if (!scope.enclosingClass || scope.enclosingCallable) return "";
@@ -300,17 +324,24 @@ private:
     const Document& doc_;
     const std::string& name_;
     bool isImported_;
+    const std::shared_ptr<environment::Environment> environment_;
     analysis::ScopeResolver scopes_;
     std::vector<NameUse> uses_;
     std::unordered_set<std::size_t> seen_;  // tokens
+    std::unordered_map<std::size_t, const ::ast::ASTNode*> callableOf_;  // tokens → the function around
+    std::unordered_set<const ::ast::ASTNode*> assignedInConditions_;     // functions
 };
 
 } // namespace
 
-bool NameUse::isDeclaredWithoutType() const { return isUntyped(declaration); }
+bool isBuiltIn(const std::string& type) {
+    static const std::unordered_set<std::string> primitives = {"int", "float", "bool", "string", "void"};
+    return analysis::isArrayTypeName(type) || primitives.count(type) > 0;
+}
 
-std::vector<NameUse> usesOf(const Document& doc, const std::string& name, bool isImported) {
-    return Collector(doc, name, isImported).collect();
+std::vector<NameUse> usesOf(const Document& doc, const std::string& name, bool isImported,
+                            const std::shared_ptr<environment::Environment>& environment) {
+    return Collector(doc, name, isImported, environment ? environment : doc.environment).collect();
 }
 
 const NameUse* useAt(const Document& doc, const std::vector<NameUse>& uses, const Position& pos) {

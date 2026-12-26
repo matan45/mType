@@ -6,6 +6,7 @@
 
 #include "../../../mType/ast/GenericType.hpp"
 #include "../../../mType/ast/GenericTypeParameter.hpp"
+#include "../../../mType/ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/FieldNode.hpp"
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
@@ -294,6 +295,7 @@ namespace mtype::lsp::analysis
             facts.decl.isAbstract = cls.isAbstract();
             facts.decl.isFinal = cls.isFinal();
             facts.decl.isValueClass = cls.isValueClass();
+            for (const auto& annotation : cls.getAnnotations()) facts.decl.annotations.push_back(annotation->getName());
             if (cls.hasParentClass())
             {
                 facts.decl.supertypes.push_back(

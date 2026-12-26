@@ -366,6 +366,11 @@ std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrou
     return certain ? std::optional(std::move(names)) : std::nullopt;
 }
 
+std::string ImportResolver::importedFile(const std::string& fromFilePath, const std::string& importPath) const {
+    const auto rules = projectConfig_ ? projectConfig_->configFor(fromFilePath) : noProject_;
+    return utils::resolveImportFile(*rules, fromFilePath, importPath);
+}
+
 std::string ImportResolver::resolveTarget(const std::string& fromFilePath,
                                           const std::string& importPath) const {
     // Shared with the import-edit builder (MYT-441), so a quick fix finds the
