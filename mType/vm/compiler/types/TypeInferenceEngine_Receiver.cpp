@@ -216,6 +216,20 @@ namespace vm::compiler::types
                                 receiver, methodCall->getGenericTypeArguments());
     }
 
+    std::optional<TypeInferenceEngine::DeclaredMember> TypeInferenceEngine::calledInterfaceMethod(
+        const ast::MethodCallNode& methodCall, const std::string& receiver) const
+    {
+        const InterfaceMethod called = findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiver),
+                                                           methodCall.getMethodName(), methodCall.getArgumentCount());
+        if (!called.signature || !called.signature->returnType)
+        {
+            return std::nullopt;
+        }
+        const auto& signature = *called.signature;
+        return DeclaredMember{signature.returnType->toString() + (signature.returnNullable ? "?" : ""),
+                              called.owner->getName(), namesOf(signature.genericParameters)};
+    }
+
     std::string TypeInferenceEngine::interfaceParameterType(const InterfaceMethod& method, const std::string& receiver,
                                                             const ::types::UnifiedTypePtr& declared,
                                                             const std::vector<std::string>& typeArguments) const

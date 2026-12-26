@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 
 namespace vm::compiler::types
 {
@@ -37,6 +38,33 @@ namespace vm::compiler::types
             }
             return std::nullopt;
         }
+
+        std::optional<std::string> assignedTarget(ast::ASTNode* assignment)
+        {
+            if (auto* variable = dynamic_cast<ast::AssignmentNode*>(assignment))
+            {
+                const bool isDeclaration = variable->getVariableType() != value::ValueType::VOID;
+                return isDeclaration ? std::nullopt : std::make_optional(variable->getVariableName());
+            }
+            if (auto* member = dynamic_cast<ast::MemberAssignmentNode*>(assignment))
+            {
+                return memberKey(spell(member->getObject(), /*throughSafe=*/true), member->getMemberName());
+            }
+            if (auto* superField = dynamic_cast<ast::SuperMemberAssignmentNode*>(assignment))
+            {
+                return NullFactKey::ofSuperField(superField->getMemberName());
+            }
+            return std::nullopt;
+        }
+
+        // Whether `node` assigns `path` or what it starts from.
+        bool assigns(ast::ASTNode* node, const std::string& path)
+        {
+            const auto target = assignedTarget(node);
+            bool found = target && NullFactKey::mayBeBelow(path, *target);
+            ast::utils::AstChildren::forEach(node, [&](ast::ASTNode* part) { found = found || assigns(part, path); });
+            return found;
+        }
     }
 
     std::optional<std::string> NullFactKey::of(ast::ASTNode* node)
@@ -51,20 +79,10 @@ namespace vm::compiler::types
 
     std::optional<std::string> NullFactKey::ofAssigned(ast::ASTNode* assignment)
     {
-        if (auto* variable = dynamic_cast<ast::AssignmentNode*>(assignment))
-        {
-            const bool isDeclaration = variable->getVariableType() != value::ValueType::VOID;
-            return isDeclaration ? std::nullopt : std::make_optional(variable->getVariableName());
-        }
-        if (auto* member = dynamic_cast<ast::MemberAssignmentNode*>(assignment))
-        {
-            return memberKey(throughSafe(member->getObject()), member->getMemberName());
-        }
-        if (auto* superField = dynamic_cast<ast::SuperMemberAssignmentNode*>(assignment))
-        {
-            return ofSuperField(superField->getMemberName());
-        }
-        return std::nullopt;
+        // `a.f = (a = b)` stores into the object that a was, not into a.f.
+        auto* member = dynamic_cast<ast::MemberAssignmentNode*>(assignment);
+        const auto object = member ? throughSafe(member->getObject()) : std::nullopt;
+        return object && assigns(member->getValue(), *object) ? std::nullopt : assignedTarget(assignment);
     }
 
     std::optional<std::string> NullFactKey::ofValue(ast::ASTNode* node)

@@ -143,6 +143,7 @@ namespace vm::compiler::visitors
         }
         else
         {
+            ctx.typeInference.keepNullness(branch);
             branch->accept(ctx.visitor);
         }
         if (type.empty() || BoxUnboxing::boxTo(ctx, type, branch))

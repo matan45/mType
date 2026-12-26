@@ -399,5 +399,41 @@ namespace tests::testSuite
         }
         addTestFromFile("Null Flow Error: nullToBoundConstructor", errorPath + "nullToBoundConstructor.mt",
                         TestType::ERROR_EXPECTED, "Cannot pass nullable value to non-nullable constructor parameter 1");
+        setupEvaluationOrderTests();
+    }
+
+    // MYT-749: every part of an expression and every label is checked with what
+    // is known where it runs.
+    void NullSafetyTestSuite::setupEvaluationOrderTests()
+    {
+        for (const std::string fixture : {"orderOfParts", "orderOfLabels", "overloadByNullState",
+                                          "safeCallProvesReceiver", "storedValueIsNotNull", "nestedCallsUnderChecks"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("Null Flow: " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        const std::string argument = "Cannot pass nullable value to non-nullable parameter ";
+        const std::string field = "Cannot access field 'v' on nullable receiver";
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"orderFunction", argument + "2 of 'need'"},
+                 {"orderMethod", argument + "2 of 'need'"},
+                 {"orderInterface", argument + "2 of 'need'"},
+                 {"orderReceiver", argument + "1 of 'need'"},
+                 {"orderConditional", argument + "2 of 'need'"},
+                 {"orderIndex", argument + "1 of 'first'"},
+                 {"orderConstructor", "Cannot pass nullable value to non-nullable constructor parameter 2"},
+                 {"orderLiteral", "Cannot store a value that may be null in an element of 'Node[]'"},
+                 {"orderCompound", field},
+                 {"switchLaterLabel", field},
+                 {"switchLabelToDefault", field},
+                 {"matchLabelToLaterArm", field},
+                 {"matchLabelSetsSubject", field},
+                 {"safeCallSetsReceiver", field},
+                 {"typeParameterMayBeNull", "Cannot call method 'toString' on nullable receiver"},
+             })
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

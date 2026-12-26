@@ -27,7 +27,8 @@ namespace vm::compiler::types
         static std::string ofSuperField(const std::string& member);
 
         // MYT-749: the key an assignment to an existing variable or a field
-        // stores to; a typed declaration is a new variable.
+        // stores to; a typed declaration is a new variable. None when the value
+        // assigns what the path starts from.
         static std::optional<std::string> ofAssigned(ast::ASTNode* assignment);
         // The key that holds the value of `node`: `x` also for `(x = f())`.
         static std::optional<std::string> ofValue(ast::ASTNode* node);

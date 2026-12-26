@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include "NullFlowPreview.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
@@ -269,9 +270,11 @@ namespace vm::compiler::types
     {
         std::vector<value::ParameterType> argTypes;
         argTypes.reserve(arguments.size());
+        NullFlowPreview flow(nullNarrowingTracker, *this);
         for (const auto& argument : arguments)
         {
             argTypes.push_back(argumentParameterType(argument.get()));
+            flow.evaluate(argument.get());
         }
         return argTypes;
     }

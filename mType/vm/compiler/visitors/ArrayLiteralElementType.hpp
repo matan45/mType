@@ -83,7 +83,6 @@ namespace vm::compiler::visitors
         // The element type of the expected array type ("Animal" for an
         // `Animal[]` target), or "" when the target is not an array.
         std::string expectedElementType() const;
-        bool mayHoldNull(ast::nodes::expressions::ArrayLiteralNode* literal) const;
         bool fitsTarget(const std::string& elementType,
                         ast::nodes::expressions::ArrayLiteralNode* literal) const;
         std::string fromElements(ast::nodes::expressions::ArrayLiteralNode* literal) const;

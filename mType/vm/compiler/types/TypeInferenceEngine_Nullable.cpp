@@ -1,8 +1,10 @@
 #include "TypeInferenceEngine.hpp"
-#include "NullConditionFacts.hpp"
+#include <algorithm>
 #include "NullFactKey.hpp"
+#include "NullFlowPreview.hpp"
 #include "NullableSpelling.hpp"
 #include "GetClassIntrinsic.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
@@ -269,9 +271,25 @@ namespace vm::compiler::types
                inferExpressionNullable(castExpr->getExpression());
     }
 
+    bool TypeInferenceEngine::inferCallNullable(ast::ASTNode* call) const
+    {
+        // Once per outermost inference: finding an overload asks for the
+        // arguments again.
+        if (const auto known = callNullableMemo.find(call); known != callNullableMemo.end())
+        {
+            return known->second;
+        }
+        auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(call);
+        const bool nullable = funcCall ? inferFunctionCallNullable(funcCall)
+                                       : inferMethodCallNullable(ast::nodes::classes::methodCallOf(call));
+        callNullableMemo.emplace(call, nullable);
+        return nullable;
+    }
+
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const
     {
         if (!node) return false;
+        if (const auto kept = keptNullness.find(node); kept != keptNullness.end()) return kept->second.mayBeNull;
         InferenceScope scope(*this);
 
         if (dynamic_cast<ast::NullNode*>(node))
@@ -320,14 +338,9 @@ namespace vm::compiler::types
             return inferTernaryNullable(ternary);
         }
 
-        if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
+        if (dynamic_cast<ast::FunctionCallNode*>(node) || ast::nodes::classes::methodCallOf(node))
         {
-            return inferFunctionCallNullable(funcCall);
-        }
-
-        if (auto* methodCall = ast::nodes::classes::methodCallOf(node))
-        {
-            return inferMethodCallNullable(methodCall);
+            return inferCallNullable(node);
         }
 
         if (auto* memberAccess = dynamic_cast<ast::MemberAccessNode*>(node))

@@ -7,10 +7,13 @@
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
+#include "../types/NullFactKey.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "../types/ReflectForwarderIntrinsic.hpp"
 #include "../types/ObjectEqualsFallback.hpp"
 #include "../types/ObjectMethodFallback.hpp"
@@ -68,6 +71,26 @@ namespace vm::compiler::visitors
             valueReceiver.emit();
             kept.load();
         }
+
+        // MYT-749: the arguments of `k?.m(k)` run when k is not null.
+        void noteSafeReceiver(CompilerContext& ctx, const ast::MethodCallNode& node)
+        {
+            const auto key = node.getIsSafe() ? types::NullFactKey::throughSafe(node.getObject()) : std::nullopt;
+            if (key)
+            {
+                ctx.nullNarrowing.narrowToNonNull(*key);
+            }
+        }
+
+        // Where a null receiver of `?.` goes: null is the result.
+        void emitSkippedCall(CompilerContext& ctx, ast::MethodCallNode& node, size_t receiverIsNull)
+        {
+            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, &node);
+            ctx.emitter.patchJump(receiverIsNull);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, &node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, &node);
+            ctx.emitter.patchJump(end);
+        }
     }
 
     std::string ClassCompiler::instanceReceiverType(const ast::MethodCallNode& node) const
@@ -91,6 +114,10 @@ namespace vm::compiler::visitors
         ctx.callReceiver = nullptr;
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
+        // The arguments are checked in the state that the receiver leaves.
+        std::optional<types::NullFlowPreview> flow(std::in_place, &ctx.nullNarrowing, ctx.typeInference);
+        flow->evaluate(node->getObject());
+        noteSafeReceiver(ctx, *node);
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
@@ -103,6 +130,7 @@ namespace vm::compiler::visitors
         // argument of are not this method's.
         ctx.pushGenericTypeBindings(callee.bindings());
         validateInstanceCall(node, receiverType, callee);
+        flow.reset();
         ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
 
         // `?.` needs the receiver first in any case: null skips the arguments.
@@ -119,22 +147,22 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
             receiverIsNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
+        // MYT-749: a null receiver skips the arguments and what they assign.
+        const types::NullFlowState skipped = ctx.nullNarrowing.state();
+        noteSafeReceiver(ctx, *node);
 
         TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();
         if (lateReceiver)
         {
+            requireNonNullCallReceiver(*node);
             readReceiverBelowArguments(ctx, *node, *valueReceiver);
         }
         emitInstanceCall(node, callee, callName, lateReceiver);
-
         if (node->getIsSafe())
         {
-            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
-            ctx.emitter.patchJump(receiverIsNull);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-            ctx.emitter.patchJump(end);
+            emitSkippedCall(ctx, *node, receiverIsNull);
+            ctx.nullNarrowing.join(skipped);
         }
     }
 
@@ -163,12 +191,20 @@ namespace vm::compiler::visitors
         }
 
         // `obj?.method()` permits a nullable receiver.
-        if (!isReceiverNonNullable(node->getObject()) && !node->getIsSafe())
+        if (!node->getIsSafe())
+        {
+            requireNonNullCallReceiver(*node);
+        }
+    }
+
+    void ClassCompiler::requireNonNullCallReceiver(const ast::MethodCallNode& node)
+    {
+        if (!isReceiverNonNullable(node.getObject()))
         {
             throw errors::TypeException(
-                "Cannot call method '" + methodName + "' on nullable receiver. "
+                "Cannot call method '" + node.getMethodName() + "' on nullable receiver. "
                 "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                node->getLocation()
+                node.getLocation()
             );
         }
     }

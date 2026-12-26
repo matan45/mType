@@ -1,5 +1,5 @@
 #include "ConditionalBranches.hpp"
-#include "../types/NullConditionFacts.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 
 namespace vm::compiler::visitors
@@ -13,15 +13,12 @@ namespace vm::compiler::visitors
             check(value, location);
             return;
         }
-        const types::NullConditionFacts facts = types::analyzeNullCondition(conditional->getCondition());
-        visitBranch(ctx, conditional->getTrueExpression(), facts.whenTrueNonNull, check);
-        visitBranch(ctx, conditional->getFalseExpression(), facts.whenFalseNonNull, check);
-    }
-
-    void ConditionalBranches::visitBranch(CompilerContext& ctx, ast::ASTNode* branch,
-                                          const std::vector<std::string>& nonNull, const Check& check)
-    {
-        types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, nonNull);
-        forEach(ctx, branch, branch->getLocation(), check);
+        for (const bool holds : {true, false})
+        {
+            ast::ASTNode* branch = holds ? conditional->getTrueExpression() : conditional->getFalseExpression();
+            types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
+            flow.enterBranch(conditional->getCondition(), holds);
+            forEach(ctx, branch, branch->getLocation(), check);
+        }
     }
 }

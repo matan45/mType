@@ -14,6 +14,7 @@
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
 #include <functional>
+#include <map>
 #include <string>
 #include <memory>
 #include <optional>
@@ -42,6 +43,14 @@ namespace vm::compiler::types
      */
     class TypeInferenceEngine
     {
+        using NullFacts = std::map<std::string, NullFlowState::Origin>;
+        struct Inferences
+        {
+            std::unordered_map<const ast::ASTNode*, value::ValueType> types;
+            std::unordered_map<const ast::ASTNode*, std::string> classNames;
+            std::unordered_map<const ast::ASTNode*, bool> callNullables;
+        };
+
     public:
         TypeInferenceEngine(
             const bytecode::BytecodeProgram& program,
@@ -89,16 +98,35 @@ namespace vm::compiler::types
         };
 
         // Sets the kept inferences aside while something is inferred in
-        // another context (the right operand of `&&` under the null facts of
-        // the left one).
+        // another state of what is known about null (the right operand of
+        // `&&` under the facts of the left one), and goes on with those of
+        // that state: `f(k != null ? f(k != null ? ... : k) : k)` asks for
+        // each inner call several times.
         class SeparateInferenceScope
         {
         public:
-            explicit SeparateInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            SeparateInferenceScope(const TypeInferenceEngine& engine, const NullFlowState& state)
+                : engine(engine), facts(state.facts().begin(), state.facts().end())
             {
+                if (auto kept = engine.inferencesOfStates.extract(facts); !kept.empty())
+                {
+                    types = std::move(kept.mapped().types);
+                    classNames = std::move(kept.mapped().classNames);
+                    callNullables = std::move(kept.mapped().callNullables);
+                }
                 swapWithEngine();
             }
-            ~SeparateInferenceScope() { swapWithEngine(); }
+            ~SeparateInferenceScope()
+            {
+                swapWithEngine();
+                if (engine.keepsInferences())
+                {
+                    auto& kept = engine.inferencesOfStates[facts];
+                    kept.types.merge(types);
+                    kept.classNames.merge(classNames);
+                    kept.callNullables.merge(callNullables);
+                }
+            }
             SeparateInferenceScope(const SeparateInferenceScope&) = delete;
             SeparateInferenceScope& operator=(const SeparateInferenceScope&) = delete;
 
@@ -107,11 +135,14 @@ namespace vm::compiler::types
             {
                 types.swap(engine.typeMemo);
                 classNames.swap(engine.classNameMemo);
+                callNullables.swap(engine.callNullableMemo);
             }
 
             const TypeInferenceEngine& engine;
+            const NullFacts facts;
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
+            std::unordered_map<const ast::ASTNode*, bool> callNullables;
         };
 
         // Nullability inference - returns true if expression may evaluate to null
@@ -119,7 +150,8 @@ namespace vm::compiler::types
         // MYT-749: whether `node` certainly has a value: stored into a `V?` it
         // narrows it. Not the opposite of the above, which is false for a value
         // nothing is known about: an array element (it may never have been set)
-        // and what a type parameter stands for (Map.get gives null for a miss).
+        // and what the type parameter of a class stands for (Map.get gives null
+        // for a miss).
         bool isKnownNonNull(ast::ASTNode* node) const;
 
         // MYT-609: a call whose declared result is void (it has no value), as
@@ -203,6 +235,16 @@ namespace vm::compiler::types
         // spelled from `this`, so a check on `f` and a read of `this.f` meet. So
         // is `super.f`, unless the class declares a field `f` of its own.
         std::string canonicalNullKey(const std::string& key) const;
+
+        // MYT-749: `value` is evaluated now: whether it may be null is what it
+        // is at this point. It is asked again when the call or the conditional
+        // around it has been compiled, and what follows `value` in there may
+        // have assigned what it reads: `pick(k, id(k = new Node()))`.
+        void keepNullness(ast::ASTNode* value);
+        void forgetKeptNullness() { keptNullness.clear(); }
+
+        // Whether one of the elements of an array literal may be null.
+        bool mayHoldNull(const std::vector<std::unique_ptr<ast::ASTNode>>& elements) const;
 
         // Returns true if the expression is the null literal, possibly wrapped in
         // any number of cast expressions. Casts cannot launder null into a non-
@@ -329,6 +371,12 @@ namespace vm::compiler::types
         const variables::VariableTracker& variableTracker;
         const variables::GlobalVariableRegistry& globalRegistry;
         NullNarrowingTracker* nullNarrowingTracker = nullptr;
+        struct Nullness
+        {
+            bool mayBeNull;
+            bool isKnownNonNull;
+        };
+        std::unordered_map<const ast::ASTNode*, Nullness> keptNullness;
         const TypeValidator* typeValidator = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedTypes = nullptr;
         TypeParameterBounds typeParameterBounds;
@@ -440,6 +488,12 @@ namespace vm::compiler::types
         value::ValueType inferAssignmentType(ast::ASTNode* node) const;
         std::string inferAssignmentClassName(ast::ASTNode* node) const;
         bool inferAssignmentNullable(ast::ASTNode* node) const;
+        // The value that an assignment stores and leaves; nullptr for any other node.
+        static ast::ASTNode* storedValue(ast::ASTNode* node);
+        // What is known about it when it is evaluated: after the object and the
+        // index that `store` stores to.
+        bool askStoredValue(ast::ASTNode* store, ast::ASTNode* value,
+                            bool (TypeInferenceEngine::*question)(ast::ASTNode*) const) const;
 
         // Helper methods for inferExpressionClassName
         std::string inferCastClassName(ast::CastExpression* castExpr) const;
@@ -488,6 +542,9 @@ namespace vm::compiler::types
         // The method a call runs, when it is one of a class; and what the call
         // returns, "" when that is not known.
         std::optional<DeclaredMember> calledMethod(ast::MethodCallNode* methodCall, const std::string& receiver) const;
+        // The same for a method that an interface receiver declares.
+        std::optional<DeclaredMember> calledInterfaceMethod(const ast::MethodCallNode& methodCall,
+                                                            const std::string& receiver) const;
         std::string methodCallReturnType(ast::MethodCallNode* methodCall) const;
 
         // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
@@ -549,18 +606,21 @@ namespace vm::compiler::types
         // MYT-608: the declared `?` of a method of an interface receiver.
         std::optional<bool> interfaceMethodReturnNullable(const std::string& interfaceName,
                                                           ast::MethodCallNode* methodCall) const;
+        // Of a function or a method call.
+        bool inferCallNullable(ast::ASTNode* call) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
         // The parts of isKnownNonNull: whether the declared type of a variable,
-        // a field or a call says so. A type parameter does not.
+        // a field, a call or an awaited promise says so.
         bool isDeclaredNonNull(ast::ASTNode* node) const;
         std::optional<DeclaredMember> declaredMemberOf(ast::ASTNode* node) const;
         // MYT-735: a cast changes the class of a value, not whether it is null.
         bool inferCastNullable(ast::CastExpression* castExpr) const;
         // MYT-735: null in either branch, each under what the condition checked.
         bool inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const;
-        ConditionalType::Branch conditionalBranch(ast::ASTNode* branch, const std::vector<std::string>& nonNull) const;
+        // The branch taken when the condition is true, or false.
+        ConditionalType::Branch conditionalBranch(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const;
 
         // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`:
         // the `?` of its type as the caller sees it, only the outer one.
@@ -606,15 +666,21 @@ namespace vm::compiler::types
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
         mutable LibraryFunctionSignatures librarySignatures;
 
+        bool keepsInferences() const { return inferenceDepth > 0 || binaryChainOpen; }
         void forgetInferences() const
         {
             typeMemo.clear();
             classNameMemo.clear();
+            callNullableMemo.clear();
+            inferencesOfStates.clear();
         }
 
         mutable int inferenceDepth = 0;
         mutable bool binaryChainOpen = false;
         mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
         mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
+        mutable std::unordered_map<const ast::ASTNode*, bool> callNullableMemo;
+        // The same for the states that SeparateInferenceScope has left.
+        mutable std::map<NullFacts, Inferences> inferencesOfStates;
     };
 }
