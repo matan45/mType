@@ -187,6 +187,21 @@ empty();                        // error: Cannot infer type parameter(s) 'T' for
 
 The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
 
+A lambda takes its types from the call, so its result names no type parameter, unlike a variable that holds the lambda:
+
+```mtype
+interface Mapper<X, R> { function map(X x): R; }
+class Box<T> {
+    // ...
+    public function <R> mapped(Mapper<T, R> mapper): Box<R> { return new Box<R>(mapper.map(this.value)); }
+}
+
+Box<Int> one = new Box<Int>(new Int(1));
+Box<String> text = one.mapped(x -> new String("one"));   // mapped<String>, from the variable
+one.mapped(x -> new String("one")).value;                // error: Cannot infer type parameter(s) 'R' for method 'mapped'
+one.mapped<String>(x -> new String("one")).value;        // right
+```
+
 - The type arguments of a method called on an interface are not inferred. Its type parameters stay unknown at run time (a `new Box<T>(...)` in it is no `Box<Int>`) unless the call writes them.
 - A method needs its type arguments written when its class has several methods of that name.
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
