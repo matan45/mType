@@ -56,6 +56,7 @@ namespace vm::compiler::types
         const bool isCall = dynamic_cast<ast::FunctionCallNode*>(value) || ast::nodes::classes::methodCallOf(value);
         if (value && !isMadeHere(value) && !isCall)  // a call is what its own arguments made it
         {
+            const InferenceScope scope(*this);  // both walk the conditions of a conditional
             keptNullness.emplace(value, Nullness{inferExpressionNullable(value), isKnownNonNull(value)});
         }
     }
@@ -70,6 +71,16 @@ namespace vm::compiler::types
         {
             return kept->second.isKnownNonNull;
         }
+        // Each store in an argument asks for the value it stores, and so does
+        // each store around it.
+        const auto infer = [&] { return inferKnownNonNull(node); };
+        return dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node)
+            ? answerConditional(node, &Answers::isKnownNonNull, infer)
+            : answerOnce(node, &Answers::isKnownNonNull, infer);
+    }
+
+    bool TypeInferenceEngine::inferKnownNonNull(ast::ASTNode* node) const
+    {
         if (auto* value = storedValue(node))
         {
             const auto* member = dynamic_cast<ast::MemberAssignmentNode*>(node);

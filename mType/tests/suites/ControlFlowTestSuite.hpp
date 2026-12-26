@@ -14,6 +14,7 @@ namespace tests::testSuite
 
     private:
         void addChainCompileTimeTests();
+        void addNullAnalysisCompileTimeTests();
         void addDuplicateCaseTests();
         void addCaseVariableTests();
         void addFinalGlobalTests();

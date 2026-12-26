@@ -50,10 +50,7 @@ namespace vm::compiler::visitors
         {
             ends.forget(key);
         }
-        for (const auto& [key, origin] : tracker.state().facts())
-        {
-            ends.add(key, origin);
-        }
+        ends.addAll(tracker.state());
         ends.requireReachable(tracker.state());
         tracker.setState(ends);
     }

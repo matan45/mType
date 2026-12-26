@@ -78,14 +78,13 @@ namespace vm::compiler::types
 
     value::ValueType TypeInferenceEngine::inferBinaryOperationType(ast::BinaryOpNode* binOp) const
     {
-        auto leftType = inferExpressionType(binOp->getLeft());
-        auto rightType = inferExpressionType(binOp->getRight());
-        auto op = binOp->getOperator();
-
+        const auto op = binOp->getOperator();
         // Logical ops always return primitive bool (Bool objects auto-unboxed)
         if (op == token::TokenType::AND || op == token::TokenType::OR) {
             return value::ValueType::BOOL;
         }
+        auto leftType = inferExpressionType(binOp->getLeft());
+        auto rightType = inferExpressionType(binOp->getRight());
 
         std::string leftClassName;
         if (tryBinaryOperatorOverload(binOp, leftType, rightType, leftClassName))

@@ -127,7 +127,8 @@ namespace vm::compiler::visitors
                 ctx.typeInference.inferExpressionNullable(element.get()))
             {
                 throw errors::TypeException("Cannot store a value that may be null in an element of '" + elementType +
-                                                "[]'. Declare the array as '" + elementType + "?[]'.",
+                                                "[]'. Declare the array as " +
+                                                types::NullableSpelling::ofArray(elementType) + ".",
                                             element->getLocation());
             }
             flow.evaluate(element.get());
@@ -312,26 +313,20 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
-                                elementType == "bool" || elementType == "string");
-        if (isPrimitiveArray)
+        const bool isRow = ::types::TypeConversionUtils::hasArraySuffix(elementType);
+        if (!takesNull && !isRow && ctx.typeInference.isEffectivelyNullLiteral(value))
         {
-            // MYT-649: a primitive element takes the assignment rule of a
-            // variable of its type (`string[]` took any value: an object, an
-            // int, another array). int -> float widens, a box is unboxed by
-            // compileIndexAssignment, null goes into none of them (MYT-720).
-            ctx.typeValidator.validateAssignment(
-                ::types::TypeConversionUtils::stringToValueType(elementType), "",
-                valueType, ctx.typeInference.inferExpressionClassName(value),
-                ctx.typeInference.isEffectivelyNullLiteral(value), location);
-            NullableValueCheck::requireNonNull(ctx, value, elementType, location);
+            NullableValueCheck::requireNonNullElement(ctx, value, elementType, location);
+        }
+        if (types::NullableSpelling::isPrimitive(elementType))
+        {
+            validatePrimitiveElementStore(elementType, value, location);
             return;
         }
+        const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
         // MYT-600: a row of `Num[][]` is an array; rows are
         // validated too (`grid[0] = new Num(1)` used to compile).
-        value::ValueType elementValueType = ::types::TypeConversionUtils::hasArraySuffix(elementType)
-            ? value::ValueType::ARRAY : value::ValueType::OBJECT;
+        value::ValueType elementValueType = isRow ? value::ValueType::ARRAY : value::ValueType::OBJECT;
 
         // MYT-734: a primitive is checked too: an int was stored in an array of
         // any class.
@@ -349,9 +344,23 @@ namespace vm::compiler::visitors
             );
             if (!takesNull)
             {
-                NullableValueCheck::requireNonNull(ctx, value, elementType, location);
+                NullableValueCheck::requireNonNullElement(ctx, value, elementType, location);
             }
         }
+    }
+
+    // MYT-649: a primitive element takes the assignment rule of a variable of
+    // its type (`string[]` took any value: an object, an int, another array).
+    // int -> float widens, a box is unboxed by compileIndexAssignment, null goes
+    // into none of them (MYT-720).
+    void ArrayCompiler::validatePrimitiveElementStore(const std::string& elementType, ast::ASTNode* value,
+                                                      const ast::SourceLocation& location)
+    {
+        ctx.typeValidator.validateAssignment(
+            ::types::TypeConversionUtils::stringToValueType(elementType), "",
+            ctx.typeInference.inferExpressionType(value), ctx.typeInference.inferExpressionClassName(value),
+            /*isNullValue*/ false, location);
+        NullableValueCheck::requireNonNullElement(ctx, value, elementType, location);
     }
 }
 

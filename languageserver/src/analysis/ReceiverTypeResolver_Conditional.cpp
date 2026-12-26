@@ -13,9 +13,8 @@
 #include "../../../mType/vm/compiler/types/NullConditionFacts.hpp"
 #include "../../../mType/vm/compiler/types/NullFactKey.hpp"
 
-#include <algorithm>
 #include <string>
-#include <vector>
+#include <unordered_set>
 
 namespace mtype::lsp {
 
@@ -26,10 +25,10 @@ using vm::compiler::types::TypeValidator;
 
 // `checked`: what the condition says is not null where the branch runs.
 ConditionalType::Branch branchOf(ast::ASTNode* node, const types::UnifiedTypePtr& type,
-                                 const std::vector<std::string>& checked) {
+                                 const std::unordered_set<std::string>& checked) {
     if (dynamic_cast<ast::nodes::expressions::NullNode*>(node)) return {"null", true};
     const auto key = vm::compiler::types::NullFactKey::of(node);
-    const bool isChecked = key && std::find(checked.begin(), checked.end(), *key) != checked.end();
+    const bool isChecked = key && checked.contains(*key);
     return {analysis::typeNameOf(type), type && type->isNullable() && !isChecked};
 }
 

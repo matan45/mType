@@ -60,6 +60,76 @@ namespace tests::testSuite
             return source;
         }
 
+        const std::string ITEM = "class Item {\n"
+                                 "    public constructor() {}\n"
+                                 "    public function self(Item i): Item { return i; }\n"
+                                 "    public function pick(Item i): Item { return i; }\n"
+                                 "    public function pick(int i): int { return i; }\n"
+                                 "}\n"
+                                 "class Special extends Item {\n"
+                                 "    public constructor() : super() {}\n"
+                                 "}\n";
+
+        // `open` `depth` times around `innermost`, closed as often.
+        std::string nested(const std::string& open, int depth, const std::string& innermost, const std::string& close)
+        {
+            std::string expression;
+            for (int d = 0; d < depth; ++d) expression += open;
+            expression += innermost;
+            for (int d = 0; d < depth; ++d) expression += close;
+            return expression;
+        }
+
+        // A function per copy, each evaluating `expression`.
+        std::string evaluations(int count, const std::string& type, const std::string& expression)
+        {
+            std::string source = ITEM;
+            for (int c = 0; c < count; ++c)
+            {
+                source += "function f" + std::to_string(c) + "(Special o, Item? k, int n): " + type +
+                          " {\n    return " + expression + ";\n}\n";
+            }
+            return source;
+        }
+
+        // The argument of each call assigns what the call inside it returns.
+        std::string assigningCalls(int count, int depth)
+        {
+            return evaluations(count, "Item", nested("o.self(k = ", depth, "o", ")"));
+        }
+
+        std::string overloadedCalls(int count, int depth)
+        {
+            return evaluations(count, "Item", nested("o.pick(", depth, "o", ")"));
+        }
+
+        std::string conditions(int count, int terms)
+        {
+            return evaluations(count, "bool", nested("k != null && ", terms, "n > 0", ""));
+        }
+
+        std::string conditionals(int count, int depth)
+        {
+            return evaluations(count, "Item", nested("k != null ? k : ", depth, "o", ""));
+        }
+
+        // Functions with `variables` variables known to hold a value, and as
+        // many calls.
+        std::string knownVariables(int count, int variables)
+        {
+            std::string source = ITEM;
+            for (int c = 0; c < count; ++c)
+            {
+                source += "function f" + std::to_string(c) + "(Special o): void {\n";
+                for (int v = 0; v < variables; ++v)
+                {
+                    source += "    Item? v" + std::to_string(v) + " = o.self(o);\n";
+                }
+                source += "}\n";
+            }
+            return source;
+        }
+
         struct ScratchFolder
         {
             fs::path path = fs::temp_directory_path() / "_mtype_chain_compile_time";
@@ -127,6 +197,28 @@ namespace tests::testSuite
         addCallbackTest("MYT-742 A File With Many Functions Compiles In Linear Time", "", [](auto&) {
             checkCostsLikePieces("a file with 4000 functions", functions(4000, "f"),
                                  std::vector<std::string>(4, functions(1000, "f")), 2.5);
+        });
+        addNullAnalysisCompileTimeTests();
+    }
+
+    // MYT-749: what is known about null is found once per expression. The first
+    // took three times as long with each level: 15 seconds for these 12.
+    void ControlFlowTestSuite::addNullAnalysisCompileTimeTests()
+    {
+        addCallbackTest("MYT-749 Nested Calls That Assign Their Arguments Compile In Linear Time", "", [](auto&) {
+            checkCostsLikePieces("12 nested calls", assigningCalls(4, 12), {assigningCalls(16, 3)}, 4);
+        });
+        addCallbackTest("MYT-749 A Long Condition Compiles In Linear Time", "", [](auto&) {
+            checkCostsLikePieces("a condition of 400 terms", conditions(1, 400), {conditions(16, 25)}, 4);
+        });
+        addCallbackTest("MYT-749 Nested Conditionals Compile In Linear Time", "", [](auto&) {
+            checkCostsLikePieces("400 nested conditionals", conditionals(1, 400), {conditionals(16, 25)}, 4);
+        });
+        addCallbackTest("MYT-749 Many Variables Known To Hold A Value Compile In Linear Time", "", [](auto&) {
+            checkCostsLikePieces("1600 variables", knownVariables(1, 1600), {knownVariables(16, 100)}, 3);
+        });
+        addCallbackTest("MYT-752 Nested Calls Of An Overloaded Method Compile Quickly", "", [](auto&) {
+            checkCostsLikePieces("48 nested calls", overloadedCalls(4, 48), {overloadedCalls(32, 6)}, 10);
         });
     }
 }

@@ -1,20 +1,16 @@
 #include "ExpressionCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ConditionCompiler.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../types/NullConditionFacts.hpp"
-#include "../types/NullFlowPreview.hpp"
 #include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
+#include "ShortCircuitCompiler.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
 namespace vm::compiler::visitors
 {
-    using types::TypeInferenceEngine;
-
     namespace
     {
         // MYT-606: a mixed int/float operation had its int operand widened, so
@@ -38,19 +34,14 @@ namespace vm::compiler::visitors
         }
     }
 
-    void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
+    void ExpressionCompiler::compileOperand(ast::ASTNode* operand)
     {
-        if (!dynamic_cast<ast::BinaryOpNode*>(left))
-        {
-            TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
-        }
-        left->accept(ctx.visitor);
+        ctx.typeInference.goDownTo(operand);
+        operand->accept(ctx.visitor);
     }
 
     value::Value ExpressionCompiler::compileBinaryOp(ast::BinaryOpNode* node)
     {
-        TypeInferenceEngine::BinaryChainScope chain(ctx.typeInference);
-
         // Try STRING_BUILD optimization for interpolation chains (3+ segments)
         if (tryEmitStringBuild(node))
         {
@@ -58,18 +49,14 @@ namespace vm::compiler::visitors
         }
 
         auto op = node->getOperator();
+        if (op == token::TokenType::AND || op == token::TokenType::OR)
+        {
+            ShortCircuitCompiler(ctx).compile(node);
+            return std::monostate{};
+        }
 
         auto leftType = ctx.typeInference.inferExpressionType(node->getLeft());
         auto leftClassName = ctx.typeInference.inferOperandClassName(node->getLeft());
-
-        // Handle short-circuit logical operators before normal right-side
-        // inference so null guards on the left narrow nullable receivers on
-        // the right operand.
-        if (op == token::TokenType::AND || op == token::TokenType::OR)
-        {
-            return compileShortCircuit(node, leftType, leftClassName);
-        }
-
         auto rightType = ctx.typeInference.inferExpressionType(node->getRight());
         auto rightClassName = ctx.typeInference.inferOperandClassName(node->getRight());
 
@@ -112,9 +99,9 @@ namespace vm::compiler::visitors
         ElementRead::setTakesNull(node->getLeft(), takesNull);
         ElementRead::setTakesNull(node->getRight(), takesNull);
 
-        compileLeftOperand(node->getLeft());
+        compileOperand(node->getLeft());
         convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
-        node->getRight()->accept(ctx.visitor);
+        compileOperand(node->getRight());
         convertBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
         // A null box stays null in `==` and `!=`: no typed opcode there.
@@ -124,50 +111,6 @@ namespace vm::compiler::visitors
                                     : specializationOf(op, leftOperand, rightOperand);
         ctx.emitter.emitWithLocation(ctx.emitter.getBinaryOpCode(op, spec), node);
 
-        return std::monostate{};
-    }
-
-    // `&&` and `||`: the right operand runs only when needed (`&&` skips it
-    // when the left one is false, `||` when it is true), under the null facts
-    // the left one establishes. A Bool operand is unboxed.
-    value::Value ExpressionCompiler::compileShortCircuit(ast::BinaryOpNode* node, value::ValueType leftType,
-                                                         const std::string& leftClassName)
-    {
-        auto op = node->getOperator();
-        auto leftFacts = types::analyzeNullCondition(node->getLeft());
-
-        value::ValueType rightType;
-        std::string rightClassName;
-        {
-            types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
-            flow.enterBranch(node->getLeft(), op == token::TokenType::AND);
-            rightType = ctx.typeInference.inferExpressionType(node->getRight());
-            rightClassName =
-                ctx.typeInference.inferExpressionClassName(node->getRight());
-        }
-
-        ctx.typeValidator.validateBinaryOperation(typeOrNull(node->getLeft(), leftType), leftClassName,
-                                                  typeOrNull(node->getRight(), rightType), rightClassName,
-                                                  op, node->getLocation());
-
-        const std::string symbol = op == token::TokenType::AND ? "&&" : "||";
-        compileLeftOperand(node->getLeft());
-        ConditionCompiler::operandToBool(ctx, node->getLeft(), leftType, leftClassName, symbol);
-
-        const auto skipRight = op == token::TokenType::AND
-            ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
-        size_t jumpOffset = ctx.emitter.emitJump(skipRight, node);
-        // MYT-749: the result comes from the left operand alone or from both.
-        const types::NullFlowState afterLeft = ctx.nullNarrowing.state();
-        op == token::TokenType::AND ? ctx.nullNarrowing.assumeTrue(leftFacts) : ctx.nullNarrowing.assumeFalse(leftFacts);
-        node->getRight()->accept(ctx.visitor);
-        ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
-        const types::NullFlowState afterRight = ctx.nullNarrowing.state();
-        ctx.nullNarrowing.setState(afterLeft);
-        op == token::TokenType::AND ? ctx.nullNarrowing.assumeFalse(leftFacts) : ctx.nullNarrowing.assumeTrue(leftFacts);
-        ctx.nullNarrowing.join(afterRight);
-
-        ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};
     }
 
@@ -186,13 +129,13 @@ namespace vm::compiler::visitors
 
         // a + b -> a.add(b): the receiver, then the argument, each boxed when
         // it is a primitive literal.
-        compileLeftOperand(left);
+        compileOperand(left);
         NullableValueCheck::requireNonNullOperand(ctx, left, op);
         if (plan->boxLeft)
         {
             emitBoxLiteral(plan->boxClass, left);
         }
-        right->accept(ctx.visitor);
+        compileOperand(right);
         NullableValueCheck::requireNonNullOperand(ctx, right, op);
         if (plan->boxRight)
         {
@@ -291,9 +234,7 @@ namespace vm::compiler::visitors
         };
         const bool isOneAdd = segments.size() == 2 && (isText(segments[0]) || isText(segments[1]));
 
-        // Compile each segment and push onto stack. None is an operation the
-        // kept inferences are for, so they end here.
-        TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
+        // Compile each segment and push onto stack.
         for (const auto& segment : segments)
         {
             compileSegment(segment);
@@ -315,7 +256,7 @@ namespace vm::compiler::visitors
         if (!segment.text)
         {
             ElementRead::setTakesNull(segment.node, true);  // null is the text "null"
-            segment.node->accept(ctx.visitor);
+            compileOperand(segment.node);
             return;
         }
         const size_t index = ctx.program.getConstantPool().addString(*segment.text);

@@ -1,8 +1,11 @@
 #pragma once
 
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include "NullNarrowingTracker.hpp"
+#include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../token/TokenType.hpp"
 
 namespace ast { class ASTNode; }
 
@@ -11,8 +14,8 @@ namespace vm::compiler::types
     // What a condition says once it has been evaluated.
     struct NullConditionFacts
     {
-        std::vector<std::string> whenTrueNonNull;
-        std::vector<std::string> whenFalseNonNull;
+        std::unordered_set<std::string> whenTrueNonNull;
+        std::unordered_set<std::string> whenFalseNonNull;
         // MYT-749: `while (true)` goes on past the loop only by a break.
         bool neverTrue = false;
         bool neverFalse = false;
@@ -26,6 +29,22 @@ namespace vm::compiler::types
      * was read is dropped: by the right operand, by an argument of `k?.m(..)`.
      */
     NullConditionFacts analyzeNullCondition(ast::ASTNode* node);
+
+    // The operations `&&` and `||` of `a && b || c` down their left operands,
+    // the innermost first; empty for any other expression.
+    std::vector<ast::BinaryOpNode*> logicalChain(ast::ASTNode* node);
+
+    // An operand of `&&` or `||`: what it says, and what it assigns.
+    struct NullOperandFacts
+    {
+        NullConditionFacts facts;
+        std::vector<std::string> assigned;
+    };
+    NullOperandFacts analyzeNullOperand(ast::ASTNode* node);
+
+    // Makes `left` what `left op right` says and assigns. A chain
+    // `a && b && c` adds one operand at a time and never walks the ones before.
+    void combineNullOperands(NullOperandFacts& left, token::TokenType op, const NullOperandFacts& right);
 
     // MYT-608: a body of its own (NullNarrowingTracker::enterBody).
     class NullNarrowingBarrier

@@ -882,7 +882,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-720 Null To A String Array Element",
                         errorPath + "myt720NullToStringElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot assign null to primitive type 'string'. Use the box type");
+                        "Cannot assign null to primitive type 'string'. Use the box type and declare the array as 'String?[]'");
         addTestFromFile("MYT-720 Null To An Int Variable",
                         errorPath + "myt720NullToIntVar.mt",
                         TestType::ERROR_EXPECTED,

@@ -2,6 +2,8 @@
 
 #include <initializer_list>
 #include <memory>
+#include <typeindex>
+#include <unordered_map>
 #include <vector>
 #include "../ASTNode.hpp"
 #include "../nodes/annotations/AnnotationNode.hpp"
@@ -69,7 +71,24 @@ namespace ast::utils
         using namespace ast;
         using Visitor = AstChildren::Visitor;
 
-        bool each(const Visitor& visit, std::initializer_list<ASTNode*> children)
+        // By node class. Every one derives from ASTNode alone.
+        using Table = std::unordered_map<std::type_index, std::function<void(ASTNode*, const Visitor&)>>;
+
+        template <typename Node>
+        void add(Table& table, void (*visitChildren)(Node&, const Visitor&))
+        {
+            table.emplace(typeid(Node), [visitChildren](ASTNode* node, const Visitor& visit) {
+                visitChildren(static_cast<Node&>(*node), visit);
+            });
+        }
+
+        template <typename... Nodes>
+        void addLeaves(Table& table)
+        {
+            (add<Nodes>(table, [](Nodes&, const Visitor&) {}), ...);
+        }
+
+        void each(const Visitor& visit, std::initializer_list<ASTNode*> children)
         {
             for (ASTNode* child : children)
             {
@@ -78,11 +97,10 @@ namespace ast::utils
                     visit(child);
                 }
             }
-            return true;
         }
 
         template <typename Pointer>
-        bool all(const Visitor& visit, const std::vector<Pointer>& children)
+        void all(const Visitor& visit, const std::vector<Pointer>& children)
         {
             for (const auto& child : children)
             {
@@ -91,113 +109,139 @@ namespace ast::utils
                     visit(child.get());
                 }
             }
-            return true;
         }
 
-        bool declarations(ASTNode* node, const Visitor& visit)
+        void addDeclarations(Table& table)
         {
-            if (auto* n = dynamic_cast<ProgramNode*>(node)) return all(visit, n->getStatements());
-            if (auto* n = dynamic_cast<BlockNode*>(node)) return all(visit, n->getStatements());
-            if (auto* n = dynamic_cast<FunctionNode*>(node)) return each(visit, {n->getBodyPtr()});
-            if (auto* n = dynamic_cast<MethodNode*>(node)) return each(visit, {n->getBodyPtr()});
-            if (auto* n = dynamic_cast<ConstructorNode*>(node)) return each(visit, {n->getBodyPtr()});
-            if (auto* n = dynamic_cast<LambdaNode*>(node)) return each(visit, {n->getBody()});
-            if (auto* n = dynamic_cast<FieldNode*>(node)) return each(visit, {n->getInitialValue()});
-            if (auto* n = dynamic_cast<ClassNode*>(node))
-            {
-                return all(visit, n->getFields()) && all(visit, n->getConstructors()) && all(visit, n->getMethods());
-            }
+            add<ProgramNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getStatements()); });
+            add<BlockNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getStatements()); });
+            add<FunctionNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBodyPtr()}); });
+            add<MethodNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBodyPtr()}); });
+            add<ConstructorNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBodyPtr()}); });
+            add<LambdaNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBody()}); });
+            add<FieldNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getInitialValue()}); });
+            add<ClassNode>(table, [](auto& n, const Visitor& visit) {
+                all(visit, n.getFields());
+                all(visit, n.getConstructors());
+                all(visit, n.getMethods());
+            });
             // An interface declares no bodies; an imported file is compiled
             // in its own context; annotations hold no code.
-            return dynamic_cast<InterfaceNode*>(node) || dynamic_cast<ImportNode*>(node) ||
-                   dynamic_cast<AnnotationNode*>(node) || dynamic_cast<AnnotationDeclarationNode*>(node);
+            addLeaves<InterfaceNode, ImportNode, AnnotationNode, AnnotationDeclarationNode>(table);
         }
 
-        bool controlFlow(ASTNode* node, const Visitor& visit)
+        void addControlFlow(Table& table)
         {
-            if (auto* n = dynamic_cast<IfNode*>(node))
-            {
-                return each(visit, {n->getCondition(), n->getThenStatement(), n->getElseStatement()});
-            }
-            if (auto* n = dynamic_cast<WhileNode*>(node)) return each(visit, {n->getCondition(), n->getBody()});
-            if (auto* n = dynamic_cast<DoWhileNode*>(node)) return each(visit, {n->getBody(), n->getCondition()});
-            if (auto* n = dynamic_cast<ForNode*>(node))
-            {
-                return each(visit, {n->getInitialization(), n->getCondition(), n->getUpdate(), n->getBody()});
-            }
-            if (auto* n = dynamic_cast<ForEachNode*>(node)) return each(visit, {n->getCollection(), n->getBody()});
-            if (auto* n = dynamic_cast<TryNode*>(node))
-            {
-                return each(visit, {n->getTryBlock()}) && all(visit, n->getCatchBlocks()) &&
-                       each(visit, {n->getFinallyBlock()});
-            }
-            if (auto* n = dynamic_cast<CatchNode*>(node)) return each(visit, {n->getBody()});
-            if (auto* n = dynamic_cast<SwitchNode*>(node)) return each(visit, {n->getExpression()}) && all(visit, n->getCases());
-            if (auto* n = dynamic_cast<CaseNode*>(node)) return each(visit, {n->getValue()}) && all(visit, n->getStatements());
-            if (auto* n = dynamic_cast<DefaultCaseNode*>(node)) return all(visit, n->getStatements());
-            if (auto* n = dynamic_cast<MatchNode*>(node)) return each(visit, {n->getExpression()}) && all(visit, n->getCases());
-            if (auto* n = dynamic_cast<MatchCaseNode*>(node)) return each(visit, {n->getValueExpression(), n->getBody()});
-            if (auto* n = dynamic_cast<MatchDefaultNode*>(node)) return each(visit, {n->getBody()});
-            if (auto* n = dynamic_cast<ThrowNode*>(node)) return each(visit, {n->getException()});
-            if (auto* n = dynamic_cast<ReturnNode*>(node)) return each(visit, {n->getReturnValue()});
-            return dynamic_cast<BreakNode*>(node) || dynamic_cast<ContinueNode*>(node);
+            add<IfNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getCondition(), n.getThenStatement(), n.getElseStatement()});
+            });
+            add<WhileNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getCondition(), n.getBody()}); });
+            add<DoWhileNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBody(), n.getCondition()}); });
+            add<ForNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getInitialization(), n.getCondition(), n.getUpdate(), n.getBody()});
+            });
+            add<ForEachNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getCollection(), n.getBody()});
+            });
+            add<TryNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getTryBlock()});
+                all(visit, n.getCatchBlocks());
+                each(visit, {n.getFinallyBlock()});
+            });
+            add<CatchNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBody()}); });
+            add<ThrowNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getException()}); });
+            add<ReturnNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getReturnValue()}); });
+            addLeaves<BreakNode, ContinueNode>(table);
         }
 
-        bool storesAndCalls(ASTNode* node, const Visitor& visit)
+        void addSelections(Table& table)
         {
-            if (auto* n = dynamic_cast<AssignmentNode*>(node)) return each(visit, {n->getValue()});
-            if (auto* n = dynamic_cast<MemberAssignmentNode*>(node)) return each(visit, {n->getObject(), n->getValue()});
-            if (auto* n = dynamic_cast<IndexAssignmentNode*>(node))
-            {
-                return each(visit, {n->getObject(), n->getIndex(), n->getValue()});
-            }
-            if (auto* n = dynamic_cast<SuperMemberAssignmentNode*>(node)) return each(visit, {n->getValue()});
-            if (auto* n = dynamic_cast<FunctionCallNode*>(node)) return all(visit, n->getArguments());
-            if (auto* n = dynamic_cast<MethodCallNode*>(node))
-            {
-                return each(visit, {n->getObject()}) && all(visit, n->getArguments());
-            }
-            if (auto* n = dynamic_cast<NewNode*>(node)) return all(visit, n->getArguments());
-            if (auto* n = dynamic_cast<SuperConstructorCallNode*>(node)) return all(visit, n->getArguments());
-            if (auto* n = dynamic_cast<ThisConstructorCallNode*>(node)) return all(visit, n->getArguments());
-            if (auto* n = dynamic_cast<SuperMethodCallNode*>(node)) return all(visit, n->getArguments());
-            if (auto* n = dynamic_cast<nodes::expressions::LambdaInterfaceInvocationNode*>(node))
-            {
-                return all(visit, n->getArguments());
-            }
-            return false;
+            add<SwitchNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getExpression()});
+                all(visit, n.getCases());
+            });
+            add<CaseNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getValue()});
+                all(visit, n.getStatements());
+            });
+            add<DefaultCaseNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getStatements()); });
+            add<MatchNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getExpression()});
+                all(visit, n.getCases());
+            });
+            add<MatchCaseNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getValueExpression(), n.getBody()});
+            });
+            add<MatchDefaultNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getBody()}); });
         }
 
-        bool expressions(ASTNode* node, const Visitor& visit)
+        void addStoresAndCalls(Table& table)
         {
-            if (auto* n = dynamic_cast<BinaryOpNode*>(node)) return each(visit, {n->getLeft(), n->getRight()});
-            if (auto* n = dynamic_cast<UnaryOpNode*>(node)) return each(visit, {n->getOperand()});
-            if (auto* n = dynamic_cast<TernaryOpNode*>(node))
-            {
-                return each(visit, {n->getCondition(), n->getTrueExpression(), n->getFalseExpression()});
-            }
-            if (auto* n = dynamic_cast<MemberAccessNode*>(node)) return each(visit, {n->getObject()});
-            if (auto* n = dynamic_cast<IndexAccessNode*>(node)) return each(visit, {n->getCollection(), n->getIndex()});
-            if (auto* n = dynamic_cast<ArrayLiteralNode*>(node)) return all(visit, n->getElements());
-            if (auto* n = dynamic_cast<ArrayCreationNode*>(node)) return all(visit, n->getSizeExpressions());
-            if (auto* n = dynamic_cast<CastExpression*>(node)) return each(visit, {n->getExpression()});
-            if (auto* n = dynamic_cast<InstanceOfExpression*>(node)) return each(visit, {n->getExpression()});
-            if (auto* n = dynamic_cast<AwaitExpression*>(node)) return each(visit, {n->getExpressionPtr()});
-            // Leaves.
-            return dynamic_cast<VariableNode*>(node) || dynamic_cast<SuperMemberAccessNode*>(node) ||
-                   dynamic_cast<IntegerNode*>(node) || dynamic_cast<FloatNode*>(node) ||
-                   dynamic_cast<StringNode*>(node) || dynamic_cast<BoolNode*>(node) ||
-                   dynamic_cast<NullNode*>(node);
+            add<AssignmentNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getValue()}); });
+            add<MemberAssignmentNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getObject(), n.getValue()});
+            });
+            add<IndexAssignmentNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getObject(), n.getIndex(), n.getValue()});
+            });
+            add<SuperMemberAssignmentNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getValue()}); });
+            add<FunctionCallNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+            add<MethodCallNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getObject()});
+                all(visit, n.getArguments());
+            });
+            add<NewNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+            add<SuperConstructorCallNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+            add<ThisConstructorCallNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+            add<SuperMethodCallNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+            add<nodes::expressions::LambdaInterfaceInvocationNode>(
+                table, [](auto& n, const Visitor& visit) { all(visit, n.getArguments()); });
+        }
+
+        void addExpressions(Table& table)
+        {
+            add<BinaryOpNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getLeft(), n.getRight()}); });
+            add<UnaryOpNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getOperand()}); });
+            add<TernaryOpNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getCondition(), n.getTrueExpression(), n.getFalseExpression()});
+            });
+            add<MemberAccessNode>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getObject()}); });
+            add<IndexAccessNode>(table, [](auto& n, const Visitor& visit) {
+                each(visit, {n.getCollection(), n.getIndex()});
+            });
+            add<ArrayLiteralNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getElements()); });
+            add<ArrayCreationNode>(table, [](auto& n, const Visitor& visit) { all(visit, n.getSizeExpressions()); });
+            add<CastExpression>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getExpression()}); });
+            add<InstanceOfExpression>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getExpression()}); });
+            add<AwaitExpression>(table, [](auto& n, const Visitor& visit) { each(visit, {n.getExpressionPtr()}); });
+            addLeaves<VariableNode, SuperMemberAccessNode, IntegerNode, FloatNode, StringNode, BoolNode, NullNode>(table);
+        }
+
+        Table makeTable()
+        {
+            Table table;
+            addDeclarations(table);
+            addControlFlow(table);
+            addSelections(table);
+            addStoresAndCalls(table);
+            addExpressions(table);
+            return table;
         }
     }
 
     bool AstChildren::forEach(ast::ASTNode* node, const Visitor& visit)
     {
+        static const Table table = makeTable();
         if (!node)
         {
             return true;
         }
-        return declarations(node, visit) || controlFlow(node, visit) || storesAndCalls(node, visit) ||
-               expressions(node, visit);
+        const auto kind = table.find(typeid(*node));
+        if (kind == table.end())
+        {
+            return false;
+        }
+        kind->second(node, visit);
+        return true;
     }
 }
