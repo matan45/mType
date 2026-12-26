@@ -79,7 +79,8 @@ namespace vm::compiler::types
         // Of `&&` and `||` ConditionCompiler names the operand, and says what to
         // write instead of an object.
         const bool isLogical = op == Op::AND || op == Op::OR;
-        if (isLogical && (leftType == value::ValueType::OBJECT || rightType == value::ValueType::OBJECT))
+        const bool hasNull = leftType == value::ValueType::NULL_TYPE || rightType == value::ValueType::NULL_TYPE;
+        if (isLogical && !hasNull && (leftType == value::ValueType::OBJECT || rightType == value::ValueType::OBJECT))
         {
             return;
         }

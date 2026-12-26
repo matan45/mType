@@ -28,6 +28,13 @@ namespace tests::testSuite
             {"andOperandNullableBool", "Cannot apply '&&' to a nullable operand. Add a null check"},
             {"orOperandNullableBool", "Cannot apply '||' to a nullable operand. Add a null check"},
             {"notNullableBool", "Cannot apply '!' to a nullable operand. Add a null check"},
+            {"conditionNull", "The condition of 'if' must be a bool, not null."},
+            {"conditionWhileNull", "The condition of 'while' must be a bool, not null."},
+            {"conditionTernaryNull", "The condition of '?:' must be a bool, not null."},
+            {"notNull", "The operand of '!' must be a bool, not null."},
+            {"andOperandNull", "cannot apply '&&' to Bool and null"},
+            {"andOperandNullLeft", "cannot apply '&&' to null and Bool"},
+            {"orOperandNull", "cannot apply '||' to Bool and null"},
         };
         for (const auto& [fixture, message] : refused)
         {

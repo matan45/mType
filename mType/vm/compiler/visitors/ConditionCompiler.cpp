@@ -42,6 +42,11 @@ namespace vm::compiler::visitors
     bool ConditionCompiler::requireBool(CompilerContext& ctx, ast::ASTNode* condition, value::ValueType type,
                                         const std::string& className, const std::string& place)
     {
+        if (types::TypeInferenceEngine::isEffectivelyNullLiteral(condition))
+        {
+            throw errors::TypeException(types::OperatorErrorText::notABool(place, "null", false, false),
+                                        condition->getLocation());
+        }
         const std::string name = TypeConversionUtils::stripNullable(className);
         if (type == value::ValueType::BOOL || (type == value::ValueType::OBJECT && name == "Bool"))
         {

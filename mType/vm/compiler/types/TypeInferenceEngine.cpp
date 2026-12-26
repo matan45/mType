@@ -55,6 +55,11 @@ namespace vm::compiler::types
             }
             node = cast->getExpression();
         }
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(node))
+        {
+            return isEffectivelyNullLiteral(conditional->getTrueExpression()) &&
+                   isEffectivelyNullLiteral(conditional->getFalseExpression());
+        }
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
     }
 
