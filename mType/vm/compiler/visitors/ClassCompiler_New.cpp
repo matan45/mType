@@ -196,13 +196,7 @@ namespace vm::compiler::visitors
         // Parse and validate generic type arguments (e.g., "Box<Int>" -> ["Int"])
         std::vector<std::string> typeArguments = parseAndValidateGenericTypeArguments(fullClassName, node->getLocation());
 
-        std::string baseClassName = fullClassName;
-        size_t genericStart = fullClassName.find('<');
-        if (genericStart != std::string::npos)
-        {
-            baseClassName = fullClassName.substr(0, genericStart);
-        }
-
+        const std::string baseClassName = fullClassName.substr(0, fullClassName.find('<'));
         const auto& arguments = node->getArguments();
         if (ctx.compileTimeValidator)
         {

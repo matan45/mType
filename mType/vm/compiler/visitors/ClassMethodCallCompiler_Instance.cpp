@@ -42,6 +42,14 @@ namespace vm::compiler::visitors
             }
         }
 
+        // MYT-631: the receiver that compileInstanceCallWithWriteBack left for
+        // this call, null when there is none.
+        const CallReceiver* takeCallReceiver(CompilerContext& ctx, const ast::MethodCallNode& node)
+        {
+            const CallReceiver* left = std::exchange(ctx.callReceiver, nullptr);
+            return left && left->call == &node ? left : nullptr;
+        }
+
         void compileReceiver(CompilerContext& ctx, const ast::MethodCallNode& node, const CallReceiver* valueReceiver)
         {
             if (valueReceiver)
@@ -96,14 +104,17 @@ namespace vm::compiler::visitors
             return ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, &node);
         }
 
-        // Where a null receiver of `?.` goes: null is the result.
-        void emitSkippedCall(CompilerContext& ctx, ast::MethodCallNode& node, size_t receiverIsNull)
+        // Where a null receiver of `?.` goes: null is the result. `skipped` is
+        // what is known about null there: no argument has run.
+        void emitSkippedCall(CompilerContext& ctx, ast::MethodCallNode& node, size_t receiverIsNull,
+                             const types::NullFlowState& skipped)
         {
             const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, &node);
             ctx.emitter.patchJump(receiverIsNull);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, &node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, &node);
             ctx.emitter.patchJump(end);
+            ctx.nullNarrowing.join(skipped);
         }
     }
 
@@ -121,10 +132,7 @@ namespace vm::compiler::visitors
 
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
     {
-        // MYT-631: see compileInstanceCallWithWriteBack.
-        const CallReceiver* valueReceiver =
-            ctx.callReceiver && ctx.callReceiver->call == node ? ctx.callReceiver : nullptr;
-        ctx.callReceiver = nullptr;
+        const CallReceiver* valueReceiver = takeCallReceiver(ctx, *node);
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
         // Nothing is compiled until the callee is known: what is inferred about
@@ -172,8 +180,7 @@ namespace vm::compiler::visitors
         emitInstanceCall(node, callee, runName, lateReceiver);
         if (node->getIsSafe())
         {
-            emitSkippedCall(ctx, *node, receiverIsNull);
-            ctx.nullNarrowing.join(skipped);
+            emitSkippedCall(ctx, *node, receiverIsNull, skipped);
         }
     }
 

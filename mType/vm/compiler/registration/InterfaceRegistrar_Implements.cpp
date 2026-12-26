@@ -332,20 +332,13 @@ namespace vm::compiler::registration
         const std::string suffix = viaSuffix(required.viaName) +
             (impl.inherited ? " (inherited from '" + impl.declaringClass->getName() + "')" : std::string());
 
-        // A call through the interface runs a method of the object.
-        if (impl.method->isStatic()) {
+        // A call through the interface runs a public method of the object.
+        const bool isPublic = impl.method->getAccessModifier() == ast::AccessModifier::PUBLIC;
+        if (impl.method->isStatic() || !isPublic) {
             throw errors::TypeException(
-                "Method '" + signature.name + "' in class '" + classDef->getName() +
-                "' must not be static when implementing interface '" + required.displayName + "'" + suffix,
-                methodLocation
-            );
-        }
-
-        // Validate that interface methods are implemented as public
-        if (impl.method->getAccessModifier() != ast::AccessModifier::PUBLIC) {
-            throw errors::TypeException(
-                "Method '" + signature.name + "' in class '" + classDef->getName() +
-                "' must be public when implementing interface '" + required.displayName + "'" + suffix,
+                "Method '" + signature.name + "' in class '" + classDef->getName() + "' must " +
+                (impl.method->isStatic() ? "not be static" : "be public") +
+                " when implementing interface '" + required.displayName + "'" + suffix,
                 methodLocation
             );
         }
