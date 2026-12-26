@@ -38,7 +38,9 @@ namespace parser
         do {
             auto paramAnnotations = utilities::AnnotationParser::parseAnnotations(stream);
 
+            const SourceLocation typeLocation = stream.location();
             auto paramType = TypeParser::parseGenericType(stream);
+            TypeParser::requireValueType(*paramType, "A parameter", typeLocation);
 
             if (stream.current().type != TokenType::IDENTIFIER) {
                 throw ParseException("Expected parameter name", stream.location());
@@ -88,7 +90,9 @@ namespace parser
         do {
             auto paramAnnotations = utilities::AnnotationParser::parseAnnotations(stream);
 
+            const SourceLocation typeLocation = stream.location();
             TypeInfo typeInfo = TypeParser::parseTypeInfo(stream);
+            TypeParser::requireValueType(typeInfo.baseType, "A parameter", typeLocation);
             // MYT-282: detect array form by the trailing "[]" — the parser
             // legacy-encodes arrays as TypeInfo{baseType=OBJECT,
             // className="int[]"} rather than introducing a real ARRAY tag.

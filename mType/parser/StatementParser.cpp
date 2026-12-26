@@ -509,7 +509,9 @@ namespace parser
                 tokenStream.check(TokenType::STRING_TYPE) ||
                 tokenStream.check(TokenType::IDENTIFIER))
             {
+                const SourceLocation typeLocation = tokenStream.current().location;
                 TypeInfo typeInfo = TypeParser::parseTypeInfo(tokenStream);
+                TypeParser::requireValueType(typeInfo.baseType, "A variable", typeLocation);
 
                 if (!tokenStream.check(TokenType::IDENTIFIER))
                 {
@@ -590,6 +592,7 @@ namespace parser
 
         TypeInfo typeInfo;
         typeInfo = TypeParser::parseTypeInfo(tokenStream);
+        TypeParser::requireValueType(typeInfo.baseType, "A variable", typeLocation);
         ValueType type = typeInfo.baseType;
         std::string className = typeInfo.className;
         bool isNullableType = typeInfo.isNullable;

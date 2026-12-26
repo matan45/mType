@@ -77,6 +77,12 @@ namespace parser
         /// @brief Consume the `?` after `type` and make it nullable (a primitive cannot be)
         static void parseNullableSuffix(TokenStream& stream, ast::GenericType& type);
 
+        /// @brief Refuse `void` for something that holds a value: only a function returns it.
+        /// `place` names it: "A parameter"
+        static void requireValueType(ValueType type, const std::string& place, const errors::SourceLocation& location);
+        static void requireValueType(const ast::GenericType& type, const std::string& place,
+                                     const errors::SourceLocation& location);
+
         /// @brief Parse type with class name for object types (legacy method)
         [[nodiscard]] static std::pair<ValueType, std::string> parseTypeWithClassName(TokenStream& stream);
 

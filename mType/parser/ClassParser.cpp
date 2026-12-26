@@ -855,7 +855,9 @@ namespace parser
                                                                 bool isFinal)
     {
         context.getContextState().setStaticMember(isStatic);
+        const auto typeLocation = tokenStream.current().location;
         auto fieldGenericType = TypeParser::parseGenericType(tokenStream);
+        TypeParser::requireValueType(*fieldGenericType, "A field", typeLocation);
 
         if (tokenStream.current().type != TokenType::IDENTIFIER)
         {
