@@ -85,7 +85,7 @@ Written alongside the `.mtproj` after every install. Format:
 }
 ```
 
-A fresh lockfile is reused on subsequent installs without re-resolving the dependency tree. SHA-256 integrity hashes are verified against the on-disk registry contents on every install — a mismatch aborts the install with `"Integrity mismatch for <name>@<version>"`.
+Every command resolves the dependency tree, and prefers the versions of the lockfile: a locked version stays while every range that asks for the package takes it. Only a conflict moves it, and then the packages that lead to the conflict as well. `mtpm add` looks the named package up anew; `--force-resolve` does so for all of them. SHA-256 integrity hashes are verified against the on-disk registry contents on every install — a mismatch aborts the install with `"Integrity mismatch for <name>@<version>"`.
 
 ## Registry layout
 
@@ -117,7 +117,8 @@ packagemanager/
     ├── Lockfile.*            # mtproj.lock read/write
     ├── PackageRegistry.*     # local registry + git-source registration
     ├── GitSource.*           # git ls-remote / clone, path safety
-    ├── DependencyResolver.*  # recursive resolution, circular detection
+    ├── DependencyResolver.*  # recursive resolution that keeps locked versions, circular detection
+    ├── Resolution.*          # the resolved packages and who asks for which versions
     ├── PackageInstaller.*    # install pipeline, lockfile handling
     ├── MtModulesManager.*    # mt_modules/ scanning, alias map
     └── Sha256.*              # directory integrity hashing
@@ -127,7 +128,7 @@ The build pulls in a handful of shared mType sources (`ProjectConfigParser`, `Xm
 
 ## Testing
 
-There is no test runner inside `mtpm` itself. The library code is exercised by `PackageManagerTestSuite` at `../mType/tests/suites/PackageManagerTestSuite.cpp`, run via the main `mType.exe` test runner. Fixtures live at `../mType/tests/testFiles/packagemanager/{project,registry}/` and cover SemVer, manifest round-trips, lockfile serialization, SHA-256 hashing, dependency resolution (including circular detection), and the installer. The `mtpm` CLI argument parsing in `Main.cpp` is not currently covered end-to-end.
+There is no test runner inside `mtpm` itself. The library code is exercised by `PackageManagerTestSuite` at `../mType/tests/suites/PackageManagerTestSuite.cpp`, run via the main `mType.exe` test runner. Fixtures live at `../mType/tests/testFiles/packagemanager/{project,registry}/` and cover SemVer, manifest round-trips, lockfile serialization, SHA-256 hashing, dependency resolution (including circular detection), and the installer. `PackageManagerTestSuite_LockedVersions.cpp` covers which packages a changed project moves, with registries of its own. The `mtpm` CLI argument parsing in `Main.cpp` is not currently covered end-to-end.
 
 ## VS Code integration
 

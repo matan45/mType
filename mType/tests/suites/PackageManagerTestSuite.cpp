@@ -1155,6 +1155,7 @@ namespace tests::testSuite
         });
 
         setupProjectFileTests();
+        setupLockedVersionTests();
 
         // =============================================
         // Malformed Manifest / Registry Robustness
