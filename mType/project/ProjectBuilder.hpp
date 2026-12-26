@@ -7,7 +7,10 @@
 #include <chrono>
 #include <vector>
 #include <memory>
+#include <optional>
+#include <string>
 #include <unordered_map>
+#include "../services/CompiledFile.hpp"
 
 namespace environment
 {
@@ -25,11 +28,19 @@ namespace project
 {
     struct ParsedProject;
 
+    // A source file that build() has compiled.
+    struct BuiltFile
+    {
+        std::string source;
+        std::string output;  // empty: the files that import this one have it
+        services::CompiledFile compiled;
+    };
+
     struct BuildResult
     {
         bool success = true;
         size_t filesCompiled = 0;
-        size_t filesWritten = 0;  // of build(), when it succeeds
+        std::vector<BuiltFile> files;
         size_t filesFailed = 0;
         std::vector<std::string> errors;
         std::vector<diagnostics::Diagnostic> warnings;  // each one once
@@ -98,10 +109,11 @@ namespace project
         void buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result);
         // Keeps the .mtc of the files a run starts with (EntryFiles).
         void removeRepeated(const ProjectConfig& config, BuildResult& result);
-        bool compileFile(const std::string& sourcePath,
-                         const std::string& outputPath,
-                         const ProjectConfig& config,
-                         std::vector<diagnostics::Diagnostic>& warnings);
+        // Nothing when the file has an error, which is printed.
+        std::optional<services::CompiledFile> compileFile(const std::string& sourcePath,
+                                                          const std::string& outputPath,
+                                                          const ProjectConfig& config,
+                                                          std::vector<diagnostics::Diagnostic>& warnings);
 
         void ensureOutputDirectories(const ProjectConfig& config,
                                      const std::vector<std::string>& sourceFiles);

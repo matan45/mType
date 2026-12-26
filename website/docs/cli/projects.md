@@ -70,11 +70,15 @@ mType --build --exe MyApp.mtproj
 mType --build --exe --gui MyApp.mtproj
 ```
 
-`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The last lines say how many were written:
+`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The output says where each file is, and how many were written:
 
 ```text
-Compiled: 26 files
-Written:  1 .mtc
+Written: /app/build/src/Main.mtc (2114 instructions, 31 classes)
+No .mtc for /app/src/Shapes.mt: the files that import it have it
+
+Build succeeded
+  Compiled: 2 files
+  Written:  1 .mtc
 ```
 
 `mType --compile <file>` writes the `.mtc` of any file.

@@ -13,6 +13,7 @@
 #include "../vm/runtime/LibraryLoader.hpp"
 #include "../project/mtclib/TransitiveDependencyLoader.hpp"
 #include "../diagnostics/Diagnostic.hpp"
+#include "CompiledFile.hpp"
 
 #include "../environment/registry/NativeRegistry.hpp"
 
@@ -134,8 +135,9 @@ namespace services
 
         // Bytecode compilation and execution. The first form also resolves
         // imports through the project tryLoadAmbientProject() found, if any.
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile);
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                   const ImportConfig& config);
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,

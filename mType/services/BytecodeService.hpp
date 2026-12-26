@@ -8,6 +8,7 @@
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 #include "../vm/bytecode/LibraryReference.hpp"
+#include "CompiledFile.hpp"
 #include "ImportManager.hpp"
 #include "PendingAnnotationChecks.hpp"
 
@@ -98,10 +99,10 @@ namespace services
                        ScriptAPI* api = nullptr);
         ~BytecodeService();
 
-        // Compile a source file to a bytecode file; returns the compiler's
-        // warnings, as a run of the source gives them.
-        std::vector<diagnostics::Diagnostic> compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                                           const ImportConfig& importConfig);
+        // Compile a source file to a bytecode file; `warnings` gets those of
+        // the compiler, as a run of the source gives them.
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                   const ImportConfig& importConfig, std::vector<diagnostics::Diagnostic>& warnings);
 
         // The program in a .mtc; readCompiledOrLibrary also takes that of a .mtcLib.
         static vm::bytecode::BytecodeProgram readCompiled(const std::string& bytecodeFile);

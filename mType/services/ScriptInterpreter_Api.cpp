@@ -9,6 +9,7 @@
 #include "../vm/runtime/VirtualMachine.hpp"
 #include <filesystem>
 #include <utility>
+#include <vector>
 
 namespace services
 {
@@ -120,7 +121,7 @@ namespace services
         return classDef->implementsInterface(interfaceName, interfaceRegistry);
     }
 
-    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
+    CompiledFile ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
     {
         ImportConfig config;
         if (!pendingProjectRoot_.empty())
@@ -145,16 +146,16 @@ namespace services
             config.libraryImports = libraryImports();
             config.libraries = project::PackageLinker::references(packages);
         }
-        compileToFile(sourceFile, outputFile, config);
+        return compileToFile(sourceFile, outputFile, config);
     }
 
-    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                          const ImportConfig& config)
+    CompiledFile ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                                  const ImportConfig& config)
     {
-        for (auto& warning : bytecodeService->compileToFile(sourceFile, outputFile, config))
-        {
-            compiler->addWarning(std::move(warning));
-        }
+        std::vector<diagnostics::Diagnostic> warnings;
+        const CompiledFile compiled = bytecodeService->compileToFile(sourceFile, outputFile, config, warnings);
+        for (auto& warning : warnings) compiler->addWarning(std::move(warning));
+        return compiled;
     }
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)

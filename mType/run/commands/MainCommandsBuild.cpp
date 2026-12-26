@@ -7,10 +7,12 @@
 #include "../../project/WorkspaceBuilder.hpp"
 #include "../../project/WorkspaceConfigParser.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace runMain::commands
 {
@@ -20,6 +22,29 @@ namespace runMain::commands
         bool isGlobalFlag(const std::string& arg)
         {
             return arg == "--no-color" || arg.starts_with("--color=") || arg == "--no-jit" || isJitThresholdFlag(arg);
+        }
+
+        // Says where each compiled file is.
+        void reportFiles(const std::vector<project::BuiltFile>& files)
+        {
+            for (const auto& file : files)
+            {
+                if (file.output.empty())
+                {
+                    std::cout << "No .mtc for " << file.source << ": the files that import it have it\n";
+                    continue;
+                }
+                std::cout << "Written: " << file.output << " (" << file.compiled.instructions << " instructions, "
+                          << file.compiled.classes << " classes)\n";
+            }
+        }
+
+        void reportCounts(const project::BuildResult& result)
+        {
+            std::cout << "  Compiled: " << result.filesCompiled << " files\n";
+            const auto written = std::count_if(result.files.begin(), result.files.end(),
+                                               [](const auto& file) { return !file.output.empty(); });
+            if (written > 0) std::cout << "  Written:  " << written << " .mtc\n";
         }
     }
 
@@ -138,6 +163,7 @@ namespace runMain::commands
 
                 auto result = builder.build(*wsConfig);
 
+                reportFiles(result.files);
                 runMain::reportWarnings(result.warnings);
                 std::cout << "\nWorkspace build " << (result.success ? "succeeded" : "failed") << "\n";
                 std::cout << "  Projects: " << result.projectsBuilt << " built";
@@ -232,13 +258,10 @@ namespace runMain::commands
                     result = builder.build(*config);
                 }
 
+                reportFiles(result.files);
                 runMain::reportWarnings(result.warnings);
                 std::cout << "\nBuild " << (result.success ? "succeeded" : "failed") << "\n";
-                std::cout << "  Compiled: " << result.filesCompiled << " files\n";
-                if (result.filesWritten > 0)
-                {
-                    std::cout << "  Written:  " << result.filesWritten << " .mtc\n";
-                }
+                reportCounts(result);
                 if (result.filesFailed > 0)
                 {
                     std::cout << "  Failed:   " << result.filesFailed << " files\n";

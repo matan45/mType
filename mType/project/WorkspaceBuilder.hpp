@@ -16,6 +16,7 @@ namespace project
         size_t projectsFailed = 0;
         size_t totalFilesCompiled = 0;
         size_t totalFilesFailed = 0;
+        std::vector<BuiltFile> files;
         std::vector<std::string> errors;
         std::vector<diagnostics::Diagnostic> warnings;  // each one once
         std::chrono::milliseconds duration{0};
