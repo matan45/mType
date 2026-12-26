@@ -39,5 +39,7 @@ namespace vm::compiler::visitors
         bool tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType);
         void validateElementStore(const std::string& elementType, ast::ASTNode* value,
                                   const ast::SourceLocation& location);
+        void validatePrimitiveElementStore(const std::string& elementType, ast::ASTNode* value,
+                                           const ast::SourceLocation& location);
     };
 }

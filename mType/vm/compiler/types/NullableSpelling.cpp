@@ -27,6 +27,12 @@ namespace vm::compiler::types
         return box.empty() ? "'" + typeName + "?'" : "the box type '" + box + "?'";
     }
 
+    std::string NullableSpelling::ofArray(const std::string& elementTypeName)
+    {
+        const std::string box = boxName(elementTypeName);
+        return "'" + (box.empty() ? elementTypeName : box) + "?[]'";
+    }
+
     bool NullableSpelling::addsNullElements(std::string target, std::string source)
     {
         using ::types::TypeConversionUtils;
