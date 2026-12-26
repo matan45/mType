@@ -57,12 +57,15 @@ namespace vm::compiler::types
             return *fieldNullable;
         }
 
-        if (globalRegistry.exists(varName))
+        // `S::f`, which used to count as never null.
+        if (const size_t scope = varName.rfind("::"); scope != std::string::npos)
         {
-            return globalRegistry.isNullable(varName);
+            const std::string className = varName.substr(0, scope);
+            const auto classDef = environment ? environment->findClass(className) : nullptr;
+            return classDef && fieldNullable(classDef, className, varName.substr(scope + 2));
         }
 
-        return false;
+        return globalRegistry.exists(varName) && globalRegistry.isNullable(varName);
     }
 
     bool TypeInferenceEngine::inferMethodCallNullable(ast::MethodCallNode* methodCall) const
@@ -222,14 +225,30 @@ namespace vm::compiler::types
         }
         if (root == "this")
         {
-            return key;
+            return key == root ? key : fieldNullKey(key.substr(root.size() + 1));
+        }
+        if (root.find("::") != std::string::npos && environment)
+        {
+            return overload::StaticMemberOwner::qualifiedStaticField(*environment, root) + key.substr(root.size());
         }
         // MYT-749: a variable that hides another of its name is another key.
         if (const auto* local = variableTracker.findLocalByName(root))
         {
             return root + "#" + std::to_string(local->declaration) + key.substr(root.size());
         }
-        return currentClassFieldNullable(root) ? "this." + key : key;
+        return currentClassFieldNullable(root) ? fieldNullKey(key) : key;
+    }
+
+    std::string TypeInferenceEngine::fieldNullKey(const std::string& path) const
+    {
+        const std::string name = path.substr(0, path.find('.'));
+        const auto classDef = currentClassNode && environment
+            ? environment->findClass(currentClassNode->getClassName()) : nullptr;
+        const auto field = classDef ? classDef->getFieldInHierarchy(name) : nullptr;
+        return field && field->isStatic()
+            ? overload::StaticMemberOwner::qualifiedStaticField(*environment, classDef->getName() + "::" + name) +
+                  path.substr(name.size())
+            : "this." + path;
     }
 
     bool TypeInferenceEngine::inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const

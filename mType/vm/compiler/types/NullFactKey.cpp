@@ -21,16 +21,18 @@ namespace vm::compiler::types
             if (auto* variable = dynamic_cast<ast::VariableNode*>(node))
             {
                 const std::string& name = variable->getName();
-                const bool isPath = !name.empty() && name.find("::") == std::string::npos;
-                return isPath ? std::make_optional(name) : std::nullopt;
+                return name.empty() ? std::nullopt : std::make_optional(name);
             }
             if (auto* member = dynamic_cast<ast::MemberAccessNode*>(node))
             {
-                if (member->getIsStaticAccess() || (member->getIsSafe() && !throughSafe))
+                if (member->getIsSafe() && !throughSafe)
                 {
                     return std::nullopt;
                 }
-                return memberKey(spell(member->getObject(), throughSafe), member->getMemberName());
+                const auto object = spell(member->getObject(), throughSafe);
+                return member->getIsStaticAccess() && object
+                    ? std::make_optional(*object + "::" + member->getMemberName())
+                    : memberKey(object, member->getMemberName());
             }
             if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
             {
@@ -98,11 +100,12 @@ namespace vm::compiler::types
 
     bool NullFactKey::mayBeBelow(const std::string& key, const std::string& assigned)
     {
-        const auto withoutThis = [](const std::string& path) {
-            return path.starts_with("this.") ? path.substr(5) : path;
+        const auto fromField = [](const std::string& path) {
+            const size_t scope = path.rfind("::");
+            return path.starts_with("this.") ? path.substr(5) : scope == std::string::npos ? path : path.substr(scope + 2);
         };
-        const std::string read = withoutThis(key);
-        const std::string stored = withoutThis(assigned);
+        const std::string read = fromField(key);
+        const std::string stored = fromField(assigned);
         return read == stored || read.starts_with(stored + ".");
     }
 

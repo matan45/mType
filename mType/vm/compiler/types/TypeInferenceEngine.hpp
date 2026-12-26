@@ -363,6 +363,9 @@ namespace vm::compiler::types
         bool inferSuperFieldNullable(ast::SuperMemberAccessNode* access) const;
         std::string superReceiverType() const;
         std::string canonicalSuperKey(const std::string& key) const;
+        // The key of `path`, which starts at a field of the current class:
+        // "this.f.g", or "S::f.g" when S declares the static field f.
+        std::string fieldNullKey(const std::string& path) const;
 
         value::ParameterType argumentParameterType(ast::ASTNode* argument) const;
 
