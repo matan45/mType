@@ -53,7 +53,7 @@ namespace vm::compiler::types
         std::string varName = varNode->getName();
 
         if (varName == "this" && currentClassNode && inInstanceMethod) {
-            return currentClassNode->getClassName();
+            return withOwnTypeArguments(currentClassNode->getClassName());
         }
         if (varName == "super") {
             return superReceiverType();

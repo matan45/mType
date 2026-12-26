@@ -1805,13 +1805,14 @@ namespace tests::testSuite
     {
         for (const std::string fixture : {"myt752InterfaceInference",
                                           "myt752MethodOverloads", "myt752LiteralArguments", "myt752AwaitTarget",
-                                          "myt755BoundIsBool"})
+                                          "myt755BoundIsBool", "myt752ThisInGenericClass"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
                  {"myt752InterfaceResult", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
+                 {"myt752ThisOtherArgument", "Type mismatch: cannot assign Node<T> to Node<Int> (T is a type parameter of 'Node' and may be any type)"},
                  {"myt752InterfaceOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt752MethodOpenSameName", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt752AwaitTargetMismatch", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},

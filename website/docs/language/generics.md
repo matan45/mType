@@ -209,6 +209,8 @@ function <T, U> second(T a, U b): T {
 
 Use `T` where you mean it (`new Box<T>(value)`), or a concrete type in the declaration (`Box<Int>`). When the program knows more than the compiler, cast: `(T) value`, `(Box<T>) box`. The cast is checked at run time against what `T` stands for in that call.
 
+Inside `class Node<T>`, `this` is a `Node<T>`.
+
 Type arguments are invariant: a `Box<Dog>` is no `Box<Animal>`, also in an array, and a `T[]` is no `Object[]`.
 
 ## See Also
