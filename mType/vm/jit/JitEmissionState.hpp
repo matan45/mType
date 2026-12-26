@@ -267,6 +267,8 @@ namespace vm::jit
         // What the lambdas of the function (or of the one around the loop) do
         // with its variables.
         bytecode::LambdaCaptures lambdas;
+        // OSR only: the frame slots the loop was handed, in order (LoopLocals.hpp).
+        std::vector<size_t> loopLocals;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail

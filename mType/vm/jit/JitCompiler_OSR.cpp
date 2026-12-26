@@ -3,10 +3,10 @@
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_set>
 #include "JitCompiler_Joins.hpp"
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
+#include "LoopLocals.hpp"
 #include "codegen/OSREntryCodegen.hpp"
 #include "../bytecode/OpCode.hpp"
 
@@ -29,18 +29,6 @@ namespace vm::jit
         JitFrameExtent extent;
     };
 
-    // The function whose bytecode holds `offset`; null for a script-scope loop.
-    static const bytecode::BytecodeProgram::FunctionMetadata* findEnclosingFunction(
-        const bytecode::BytecodeProgram& program, size_t offset)
-    {
-        for (const auto& [name, fm] : program.getFunctions())
-        {
-            if (offset >= fm.startOffset && offset < fm.startOffset + fm.instructionCount)
-                return &fm;
-        }
-        return nullptr;
-    }
-
     static OSRFrame setupOSRFrame(Compiler& cc,
                                    const bytecode::BytecodeProgram& program,
                                    const std::vector<LocalSlotInfo>& localSlotInfos,
@@ -62,7 +50,7 @@ namespace vm::jit
 
         bool usesBoxedTypes = needsBoxedMode ||
             scanOpcodesForBoxedTypes(program, loopStartOffset, loopEndOffset + 1);
-        const auto* enclosing = findEnclosingFunction(program, loopStartOffset);
+        const auto* enclosing = program.functionAround(loopStartOffset);
         if (!usesBoxedTypes)
         {
             for (const auto& ls : localSlotInfos)
@@ -153,18 +141,6 @@ namespace vm::jit
         entryInfo.localStride = frame.localStride;
         entryInfo.usesBoxedTypes = frame.usesBoxedTypes;
         codegen::OSREntryCodegen::emitStateLoad(cc, entryInfo, localSlotInfos, localTypes);
-
-        if (!frame.usesBoxedTypes)
-        {
-            std::unordered_set<size_t> capturedSlots;
-            for (const auto& ls : localSlotInfos)
-                capturedSlots.insert(ls.slot);
-            for (size_t i = 0; i < localCount; ++i)
-            {
-                if (capturedSlots.find(i) == capturedSlots.end())
-                    cc.mov(qword_ptr(frame.localsBase, static_cast<int32_t>(i * 8)), 0);
-            }
-        }
     }
 
     static void emitOSRCodegenLoop(JitEmissionState& s,
@@ -238,7 +214,7 @@ namespace vm::jit
                                        loopStartOffset, loopEndOffset);
         auto backEdges = collectBackEdgeTargets(program, loopStartOffset, loopEndOffset + 1);
         size_t resumeOffset = loopEndOffset + 1;
-        const auto* enclosing = findEnclosingFunction(program, loopStartOffset);
+        const auto* enclosing = program.functionAround(loopStartOffset);
         JitHandlerPads handlerPads(enclosing ? enclosing->exceptionTable : program.getGlobalExceptionTable(),
                                    loopStartOffset, resumeOffset);
         for (const size_t handler : handlerPads.handlerOffsets()) labels.try_emplace(handler, cc.new_label());
@@ -274,6 +250,7 @@ namespace vm::jit
         const size_t entryOffset = program.getInstruction(jumpBackOffset).inlineOperands[0];
         s.handlerPads = std::move(handlerPads);
         s.lambdas = bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset);
+        for (const auto& local : localSlotInfos) s.loopLocals.push_back(local.slot);
         s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1,
                                                    joinFacts.enteredHandlers);
         s.returnsVoid = frame.returnsVoid;
@@ -445,10 +422,12 @@ namespace vm::jit
         if (localCount > MAX_LOCAL_COUNT)
             return refuse(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
 
+        const auto loopLocals = localsOfLoop(localSlotInfos, program, loopStartOffset, loopEndOffset,
+                                             bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset));
         JitJoinFacts joinFacts;
         OSRBailoutReason bodyReason = OSRBailoutReason::NONE;
         uint8_t bodyOpcode = 0;
-        while (!compileLoopOnce(osrKey, {loopStartOffset, loopEndOffset, jumpBackOffset}, localSlotInfos,
+        while (!compileLoopOnce(osrKey, {loopStartOffset, loopEndOffset, jumpBackOffset}, loopLocals,
                                 localCount, program, codeCache, typeFeedback, joinFacts,
                                 bodyReason, bodyOpcode))
         {

@@ -49,7 +49,7 @@ namespace vm::jit
         Gp outPtr = cc.new_gp64();
         cc.mov(outPtr, Mem(s.ctxPtr, offsetof(JitContext, osrOutputLocals)));
 
-        for (size_t i = 0; i < s.localCount; ++i)
+        for (const size_t i : s.loopLocals)
         {
             Gp destAddr = cc.new_gp64();
             cc.lea(destAddr, Mem(outPtr, static_cast<int32_t>(i * valueSize)));
