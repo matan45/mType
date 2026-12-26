@@ -13,9 +13,9 @@
 
 namespace mtype::lsp {
 
-// Built-in heuristic: a file whose path has a "/lib/" segment is one of the
-// standard library, whose names can't be renamed.
-bool isUnderLib(const std::string& file);
+// Whether a file is one of the standard library, whose names the compiler and
+// the runtime know: below a folder `lib`, or in the package mTypeLib.
+bool isOfStandardLibrary(const std::string& file);
 
 // MYT-756 — every place that a rename has to edit: in the files of all
 // programs with the declaration, open or closed. Each place with the name is

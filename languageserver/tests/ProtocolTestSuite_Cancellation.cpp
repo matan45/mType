@@ -231,7 +231,8 @@ void registerHandlerTests(LspTestHarness& harness) {
         std::promise<void> scan;
         analysis::WorkspaceSymbolIndex index;
         index.setReadyFuture(scan.get_future().share());
-        requireStopped("the wait for the scan", [&] { index.workspaceFiles(cancelled); });
+        requireStopped("the wait for the list of files", [&] { index.workspaceFiles(cancelled); });
+        requireStopped("the wait until all are read", [&] { index.waitUntilReady(cancelled); });
     });
 }
 

@@ -608,7 +608,7 @@ void registerFailedParseTests(LspTestHarness& harness) {
     });
 
     harness.addTest("MYT-426 a failed parse keeps a multi-line import's classes", []() {
-        // The line regex misses multi-line imports; the last good AST names them.
+        // The import list is that of the last good AST.
         TempDir dir;
         writeShapes(dir);
         const std::string src =

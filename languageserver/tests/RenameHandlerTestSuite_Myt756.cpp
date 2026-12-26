@@ -160,7 +160,7 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
             "    lost();\n"                                          // 7
             "}\n");                                                  // 8
         const std::string rank = f.open("Rank.mt");
-        requireRefused(f, rank, {3, 22}, "'Comparable.compareTo' (defined in lib/)");
+        requireRefused(f, rank, {3, 22}, "'Comparable.compareTo' of the standard library");
         requireRefused(f, rank, {5, 14}, "its declaration was not found");
         requireRefused(f, rank, {6, 7}, "its declaration was not found");
         requireRefused(f, rank, {7, 5}, "its declaration was not found");

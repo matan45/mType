@@ -25,8 +25,8 @@ class RenameScope;
 //   2. MYT-756 — each of them is decided by what it means (NameMeaning), in
 //      all programs with the declaration (RenameScope). One that can't be
 //      decided fails the rename, with its place: a rename is right or refused.
-//   3. prepareRename rejects keywords, builtins (anything defined under
-//      `/lib/`), tokens whose source span is a non-IDENTIFIER type, and
+//   3. prepareRename rejects keywords, names of the standard library,
+//      tokens whose source span is a non-IDENTIFIER type, and
 //      names without a declaration. It looks no further than it has to; the
 //      rename can still be refused.
 class RenameHandler {

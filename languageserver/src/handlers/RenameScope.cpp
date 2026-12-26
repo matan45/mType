@@ -53,10 +53,11 @@ bool hasName(const Document& doc, const std::string& name) {
 
 } // namespace
 
-bool isUnderLib(const std::string& file) {
+bool isOfStandardLibrary(const std::string& file) {
     std::string normalized = file;
     std::replace(normalized.begin(), normalized.end(), '\\', '/');
-    return normalized.find("/lib/") != std::string::npos;
+    return normalized.find("/lib/") != std::string::npos
+        || normalized.find("/mt_modules/@mTypeLib/") != std::string::npos;
 }
 
 RenameScope::RenameScope(ProgramNames& names, RenameTarget target, const CancellationToken& cancellation)
@@ -86,8 +87,8 @@ bool RenameScope::collect(Tokens& tokens, std::string& error) {
 // ---- what is renamed ----
 
 bool RenameScope::isRenameable(std::string& error) {
-    if (isUnderLib(target_.file)) {
-        error = "cannot rename built-in symbol '" + target_.name + "' (defined in lib/)";
+    if (isOfStandardLibrary(target_.file)) {
+        error = refusal("it is declared in the standard library");
         return false;
     }
     if (!target_.isMember()) return true;
@@ -129,7 +130,7 @@ bool RenameScope::hasRenameableFamily(std::string& error) {
 // Why the method of `type` must keep its name; "" when it need not.
 std::string RenameScope::reasonAgainst(const ProgramType& type) const {
     const std::string method = "'" + type.name() + "." + target_.name + "'";
-    if (isUnderLib(type.file)) return "it overrides or implements the built-in " + method + " (defined in lib/)";
+    if (isOfStandardLibrary(type.file)) return "it overrides or implements " + method + " of the standard library";
     if (target_.isAccessor && &type != owner_) return "it is generated, and overrides or is overridden by " + method;
     if (!target_.isAccessor && type.member(target_.name, TypeMemberKind::Method)->isSynthetic) {
         return method + " is generated from a field; rename the field";

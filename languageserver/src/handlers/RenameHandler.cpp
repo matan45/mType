@@ -115,8 +115,8 @@ std::optional<RenameTarget> RenameHandler::targetAt(ProgramNames& names, const D
         error = "cannot rename '" + target->name + "': the constructor fills the field of that name with it; rename the field";
         return std::nullopt;
     }
-    if (isUnderLib(target->file)) {
-        error = "cannot rename built-in symbol '" + target->name + "' (defined in lib/)";
+    if (isOfStandardLibrary(target->file)) {
+        error = "cannot rename '" + target->name + "': it is declared in the standard library";
         return std::nullopt;
     }
     return target;

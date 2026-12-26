@@ -235,6 +235,17 @@ void registerContractTests(LspTestHarness& harness) {
             "print(A::make/*a*/() + B::make/*b*/() + C::make/*a*/());\n"}}, "make");
     });
 
+    harness.addTest("MYT-756 a name of the standard library is kept, in its package too", []() {
+        for (const std::string folder : {"mt_modules/@mTypeLib/core", "vendor/lib"}) {
+            const Files files = {
+                {folder + "/Exception.mt", "class Exception {\n    public string message = \"\";\n}\n"},
+                {"main.mt", "import * from \"./" + folder + "/Exception.mt\";\nException/*at*/ e = new Exception();\n"
+                            "class Own extends Exception { }\n"},
+            };
+            requireRefused(files, "Exception", {"it is declared in the standard library"});
+        }
+    });
+
     harness.addTest("MYT-756 a method that the engine calls keeps its name", []() {
         const std::string hooks = " { public function onStart(): void {} public function onUpdate(float dt): void {}\n"
                                   "public function onDestroy/*at*/(): void {} }\n";
