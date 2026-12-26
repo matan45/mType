@@ -85,9 +85,8 @@ namespace vm::compiler::visitors
     std::string ClassCompiler::instanceReceiverType(const ast::MethodCallNode& node) const
     {
         // MYT-723, MYT-724: Object, for its methods on an interface, array or promise.
-        const std::string declared = ctx.typeInference.receiverByBound(
-            ctx.typeInference.inferExpressionClassName(node.getObject()), node.getMethodName(),
-            node.getArgumentCount());
+        const std::string declared =
+            ctx.typeInference.receiverByBound(ctx.typeInference.inferExpressionClassName(node.getObject()), node);
         requirePromiseMember(ctx, declared, node);
         const std::string receiverType = types::ObjectMethodFallback::receiverTypeOf(
             *ctx.env, declared, node.getMethodName(), node.getArgumentCount());

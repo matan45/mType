@@ -124,6 +124,8 @@ class Label<T extends Named, T extends Sized> {
 Label<Box> label = new Label<Box>(box); // Box implements Named, Sized
 ```
 
+When several bounds have a method of the same name, a call chooses among all of them, as among the overloads of one class: with `T extends Reader, T extends Writer` and a `copy(File to)` in one and a `copy(Text to)` in the other, the argument decides.
+
 A repeated name without a further bound (`<T, T>`), or one that does not directly follow (`<T extends Named, U, T extends Sized>`), is a compile error.
 
 To call a method that only some type arguments have, test and cast first:

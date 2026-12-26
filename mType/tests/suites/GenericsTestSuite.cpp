@@ -1805,7 +1805,7 @@ namespace tests::testSuite
 
     void GenericsTestSuite::registerCallTypeArgumentTests()
     {
-        for (const std::string fixture : {"myt752InterfaceInference", "myt43CallBounds",
+        for (const std::string fixture : {"myt752InterfaceInference", "myt43CallBounds", "myt750SeveralBounds",
                                           "myt752MethodOverloads", "myt752LiteralArguments", "myt752AwaitTarget",
                                           "myt755BoundIsBool", "myt752ThisInGenericClass"})
         {
@@ -1831,6 +1831,7 @@ namespace tests::testSuite
                  {"myt43CallBoundStatic", "Type argument 'String' of function 'Keeper::keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundClassParameter", "Type argument 'String' of method 'add' does not satisfy 'D extends Animal'"},
                  {"myt43CallBoundSuper", "Type argument 'String' of method 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt750SeveralBoundsNoneFits", "Method 'put' parameter 1 expects string but got object"},
                  {"myt752AwaitTargetMismatch", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})

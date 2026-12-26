@@ -272,10 +272,10 @@ namespace vm::compiler::types
 
         // MYT-750: a call on a value typed by a type parameter is one on the
         // bound that declares the method: "An" for `t.name()` with `T extends An`.
+        // When several do, their methods are the overloads of the call.
         // `receiverType` itself for any other receiver, for a method that no
         // bound declares, and for one of Object's.
-        std::string receiverByBound(const std::string& receiverType, const std::string& methodName,
-                                    size_t argCount) const;
+        std::string receiverByBound(const std::string& receiverType, const ast::MethodCallNode& call) const;
 
         // MYT-750: the name of a call that an interface declares, after that
         // interface: "Sink::put/T". nullopt when the receiver is no interface
@@ -523,6 +523,11 @@ namespace vm::compiler::types
         // "int[]", "Int?[]" when one holds a null, "" when all are empty.
         static std::string typeAsBoxes(const std::vector<ast::nodes::expressions::ArrayLiteralNode*>& literals,
                                        const std::string& type);
+
+        // The one of several `bounds` with the method whose overload the call chooses.
+        std::string boundOfCall(const std::vector<std::string>& bounds, const ast::MethodCallNode& call) const;
+        // The methods the call can mean on a value of type `bound`.
+        std::vector<DeclaredMember> methodsOfBound(const std::string& bound, const ast::MethodCallNode& call) const;
 
         // The names of the type parameters a class or interface declares.
         std::vector<std::string> typeParametersOf(const std::string& typeName) const;

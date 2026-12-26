@@ -138,30 +138,6 @@ namespace vm::compiler::types
         return {nullptr, nullptr};
     }
 
-    std::string TypeInferenceEngine::receiverByBound(const std::string& receiverType, const std::string& methodName,
-                                                     size_t argCount) const
-    {
-        using Declared = DeclaredMethods::Result;
-        const auto bounds = typeParameterBounds
-            ? typeParameterBounds(::types::TypeConversionUtils::stripNullable(receiverType)) : std::nullopt;
-        if (!bounds || DeclaredMethods::byClass(*environment, "Object", methodName, argCount) == Declared::Yes)
-        {
-            return receiverType;
-        }
-        for (const auto& bound : *bounds)
-        {
-            const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(bound);
-            const Declared declared = environment->findClass(base)
-                ? DeclaredMethods::byClass(*environment, base, methodName, argCount)
-                : DeclaredMethods::byInterface(*environment, base, methodName, argCount);
-            if (declared == Declared::Yes)
-            {
-                return bound;
-            }
-        }
-        return receiverType;
-    }
-
     std::optional<std::string> TypeInferenceEngine::interfaceCallName(
         const std::string& receiverType, const std::string& methodName, size_t argCount) const
     {
