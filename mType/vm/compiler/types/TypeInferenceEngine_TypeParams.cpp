@@ -122,6 +122,19 @@ namespace vm::compiler::types
         {
             signature.parameterTypes.push_back(seen(type));
         }
+        for (const auto& bounds : method->typeParameterBounds)
+        {
+            auto& seenBounds = signature.genericTypeParameterBounds.emplace_back();
+            for (const std::string& bound : bounds)
+            {
+                // One that names a type parameter the receiver leaves open says nothing.
+                const std::string type = seen(bound);
+                if (!type.empty())
+                {
+                    seenBounds.push_back(type);
+                }
+            }
+        }
         return signature;
     }
 

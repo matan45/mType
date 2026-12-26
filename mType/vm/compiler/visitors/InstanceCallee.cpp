@@ -146,6 +146,7 @@ namespace vm::compiler::visitors
         {
             byName = CallTypeArguments::infer(ctx, call, *signature);
         }
+        CallTypeArguments::requireBounds(ctx, call, *signature, byName);
         if (!isInferred || byName.size() < typeParameters.size())
         {
             return given; // the written ones, or none when a lambda leaves one open

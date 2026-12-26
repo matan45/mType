@@ -68,7 +68,8 @@ namespace vm::compiler::visitors
         void bindTypeArguments();
         void requireTypeArgumentCount(size_t declared) const;
         // MYT-752: the written type arguments, or the inferred ones as for a
-        // function. None when one of them is left to a lambda.
+        // function, within their bounds (MYT-43). None when one of them is
+        // left to a lambda.
         std::vector<std::string> givenTypeArguments();
         // Of a class's method.
         std::vector<std::string> declaredParameterTypes() const;

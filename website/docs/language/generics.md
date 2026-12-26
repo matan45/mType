@@ -139,7 +139,17 @@ SortedList<Pear>? list = null;
 
 An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored. A bound that names no known type is a compile error.
 
-The type arguments of a *call* to a bounded generic function or method (`max<Pear>(a, b)`) are not checked yet.
+The type arguments of a call are checked as well, written or [inferred](#type-inference):
+
+```mtype
+function <T extends Comparable<T>> larger(T a, T b): T { return a.compareTo(b) > 0 ? a : b; }
+
+larger<Pear>(one, two);
+larger(one, two);
+// compile error: Type argument 'Pear' of function 'larger' does not satisfy 'T extends Comparable<T>'
+```
+
+When an argument inherits its `Comparable`, T is the class that declares it: for `class Person implements Comparable<Person>` and `class Employee extends Person`, `larger(employee, employee)` is a `larger<Person>`. `larger<Employee>` is an error.
 
 ## Nullable Type Arguments
 

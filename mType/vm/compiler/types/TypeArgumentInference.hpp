@@ -48,6 +48,10 @@ namespace vm::compiler::types
         const environment::Environment& environment;
         const TypeValidator& validator;
 
+        // `<T extends Comparable<T>>` and an Employee, whose parent Person is the
+        // Comparable<Person>: T is Person, which an Employee is too.
+        void widenToOwnBounds(const bytecode::BytecodeProgram::FunctionMetadata& function, const Bindings& exact,
+                              Bindings& bindings) const;
         // There is no `int?`: a type parameter that the function uses as `T?`
         // stands for the box class.
         void boxNullable(const bytecode::BytecodeProgram::FunctionMetadata& function, Bindings& bindings) const;

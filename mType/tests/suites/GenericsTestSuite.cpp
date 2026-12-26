@@ -425,7 +425,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED);
         addTestFromFile("Constraint Global Function Violation",
                     errorPath + "constraintGlobalFunctionViolation.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Product' of function 'max' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Constraint Wrong Interface",
                     errorPath + "constraintWrongInterface.mt",
                     TestType::ERROR_EXPECTED,
@@ -661,9 +662,10 @@ namespace tests::testSuite
         // Probe 5: value class implementing Comparable<Self>, natural ordering (MYT-576)
         addOutputVerificationTest("MYT-565 Probe 5 Value Class Implements Generic Interface",
                     passPath + "probeValueClassGenericInterface.mt");
-        // tripwire: flips to a compile error when MYT-43 enforces bounds
-        addOutputVerificationTest("MYT-565 Probe 5b Bound Not Enforced",
-                    passPath + "probeBoundNotEnforced.mt");
+        // the tripwire that MYT-43 flipped: it was "Bound Not Enforced"
+        addTestFromFile("MYT-565 Probe 5b Bound Enforced", errorPath + "probeBoundEnforced.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Plain' of function 'firstOf' does not satisfy 'T extends Comparable<T>'");
         // tripwires flipped: line 2 by MYT-576 (Int implements Comparable<Int>), line 5 when
         // isClassOf Comparable<T> learned to read T
         addOutputVerificationTest("MYT-565 Probe 5c Natural Order In Generic Class",
@@ -1803,7 +1805,7 @@ namespace tests::testSuite
 
     void GenericsTestSuite::registerCallTypeArgumentTests()
     {
-        for (const std::string fixture : {"myt752InterfaceInference",
+        for (const std::string fixture : {"myt752InterfaceInference", "myt43CallBounds",
                                           "myt752MethodOverloads", "myt752LiteralArguments", "myt752AwaitTarget",
                                           "myt755BoundIsBool", "myt752ThisInGenericClass"})
         {
@@ -1814,7 +1816,21 @@ namespace tests::testSuite
                  {"myt752InterfaceResult", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt752ThisOtherArgument", "Type mismatch: cannot assign Node<T> to Node<Int> (T is a type parameter of 'Node' and may be any type)"},
                  {"myt752InterfaceOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt43CallBoundWritten", "Type argument 'String' of function 'count' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundInferred", "Type argument 'String' of function 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundPrimitive", "Type argument 'Int' of function 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundInScope", "Type argument 'U' of function 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundSelfBound", "Type argument 'Dog' of function 'larger' does not satisfy 'T extends Comparable<T>'"},
+                 {"myt43CallBoundInherited", "Type argument 'Employee' of function 'larger' does not satisfy 'T extends Comparable<T>'"},
+                 {"myt43CallBoundSameName", "Type argument 'String' of method 'add' does not satisfy 'T extends Animal'"},
                  {"myt752MethodOpenSameName", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt43CallBoundMethod", "Type argument 'String' of method 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundMethodWritten", "Type argument 'String' of method 'count' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundInterface", "Type argument 'String' of method 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundInterfaceWritten", "Type argument 'String' of method 'count' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundStatic", "Type argument 'String' of function 'Keeper::keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundClassParameter", "Type argument 'String' of method 'add' does not satisfy 'D extends Animal'"},
+                 {"myt43CallBoundSuper", "Type argument 'String' of method 'keep' does not satisfy 'T extends Animal'"},
                  {"myt752AwaitTargetMismatch", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})

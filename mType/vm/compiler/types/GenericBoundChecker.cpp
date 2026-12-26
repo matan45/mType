@@ -1,8 +1,10 @@
 #include "GenericBoundChecker.hpp"
+#include <algorithm>
 #include <cstddef>
 #include "../../../ast/GenericTypeParameter.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
@@ -88,15 +90,60 @@ namespace vm::compiler::types
         }
         for (size_t i = 0; i < arguments.size(); ++i)
         {
-            for (const auto& bound : (*parameters)[i].constraints)
+            if (auto violation = checkBounds((*parameters)[i], arguments[i], "'" + type + "'", *bindings, scope))
             {
-                std::unordered_set<std::string> visited;
-                if (!satisfies(arguments[i], substitution.resolveGenericType(bound, *bindings), scope, visited))
-                {
-                    return TypeArgumentViolation{"Type argument '" + arguments[i] + "' of '" + type +
-                                                 "' does not satisfy '" + (*parameters)[i].name + " extends " + bound +
-                                                 "'"};
-                }
+                return violation;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<TypeArgumentViolation> GenericBoundChecker::checkBounds(
+        const ast::GenericTypeParameter& parameter, const std::string& argument, const std::string& owner,
+        const Bindings& bindings, const Scope& scope) const
+    {
+        for (const auto& bound : parameter.constraints)
+        {
+            std::unordered_set<std::string> visited;
+            if (!satisfies(argument, substitution.resolveGenericType(bound, bindings), scope, visited))
+            {
+                return TypeArgumentViolation{"Type argument '" + argument + "' of " + owner + " does not satisfy '" +
+                                             parameter.name + " extends " + bound + "'"};
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<TypeArgumentViolation> GenericBoundChecker::checkCall(
+        const std::string& callee, const std::vector<ast::GenericTypeParameter>& parameters, Bindings bindings,
+        const Scope& scope) const
+    {
+        const auto catalog = environment.getTypeCatalog();
+        for (auto& [name, type] : bindings)
+        {
+            // `max(3, 4)` is a max<Int> to a bound.
+            const std::string box = catalog ? catalog->getBoxClassName(type) : "";
+            type = box.empty() ? type : box;
+        }
+        // Of `<A extends Box<R>, R>` with an unknown R, the bound says nothing.
+        const auto namesUnknown = [&](const std::string& bound) {
+            const auto names = TypeConversionUtils::typeIdentifiers(bound);
+            return std::any_of(parameters.begin(), parameters.end(), [&](const auto& parameter) {
+                return !bindings.contains(parameter.name) &&
+                       std::find(names.begin(), names.end(), parameter.name) != names.end();
+            });
+        };
+        for (ast::GenericTypeParameter parameter : parameters)
+        {
+            const auto argument = bindings.find(parameter.name);
+            if (argument == bindings.end())
+            {
+                continue;
+            }
+            std::erase_if(parameter.constraints, namesUnknown);
+            if (auto violation = checkBounds(parameter, argument->second, callee, bindings, scope))
+            {
+                return violation;
             }
         }
         return std::nullopt;

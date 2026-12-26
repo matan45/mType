@@ -32,5 +32,10 @@ namespace vm::compiler::visitors
         // of the caller. Throws a TypeException when one is not known, or when the
         // arguments and the use disagree.
         static Bindings infer(const CompilerContext& ctx, const Call& call, const FunctionMetadata& callee);
+
+        // MYT-43: throws a TypeException when a type argument, written or
+        // inferred, does not satisfy a bound of its type parameter.
+        static void requireBounds(const CompilerContext& ctx, const Call& call, const FunctionMetadata& callee,
+                                  const Bindings& bindings);
     };
 }

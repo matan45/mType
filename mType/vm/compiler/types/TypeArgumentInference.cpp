@@ -58,8 +58,35 @@ namespace vm::compiler::types
             }
             bound->second = common;
         }
+        widenToOwnBounds(function, exact, bindings);
         boxNullable(function, bindings);
         return bindings;
+    }
+
+    void TypeArgumentInference::widenToOwnBounds(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                 const Bindings& exact, Bindings& bindings) const
+    {
+        const auto& bounds = function.genericTypeParameterBounds;
+        for (size_t i = 0; i < function.genericTypeParameters.size() && i < bounds.size(); ++i)
+        {
+            const std::string& name = function.genericTypeParameters[i];
+            const auto inferred = bindings.find(name);
+            if (inferred == bindings.end() || exact.contains(name))
+            {
+                continue;
+            }
+            for (const std::string& bound : bounds[i])
+            {
+                const std::string seen = projectedTo(bound, inferred->second);
+                for (const auto& binding : GenericPatternAnalyzer().matchPattern(bound, seen, {name}))
+                {
+                    if (fits(binding.concreteType, inferred->second))
+                    {
+                        inferred->second = binding.concreteType;
+                    }
+                }
+            }
+        }
     }
 
     void TypeArgumentInference::boxNullable(const bytecode::BytecodeProgram::FunctionMetadata& function,

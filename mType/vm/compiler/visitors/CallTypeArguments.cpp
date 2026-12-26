@@ -1,6 +1,9 @@
 #include "CallTypeArguments.hpp"
 #include <algorithm>
 #include <cstddef>
+#include "GenericScopeHelper.hpp"
+#include "../registration/TypeParameterFacts.hpp"
+#include "../types/GenericBoundChecker.hpp"
 #include "../types/TypeParameterRename.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -73,5 +76,23 @@ namespace vm::compiler::visitors
                                         call.location);
         }
         return bindings;
+    }
+
+    void CallTypeArguments::requireBounds(const CompilerContext& ctx, const Call& call,
+                                          const FunctionMetadata& callee, const Bindings& bindings)
+    {
+        const auto& bounds = callee.genericTypeParameterBounds;
+        if (std::all_of(bounds.begin(), bounds.end(), [](const auto& ofOne) { return ofOne.empty(); }))
+        {
+            return;
+        }
+        const auto violation = types::GenericBoundChecker(*ctx.env).checkCall(
+            call.kind + " '" + call.name + "'",
+            registration::recordedTypeParameters(callee.genericTypeParameters, bounds), bindings,
+            typeParametersInScope(ctx));
+        if (violation)
+        {
+            throw errors::TypeException(types::TypeParameterRename::undo(violation->message), call.location);
+        }
     }
 }
