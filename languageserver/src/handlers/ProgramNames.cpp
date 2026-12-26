@@ -67,6 +67,10 @@ void ProgramNames::loadAllWith(const std::string& name) {
     candidates_.addFilesWith(name);
 }
 
+void ProgramNames::loadAmong(const analysis::ImportGraph::Files& files, const std::string& name) {
+    candidates_.addFilesWith(name, {files.begin(), files.end()});
+}
+
 std::vector<const Document*> ProgramNames::documents() const {
     std::vector<const Document*> all;
     for (const auto& uri : candidates_.uris()) all.push_back(documents_.getDocument(uri));

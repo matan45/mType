@@ -17,6 +17,9 @@ namespace mtype::lsp {
 // the runtime know: below a folder `lib`, or in the package mTypeLib.
 bool isOfStandardLibrary(const std::string& file);
 
+// `token` in `a.token`, `a?.token` and `A::token`.
+bool isBehindReceiver(const Document& doc, std::size_t token);
+
 // MYT-756 — every place that a rename has to edit: in the files of all
 // programs with the declaration, open or closed. Each place with the name is
 // decided by what it means there. One that can't be decided fails the rename:
@@ -33,6 +36,12 @@ public:
 
     // The methods that @Getter and @Setter generate for the target, a field.
     std::vector<RenameTarget> accessors() const;
+
+    // Known once the places are collected: of a member the types that declare
+    // it, and the files where the target can be used.
+    const RenameTarget& target() const { return target_; }
+    const std::unordered_set<const ProgramType*>& family() const { return family_; }
+    const std::unordered_set<std::string>& connected() const { return connected_; }
 
 private:
     enum class Answer { Yes, No, Unknown };

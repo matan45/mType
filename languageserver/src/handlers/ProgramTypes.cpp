@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <tuple>
 #include <utility>
 
 namespace mtype::lsp {
@@ -32,6 +33,14 @@ bool ProgramType::isStatic(const std::string& method) const {
 bool ProgramType::hasAnnotation(const std::string& name) const {
     const auto& annotations = facts.decl.annotations;
     return std::find(annotations.begin(), annotations.end(), name) != annotations.end();
+}
+
+std::vector<const ProgramType*> inOrder(const std::unordered_set<const ProgramType*>& types) {
+    std::vector<const ProgramType*> all(types.begin(), types.end());
+    std::sort(all.begin(), all.end(), [](const ProgramType* a, const ProgramType* b) {
+        return std::tie(a->name(), a->file) < std::tie(b->name(), b->file);
+    });
+    return all;
 }
 
 ProgramTypes::ProgramTypes(const analysis::ReferenceCandidates& candidates, const analysis::WorkspaceTypeGraph* graph,
@@ -149,26 +158,36 @@ ProgramTypes::Types ProgramTypes::sharing(const ProgramType& type, const std::st
     return all;
 }
 
-const ProgramType* ProgramTypes::twinOf(const ProgramType& type) {
-    const auto& files = imports_.programsWith(type.file);
+ProgramTypes::Types ProgramTypes::above(const ProgramType& type) {
+    Types all{&type};
+    std::unordered_set<const ProgramType*> seen{&type};
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const Types supers = supertypes(*all[i]);
+        std::copy_if(supers.begin(), supers.end(), std::back_inserter(all),
+                     [&seen](const ProgramType* super) { return seen.insert(super).second; });
+    }
+    return all;
+}
+
+ProgramTypes::Types ProgramTypes::named(const std::string& name, const analysis::ImportGraph::Files& files) {
     load(files);
-    const Types& named = byName_[type.name()];
-    const auto twin = std::find_if(named.begin(), named.end(), [&](const ProgramType* other) {
-        return other != &type && files.count(other->file) > 0;
-    });
-    return twin != named.end() ? *twin : nullptr;
+    Types found;
+    const Types& all = byName_[name];
+    std::copy_if(all.begin(), all.end(), std::back_inserter(found),
+                 [&files](const ProgramType* type) { return files.count(type->file) > 0; });
+    return found;
+}
+
+const ProgramType* ProgramTypes::twinOf(const ProgramType& type) {
+    const Types all = named(type.name(), imports_.programsWith(type.file));
+    const auto twin = std::find_if(all.begin(), all.end(), [&type](const ProgramType* other) { return other != &type; });
+    return twin != all.end() ? *twin : nullptr;
 }
 
 bool ProgramTypes::knowsAllAbove(const ProgramType& type) {
-    Types ahead{&type};
-    std::unordered_set<const ProgramType*> seen{&type};
-    for (std::size_t i = 0; i < ahead.size(); ++i) {
-        const ProgramType* current = ahead[i];
+    for (const auto* current : above(type)) {
         for (const auto& edge : current->facts.decl.supertypes) {
-            const Types meant = find(edge.name, current->file);
-            if (meant.empty() && !analysis::isNativeType(edge.name)) return false;
-            std::copy_if(meant.begin(), meant.end(), std::back_inserter(ahead),
-                         [&seen](const ProgramType* super) { return seen.insert(super).second; });
+            if (find(edge.name, current->file).empty() && !analysis::isNativeType(edge.name)) return false;
         }
     }
     return true;

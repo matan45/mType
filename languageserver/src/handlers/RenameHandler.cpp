@@ -8,6 +8,7 @@
 
 #include "NameAtCursor.hpp"
 #include "ProgramNames.hpp"
+#include "RenameConflicts.hpp"
 #include "RenameScope.hpp"
 #include "../../../mType/optimizer/passes/shared/AccessorNaming.hpp"
 #include "../analysis/DeclarationAtCursor.hpp"
@@ -164,15 +165,15 @@ RenameHandler::RenameResult RenameHandler::rename(
 
     WorkspaceEdit edit;
     RenameScope scope(names, *target, cancellation);
-    if (!collectEdits(scope, newName, edit, res.error)) return res;
+    if (!collectEdits(names, scope, newName, cancellation, edit, res.error)) return res;
     // A field takes the methods along that are generated from it.
     for (const auto& accessor : scope.accessors()) {
-        const bool isGetter = accessor.name == optimizer::passes::shared::getterName(target->name);
+        namespace shared = optimizer::passes::shared;
+        const bool isGetter = accessor.name == shared::getterName(target->name);
+        const std::string newAccessor = isGetter ? shared::getterName(newName) : shared::setterName(newName);
+        if (newAccessor == accessor.name) continue;  // of `age` and `Age`
         RenameScope calls(names, accessor, cancellation);
-        if (!collectEdits(calls, isGetter ? optimizer::passes::shared::getterName(newName)
-                                          : optimizer::passes::shared::setterName(newName), edit, res.error)) {
-            return res;
-        }
+        if (!collectEdits(names, calls, newAccessor, cancellation, edit, res.error)) return res;
     }
     for (auto& [file, edits] : edit.changes) sortFromTheEnd(edits);
     res.edit = std::move(edit);
@@ -180,10 +181,13 @@ RenameHandler::RenameResult RenameHandler::rename(
     return res;
 }
 
-bool RenameHandler::collectEdits(RenameScope& scope, const std::string& newName, WorkspaceEdit& edit,
+bool RenameHandler::collectEdits(ProgramNames& names, RenameScope& scope, const std::string& newName,
+                                 const CancellationToken& cancellation, WorkspaceEdit& edit,
                                  std::string& error) const {
     RenameScope::Tokens tokens;
     if (!scope.collect(tokens, error)) return false;
+    error = RenameConflicts(names, scope, newName, cancellation).find(tokens);
+    if (!error.empty()) return false;
     for (const auto& [uri, found] : tokens) {
         addEdits(*documentManager_->getDocument(uri), found, newName, edit.changes[uri]);
     }

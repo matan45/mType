@@ -26,6 +26,9 @@ struct ProgramType {
     bool hasAnnotation(const std::string& name) const;
 };
 
+// By name and file, for the same answer each time.
+std::vector<const ProgramType*> inOrder(const std::unordered_set<const ProgramType*>& types);
+
 // MYT-756 — the types of the programs around a file. Two programs may each
 // have a type of the same name; the type graph of the workspace keeps apart
 // only those whose imports name them. Here a name means what it means in the
@@ -43,11 +46,17 @@ public:
     // one of a program with that file. Several only when such programs differ.
     Types find(const std::string& name, const std::string& file);
 
+    // The types of that name that one of `files` declares.
+    Types named(const std::string& name, const analysis::ImportGraph::Files& files);
+
     // The nearest types that declare the member, from `type` upwards.
     Types declaring(const ProgramType& type, const std::string& member, analysis::TypeMemberKind kind);
 
     // `type` and all that extend or implement it, at any distance.
     Types below(const ProgramType& type);
+
+    // `type` and all that it extends or implements, at any distance.
+    Types above(const ProgramType& type);
 
     // Those whose method is the same one as that of `type`, because one
     // overrides or implements the other: also in a common subtype that never

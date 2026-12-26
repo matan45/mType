@@ -25,6 +25,7 @@ class RenameScope;
 //   2. MYT-756 — each of them is decided by what it means (NameMeaning), in
 //      all programs with the declaration (RenameScope). One that can't be
 //      decided fails the rename, with its place: a rename is right or refused.
+//      So does a new name that is taken there (RenameConflicts).
 //   3. prepareRename rejects keywords, names of the standard library,
 //      tokens whose source span is a non-IDENTIFIER type, and
 //      names without a declaration. It looks no further than it has to; the
@@ -63,7 +64,8 @@ private:
     std::optional<std::size_t> tokenAt(const std::string& uri, const Position& position, std::string& error) const;
     std::optional<RenameTarget> targetAt(ProgramNames& names, const Document& doc, std::size_t token,
                                          std::string& error) const;
-    bool collectEdits(RenameScope& scope, const std::string& newName, WorkspaceEdit& edit, std::string& error) const;
+    bool collectEdits(ProgramNames& names, RenameScope& scope, const std::string& newName,
+                      const CancellationToken& cancellation, WorkspaceEdit& edit, std::string& error) const;
 
     DocumentManager* documentManager_;
     std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex_;

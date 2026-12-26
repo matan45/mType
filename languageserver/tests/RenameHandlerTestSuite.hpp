@@ -13,4 +13,7 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness);
 // MYT-756 — each place is renamed by what it means in all programs with it,
 // or the rename is refused (RenameHandlerTestSuite_Programs.cpp).
 void registerProgramRenameHandlerTests(LspTestHarness& harness);
+// MYT-756 — a rename to a name that is taken is refused, with its place
+// (RenameHandlerTestSuite_Conflicts.cpp).
+void registerConflictRenameHandlerTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

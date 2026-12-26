@@ -2,16 +2,13 @@
 
 #include "NameAtCursor.hpp"
 #include "../DocumentManager.hpp"
-#include "../analysis/ImplicitObjectClass.hpp"
 #include "../analysis/NativeNames.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../utils/LSPUtils.hpp"
 #include "../utils/UriUtils.hpp"
-#include "../../../mType/environment/EnvironmentBuilder.hpp"
 #include "../../../mType/optimizer/passes/shared/AccessorNaming.hpp"
 
 #include <algorithm>
-#include <tuple>
 #include <utility>
 
 namespace mtype::lsp {
@@ -24,36 +21,11 @@ using TT = token::TokenType;
 
 namespace {
 
-// What the engine calls by name on an object of a @Script class.
-const std::unordered_set<std::string> kScriptHooks = {
-    "onStart", "onUpdate", "onDestroy", "onLateUpdate", "onFixedUpdate", "onEnable", "onDisable"
-};
-
-bool isObjectMethod(const std::string& name) {
-    static const auto environment = environment::EnvironmentBuilder::createDefault();
-    const analysis::TypeHierarchy hierarchy(*environment);
-    return !hierarchy.methodsNamed(analysis::kObjectClassName, name, analysis::MemberScope::Instance).empty();
-}
-
 TT typeAt(const Document& doc, std::size_t token) {
     return token < doc.tokens.size() ? doc.tokens[token].type : TT::END;
 }
 
-bool isBehindReceiver(const Document& doc, std::size_t token) {
-    const TT before = token > 0 ? doc.tokens[token - 1].type : TT::END;
-    return before == TT::DOT || before == TT::QUESTION_DOT || before == TT::SCOPE;
-}
-
 bool isCall(const Document& doc, std::size_t token) { return typeAt(doc, token + 1) == TT::LPAREN; }
-
-// For the same answer each time.
-std::vector<const ProgramType*> sorted(const std::unordered_set<const ProgramType*>& types) {
-    std::vector<const ProgramType*> all(types.begin(), types.end());
-    std::sort(all.begin(), all.end(), [](const ProgramType* a, const ProgramType* b) {
-        return std::tie(a->name(), a->file) < std::tie(b->name(), b->file);
-    });
-    return all;
-}
 
 bool hasName(const Document& doc, const std::string& name) {
     return std::any_of(doc.tokens.begin(), doc.tokens.end(),
@@ -61,6 +33,11 @@ bool hasName(const Document& doc, const std::string& name) {
 }
 
 } // namespace
+
+bool isBehindReceiver(const Document& doc, std::size_t token) {
+    const TT before = token > 0 ? doc.tokens[token - 1].type : TT::END;
+    return before == TT::DOT || before == TT::QUESTION_DOT || before == TT::SCOPE;
+}
 
 bool isOfStandardLibrary(const std::string& file) {
     std::string normalized = file;
@@ -112,7 +89,7 @@ bool RenameScope::isRenameable(std::string& error) {
     }
     family_ = {owner_};
     if (target_.kind == Kind::Field) return true;
-    if (isObjectMethod(target_.name)) {
+    if (analysis::isObjectMethod(target_.name)) {
         error = refusal("every object has a method of that name");
         return false;
     }
@@ -122,7 +99,7 @@ bool RenameScope::isRenameable(std::string& error) {
 
 bool RenameScope::hasRenameableFamily(std::string& error) {
     for (const auto* type : names_.types().sharing(*owner_, target_.name)) family_.insert(type);
-    for (const auto* type : sorted(family_)) {
+    for (const auto* type : inOrder(family_)) {
         cancellation_.throwIfCancelled();
         const std::string reason = reasonAgainst(*type);
         if (reason.empty()) continue;
@@ -140,7 +117,7 @@ std::string RenameScope::reasonAgainst(const ProgramType& type) const {
     if (!target_.isAccessor && type.member(target_.name, TypeMemberKind::Method)->isSynthetic) {
         return method + " is generated from a field; rename the field";
     }
-    if (!kScriptHooks.count(target_.name)) return "";
+    if (!analysis::isScriptHook(target_.name)) return "";
     const auto below = names_.types().below(type);
     const bool isScript = std::any_of(below.begin(), below.end(),
                                       [](const ProgramType* sub) { return sub->hasAnnotation("Script"); });
@@ -154,7 +131,7 @@ bool RenameScope::isDeclaredOnce(std::string& error) {
         const auto types = names_.types().find(target_.name, target_.file);
         meant.insert(types.begin(), types.end());
     }
-    for (const auto* type : sorted(meant)) {
+    for (const auto* type : inOrder(meant)) {
         const auto* twin = names_.types().twinOf(*type);
         if (!twin) continue;
         error = refusal("'" + type->name() + "' is declared twice in a program, in " + type->file + " and " + twin->file);

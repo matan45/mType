@@ -32,6 +32,7 @@ public:
     // the workspace. The latter waits until the workspace is read.
     void loadImportsWith(const std::string& name, const Document& doc);
     void loadAllWith(const std::string& name);
+    void loadAmong(const analysis::ImportGraph::Files& files, const std::string& name);
 
     // The open documents and the loaded ones.
     std::vector<const Document*> documents() const;

@@ -526,6 +526,7 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
 
     registerMyt756RenameHandlerTests(harness);
     registerProgramRenameHandlerTests(harness);
+    registerConflictRenameHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

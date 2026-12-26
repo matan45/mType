@@ -48,7 +48,7 @@ inline std::vector<std::string> found(NavigationFixture& f, const std::string& u
         }
         return places;
     }
-    const auto result = RenameHandler(&f.docMgr, f.index).rename(uri, at, "renamed");
+    const auto result = RenameHandler(&f.docMgr, f.index).rename(uri, at, newNameAt(f, uri, at));
     require(result.ok, "the rename from " + spelled(uri, at) + " failed: " + result.error);
     for (const auto& [file, edits] : result.edit.changes) {
         for (const auto& edit : edits) places.push_back(spelled(file, edit.range.start));

@@ -21,10 +21,9 @@ std::string edited(const std::string& uri, const Range& range) {
 }
 
 // "file:line:column" of each edit.
-std::vector<std::string> renamed(NavigationFixture& f, const std::string& uri, const Position& at,
-                                 const std::string& newName = "renamed") {
+std::vector<std::string> renamed(NavigationFixture& f, const std::string& uri, const Position& at) {
     RenameHandler handler(&f.docMgr, f.index);
-    const auto result = handler.rename(uri, at, newName);
+    const auto result = handler.rename(uri, at, newNameAt(f, uri, at));
     require(result.ok, "the rename failed: " + result.error);
     std::vector<std::string> edits;
     for (const auto& [file, fileEdits] : result.edit.changes) {

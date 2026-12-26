@@ -5,6 +5,7 @@
 #include "../analysis/DeclarationAtCursor.hpp"
 #include "../analysis/ReceiverTypeResolver.hpp"
 #include "../analysis/ScopeResolver.hpp"
+#include "../analysis/TokenScopes.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../imports/ImportStatements.hpp"
 #include "../utils/LSPUtils.hpp"
@@ -103,20 +104,11 @@ private:
                 if (typeAt(k) == TT::RIGHT_SHIFT) depth -= 2;
                 if (depth <= 0) break;
                 const bool startsName = typeBefore(k) == TT::COMMA || k == i + 1;
-                if (depth == 1 && startsName && isName(k)) typeParameterScopes_.push_back({i, declarationEnd(k), k});
+                if (depth == 1 && startsName && isName(k)) {
+                    typeParameterScopes_.push_back({i, analysis::declarationEnd(doc_.tokens, k), k});
+                }
             }
         }
-    }
-
-    // Where the declaration around `index`, in its head, ends: its `}`, or its `;` without a body.
-    std::size_t declarationEnd(std::size_t index) const {
-        int braces = 0;
-        for (std::size_t i = index; i < doc_.tokens.size(); ++i) {
-            if (typeAt(i) == TT::LBRACE) ++braces;
-            if (typeAt(i) == TT::RBRACE && --braces <= 0) return i;
-            if (typeAt(i) == TT::SEMICOLON && braces == 0) return i;
-        }
-        return doc_.tokens.size();
     }
 
     // ---- variables and fields ----
