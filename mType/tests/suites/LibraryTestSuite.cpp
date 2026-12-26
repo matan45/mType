@@ -192,6 +192,7 @@ namespace tests::testSuite
         setupPackageTests();
         setupPackageVersionTests();
         setupProjectRunTests();
+        setupSameCodeTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

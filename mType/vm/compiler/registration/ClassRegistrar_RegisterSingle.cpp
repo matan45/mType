@@ -15,6 +15,7 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
+#include "../../../environment/registry/StaticFieldDefault.hpp"
 #include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../bytecode/DeclarationShape.hpp"
@@ -370,25 +371,11 @@ namespace vm::compiler::registration
             auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get());
             if (!fieldNode) continue;
 
-            value::Value defaultValue;
-            if (fieldNode->getIsStatic())
-            {
-                value::ValueType fieldType = fieldNode->getType();
-                switch (fieldType)
-                {
-                case value::ValueType::INT:    defaultValue = 0; break;
-                case value::ValueType::FLOAT:  defaultValue = 0.0; break;
-                case value::ValueType::STRING: defaultValue = std::string(""); break;
-                case value::ValueType::BOOL:   defaultValue = false; break;
-                default:                       defaultValue = nullptr; break;
-                }
-            }
-            else
-            {
-                // Instance fields use monostate sentinel; ObjectInstanceHelper
-                // applies the proper type default at allocation time.
-                defaultValue = std::monostate{};
-            }
+            // Instance fields use monostate sentinel; ObjectInstanceHelper
+            // applies the proper type default at allocation time.
+            const value::Value defaultValue = fieldNode->getIsStatic()
+                ? runtimeTypes::klass::staticFieldDefault(fieldNode->getType())
+                : value::Value(std::monostate{});
 
             auto fieldDef = std::make_shared<runtimeTypes::klass::FieldDefinition>(
                 fieldNode->getName(),

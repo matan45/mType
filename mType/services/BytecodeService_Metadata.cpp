@@ -13,6 +13,7 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../environment/registry/FieldDefinition.hpp"
+#include "../environment/registry/StaticFieldDefault.hpp"
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
@@ -229,34 +230,8 @@ namespace services
                                         ? ast::AccessModifier::PROTECTED
                                         : ast::AccessModifier::PUBLIC);
 
-            // Static fields get a type-appropriate default; instance fields
-            // are zeroed here and initialized in the constructor.
-            value::Value defaultValue;
-            if (isStatic)
-            {
-                switch (fieldType)
-                {
-                case value::ValueType::INT:
-                    defaultValue = 0;
-                    break;
-                case value::ValueType::FLOAT:
-                    defaultValue = 0.0;
-                    break;
-                case value::ValueType::STRING:
-                    defaultValue = std::string("");
-                    break;
-                case value::ValueType::BOOL:
-                    defaultValue = false;
-                    break;
-                default:
-                    defaultValue = std::monostate{};
-                    break;
-                }
-            }
-            else
-            {
-                defaultValue = std::monostate{};
-            }
+            // An instance field gets its default when an object is created.
+            const value::Value defaultValue = isStatic ? staticFieldDefault(fieldType) : value::Value(std::monostate{});
 
             auto fieldDef = std::make_shared<FieldDefinition>(
                 fieldMeta.name,
