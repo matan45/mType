@@ -31,7 +31,7 @@ mtpm --help | --version
 
 All commands accept an optional trailing `.mtproj` path; otherwise the nearest `.mtproj` in the current directory is used.
 
-Version specs accept exact versions (`1.2.3`, `=1.2.3`), short ones (`1.2`, `1.x`), caret (`^1.2.0` ≡ `>=1.2.0 <2.0.0`), tilde (`~1.2.0` ≡ `>=1.2.0 <1.3.0`), comparisons that must all hold (`>=1.0.0 <2.0.0`, also with a comma), alternatives (`^1.0.0 || ^2.0.0`), and `*` or `latest` for any version. `mType` reads them with the same code. Pre-release suffixes (`1.0.0-alpha`) are not supported.
+Version specs accept exact versions (`1.2.3`, `=1.2.3`), short ones (`1.2`, `1.x`), caret (`^1.2.0` ≡ `>=1.2.0 <2.0.0`), tilde (`~1.2.0` ≡ `>=1.2.0 <1.3.0`), comparisons that must all hold (`>=1.0.0 <2.0.0`, also with a comma), alternatives (`^1.0.0 || ^2.0.0`), and `*` or `latest` for any version. `mType` reads them with the same code. A version with a suffix (`1.0.0-alpha`) can be published, and is installed for exactly that text; `*` and `latest` take one when there is no version without a suffix.
 
 `mtpm add` of a package that the project lists already changes its entry. A command that fails leaves the `.mtproj` as it was.
 

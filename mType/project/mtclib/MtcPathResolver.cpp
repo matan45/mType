@@ -1,6 +1,7 @@
 #include "MtcPathResolver.hpp"
 #include "DependencyResolver.hpp"
 #include "../ProjectNames.hpp"
+#include "SemVer.hpp"
 #include <filesystem>
 #include <cstdlib>
 #include <sstream>
@@ -183,8 +184,11 @@ namespace project::mtclib
 
     std::vector<std::filesystem::path> MtcPathResolver::highestFirst(Versions versions)
     {
-        // By number, so that 1.10.0 comes before 1.9.0.
-        std::stable_sort(versions.begin(), versions.end(), [](const auto& a, const auto& b) {
+        // By number, so that 1.10.0 comes before 1.9.0. As for mtpm, a version
+        // with a suffix is the choice only when there is no other.
+        const auto hasSuffix = [](const std::string& version) { return version.find('-') != std::string::npos; };
+        std::stable_sort(versions.begin(), versions.end(), [&hasSuffix](const auto& a, const auto& b) {
+            if (hasSuffix(a.first) != hasSuffix(b.first)) return hasSuffix(b.first);
             return compareDottedVersions(a.first, b.first) > 0;
         });
         std::vector<std::filesystem::path> files;
@@ -229,10 +233,10 @@ namespace project::mtclib
             if (va > vb) return  1;
         }
 
-        // Numeric prefix equal — fall back to lex on the tail. Note: this
-        // does NOT implement SemVer pre-release precedence (1.0.0-alpha <
-        // 1.0.0). For registry resolution that's acceptable; users wanting
-        // strict pre-release ordering should pin via lockfile.
+        // Numeric prefix equal: a tail such as -rc.1 has numbers too.
+        if (!tailA.empty() && !tailB.empty() && tailA[0] == '-' && tailB[0] == '-') {
+            return packagemanager::SemVer::comparePrereleases(tailA.substr(1), tailB.substr(1));
+        }
         if (tailA < tailB) return -1;
         if (tailA > tailB) return  1;
         return 0;

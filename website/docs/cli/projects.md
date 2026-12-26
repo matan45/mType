@@ -120,9 +120,10 @@ The `Version` of a `<Package>` has one of these forms, for `mType` and for `mtpm
 | `>=1.2.3`, `>1.2.3`, `<=1.2.3`, `<1.2.3` | as compared |
 | `>=1.2.3 <2.0.0` | both; a comma may stand between them |
 | `^1.2.3 \|\| ^2.0.0` | either |
+| `1.2.3-beta` | this one |
 | `*`, `latest` | any |
 
-The numbers after `^`, `~` and a comparison may be short too: `^1` is `^1.0.0`. Write `<` as `&lt;` in the project file. A compiled library may have a version of another form, such as `1.0.0-beta`; only the same text asks for it. A text with one of the signs `^ ~ < > = * |` that has none of the forms is an error at its place in the project file.
+The numbers after `^`, `~` and a comparison may be short too: `^1` is `^1.0.0`. Write `<` as `&lt;` in the project file. A version with a suffix, such as `1.2.3-beta`, comes before `1.2.3` and is in no range of numbers: its own text asks for it, and `*` and `latest` take it when there is no version without a suffix. A compiled library may also have a version of another form, such as `2024a`; its own text asks for it. An empty text, and one with a sign `^ ~ < > = * |` that has none of the forms, is an error at its place in the project file.
 
 ### Running with packages
 

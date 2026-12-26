@@ -4,6 +4,7 @@
 #include "MtModulesManager.hpp"
 #include "PackageInstaller.hpp"
 #include "PackageManifest.hpp"
+#include "Publish.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -256,6 +257,32 @@ namespace tests::testSuite
             }
         }
 
+        // From the registry of `mtpm publish`, as any other version.
+        void checkSuffixes()
+        {
+            LockedProject project("suffixes");
+            const fs::path source = project.folder / "source";
+            fs::create_directories(source);
+            for (const std::string version : {"1.0.0", "1.1.0-rc.2", "1.1.0-rc.10"})
+            {
+                std::ofstream(source / "mtpkg.json") << "{\"name\": \"a\", \"version\": \"" << version << "\"}";
+                packagemanager::PublishOptions options;
+                options.projectDir = source.string();
+                const auto result = packagemanager::publish((project.folder / "registry").string(), options, {});
+                if (!result.success) throw std::runtime_error("publish failed: " + result.errors.front());
+            }
+            project.publish("b", "0.1.0-beta");
+            project.install({{"a", ">=1.0.0", ""}});
+            project.requireVersions("a 1.0.0", "with a range");
+            project.install({{"a", "1.1.0-rc.2", ""}});
+            project.requireVersions("a 1.1.0-rc.2", "with that version");
+            project.add("b", "latest");
+            project.requireVersions("a 1.1.0-rc.2, b 0.1.0-beta", "after add b, which has no other version");
+            project.add("a", "latest");
+            project.requireVersions("a 1.0.0, b 0.1.0-beta", "after add a@latest");
+            project.requireRefused({{"a", "1.1.0-rc.3", ""}}, {"No version of package 'a' satisfies range: 1.1.0-rc.3"});
+        }
+
         void checkChangedFiles()
         {
             LockedProject project("files");
@@ -290,6 +317,7 @@ namespace tests::testSuite
         add("a conflict changes what leads to the package", checkConflictBelow);
         add("what cannot be resolved changes nothing", checkImpossible);
         add("ranges that are asked for together", checkSharedNeed);
+        add("versions with a suffix", checkSuffixes);
         add("a version with other files", checkChangedFiles);
     }
 }

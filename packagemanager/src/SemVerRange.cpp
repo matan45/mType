@@ -28,6 +28,12 @@ namespace packagemanager
             return std::stoi(digits);
         }
 
+        bool isTextOfVersion(const std::string& text)
+        {
+            return !text.empty() && text.front() != ' ' && text.back() != ' ' &&
+                   text.find_first_of("^~<>=*|") == std::string::npos;
+        }
+
         bool isWildcard(const std::string& part)
         {
             return part == "x" || part == "X" || part == "*";
@@ -131,13 +137,16 @@ namespace packagemanager
         }
         catch (const std::exception&)
         {
-            throw invalid(text);  // as a whole, not the part that is wrong
+            if (!isTextOfVersion(text)) throw invalid(text);  // as a whole, not the part that is wrong
+            range.alternatives.clear();
         }
         return range;
     }
 
     bool SemVerRange::satisfiedBy(const SemVer& version) const
     {
+        if (isText()) return version.toString() == text;
+        if (!version.prerelease.empty()) return isAny();
         return std::any_of(alternatives.begin(), alternatives.end(), [&version](const Span& span) {
             return version >= span.first && version < span.end;
         });
@@ -153,10 +162,14 @@ namespace packagemanager
 
     SemVer findBestMatch(const std::vector<SemVer>& versions, const SemVerRange& range)
     {
+        const auto isBetter = [](const SemVer& version, const SemVer& than) {
+            if (version.prerelease.empty() != than.prerelease.empty()) return version.prerelease.empty();
+            return version > than;
+        };
         const SemVer* best = nullptr;
         for (const auto& version : versions)
         {
-            if (range.satisfiedBy(version) && (!best || version > *best)) best = &version;
+            if (range.satisfiedBy(version) && (!best || isBetter(version, *best))) best = &version;
         }
         if (!best) throw std::runtime_error("No version satisfies range: " + range.toString());
         return *best;

@@ -63,8 +63,9 @@ namespace project::mtclib
         static std::vector<std::filesystem::path> highestFirst(Versions versions);
 
         // Numeric dotted-component compare for version directory names so
-        // "1.10.0" sorts above "1.9.0". Returns -1/0/+1 like strcmp.
-        // Falls back to lex compare on any trailing non-numeric tail.
+        // "1.10.0" sorts above "1.9.0". Returns below, equal to or above 0,
+        // like strcmp. Trailing suffixes compare as in SemVer, any other
+        // non-numeric tail by its text.
         static int compareDottedVersions(const std::string& a, const std::string& b);
     };
 }

@@ -74,17 +74,23 @@ namespace tests::testSuite
         void checkRanges()
         {
             const ToolProject app("versions_registry");
-            app.provideInRegistry({"1.0.0", "1.9.0", "1.10.0", "2.0.0", "0.1.0-beta"});
+            app.provideInRegistry({"1.0.0", "1.9.0", "1.10.0", "2.0.0", "3.0.0-rc.9", "3.0.0-rc.10", "0.1.0-beta"});
             const std::vector<std::pair<std::string, std::string>> ranges = {
                 {"1.9.0", "1.9.0"}, {"=1.9.0", "1.9.0"}, {"1", "1.10.0"}, {"1.9", "1.9.0"}, {"1.x", "1.10.0"},
                 {"^1.0.0", "1.10.0"}, {"^1", "1.10.0"}, {"~1.9", "1.9.0"}, {"&gt;=1.0.0 &lt;2.0.0", "1.10.0"},
                 {"&gt;=1.0.0, &lt;1.10.0", "1.9.0"}, {"&lt;=1.9.0", "1.9.0"}, {"&gt;1.10.0", "2.0.0"},
                 {"^0.9.0 || ^1.0.0", "1.10.0"}, {"*", "2.0.0"}, {"latest", "2.0.0"},
-                {"0.1.0-beta", "0.1.0-beta"},  // no number: only the same text
+                {"&gt;=2.0.0", "2.0.0"}, {"3.0.0-rc.9", "3.0.0-rc.9"},  // a suffix: only the same text
+                {"0.1.0-beta", "0.1.0-beta"},
             };
             for (const auto& [range, version] : ranges) app.requireVersion(range, version);
             requireText(app.files.mType("--build", "app/App.mtproj"), kBuilt, "mType --build");
             requireText(app.files.mType("", "app/build/src/Main.mtc"), "Tool 0.1.0-beta.", "mType Main.mtc");
+            for (const std::string version : {"1.0.0", "1.9.0", "1.10.0", "2.0.0"})
+            {
+                fs::remove_all(app.files.path(CommandLineProject::REGISTRY + "/Tool/" + version));
+            }
+            app.requireVersion("*", "3.0.0-rc.10");  // there is no other
         }
 
         // The registry has no such version: the next place may have it.
@@ -115,7 +121,7 @@ namespace tests::testSuite
         void checkRefusedRanges()
         {
             const ToolProject app("versions_refused");
-            for (const std::string range : {"^", "^1.a", "~1..2", "&gt;=1.0.0 ||", "&lt;&gt;1.0.0", "=1.2.3.4", "1.*.3"})
+            for (const std::string range : {"", "^", "^1.a", "~1..2", "&gt;=1.0.0 ||", "&lt;&gt;1.0.0", "=1.2.3.4", "1.*.3"})
             {
                 app.ask(range);
                 const std::string output = app.files.mType("--build", "app/App.mtproj");

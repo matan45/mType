@@ -70,13 +70,12 @@ namespace project
     {
         try
         {
-            (void)packagemanager::SemVerRange::parse(range);
-            return {};
+            const bool isText = packagemanager::SemVerRange::parse(range).isText();
+            if (!isText || problemWithVersion(range).empty()) return {};
         }
         catch (const std::exception&)
         {
-            // Another text is the version of a library that has the same one.
-            if (range.find_first_of("^~<>=*|") == std::string::npos && problemWithVersion(range).empty()) return {};
+            // The message below is for both.
         }
         return std::string("is no version and no range of versions: accepted are ") + packagemanager::SemVerRange::FORMS;
     }

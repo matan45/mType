@@ -298,15 +298,6 @@ namespace packagemanager
         {
             version = version.substr(1);
         }
-
-        int dots = 0;
-        for (char c : version)
-        {
-            if (c == '.') ++dots;
-            else if (c < '0' || c > '9') return "";
-        }
-        if (dots != 2) return "";
-
         return version;
     }
 
