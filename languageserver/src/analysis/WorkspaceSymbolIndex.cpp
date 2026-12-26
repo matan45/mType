@@ -173,8 +173,16 @@ namespace mtype::lsp::analysis
         // Disk path: a file-system event for a document the editor doesn't
         // own. The read happens outside the lock.
         const std::string key = UriUtils::canonicalFileUri(fileUri);
+        std::string root;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            root = root_;
+        }
+
+        // The client also reports files in the folders that the scan skips.
+        const std::string path = UriUtils::uriToFilePath(key);
         std::string content;
-        if (!readFileFromDisk(UriUtils::uriToFilePath(key), content)) return;
+        if (!utils::MtFileWalker::isWorkspaceFile(root, path) || !readFileFromDisk(path, content)) return;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             workspaceFiles_.insert(key);
