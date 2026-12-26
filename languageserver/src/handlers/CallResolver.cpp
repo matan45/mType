@@ -84,8 +84,8 @@ std::vector<ResolvedTarget> CallResolver::functionCall(const Document& doc, cons
                 if (hit.params.size() == call.getArgumentCount()) return {{kKindMethod, hit.owner, name, hit.isStatic}};
             }
         }
-        auto inherited = nearestMethod(cls.name(), [&](const std::string& owner, const MethodDecl& method) {
-            return method.name == name && method.parameterCount == call.getArgumentCount()
+        auto inherited = nearestMethod(cls.name(), name, [&](const std::string& owner, const MethodDecl& method) {
+            return method.parameterCount == call.getArgumentCount()
                 && (owner == cls.name() || method.access != ::ast::AccessModifier::PRIVATE);
         });
         if (!inherited.empty()) return inherited;
@@ -104,8 +104,8 @@ std::vector<ResolvedTarget> CallResolver::superCall(const Document& doc, const A
                                                  analysis::MemberScope::Instance);
         if (!hits.empty()) return {{kKindMethod, hits.front().owner, name, false, true}};
     }
-    auto inherited = nearestMethod(TypeHierarchy::baseName(cls->getParentClassName()),
-        [&](const std::string&, const MethodDecl& method) { return method.name == name; });
+    auto inherited = nearestMethod(TypeHierarchy::baseName(cls->getParentClassName()), name,
+        [](const std::string&, const MethodDecl&) { return true; });
     for (auto& target : inherited) target.isExact = true;
     return inherited;
 }
@@ -134,13 +134,14 @@ std::vector<ResolvedTarget> CallResolver::instanceCall(const Document& doc, cons
     return possible;
 }
 
-std::vector<ResolvedTarget> CallResolver::nearestMethod(const std::string& start, const MethodTest& fits) const {
+std::vector<ResolvedTarget> CallResolver::nearestMethod(const std::string& start, const std::string& name,
+                                                        const MethodTest& fits) const {
     std::unordered_set<std::string> visited;
     std::string current = start;
     while (visited.insert(current).second) {
         const TypeNode type = findType(current).node;
         if (!type.cls) break;
-        for (const auto& method : type.methods()) {
+        for (const auto& method : type.methods(&name)) {
             if (fits(current, method)) return {{kKindMethod, current, method.name, method.isStatic}};
         }
         current = TypeHierarchy::baseName(type.cls->getParentClassName());

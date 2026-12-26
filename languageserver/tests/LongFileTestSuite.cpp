@@ -1,5 +1,7 @@
 #include "LongFileTestSuite.hpp"
+#include "../src/handlers/CodeActionHandler.hpp"
 #include "../src/handlers/CodeLensHandler.hpp"
+#include "../src/handlers/HoverHandler.hpp"
 #include "../src/handlers/ReferencesHandler.hpp"
 #include "../src/handlers/RenameHandler.hpp"
 #include "../src/handlers/SemanticTokensHandler.hpp"
@@ -61,9 +63,8 @@ public:
     }
 
     // Where the name is declared.
-    Position declarationOf(const std::string& name) const {
-        return fixture.docMgr.getDocument(uri)->tokenOffsets->positionOf(text.find(name + "/*"));
-    }
+    Position declarationOf(const std::string& name) const { return positionOf(text.find(name + "/*")); }
+    Position lastPlaceOf(const std::string& written) const { return positionOf(text.rfind(written)); }
     std::size_t usesOf(const std::string& name) const { return countOf(text, name + "/*" + name + "*/"); }
 
     // Well below the limit on a slow machine; with a look at the file for each
@@ -79,6 +80,10 @@ public:
     std::string uri;
 
 private:
+    Position positionOf(std::size_t offset) const {
+        return fixture.docMgr.getDocument(uri)->tokenOffsets->positionOf(offset);
+    }
+
     std::chrono::steady_clock::time_point start_;
 };
 
@@ -127,6 +132,21 @@ void LongFileTestSuite::registerTests(LspTestHarness& harness) {
         require(lenses.size() == 1 && lenses.front().command, "expected a lens for Kit");
         require(lenses.front().command->title == std::to_string(file.usesOf("Kit") - 1) + " references",
                 "got " + lenses.front().command->title);
+        file.requireFast();
+    });
+
+    harness.addTest("MYT-756 hover and code actions in a long file take no time per class, use and line", []() {
+        LongFile file;
+        CodeActionHandler actions(&file.fixture.docMgr, file.fixture.index);
+        HoverHandler hovers(&file.fixture.docMgr);
+        const Position field = file.lastPlaceOf("size/*size*/");
+        const Position lastClass = file.lastPlaceOf("private int size");
+        for (int i = 0; i < 20; ++i) {
+            const auto offered = actions.handleCodeAction(file.uri, Range{lastClass, lastClass}, {});
+            require(!offered.empty(), "expected the actions of a class");
+            const auto hover = hovers.handleHover(file.uri, field);
+            require(hover && hover->contents.find("Kit::size : int") != std::string::npos, "expected the field");
+        }
         file.requireFast();
     });
 }

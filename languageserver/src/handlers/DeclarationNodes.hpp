@@ -137,18 +137,21 @@ struct TypeNode {
     explicit operator bool() const { return cls || iface; }
     const std::string& name() const { return cls ? cls->getClassName() : iface->getName(); }
     const ::errors::SourceLocation& location() const { return cls ? cls->getLocation() : iface->getLocation(); }
-    std::vector<MethodDecl> methods() const;
+    // All, or those named `only`.
+    std::vector<MethodDecl> methods(const std::string* only = nullptr) const;
     // As written, type arguments included.
     std::vector<std::string> supertypes() const;
 };
 
-inline std::vector<MethodDecl> TypeNode::methods() const {
+inline std::vector<MethodDecl> TypeNode::methods(const std::string* only) const {
     std::vector<MethodDecl> out;
     for (const auto& node : cls ? cls->getMethods() : iface->getMethods()) {
         if (auto* m = dynamic_cast<const nc::MethodNode*>(node.get())) {
+            if (only && m->getName() != *only) continue;
             out.push_back({m->getName(), m->getLocation(), m->getIsStatic(), m->getParameterCount(),
                            m->getAccessModifier()});
         } else if (auto* signature = dynamic_cast<const nf::FunctionNode*>(node.get())) {
+            if (only && signature->getName() != *only) continue;
             out.push_back({signature->getName(), signature->getLocation(), false,
                            signature->getParameterCount(), ::ast::AccessModifier::PUBLIC});
         }
@@ -177,11 +180,7 @@ inline std::vector<TypeNode> collectTypes(const Document* doc) {
 }
 
 inline std::vector<MethodDecl> collectMethodsByName(const TypeNode& type, const std::string& name) {
-    std::vector<MethodDecl> out = type.methods();
-    out.erase(std::remove_if(out.begin(), out.end(),
-                             [&name](const MethodDecl& m) { return m.name != name; }),
-              out.end());
-    return out;
+    return type.methods(&name);
 }
 
 inline std::vector<const nc::ConstructorNode*> collectConstructors(const TypeNode& type) {

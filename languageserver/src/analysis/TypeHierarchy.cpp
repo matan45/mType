@@ -219,6 +219,21 @@ namespace mtype::lsp::analysis
 
         bool takes(const std::string& name) const { return !only || *only == name; }
 
+        // Those of one class in their `order`; a single name is looked up.
+        template <typename MethodsByName, typename Visit>
+        void forEachOf(const MethodsByName& methodsByName, const std::vector<std::string>& order, Visit visit) const
+        {
+            const auto visitNamed = [&](const std::string& name) {
+                const auto it = methodsByName.find(name);
+                if (it == methodsByName.end()) return;
+                for (const auto& method : it->second) {
+                    if (method) visit(method);
+                }
+            };
+            if (only) visitNamed(*only);
+            else for (const auto& name : order) visitNamed(name);
+        }
+
         void add(MethodHit hit, int depth)
         {
             hit.depth = depth;
@@ -233,13 +248,9 @@ namespace mtype::lsp::analysis
             const auto& cls = *link.cls;
             const auto& methodsByName = isStatic ? cls.getStaticMethods() : cls.getInstanceMethods();
             const auto& order = isStatic ? cls.getStaticMethodOrder() : cls.getInstanceMethodOrder();
-            for (const auto& methodName : order) {
-                auto it = out.takes(methodName) ? methodsByName.find(methodName) : methodsByName.end();
-                if (it == methodsByName.end()) continue;
-                for (const auto& method : it->second) {
-                    if (method) out.add(makeMethodHit(cls.getName(), method, link.typeArgs), link.depth);
-                }
-            }
+            out.forEachOf(methodsByName, order, [&](const auto& method) {
+                out.add(makeMethodHit(cls.getName(), method, link.typeArgs), link.depth);
+            });
             return !isStatic;  // statics: the receiver class only
         });
     }
@@ -257,14 +268,9 @@ namespace mtype::lsp::analysis
         // The registry's Object first; the implicit one adds getClass(), which
         // lib/Object.mt does not declare.
         for (const auto& object : {findClass(kObjectClassName), implicitObjectClass()}) {
-            const auto& methodsByName = object->getInstanceMethods();
-            for (const auto& methodName : object->getInstanceMethodOrder()) {
-                auto it = out.takes(methodName) ? methodsByName.find(methodName) : methodsByName.end();
-                if (it == methodsByName.end()) continue;
-                for (const auto& method : it->second) {
-                    if (method) out.add(makeMethodHit(kObjectClassName, method, {}), kMaxDepth + 2);
-                }
-            }
+            out.forEachOf(object->getInstanceMethods(), object->getInstanceMethodOrder(), [&](const auto& method) {
+                out.add(makeMethodHit(kObjectClassName, method, {}), kMaxDepth + 2);
+            });
         }
     }
 

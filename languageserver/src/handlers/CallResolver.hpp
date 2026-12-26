@@ -67,9 +67,10 @@ private:
     std::vector<ResolvedTarget> instanceCall(const Document& doc, const AstPath& path,
                                              const nc::MethodCallNode& call, analysis::ScopeResolver& scopes) const;
 
-    // The nearest type with a method that `fits`, from `start` upwards by name.
+    // The nearest type with a method `name` that `fits`, from `start` upwards.
     using MethodTest = std::function<bool(const std::string& owner, const MethodDecl& method)>;
-    std::vector<ResolvedTarget> nearestMethod(const std::string& start, const MethodTest& fits) const;
+    std::vector<ResolvedTarget> nearestMethod(const std::string& start, const std::string& name,
+                                              const MethodTest& fits) const;
 
     bool isBelow(const DeclaredType& type, const std::string& ancestor) const;
     std::vector<std::string> supertypesOf(const std::string& type, const Document* seenFrom) const;

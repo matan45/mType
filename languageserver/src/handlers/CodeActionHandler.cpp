@@ -27,6 +27,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace {
@@ -242,20 +243,13 @@ std::vector<const ast::nodes::classes::ClassNode*> getTopLevelClasses(const Docu
     return classes;
 }
 
-std::optional<Position> findClassClosingBrace(const std::string& content, int classLine) {
-    std::istringstream stream(content);
-    std::string line;
-    int lineNumber = 0;
+std::optional<Position> findClassClosingBrace(const Document& doc, int classLine) {
+    if (!doc.tokenOffsets) return std::nullopt;
     int depth = 0;
     bool inClass = false;
 
-    while (std::getline(stream, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (lineNumber < classLine) {
-            ++lineNumber;
-            continue;
-        }
-
+    for (int lineNumber = classLine; lineNumber < doc.tokenOffsets->lineCount(); ++lineNumber) {
+        const std::string_view line = doc.tokenOffsets->lineText(lineNumber);
         for (int col = 0; col < static_cast<int>(line.size()); ++col) {
             if (line[col] == '{') {
                 ++depth;
@@ -267,7 +261,6 @@ std::optional<Position> findClassClosingBrace(const std::string& content, int cl
                 }
             }
         }
-        ++lineNumber;
     }
 
     return std::nullopt;
@@ -288,7 +281,7 @@ std::optional<ClassTarget> findClassTarget(
     for (const auto* cls : getTopLevelClasses(doc)) {
         if (!cls) continue;
         const int declLine = cls->getLocation().getLine() - 1;
-        auto close = findClassClosingBrace(doc->content, declLine);
+        auto close = findClassClosingBrace(*doc, declLine);
         if (!close) continue;
 
         const bool matches = declarationLineOnly

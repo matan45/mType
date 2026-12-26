@@ -90,6 +90,8 @@ namespace mtype::lsp::utils
             return p;
         }
 
+        int lineCount() const { return static_cast<int>(lineStarts_.size()); }
+
         // A 0-based line without its line feed; empty when there is none.
         std::string_view lineText(int line) const
         {
