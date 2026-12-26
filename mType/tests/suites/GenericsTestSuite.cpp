@@ -1,6 +1,7 @@
 #include "GenericsTestSuite.hpp"
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "../../services/ScriptAPI.hpp"
 #include "../../vm/runtime/utils/TypeArgResolution.hpp"
@@ -1748,6 +1749,10 @@ namespace tests::testSuite
                         passPath + "myt749InferFromNullableElements.mt");
         addMtcRoundTripTest("MYT-749 Type Arguments From Elements That May Be Null (.mtc)",
                         passPath + "myt749InferFromNullableElements.mt");
+        addOutputVerificationTest("MYT-749 A Type Argument That May Be Null",
+                        passPath + "myt749NullableBindingKept.mt");
+        addMtcRoundTripTest("MYT-749 A Type Argument That May Be Null (.mtc)",
+                        passPath + "myt749NullableBindingKept.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
         addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",
@@ -1767,6 +1772,12 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-752 A Generic Method Calls Itself (.mtc)",
                         passPath + "myt752RecursiveMethod.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt749NullableElementResult", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"myt749NullableElementArgument", "Cannot pass nullable value to non-nullable parameter 1 of 'take'"},
+                 {"myt749NullableBoxResult", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"myt749NullableElementReturn", "Cannot return nullable value from function"},
+                 {"myt749NullableElementMethod", "Cannot return nullable value from function"},
+                 {"myt749NullableElementSuper", "Cannot return nullable value from function"},
                  {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
                  {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt752MethodOverloaded", "Generic method 'same' requires explicit type arguments here, like 'same<Type>(...)'"},

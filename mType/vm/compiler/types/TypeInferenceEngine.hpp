@@ -394,6 +394,8 @@ namespace vm::compiler::types
         // The written ones, or the inferred ones.
         std::vector<std::string> typeArgumentsOf(ast::MethodCallNode* methodCall, const DeclaredMember& method,
                                                  const std::string& receiver) const;
+        std::vector<std::string> typeArgumentsOf(ast::FunctionCallNode* funcCall,
+                                                 const bytecode::BytecodeProgram::FunctionMetadata& function) const;
 
         // Resolves a "Class::FIELD" scope-qualified name to its static field
         // definition. Returns nullptr when varName is not qualified, names an

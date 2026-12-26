@@ -66,12 +66,17 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::functionCallResult(
         ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
     {
-        const bool isInferred = !function.genericTypeParameters.empty() && !funcCall->hasGenericTypeArguments();
-        const std::vector<std::string> typeArguments =
-            isInferred ? inferredTypeArguments(funcCall->getArguments(), function, funcCall->getLocation())
-                       : funcCall->getGenericTypeArguments();
-        return typeSeenByCaller({function.returnType, "", function.genericTypeParameters}, "", typeArguments)
+        return typeSeenByCaller({function.returnType, "", function.genericTypeParameters}, "",
+                                typeArgumentsOf(funcCall, function))
             .value_or("");
+    }
+
+    std::vector<std::string> TypeInferenceEngine::typeArgumentsOf(
+        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+    {
+        const bool isInferred = !function.genericTypeParameters.empty() && !funcCall->hasGenericTypeArguments();
+        return isInferred ? inferredTypeArguments(funcCall->getArguments(), function, funcCall->getLocation())
+                          : funcCall->getGenericTypeArguments();
     }
 
     std::vector<std::string> TypeInferenceEngine::inferredTypeArguments(

@@ -84,7 +84,7 @@ namespace vm::compiler::types
         }
         if (const auto method = calledMethod(methodCall, receiver))
         {
-            return memberTypeNullable(*method, receiver, methodCall->getGenericTypeArguments());
+            return memberTypeNullable(*method, receiver, typeArgumentsOf(methodCall, *method, receiver));
         }
         return interfaceMethodReturnNullable(receiver, methodCall).value_or(false);
     }
@@ -241,9 +241,20 @@ namespace vm::compiler::types
         {
             return false;
         }
-        // `T` returned by `id<Apple?>(x)` is an `Apple?`.
+        // `T` returned by `id<Apple?>(x)` is an `Apple?`, by `first(a)` with an
+        // `Int?[] a` an `Int?`.
         return memberTypeNullable({funcMeta->returnType, "", funcMeta->genericTypeParameters}, "",
-                                  funcCall->getGenericTypeArguments());
+                                  typeArgumentsOf(funcCall, *funcMeta));
+    }
+
+    bool TypeInferenceEngine::mayHoldNull(const std::vector<std::unique_ptr<ast::ASTNode>>& elements) const
+    {
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        return std::any_of(elements.begin(), elements.end(), [&](const auto& element) {
+            const bool mayBeNull = inferExpressionNullable(element.get());
+            flow.evaluate(element.get());
+            return mayBeNull;
+        });
     }
 
     bool TypeInferenceEngine::inferCastNullable(ast::CastExpression* castExpr) const
