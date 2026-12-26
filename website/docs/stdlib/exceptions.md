@@ -65,7 +65,7 @@ What goes wrong while a correct program runs is an exception too, so a `catch` c
 | --- | --- |
 | `NullPointerException` | a field, a method, an element, the `length` or the value of `null`; a for-each over `null`; an `iterator()` that returns `null`; `throw` of `null` |
 | `IndexOutOfBoundsException` | an index outside the array; a start outside the text in `substring` |
-| `ClassCastException` | a cast to a type the object does not have; `o[0]` or `o.length` when the `Object` or `T` holds no array; a for-each over an element of an `Object[]` or `T[]` that is neither an array nor an `Iterable`; an object of another type than the array's elements |
+| `ClassCastException` | a cast to a type the object does not have; `o[0]` or `o.length` when the `Object` or `T` holds no array; a for-each over an element of an `Object[]` or `T[]` that is neither an array nor an `Iterable`; an object with other type arguments than the elements of its array (`Box<String>` into a `Box<Int>[]`) |
 | `IllegalArgumentException` | a negative array size; `Random.nextInt(min, max)` when `max` is not greater than `min` |
 | `UnsupportedOperationException` | replacing a row of an array that was created with all its sizes |
 | `IllegalStateException` | a call into a plugin or library that was unloaded |
