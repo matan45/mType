@@ -68,6 +68,8 @@ namespace tests::testSuite
             {"Stack Traces Of Caught Exceptions", "jitTryStackTraces", {"traceOf/int", "rethrown/int"}, 0},
             {"Calls Inside A Try", "jitCallsInsideTry",
              {"inCallee/int", "inThird/int", "inNested/int", "inObjects/int"}, 3},
+            {"A Finally Of A Try That Raises Nothing", "jitFinallyNothingRaised",
+             {"plain/int", "withCatch/int", "returned/int", "returnedText/int", "nested/int", "endsInFinally/int", "loops/int"}, 3},
         };
 
         std::string repeated(const std::string& type, size_t count)
