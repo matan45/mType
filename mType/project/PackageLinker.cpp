@@ -1,4 +1,5 @@
 #include "PackageLinker.hpp"
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <unordered_map>
@@ -18,22 +19,24 @@ namespace project
 {
     namespace
     {
+        using Libraries = std::vector<mtclib::MtcLibProgram>;
+        using Pins = std::unordered_map<std::string, std::string>;
+
         // If the project has a lockfile, prefer its pinned versions over
         // declared ranges. Without this a .mtproj saying `^0.0.1` will
         // not find a versioned build at the exact installed version.
-        void applyLockfilePins(const ProjectConfig& config, mtclib::LibraryLinker& linker)
+        Pins lockfilePins(const ProjectConfig& config)
         {
+            Pins pins;
             const std::filesystem::path lockPath = std::filesystem::path(config.projectRoot) / "mtproj.lock";
-            if (!std::filesystem::exists(lockPath)) return;
+            if (!std::filesystem::exists(lockPath)) return pins;
             try
             {
-                auto lockfile = packagemanager::Lockfile::loadFromFile(lockPath.string());
-                std::unordered_map<std::string, std::string> pins;
+                const auto lockfile = packagemanager::Lockfile::loadFromFile(lockPath.string());
                 for (const auto& [name, locked] : lockfile.packages)
                 {
                     pins[name] = locked.version;
                 }
-                linker.setLockfileVersions(pins);
             }
             catch (const std::exception& e)
             {
@@ -48,11 +51,46 @@ namespace project
                           << lockPath.string() << "': " << e.what()
                           << ". Falling back to declared version ranges.\n";
             }
+            return pins;
         }
 
         bool isInstalledAsSource(const ProjectConfig& config, const PackageDependency& package)
         {
             return packagemanager::MtModulesManager(config.projectRoot).isInstalled(package.name);
+        }
+
+        // The project's compiled packages, all of them: config lists no others.
+        Libraries link(const ProjectConfig& config, const Pins& pins)
+        {
+            if (config.dependencies.packages.empty()) return {};
+            mtclib::LibraryLinker linker(config.projectRoot);
+            for (const auto& path : PackageLinker::searchPaths(config)) linker.addSearchPath(path);
+            linker.setLockfileVersions(pins);
+            return linker.linkDependencies(config);
+        }
+
+        ProjectConfig withCompiledPackages(const ProjectConfig& config)
+        {
+            ProjectConfig compiled = config;
+            std::erase_if(compiled.dependencies.packages,
+                          [&](const auto& package) { return isInstalledAsSource(config, package); });
+            return compiled;
+        }
+
+        // Why the package cannot be used, whatever the others are; else empty.
+        std::string problemWith(const PackageDependency& package, const ProjectConfig& config, const Pins& pins)
+        {
+            ProjectConfig alone = config;
+            alone.dependencies.packages = {package};
+            try
+            {
+                (void)link(alone, pins);
+                return {};
+            }
+            catch (const std::exception& e)
+            {
+                return e.what();
+            }
         }
 
         // A package may have been built again since another was compiled with it.
@@ -79,15 +117,33 @@ namespace project
 
     std::vector<mtclib::MtcLibProgram> PackageLinker::find(const ProjectConfig& config)
     {
-        ProjectConfig compiled = config;
-        std::erase_if(compiled.dependencies.packages,
-                      [&](const auto& package) { return isInstalledAsSource(config, package); });
-        if (compiled.dependencies.packages.empty()) return {};
+        return link(withCompiledPackages(config), lockfilePins(config));
+    }
 
-        mtclib::LibraryLinker linker(config.projectRoot);
-        for (const auto& path : searchPaths(config)) linker.addSearchPath(path);
-        applyLockfilePins(config, linker);
-        return linker.linkDependencies(compiled);
+    std::vector<mtclib::MtcLibProgram> PackageLinker::findUsable(const ProjectConfig& config, Problems& problems)
+    {
+        ProjectConfig compiled = withCompiledPackages(config);
+        const Pins pins = lockfilePins(config);
+        auto& packages = compiled.dependencies.packages;
+        while (!packages.empty())
+        {
+            try
+            {
+                return link(compiled, pins);
+            }
+            catch (const std::exception& e)
+            {
+                const auto removed = std::erase_if(packages, [&](const auto& package) {
+                    const std::string problem = problemWith(package, config, pins);
+                    if (!problem.empty()) problems[package.name] = problem;
+                    return !problem.empty();
+                });
+                if (removed > 0) continue;
+                for (const auto& package : packages) problems[package.name] = e.what();  // they do not go together
+                return {};
+            }
+        }
+        return {};
     }
 
     void PackageLinker::registerSymbols(const std::vector<mtclib::MtcLibProgram>& libraries,
@@ -119,13 +175,14 @@ namespace project
         return references;
     }
 
-    services::LibraryImports PackageLinker::imports(const ProjectConfig& config, const std::string& problem)
+    services::LibraryImports PackageLinker::imports(const ProjectConfig& config, const Problems& problems)
     {
         services::LibraryImports imports;
-        imports.otherwise = problem.empty() ? util::notAPackageOf(config.name) : problem;
+        imports.problems = problems;
+        imports.otherwise = util::notAPackageOf(config.name);
         for (const auto& package : config.dependencies.packages)
         {
-            if (problem.empty() || isInstalledAsSource(config, package)) imports.names.insert(package.name);
+            if (!problems.count(package.name)) imports.names.insert(package.name);
         }
         return imports;
     }

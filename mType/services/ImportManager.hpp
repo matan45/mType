@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <filesystem>
@@ -17,10 +18,11 @@ namespace services
     class ParsedFiles;
 
     // MYT-757: the libraries an `import lib` may name, and what the error says
-    // of any other.
+    // of a package that cannot be used and of any other name.
     struct LibraryImports
     {
         std::unordered_set<std::string> names;
+        std::map<std::string, std::string> problems;
         std::string otherwise = util::NO_PROJECT_HAS_PACKAGE;
     };
 

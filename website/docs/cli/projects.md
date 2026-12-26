@@ -110,6 +110,8 @@ A `<Package>` of a project is there as source or as a compiled library.
 
 The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions, and the damaged ones.
 
+A build needs every package. A script runs with those that are there: `mType` warns of the others, and an `import lib` of one of them is the error that says why.
+
 ### Versions
 
 The `Version` of a `<Package>` has one of these forms, for `mType` and for `mtpm`:

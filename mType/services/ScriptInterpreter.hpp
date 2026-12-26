@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <functional>
+#include <map>
 #include <vector>
 #include <unordered_map>
 #include "../value/ValueType.hpp"
@@ -88,12 +89,12 @@ namespace services
         std::string pendingProjectRoot_;
 
         // MYT-757 (ScriptInterpreter_Packages.cpp): the project that
-        // tryLoadAmbientProject found, and why its packages cannot be used.
+        // tryLoadAmbientProject found, and why a package of it cannot be used.
         std::unique_ptr<project::ProjectConfig> ambientProject;
-        std::string packagesProblem;
+        std::map<std::string, std::string> packageProblems;
 
         using Libraries = std::vector<project::mtclib::MtcLibProgram>;
-        // The compiled packages of the ambient project.
+        // The compiled packages of the ambient project that can be used.
         Libraries findPackages();
         // What the program in the file was compiled with: beside the file, in
         // the project above it, and where libraries are installed.
