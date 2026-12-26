@@ -220,22 +220,6 @@ namespace runtimeTypes::klass
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloadsInHierarchy(
             const std::string& methodName) const;
 
-        // Find method by signature (with type parameters)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-
-        // Find method by signature in hierarchy (searches parent classes)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-
         // Find method by type signature string
         std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
             const std::string& methodName,

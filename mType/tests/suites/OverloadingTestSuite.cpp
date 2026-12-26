@@ -89,10 +89,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED,
                     "ambiguous call to");
 
-        // Duplicate-signature errors (registration phase, MT-E0004).
-        // DuplicateSignatureException::formatMessage produces:
-        //   "Duplicate <type> signature: '<name>(<sig>)' has already been declared at <loc>"
-        // so the per-test substring is the type-specific phrase.
+        // Duplicate signatures: those of a class are found by the parser
+        // (MT-E0005), those of functions at registration (MT-E0004).
         addTestFromFile("Duplicate Method Signature",
                     errorPath + "duplicateMethodSignature.mt",
                     TestType::ERROR_EXPECTED,
@@ -314,7 +312,8 @@ namespace tests::testSuite
                                           "boundedArgumentFitsOverload", "ownEqualsBesideParents",
                                           "typeParameterOfCaller", "accessibleOverloads",
                                           "equalsObjectBesideOwnType", "staticOverloadOfTheCall",
-                                          "privateOverloadOfGenericParent", "classNamedLikeTypeParameter"})
+                                          "privateOverloadOfGenericParent", "classNamedLikeTypeParameter",
+                                          "overloadsTakingTheOwnClass"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");

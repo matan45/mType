@@ -8,13 +8,11 @@
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../errors/DuplicateDeclarationException.hpp"
-#include "../../../errors/DuplicateSignatureException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
-#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
 #include "../../../environment/registry/TypeDeclarationClash.hpp"
@@ -355,40 +353,10 @@ namespace vm::compiler::registration
                 methodDef->setParameterAnnotations(std::move(filtered));
             }
 
+            // The parser refused two methods of one signature.
             if (methodNode->getIsStatic()) {
-                auto existingMethod = classDef->findStaticMethodBySignature(
-                    methodNode->getName(),
-                    methodDef->getParameters()
-                );
-                if (existingMethod) {
-                    throw errors::DuplicateSignatureException(
-                        "static method",
-                        methodNode->getName(),
-                        runtimeTypes::klass::SignatureUtils::generateTypeSignature(methodDef->getParameters()),
-                        existingMethod->getSourceLocation(),
-                        methodNode->getLocation()
-                    );
-                }
                 classDef->addStaticMethod(methodNode->getName(), methodDef);
             } else {
-                auto existingMethod = classDef->findInstanceMethodBySignature(
-                    methodNode->getName(),
-                    methodDef->getParameters()
-                );
-                if (existingMethod) {
-                    auto paramsWithoutThis = methodDef->getParameters();
-                    if (!paramsWithoutThis.empty() && paramsWithoutThis[0].first == "this") {
-                        paramsWithoutThis.erase(paramsWithoutThis.begin());
-                    }
-
-                    throw errors::DuplicateSignatureException(
-                        "method",
-                        methodNode->getName(),
-                        runtimeTypes::klass::SignatureUtils::generateTypeSignature(paramsWithoutThis),
-                        existingMethod->getSourceLocation(),
-                        methodNode->getLocation()
-                    );
-                }
                 classDef->addMethod(methodDef);
             }
         }

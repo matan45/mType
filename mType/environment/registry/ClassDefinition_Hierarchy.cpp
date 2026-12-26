@@ -202,34 +202,6 @@ namespace runtimeTypes::klass
         return allOverloads;
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
-    {
-        auto method = findInstanceMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findInstanceMethodBySignature(methodName, parameters);
-        });
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
-    {
-        auto method = findStaticMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findStaticMethodBySignature(methodName, parameters);
-        });
-    }
-
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getSyntheticInstanceMethodOverloads(
         const std::string& methodName) const
     {
