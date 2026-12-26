@@ -141,6 +141,48 @@ namespace tests::testSuite
             requireText(output, "Library 'Tool' 1.0.0, which the program was compiled with, was not found", "mType Main.mtc");
             requireText(output, "Found instead:\n    Could not load library file ", "mType Main.mtc");
         }
+
+        // The same for a script and a build, among the versions of one place.
+        void checkDamagedVersion()
+        {
+            const ToolProject app("versions_damaged_newer");
+            app.provide("1.2.0", {"app/libs/Tool.mtcLib"});
+            app.files.add("app/libs/Tool-1.5.0.mtcLib", "not a library");
+            app.requireVersion("^1.0.0", "1.2.0");
+            requireText(app.files.mType("--build", "app/App.mtproj"), kBuilt, "mType --build");
+            requireText(app.files.mType("", "app/build/src/Main.mtc"), "Tool 1.2.0.", "mType Main.mtc");
+
+            app.ask("^1.3.0");
+            const std::string output = app.files.mType("--build", "app/App.mtproj");
+            requireText(output, "Could not load library file ", "mType --build, ^1.3.0");
+            requireText(output, "Tool-1.5.0.mtcLib: Invalid .mtcLib file: bad magic number", "mType --build, ^1.3.0");
+            requireText(output, "has 'Tool' 1.2.0; needed is 'Tool' ^1.3.0", "mType --build, ^1.3.0");
+        }
+
+        // And for a library that another one, loaded by the program, needs.
+        void checkDamagedDependency()
+        {
+            const ToolProject app("versions_damaged_needed");
+            app.provide("1.2.0", {"user/libs/Tool.mtcLib", "app/libs/Tool.mtcLib"});
+            app.files.add("user/User.mtproj", "<Project Name=\"User\" Version=\"1.0.0\">\n"
+                          "  <Source><Include>src/*.mt</Include></Source>\n  <Output Directory=\"build\" />\n"
+                          "  <Dependencies><Package Name=\"Tool\" Version=\"^1.0.0\" /></Dependencies>\n</Project>\n");
+            app.files.add("user/src/User.mt", "import lib \"Tool\";\nfunction useTool(): string { return \"used \" + tool(); }\n");
+            requireText(app.files.mType("--build --lib", "user/User.mtproj"), kBuilt, "mType --build --lib");
+            fs::copy_file(app.files.path("user/build/User.mtcLib"), app.files.path("app/User.mtcLib"));
+            app.files.add("app/App.mtproj", "<Project Name=\"App\" Version=\"1.0.0\">\n"
+                          "  <Source><Include>src/*.mt</Include></Source>\n  <Imports><SearchPath>" +
+                          fs::absolute("mType/tests/testFiles/lib").generic_string() + "</SearchPath></Imports>\n</Project>\n");
+            app.files.add("app/Load.mt", "import * from \"reflect/Library.mt\";\nLibrary::load(\"" + app.files.path("app/User.mtcLib").generic_string() + "\");\n"
+                          "print(\"loaded \" + Library::getLoaded()[1].getName());\n");
+
+            app.files.add("app/libs/Tool-1.5.0.mtcLib", "not a library");
+            requireText(app.files.mType("", "app/Load.mt"), "loaded Tool", "mType Load.mt");
+            fs::remove(app.files.path("app/libs/Tool.mtcLib"));
+            const std::string output = app.files.mType("", "app/Load.mt");
+            requireText(output, "Transitive dependency 'Tool' not found", "mType Load.mt");
+            requireText(output, "Tool-1.5.0.mtcLib: Invalid .mtcLib file: bad magic number", "mType Load.mt");
+        }
     }
 
     void LibraryTestSuite::setupPackageVersionTests()
@@ -152,5 +194,7 @@ namespace tests::testSuite
         add("A version that the registry does not have comes from the next place", checkPlaces);
         add("A range of no known form is an error in the project file", checkRefusedRanges);
         add("A damaged library is passed over for a whole one", checkDamagedFile);
+        add("A damaged version is passed over for a whole one", checkDamagedVersion);
+        add("A damaged library that another one needs is passed over", checkDamagedDependency);
     }
 }

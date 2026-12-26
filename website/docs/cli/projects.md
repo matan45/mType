@@ -104,7 +104,7 @@ A `<Package>` of a project is there as source or as a compiled library.
 4. the folders in the environment variable `MTCPATH` (separated by `;` on Windows, by `:` elsewhere)
 5. the project's `<SearchPath>`s
 
-The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions.
+The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions, and the damaged ones.
 
 ### Versions
 

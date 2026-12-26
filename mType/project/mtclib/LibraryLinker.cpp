@@ -87,10 +87,17 @@ namespace project::mtclib
         // MYT-757: the name of a flat file says nothing about its version.
         std::string others;
         for (const auto& path : pathResolver.filesFor(libraryName, version)) {
-            MtcLibProgram library = MtcLibSerializer::readFile(path);
-            const auto& found = library.metadata;
-            if (found.name == libraryName && DependencyResolver::satisfies(found.version, version)) return library;
-            others += (others.empty() ? "" : "\n") + ("Library file " + path + " has '" + found.name + "' " + found.version);
+            std::string problem;
+            try {
+                MtcLibProgram library = MtcLibSerializer::readFile(path);
+                const auto& found = library.metadata;
+                if (found.name == libraryName && DependencyResolver::satisfies(found.version, version)) return library;
+                problem = "Library file " + path + " has '" + found.name + "' " + found.version;
+            }
+            catch (const std::exception& e) {
+                problem = e.what();  // damaged: another file may have it
+            }
+            others += (others.empty() ? "" : "\n") + problem;
         }
         if (!others.empty()) throw std::runtime_error(others + "; needed is '" + libraryName + "' " + version);
         throwLibraryNotFound(libraryName, version);
