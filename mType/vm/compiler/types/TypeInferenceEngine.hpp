@@ -88,6 +88,36 @@ namespace vm::compiler::types
             const TypeInferenceEngine& engine;
         };
 
+        // The type and class name of the operations, and whether a call may be
+        // null, as inferred during one outermost inference. Inferring `a + b` asks for each operand's type,
+        // and BoxOperatorPlan and the class-name inference ask again; a call
+        // asks for its receiver and, once per candidate overload, for its
+        // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
+        // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
+        // kept only while the outermost call runs, or a BinaryChainScope keeps
+        // them; nothing they depend on changes meanwhile (inference does not
+        // modify the compiler's state).
+        class InferenceScope
+        {
+        public:
+            explicit InferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                ++engine.inferenceDepth;
+            }
+            ~InferenceScope()
+            {
+                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
+                {
+                    engine.forgetInferences();
+                }
+            }
+            InferenceScope(const InferenceScope&) = delete;
+            InferenceScope& operator=(const InferenceScope&) = delete;
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+
         // Sets the kept inferences aside while something is inferred in
         // another context (the right operand of `&&` under the null facts of
         // the left one).
@@ -107,11 +137,13 @@ namespace vm::compiler::types
             {
                 types.swap(engine.typeMemo);
                 classNames.swap(engine.classNameMemo);
+                callNullables.swap(engine.callNullableMemo);
             }
 
             const TypeInferenceEngine& engine;
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
+            std::unordered_map<const ast::ASTNode*, bool> callNullables;
         };
 
         // Nullability inference - returns true if expression may evaluate to null
@@ -547,6 +579,8 @@ namespace vm::compiler::types
         // MYT-608: the declared `?` of a method of an interface receiver.
         std::optional<bool> interfaceMethodReturnNullable(const std::string& interfaceName,
                                                           ast::MethodCallNode* methodCall) const;
+        // Of a function or a method call.
+        bool inferCallNullable(ast::ASTNode* call) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
@@ -569,35 +603,6 @@ namespace vm::compiler::types
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
 
-        // The type and class name of the operations inferred during one
-        // outermost inference. Inferring `a + b` asks for each operand's type,
-        // and BoxOperatorPlan and the class-name inference ask again; a call
-        // asks for its receiver and, once per candidate overload, for its
-        // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
-        // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
-        // kept only while the outermost call runs, or a BinaryChainScope keeps
-        // them; nothing they depend on changes meanwhile (inference does not
-        // modify the compiler's state).
-        class InferenceScope
-        {
-        public:
-            explicit InferenceScope(const TypeInferenceEngine& engine) : engine(engine)
-            {
-                ++engine.inferenceDepth;
-            }
-            ~InferenceScope()
-            {
-                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
-                {
-                    engine.forgetInferences();
-                }
-            }
-            InferenceScope(const InferenceScope&) = delete;
-            InferenceScope& operator=(const InferenceScope&) = delete;
-
-        private:
-            const TypeInferenceEngine& engine;
-        };
         // classMethodSignature's results, by method definition (a null entry:
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
@@ -608,11 +613,13 @@ namespace vm::compiler::types
         {
             typeMemo.clear();
             classNameMemo.clear();
+            callNullableMemo.clear();
         }
 
         mutable int inferenceDepth = 0;
         mutable bool binaryChainOpen = false;
         mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
         mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
+        mutable std::unordered_map<const ast::ASTNode*, bool> callNullableMemo;
     };
 }
