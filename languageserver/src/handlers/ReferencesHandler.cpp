@@ -82,6 +82,14 @@ SymbolAtCursor importedSymbol(const Document& doc, const std::string& name) {
     return symbol;
 }
 
+// Calls resolve in the types that their document knows, where a class can have
+// the name that an import gives it.
+std::vector<ResolvedTarget> resolvedIn(const Document& doc, const AstPath& call, const CallResolver& resolver) {
+    auto targets = resolver.resolve(doc, call);
+    for (auto& target : targets) target.className = internal::unaliasedTypeName(doc, target.className);
+    return targets;
+}
+
 std::string keyOf(const ResolvedTarget& target) {
     const std::string kind = target.isStatic ? "static" : target.kind;
     return kind + "\x1f" + target.className + "\x1f" + target.name;
@@ -102,7 +110,7 @@ Targets targetsOf(const SymbolAtCursor& symbol, const Document& doc, const CallR
     std::vector<ResolvedTarget> meant;
     if (symbol.declared) meant.push_back(*symbol.declared);
     if (symbol.isType) meant.push_back({kKindConstructor, symbol.name, "", false});
-    if (!symbol.call.empty()) meant = resolver.resolve(doc, symbol.call);
+    if (!symbol.call.empty()) meant = resolvedIn(doc, symbol.call, resolver);
 
     Targets targets;
     for (const auto& target : meant) {
@@ -129,7 +137,7 @@ void appendCalls(const std::string& uri, const Document& doc, const std::string&
     forEachCall(doc, [&](const AstPath& call) {
         // The name first: resolving a call is what takes the time.
         if (calledName(call) != name) return;
-        for (const auto& target : resolver.resolve(doc, call)) {
+        for (const auto& target : resolvedIn(doc, call, resolver)) {
             if (!targets.keys.count(keyOf(target))) continue;
             results.push_back(locationOf(uri, callNameRange(doc, *call.back())));
             return;
@@ -254,15 +262,21 @@ ProgramNames::Files declaringFiles(ProgramNames& names, const Document& doc, con
     return target ? ProgramNames::Files{target->file} : ProgramNames::Files{};
 }
 
+NameUse withoutAlias(const Document& doc, NameUse use) {
+    use.owner = internal::unaliasedTypeName(doc, use.owner);
+    return use;
+}
+
 // Variables by their scope, fields by their class; those of a local variable
 // are all in its own document.
 std::vector<Location> nameReferences(ProgramNames& names, const Document& doc, const NameAtCursor& target,
                                      bool includeDeclaration, const CancellationToken& cancellation) {
     const std::string& name = target.name;
+    const NameUse meant = withoutAlias(doc, target.use);
     std::vector<Location> refs;
     const auto append = [&](const Document& in, const std::vector<NameUse>& uses, bool isMeant) {
         for (const auto& use : uses) {
-            if (!isMeant && !meansTheSame(use, target.use)) continue;
+            if (!isMeant && !meansTheSame(withoutAlias(in, use), meant)) continue;
             if (use.isDeclaration && !includeDeclaration) continue;
             refs.push_back(locationOf(in.uri, tokenRange(in.tokens[use.token].location, name.size())));
         }
@@ -283,7 +297,7 @@ std::vector<Location> nameReferences(ProgramNames& names, const Document& doc, c
         append(doc, target.uses, false);
         return refs;
     }
-    const auto declaring = variableFile.empty() ? names.topLevelFiles(target.use.owner, file) : variableFile;
+    const auto declaring = variableFile.empty() ? names.topLevelFiles(meant.owner, file) : variableFile;
     for (const auto* in : documentsToSearch(names, declaring, name)) {
         cancellation.throwIfCancelled();
         if (!analysis::mentions(in->content, name)) continue;

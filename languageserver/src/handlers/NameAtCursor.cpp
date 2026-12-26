@@ -49,16 +49,6 @@ bool declaresScriptVariable(const Document& doc, const std::string& name) {
     });
 }
 
-std::string importedVariableFile(DocumentManager& documents, const Document& doc, const std::string& name) {
-    const auto& files = doc.importSummary.files;
-    analysis::ReferenceCandidates candidates(documents, nullptr);
-    candidates.addFilesWith(name, {files.begin(), files.end()});
-    for (const auto& uri : candidates.uris()) {
-        if (uri != doc.uri && imports(doc, uri) && declaresScriptVariable(*documents.getDocument(uri), name)) return uri;
-    }
-    return "";
-}
-
 std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string& name, const std::string& file) {
     const bool isDeclaredHere = analysis::canonicalPath(doc.uri) == analysis::canonicalPath(file);
     auto uses = usesOf(doc, name, !isDeclaredHere && imports(doc, file));
@@ -83,6 +73,22 @@ std::string classFilledByName(const Document& doc, const NameUse& use, const std
     }
     return "";
 }
+
+namespace {
+
+// The file that declares the script variable `name` among those that `doc`
+// imports, "" for none.
+std::string importedVariableFile(DocumentManager& documents, const Document& doc, const std::string& name) {
+    const auto& files = doc.importSummary.files;
+    analysis::ReferenceCandidates candidates(documents, nullptr);
+    candidates.addFilesWith(name, {files.begin(), files.end()});
+    for (const auto& uri : candidates.uris()) {
+        if (uri != doc.uri && imports(doc, uri) && declaresScriptVariable(*documents.getDocument(uri), name)) return uri;
+    }
+    return "";
+}
+
+} // namespace
 
 std::optional<NameAtCursor> nameAtCursor(DocumentManager& documents, const Document& doc, const std::string& name,
                                          const Position& pos) {

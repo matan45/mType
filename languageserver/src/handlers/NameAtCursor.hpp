@@ -12,10 +12,6 @@ namespace mtype::lsp::callhier {
 // Whether the top-level code of `doc` declares the variable `name`.
 bool declaresScriptVariable(const Document& doc, const std::string& name);
 
-// The file that declares the script variable `name` among those that `doc`
-// imports, "" for none.
-std::string importedVariableFile(DocumentManager& documents, const Document& doc, const std::string& name);
-
 // The uses in `doc` of the script variable `name` that `file` declares, when a
 // program has both files.
 std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string& name, const std::string& file);
@@ -25,7 +21,7 @@ std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string
 // and when the body says so itself, with `this.k = k;`.
 std::string classFilledByName(const Document& doc, const NameUse& use, const std::string& name);
 
-// MYT-756 — the variable or field at the cursor, for Find References and rename.
+// MYT-756 — the variable or field at the cursor, for Find References.
 struct NameAtCursor {
     std::string name;
     NameUse use;

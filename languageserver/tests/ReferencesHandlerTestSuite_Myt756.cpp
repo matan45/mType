@@ -176,20 +176,27 @@ void registerMyt756ReferencesHandlerTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-756 a use through an alias of an import is found", []() {
         const Files files = {
-            {"a.mt", "class Foo/*class*/ { public static int limit = 3; }\n"
+            {"a.mt", "class Foo/*class*/ {\n"
+                     "    public int age/*field*/ = 1;\n"
+                     "    public function bark/*method*/(): int { return this.age/*field*/; }\n"
+                     "}\n"
                      "function make/*function*/(): Foo/*class*/ { return new Foo/*class*/(); }\n"},
             {"m.mt", "import { Foo/*class*/ as Bar/*class*/, make/*function*/ as build/*function*/ } from \"./a.mt\";\n"
                      "Bar/*class*/ b = new Bar/*class*/();\n"
-                     "print(Bar/*class*/::limit);\n"
+                     "print(b.bark/*method*/() + b.age/*field*/);\n"
                      "Bar/*class*/ c = build/*function*/();\n"},
-            {"other.mt", "class Bar { }\nfunction build(): Bar { return new Bar(); }\nprint(build());\n"},
+            {"other.mt", "class Bar { public int age = 2; public function bark(): int { return 1; } }\n"
+                         "function build(): Bar { return new Bar(); }\nprint(build().bark() + build().age);\n"},
         };
-        const std::vector<std::vector<std::string>> cases = {{"class", "Foo", "Bar"}, {"function", "make", "build"}};
+        const std::vector<std::vector<std::string>> cases = {
+            {"class", "Foo", "Bar"}, {"function", "make", "build"}, {"method", "bark"}, {"field", "age"}};
         for (const auto& spelling : cases) {
             const std::string& meaning = spelling.front();
-            std::vector<Place> places = markedPlaces(files, spelling[1]).at(meaning);
-            const auto byAlias = markedPlaces(files, spelling[2]).at(meaning);
-            places.insert(places.end(), byAlias.begin(), byAlias.end());
+            std::vector<Place> places;
+            for (std::size_t i = 1; i < spelling.size(); ++i) {
+                const auto spelledSo = markedPlaces(files, spelling[i]).at(meaning);
+                places.insert(places.end(), spelledSo.begin(), spelledSo.end());
+            }
             requireFoundFromEach(files, places, false, meaning);
         }
     });
