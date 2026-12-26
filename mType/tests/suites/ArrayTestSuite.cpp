@@ -636,11 +636,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 JIT Element Field Read On Unset Element",
                         errorPath + "myt611JitArrayFieldOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot access field 'value' on null object");
+                        "Element 1 of the 'Box[]' was never set");
         addTestFromFile("MYT-611 JIT Element Field Write On Unset Element",
                         errorPath + "myt611JitArrayFieldSetOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot set field 'value' on null object");
+                        "Element 1 of the 'Box[]' was never set");
         addOutputVerificationTest("MYT-611 Array Store Of Instance With Unknown Type Arguments",
                         passPath + "myt611ArrayStoreUnknownTypeArguments.mt");
 
@@ -865,7 +865,8 @@ namespace tests::testSuite
     {
         for (const std::string name : {"nullableElements", "nullableElementsThroughGeneric", "nullableElementsHotLoop",
                                        "nullableElementsInTypes", "nullableArrayChecked", "arrayWidensToNullableElements",
-                                       "unsetElementCaught", "unsetElementAllowedPlaces"})
+                                       "unsetElementCaught", "unsetElementField", "unsetElementAllowedPlaces",
+                                       "newArrayOfNullableRows"})
         {
             addOutputVerificationTest("Null Elements: " + name, passPath + name + ".mt");
             addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");

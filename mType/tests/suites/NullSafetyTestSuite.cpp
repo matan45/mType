@@ -349,7 +349,7 @@ namespace tests::testSuite
                         passPath + "nullAwaitCaught.mt");
         addTestFromFile("Uncaught Null Element Field Has A Location",
                         errorPath + "nullElementField.mt",
-                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Cannot access field 'x' on null object");
+                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Element 0 of the 'P[]' was never set");
         addTestFromFile("Uncaught Null Array Length Has A Location",
                         errorPath + "nullArrayLength.mt",
                         TestType::ERROR_EXPECTED, "nullArrayLength.mt:4:11: Runtime error: Cannot get the length of a null array");

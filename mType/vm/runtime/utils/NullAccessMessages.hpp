@@ -48,6 +48,15 @@ namespace vm::runtime::utils
                    "Set it before it is read, or declare the array as '" + elementType + "?[]'";
         }
 
+        // A field of such an element: `a[1].v`, `a[1].v = 2`. The type is the
+        // one the array was made with.
+        static std::string elementField(const bytecode::BytecodeProgram::Instruction& instr, int64_t index,
+                                        const std::string& elementType, const std::string& fieldName, bool isSet)
+        {
+            const bool mayHoldNull = elementType.empty() || elementType.back() == '?';
+            return mayHoldNull ? field(instr, fieldName, isSet) : unsetElement(index, elementType);
+        }
+
         static std::string iteration() { return "Cannot iterate over null"; }
         static std::string await() { return "Cannot await null"; }
 

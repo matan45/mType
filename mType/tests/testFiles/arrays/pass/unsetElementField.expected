@@ -1,0 +1,11 @@
+1
+set: no exception
+read: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+store: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+compound: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+step: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+true
+null element: no exception
+6000
+compiled read: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+compiled store: Element 1 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
