@@ -111,7 +111,7 @@ void registerBuilderTests(LspTestHarness& harness) {
     harness.addTest("the longest alias directory spells the import", []() {
         ImportWorkspace ws;
         ws.dir.createFile(".mtproj",
-            "<Project>\n  <Alias Name=\"@lib\" Path=\"lib\" />\n  <Alias Name=\"@ui\" Path=\"lib/ui\" />\n</Project>\n");
+            "<Project>\n  <Imports><Alias Name=\"@lib\" Path=\"lib\" /><Alias Name=\"@ui\" Path=\"lib/ui\" /></Imports>\n</Project>\n");
         ws.dir.createFile("lib/ui/Button.mt", "class Button {}\n");
         ws.loadConfig();
         ws.open("src/Main.mt", "class Main {}\n");
@@ -130,7 +130,7 @@ void registerBuilderTests(LspTestHarness& harness) {
 
     harness.addTest("an existing import is matched by file, not spelling", []() {
         ImportWorkspace ws;
-        ws.dir.createFile(".mtproj", "<Project>\n  <Alias Name=\"@ui\" Path=\"lib/ui\" />\n</Project>\n");
+        ws.dir.createFile(".mtproj", "<Project><Imports><Alias Name=\"@ui\" Path=\"lib/ui\" /></Imports></Project>\n");
         ws.dir.createFile("lib/ui/Button.mt", "class Button {}\nclass Icon {}\n");
         ws.loadConfig();
         ws.open("src/Main.mt", "import { Button } from \"@ui/Button.mt\";\n");
@@ -170,7 +170,7 @@ void registerBuilderTests(LspTestHarness& harness) {
 
     harness.addTest("the missing-import quick fix merges and keeps the alias spelling", []() {
         ImportWorkspace ws;
-        ws.dir.createFile(".mtproj", "<Project>\n  <Alias Name=\"@ui\" Path=\"lib/ui\" />\n</Project>\n");
+        ws.dir.createFile(".mtproj", "<Project><Imports><Alias Name=\"@ui\" Path=\"lib/ui\" /></Imports></Project>\n");
         ws.dir.createFile("lib/ui/Button.mt", "class Button {}\nclass Icon {}\n");
         ws.loadConfig();
         ws.docMgr.setProjectConfig(ws.config);

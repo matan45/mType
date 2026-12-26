@@ -93,6 +93,13 @@ namespace mtype::lsp::analysis
         return sortedDecls(declarationsLocked(name, {}));
     }
 
+    std::vector<TypeFacts> WorkspaceTypeGraph::typesIn(const std::string& fileUri) const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto it = byFile_.find(scopeUri(fileUri));
+        return it != byFile_.end() ? it->second : std::vector<TypeFacts>{};
+    }
+
     std::vector<TypeDecl> WorkspaceTypeGraph::directSupertypes(const std::string& name,
                                                                const std::string& fileUri) const
     {

@@ -1,73 +1,87 @@
 #pragma once
 
-#include "../analysis/ReferenceCandidates.hpp"
+#include "ProgramNames.hpp"
+#include "RenameTarget.hpp"
 #include "../protocol/CancellationToken.hpp"
 
+#include <cstddef>
+#include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
-
-namespace mtype::lsp { class DocumentManager; struct Document; }
-namespace mtype::lsp::analysis { class WorkspaceSymbolIndex; class WorkspaceTypeGraph; }
 
 namespace mtype::lsp {
 
-// What a rename changes, and the file that declares it.
-struct RenameTarget {
-    enum class Kind {
-        TopLevel,        // a class, interface or function
-        Member,          // a method or field of `declaringClass`
-        ScriptVariable,  // a variable of the top-level code: importing files see it
-        Local
-    };
+// Whether a file is one of the standard library, whose names the compiler and
+// the runtime know: below a folder `lib`, or in the package mTypeLib.
+bool isOfStandardLibrary(const std::string& file);
 
-    std::string name;
-    Kind kind = Kind::Local;
-    std::string declaringClass;  // for Member
-    std::string declaringFile;   // a path or a URI
-};
+// `token` in `a.token`, `a?.token` and `A::token`.
+bool isBehindReceiver(const Document& doc, std::size_t token);
 
-// Built-in heuristic: a file whose path has a "/lib/" segment is one of the
-// standard library, whose names can't be renamed.
-bool isUnderLib(const std::string& file);
-
-// Whether the top-level code of `doc` declares the variable `name`.
-bool declaresScriptVariable(const Document& doc, const std::string& name);
-
-// MYT-756 — the documents that a rename has to edit: those that see the
-// declaration or use the name without importing it. Closed files of the
-// workspace are searched like open ones. A name can't be told apart from the
-// same name of something else in one document, so a document that sees both
-// fails the rename instead of being edited wrongly or left out.
+// MYT-756 — every place that a rename has to edit: in the files of all
+// programs with the declaration, open or closed. Each place with the name is
+// decided by what it means there. One that can't be decided fails the rename:
+// it would be edited wrongly, or left out.
 class RenameScope {
 public:
-    // Closed files stay loaded as long as this object lives.
-    RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target,
-                const CancellationToken& cancellation);
+    // Loads the files with the target's name. Borrows `names`.
+    RenameScope(ProgramNames& names, RenameTarget target, const CancellationToken& cancellation);
 
-    // Fills `uris` for a rename asked for in the open document `origin`.
-    // False, with `error` for the user, when it can't be done.
-    bool collect(const std::string& origin, std::vector<std::string>& uris, std::string& error);
+    // URI → indices of the tokens to edit, in the order of the text. False,
+    // with `error` for the user, when the target can't be renamed.
+    using Tokens = std::unordered_map<std::string, std::vector<std::size_t>>;
+    bool collect(Tokens& tokens, std::string& error);
+
+    // The methods that @Getter and @Setter generate for the target, a field.
+    std::vector<RenameTarget> accessors() const;
+
+    // Known once the places are collected: of a member the types that declare
+    // it, and the files where the target can be used.
+    const RenameTarget& target() const { return target_; }
+    const std::unordered_set<const ProgramType*>& family() const { return family_; }
+    const std::unordered_set<std::string>& connected() const { return connected_; }
 
 private:
-    bool collectFamily(std::string& error);
-    bool isEdited(const Document& doc) const;
-    bool seesTarget(const Document& doc) const;
-    bool usesWithoutImport(const Document& doc) const;
-    bool isDeclaredOnce(const std::string& name, const std::string& file) const;
-    bool isUnambiguous(const Document& doc, std::string& error) const;
-    bool variableIsUnambiguous(const Document& doc, std::string& error) const;
-    bool isTargetFile(const std::string& file) const;
+    enum class Answer { Yes, No, Unknown };
+    // Of a member that a `type` in `file` has.
+    struct Receiver {
+        const std::string& type;
+        const std::string& file;
+        const Document& doc;
+        bool isCall = false;
+    };
 
-    DocumentManager& documents_;
-    const analysis::WorkspaceTypeGraph* graph_;
-    RenameTarget target_;
+    bool isRenameable(std::string& error);
+    bool hasRenameableFamily(std::string& error);
+    std::string reasonAgainst(const ProgramType& type) const;
+    bool isDeclaredOnce(std::string& error);
+    void connect();
+    bool usesBuilder(std::string& error);
+    bool collectIn(const Document& doc, std::vector<std::size_t>& tokens, std::string& error);
+
+    // Whether a place means the target.
+    Answer answer(const Document& doc, const callhier::NameMeaning& meaning);
+    Answer answerOfFiles(const ProgramNames::Files& files);
+    Answer answerOfMember(const Receiver& receiver);
+    Answer answerOfLocal(const Document& doc, const callhier::NameMeaning& meaning) const;
+    // The same with what the programs know, and at last by the name alone.
+    Answer answerInPrograms(const Document& doc, const callhier::NameMeaning& meaning);
+    Answer answerByName(const Document& doc, std::size_t token);
+
+    std::string refusal(const std::string& reason) const;
+
+    ProgramNames& names_;
+    const RenameTarget target_;
     const CancellationToken& cancellation_;
-    std::string targetPath_;  // canonical path of the declaring file
-    analysis::ReferenceCandidates candidates_;
-    // For Member: the types whose member is the same one, because one
-    // overrides or implements the other, and the files that declare them.
-    std::unordered_map<std::string, std::string> family_;
+    const ProgramType* owner_ = nullptr;             // of a member
+    std::unordered_set<const ProgramType*> family_;  // the types whose member is the target
+    analysis::ImportGraph::Files connected_;         // the files of the programs with the target
+    std::string reason_;                             // for the last Unknown, "" when there is no better one
+    // What the programs with the document at hand say.
+    std::vector<std::vector<callhier::NameMeaning>> seenByPrograms_;
+    const Document* seenDocument_ = nullptr;
 };
 
 } // namespace mtype::lsp

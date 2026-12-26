@@ -2,9 +2,9 @@
 #include "BestEffortLexer.hpp"
 #include "EnvironmentMerge.hpp"
 #include "SymbolRegistrationVisitor.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
-#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../imports/ImportStatements.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
@@ -25,9 +25,7 @@
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/utils/ReflectionDeclarations.hpp"
 #include <filesystem>
-#include <fstream>
 #include <iterator>
-#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -41,17 +39,7 @@ std::string normalizePath(const std::string& path) {
     return utils::normalizeImportPath(path);
 }
 
-bool readFile(const std::string& path, std::string& out) {
-    std::ifstream file(PathText::toPath(path));
-    if (!file.is_open()) return false;
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    out = buffer.str();
-    return true;
-}
-
-// Equal apart from `\r`: a text-mode read turns CRLF into LF, while an
-// editor buffer keeps the file's CRLF.
+// Equal apart from `\r`: an editor may use other line ends than the file has.
 bool sameText(const std::string& a, const std::string& b) {
     size_t i = 0;
     size_t j = 0;
@@ -215,7 +203,7 @@ bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
         return false;
     }
     std::string disk;
-    const bool unsaved = !readFile(key, disk) || !sameText(disk, it->second);
+    const bool unsaved = !utils::readFileText(key, disk) || !sameText(disk, it->second);
     openBuffers_.erase(it);
     if (unsaved) {
         forget(key);
@@ -257,7 +245,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         reportMissingProxyLibrary(*doc, docPath, visited, summary);
         reportDuplicateTypes(*doc, docPath, visited, summary);
         reportDuplicateFunctions(*doc, docPath, visited, summary);
-        reportUnknownLibrary(*doc, docPath, summary);
+        reportUnknownLibrary(*doc, summary);
         reportCircularImport(*doc, docPath, summary);
     }
     summary.files = std::move(visited);
@@ -312,7 +300,7 @@ bool ImportResolver::readSource(const std::string& path, std::string& out) const
         out = it->second; // the editor's unsaved text wins over disk
         return true;
     }
-    return readFile(path, out);
+    return utils::readFileText(path, out);
 }
 
 std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::string& path) const {
@@ -377,6 +365,11 @@ std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrou
         return certain;
     });
     return certain ? std::optional(std::move(names)) : std::nullopt;
+}
+
+std::string ImportResolver::importedFile(const std::string& fromFilePath, const std::string& importPath) const {
+    const auto rules = projectConfig_ ? projectConfig_->configFor(fromFilePath) : noProject_;
+    return utils::resolveImportFile(*rules, fromFilePath, importPath);
 }
 
 std::string ImportResolver::resolveTarget(const std::string& fromFilePath,

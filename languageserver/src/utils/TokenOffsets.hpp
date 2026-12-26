@@ -7,12 +7,15 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mtype::lsp::utils
 {
     // MYT-430 / MYT-441 — byte offsets of tokens in the text they were lexed
-    // from, and back to 0-based LSP positions. A token's location is 1-based
+    // from, and back to 0-based positions. Columns count bytes, as everywhere
+    // in the server, except where toUtf16 / fromUtf16 say otherwise (MYT-756:
+    // what the protocol counts; WireColumns). A token's location is 1-based
     // (line, column); its `length` is exact except for a STRING_LITERAL,
     // whose length is its UNESCAPED value's (TokenFactory::createStringToken),
     // so its end is found in the source: the next unescaped `"` after the
@@ -27,6 +30,7 @@ namespace mtype::lsp::utils
             lineStarts_.push_back(0);
             for (std::size_t i = 0; i < text.size(); ++i) {
                 if (text[i] == '\n') lineStarts_.push_back(i + 1);
+                else if (static_cast<unsigned char>(text[i]) >= 0x80) isAscii_ = false;
             }
         }
 
@@ -74,7 +78,7 @@ namespace mtype::lsp::utils
             return text_.substr(begin, end - begin);
         }
 
-        // The 0-based LSP position of `offset` (clamped to the text).
+        // The 0-based position of `offset` (clamped to the text).
         Position positionOf(std::size_t offset) const
         {
             if (offset > text_.size()) offset = text_.size();
@@ -93,14 +97,58 @@ namespace mtype::lsp::utils
             p.line = line;
             p.character = 0;
             if (line < 0 || static_cast<std::size_t>(line) >= lineStarts_.size()) return p;
-            const std::size_t next = static_cast<std::size_t>(line) + 1;
-            const std::size_t end = next < lineStarts_.size() ? lineStarts_[next] - 1 : text_.size();
-            p.character = static_cast<int>(end - lineStarts_[next - 1]);
+            p.character = static_cast<int>(lineText(line).size());
+            return p;
+        }
+
+        // The same place with its column in UTF-16 units. A column behind the
+        // end of the line stays as far behind it, here and in fromUtf16.
+        Position toUtf16(Position p) const
+        {
+            if (isAscii_) return p;
+            const std::string_view line = lineText(p.line);
+            const int bytes = std::min(p.character, static_cast<int>(line.size()));
+            int units = 0;
+            for (int i = 0; i < bytes; ++i) units += utf16Units(line[static_cast<std::size_t>(i)]);
+            if (bytes > 0) p.character += units - bytes;
+            return p;
+        }
+
+        Position fromUtf16(Position p) const
+        {
+            if (isAscii_) return p;
+            const std::string_view line = lineText(p.line);
+            std::size_t bytes = 0;
+            int units = 0;
+            // Up to the first byte of the character at the column.
+            while (bytes < line.size() && (units < p.character || utf16Units(line[bytes]) == 0)) {
+                units += utf16Units(line[bytes++]);
+            }
+            if (p.character > 0) p.character = static_cast<int>(bytes) + std::max(0, p.character - units);
             return p;
         }
 
     private:
+        // Of the character that starts with `byte`; 0 for its other bytes.
+        static int utf16Units(char byte)
+        {
+            const auto value = static_cast<unsigned char>(byte);
+            if ((value & 0xC0) == 0x80) return 0;
+            return value >= 0xF0 ? 2 : 1;
+        }
+
+        // A 0-based line without its line feed; empty when there is none.
+        std::string_view lineText(int line) const
+        {
+            if (line < 0 || static_cast<std::size_t>(line) >= lineStarts_.size()) return {};
+            const std::size_t next = static_cast<std::size_t>(line) + 1;
+            const std::size_t begin = lineStarts_[next - 1];
+            const std::size_t end = next < lineStarts_.size() ? lineStarts_[next] - 1 : text_.size();
+            return std::string_view(text_).substr(begin, end - begin);
+        }
+
         const std::string& text_;
         std::vector<std::size_t> lineStarts_;
+        bool isAscii_ = true;
     };
 }

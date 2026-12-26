@@ -1,269 +1,337 @@
 #include "RenameScope.hpp"
 
-#include "CallResolver.hpp"
+#include "NameAtCursor.hpp"
 #include "../DocumentManager.hpp"
-#include "../analysis/ImplicitObjectClass.hpp"
-#include "../analysis/TypeReferenceCollector.hpp"
-#include "../analysis/WorkspaceSymbolIndex.hpp"
+#include "../analysis/NativeNames.hpp"
+#include "../analysis/TypeHierarchy.hpp"
 #include "../utils/LSPUtils.hpp"
 #include "../utils/UriUtils.hpp"
-#include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../mType/optimizer/passes/shared/AccessorNaming.hpp"
 
 #include <algorithm>
-#include <map>
 #include <utility>
 
 namespace mtype::lsp {
 
+using analysis::canonicalPath;
+using analysis::TypeMemberKind;
+using callhier::NameMeaning;
 using Kind = RenameTarget::Kind;
+using TT = token::TokenType;
 
 namespace {
 
-// The `Owner` of a symbol key "Owner.name"; "" for any other key.
-std::string ownerIn(const std::string& key, const std::string& name) {
-    const std::size_t dot = key.find('.');
-    if (dot == std::string::npos || key.compare(dot + 1, std::string::npos, name) != 0) return "";
-    return key.substr(0, dot);
+TT typeAt(const Document& doc, std::size_t token) {
+    return token < doc.tokens.size() ? doc.tokens[token].type : TT::END;
 }
 
-bool sameFile(const std::string& a, const std::string& b) {
-    return a == b || analysis::canonicalPath(a) == analysis::canonicalPath(b);
-}
+bool isCall(const Document& doc, std::size_t token) { return typeAt(doc, token + 1) == TT::LPAREN; }
 
-std::string ambiguous(const RenameTarget& target, const std::string& reason) {
-    return "cannot rename '" + target.name + "': " + reason + " (rename manually to avoid ambiguous edits)";
-}
-
-// Declarations of a variable or parameter `name`: its token behind a type.
-int variableDeclarations(const Document& doc, const std::string& name) {
-    using TT = token::TokenType;
-    int count = 0;
-    for (std::size_t i = 1; i < doc.tokens.size(); ++i) {
-        const auto& tok = doc.tokens[i];
-        if (!utils::isNamed(doc, tok, name)) continue;
-        switch (doc.tokens[i - 1].type) {
-            case TT::INT:
-            case TT::FLOAT:
-            case TT::BOOL:
-            case TT::STRING_TYPE:
-            case TT::VOID:
-            case TT::IDENTIFIER:
-            case TT::FINAL:
-                ++count;
-                break;
-            default:
-                break;
-        }
-    }
-    return count;
-}
-
-bool callsFunction(const Document& doc, const std::string& name, const callhier::CallResolver& resolver) {
-    bool found = false;
-    callhier::forEachCall(doc, [&](const callhier::AstPath& call) {
-        if (found || callhier::calledName(call) != name) return;
-        for (const auto& target : resolver.resolve(doc, call)) {
-            found = found || (target.kind == callhier::kKindFunction && target.name == name);
-        }
-    });
-    return found;
+bool hasName(const Document& doc, const std::string& name) {
+    return std::any_of(doc.tokens.begin(), doc.tokens.end(),
+                       [&](const token::Token& tok) { return utils::isNamed(doc, tok, name); });
 }
 
 } // namespace
 
-bool isUnderLib(const std::string& file) {
+bool isBehindReceiver(const Document& doc, std::size_t token) {
+    const TT before = token > 0 ? doc.tokens[token - 1].type : TT::END;
+    return before == TT::DOT || before == TT::QUESTION_DOT || before == TT::SCOPE;
+}
+
+bool isOfStandardLibrary(const std::string& file) {
     std::string normalized = file;
     std::replace(normalized.begin(), normalized.end(), '\\', '/');
-    return normalized.find("/lib/") != std::string::npos;
+    return normalized.find("/lib/") != std::string::npos
+        || normalized.find("/mt_modules/@mTypeLib/") != std::string::npos;
 }
 
-bool declaresScriptVariable(const Document& doc, const std::string& name) {
-    const auto* program = callhier::getProgram(&doc);
-    if (!program) return false;
-    for (const auto& statement : program->getStatements()) {
-        const auto* variable = dynamic_cast<const ast::nodes::statements::AssignmentNode*>(statement.get());
-        // Without a type it writes a variable that is declared elsewhere.
-        if (variable && variable->getVariableName() == name && variable->getVariableType() != value::ValueType::VOID) {
-            return true;
-        }
-    }
-    return false;
-}
-
-RenameScope::RenameScope(DocumentManager& documents, const analysis::WorkspaceSymbolIndex* index, RenameTarget target,
-                         const CancellationToken& cancellation)
-    : documents_(documents)
-    , graph_(index ? &index->typeGraph() : nullptr)
-    , target_(std::move(target))
-    , cancellation_(cancellation)
-    , targetPath_(analysis::canonicalPath(target_.declaringFile))
-    , candidates_(documents, index, cancellation)
+RenameScope::RenameScope(ProgramNames& names, RenameTarget target, const CancellationToken& cancellation)
+    : names_(names), target_(std::move(target)), cancellation_(cancellation)
 {
+    if (!target_.isOfOneDocument()) names_.loadAllWith(target_.name);
 }
 
-bool RenameScope::collect(const std::string& origin, std::vector<std::string>& uris, std::string& error) {
-    if (target_.kind == Kind::Local) {
-        uris = {origin};
-        return isUnambiguous(*documents_.getDocument(origin), error);
-    }
-    candidates_.addFilesWith(target_.name);
-    candidates_.addFile(target_.declaringFile);  // it may be outside of the workspace
-    if (target_.kind == Kind::Member && !collectFamily(error)) return false;
+std::string RenameScope::refusal(const std::string& reason) const {
+    return "cannot rename '" + target_.name + "': " + reason;
+}
 
-    for (const auto& uri : candidates_.uris()) {
+bool RenameScope::collect(Tokens& tokens, std::string& error) {
+    if (!isRenameable(error) || !isDeclaredOnce(error)) return false;
+    connect();
+    if (!usesBuilder(error)) return false;
+    for (const auto* doc : names_.documents()) {
         cancellation_.throwIfCancelled();
-        const Document& doc = *documents_.getDocument(uri);
-        if (uri != origin && !isEdited(doc)) continue;
-        // MYT-535 — occurrences come from the tokens, which stop at a lexer
-        // error: the ones behind it would silently be left out.
-        if (!doc.tokensCoverContent()) {
-            error = "cannot rename '" + target_.name + "': " + UriUtils::uriToFilePath(uri) +
-                    " has a syntax error that hides part of its text; fix it first";
-            return false;
-        }
-        if (!isUnambiguous(doc, error)) return false;
-        uris.push_back(uri);
+        if (!connected_.count(canonicalPath(doc->uri)) || !analysis::mentions(doc->content, target_.name)) continue;
+        std::vector<std::size_t> found;
+        if (!collectIn(*doc, found, error)) return false;
+        if (!found.empty()) tokens.emplace(doc->uri, std::move(found));
     }
     return true;
 }
 
-// Whether `doc` uses the target. An open document with a declaration of its
-// own counts as well: the user has both in view, so isUnambiguous asks.
-bool RenameScope::isEdited(const Document& doc) const {
-    if (!analysis::mentions(doc.content, target_.name)) return false;
-    if (seesTarget(doc) || usesWithoutImport(doc)) return true;
-    if (doc.diskSnapshot || target_.kind == Kind::ScriptVariable) return false;
-    if (!doc.tokensCoverContent()) return true;
-    return std::any_of(doc.symbolLocations.begin(), doc.symbolLocations.end(), [&](const auto& symbol) {
-        return symbol.first == target_.name || !ownerIn(symbol.first, target_.name).empty();
-    });
-}
+// ---- what is renamed ----
 
-bool RenameScope::isTargetFile(const std::string& file) const {
-    return file == target_.declaringFile || analysis::canonicalPath(file) == targetPath_;
-}
-
-bool RenameScope::seesTarget(const Document& doc) const {
-    if (target_.kind == Kind::ScriptVariable) {
-        return isTargetFile(doc.uri) || doc.importSummary.files.count(targetPath_) > 0;
+bool RenameScope::isRenameable(std::string& error) {
+    if (isOfStandardLibrary(target_.file)) {
+        error = refusal("it is declared in the standard library");
+        return false;
     }
+    if (!target_.isMember()) return true;
+    for (const auto* type : names_.types().find(target_.type, target_.file)) {
+        if (type->file == target_.file) owner_ = type;
+    }
+    const auto kind = target_.kind == Kind::Method ? TypeMemberKind::Method : TypeMemberKind::Field;
+    const auto* member = owner_ ? owner_->member(target_.name, kind) : nullptr;
+    if (!member) {
+        error = refusal("its declaration was not found");
+        return false;
+    }
+    family_ = {owner_};
+    if (target_.kind == Kind::Field) return true;
+    if (analysis::isObjectMethod(target_.name)) {
+        error = refusal("every object has a method of that name");
+        return false;
+    }
+    // A static method is hidden, not overridden.
+    if (!owner_->isStatic(target_.name)) return hasRenameableFamily(error);
+    if (member->isSynthetic) error = refusal("'" + owner_->name() + "." + target_.name + "' is generated by an annotation");
+    return !member->isSynthetic;
+}
+
+bool RenameScope::hasRenameableFamily(std::string& error) {
+    for (const auto* type : names_.types().sharing(*owner_, target_.name)) family_.insert(type);
+    for (const auto* type : inOrder(family_)) {
+        cancellation_.throwIfCancelled();
+        const std::string reason = reasonAgainst(*type);
+        if (reason.empty()) continue;
+        error = refusal(reason);
+        return false;
+    }
+    return true;
+}
+
+// Why the method of `type` must keep its name; "" when it need not.
+std::string RenameScope::reasonAgainst(const ProgramType& type) const {
+    const std::string method = "'" + type.name() + "." + target_.name + "'";
+    if (isOfStandardLibrary(type.file)) return "it overrides or implements " + method + " of the standard library";
+    if (target_.isAccessor && &type != owner_) return "it is generated, and overrides or is overridden by " + method;
+    if (!target_.isAccessor && type.member(target_.name, TypeMemberKind::Method)->isSynthetic) {
+        return method + " is generated from a field; rename the field";
+    }
+    if (!analysis::isScriptHook(target_.name)) return "";
+    const auto below = names_.types().below(type);
+    const bool isScript = std::any_of(below.begin(), below.end(),
+                                      [](const ProgramType* sub) { return sub->hasAnnotation("Script"); });
+    return isScript ? "the engine calls " + method + " of a @Script class by this name" : "";
+}
+
+// Two declarations that say the same no longer do when only one is renamed.
+bool RenameScope::isDeclaredOnce(std::string& error) {
+    auto meant = family_;
     if (target_.kind == Kind::TopLevel) {
-        const auto it = doc.symbolLocations.find(target_.name);
-        return it != doc.symbolLocations.end() && isTargetFile(it->second.uri);
+        const auto types = names_.types().find(target_.name, target_.file);
+        meant.insert(types.begin(), types.end());
     }
-    return std::any_of(family_.begin(), family_.end(), [&](const auto& type) {
-        const auto it = doc.symbolLocations.find(type.first + "." + target_.name);
-        return it != doc.symbolLocations.end() && sameFile(it->second.uri, type.second);
-    });
-}
-
-// A file can use what it does not import when a program imports both files.
-// It then means the target if no other file declares that name.
-bool RenameScope::usesWithoutImport(const Document& doc) const {
-    if (target_.kind == Kind::ScriptVariable) return false;
-    const TypeReferences types = TypeReferenceCollector::collect(doc.ast);
-    const auto usesUnseen = [&](const std::string& type, const std::string& file) {
-        return types.referenced.count(type) && !types.genericParams.count(type) && !doc.symbolLocations.count(type)
-            && isDeclaredOnce(type, file);
-    };
-    if (target_.kind == Kind::Member) {
-        return std::any_of(family_.begin(), family_.end(),
-                           [&](const auto& type) { return usesUnseen(type.first, type.second); });
-    }
-    if (usesUnseen(target_.name, target_.declaringFile)) return true;
-    return !doc.symbolLocations.count(target_.name)
-        && callsFunction(doc, target_.name, callhier::CallResolver(documents_, {doc.uri}, graph_))
-        && isDeclaredOnce(target_.name, target_.declaringFile);
-}
-
-bool RenameScope::isDeclaredOnce(const std::string& name, const std::string& file) const {
-    const auto& uris = candidates_.uris();
-    return std::none_of(uris.begin(), uris.end(), [&](const std::string& uri) {
-        const auto& symbols = documents_.getDocument(uri)->symbolLocations;
-        const auto it = symbols.find(name);
-        return it != symbols.end() && !sameFile(it->second.uri, file);
-    });
-}
-
-// From the declaring class to every type that declares the member and is
-// above or below one that is in already, or shares a subtype with it.
-bool RenameScope::collectFamily(std::string& error) {
-    std::map<std::string, std::string> declaring;  // type → file; ordered, for the same answer each time
-    for (const auto& uri : candidates_.uris()) {
-        for (const auto& [key, info] : documents_.getDocument(uri)->symbolLocations) {
-            const std::string owner = ownerIn(key, target_.name);
-            if (!owner.empty() && owner != analysis::kObjectClassName) declaring.emplace(owner, info.uri);
-        }
-    }
-    const callhier::CallResolver types(documents_, candidates_.uris(), graph_);
-    const auto subtypesOf = [&](const std::string& type) {
-        std::unordered_set<std::string> names;
-        if (graph_) {
-            for (const auto& subtype : graph_->transitiveSubtypes(type)) names.insert(subtype.name);
-        }
-        return names;
-    };
-    family_ = {{target_.declaringClass, target_.declaringFile}};
-    std::vector<std::string> ahead{target_.declaringClass};
-    while (!ahead.empty()) {
-        const std::string current = std::move(ahead.back());
-        ahead.pop_back();
-        const auto below = subtypesOf(current);
-        for (const auto& [type, file] : declaring) {
-            if (family_.count(type)) continue;
-            const auto others = subtypesOf(type);
-            const bool related = types.isBelow(type, current) || types.isBelow(current, type)
-                || std::any_of(others.begin(), others.end(), [&](const auto& name) { return below.count(name) > 0; });
-            if (!related) continue;
-            family_.emplace(type, file);
-            ahead.push_back(type);
-        }
-    }
-    for (const auto& [type, file] : family_) {
-        if (!isUnderLib(file)) continue;
-        error = "cannot rename '" + target_.name + "': it overrides or implements the built-in '" + type + "." +
-                target_.name + "' (defined in lib/)";
+    for (const auto* type : inOrder(meant)) {
+        const auto* twin = names_.types().twinOf(*type);
+        if (!twin) continue;
+        error = refusal("'" + type->name() + "' is declared twice in a program, in " + type->file + " and " + twin->file);
         return false;
     }
     return true;
 }
 
-bool RenameScope::isUnambiguous(const Document& doc, std::string& error) const {
-    const bool isVariable = target_.kind == Kind::Local || target_.kind == Kind::ScriptVariable;
-    if (isVariable && !variableIsUnambiguous(doc, error)) return false;
-    for (const auto& [key, info] : doc.symbolLocations) {
-        // A local variable hides what the document imports.
-        if (target_.kind == Kind::Local && info.uri != doc.uri) continue;
-        if (key == target_.name) {
-            if (target_.kind == Kind::TopLevel && isTargetFile(info.uri)) continue;
-            error = ambiguous(target_, target_.kind == Kind::TopLevel
-                ? "also declared as a top-level symbol in another file" : "also declared as a top-level symbol");
-            return false;
-        }
-        const std::string owner = ownerIn(key, target_.name);
-        if (owner.empty()) continue;
-        if (target_.kind != Kind::Member) {
-            error = ambiguous(target_, "also declared as a class member, in '" + owner + "'");
-            return false;
-        }
-        // Every class extends Object: its method is overridden, not another one.
-        if (owner == analysis::kObjectClassName) continue;
-        const auto member = family_.find(owner);
-        if (member != family_.end() && sameFile(info.uri, member->second)) continue;
-        error = ambiguous(target_, "also declared in '" + owner + "'");
+std::vector<RenameTarget> RenameScope::accessors() const {
+    namespace shared = optimizer::passes::shared;
+    std::vector<RenameTarget> found;
+    if (target_.kind != Kind::Field || !owner_) return found;
+    for (const auto& name : {shared::getterName(target_.name), shared::setterName(target_.name)}) {
+        const auto* method = owner_->member(name, TypeMemberKind::Method);
+        if (!method || !method->isSynthetic) continue;
+        RenameTarget accessor = target_;
+        accessor.name = name;
+        accessor.kind = Kind::Method;
+        accessor.isAccessor = true;
+        found.push_back(std::move(accessor));
+    }
+    return found;
+}
+
+// ---- where it can be used ----
+
+void RenameScope::connect() {
+    connected_ = {target_.file};
+    if (target_.isOfOneDocument()) return;
+    ProgramNames::Files declaring{target_.file};
+    for (const auto* type : family_) declaring.push_back(type->file);
+    connected_ = names_.connectedWith(declaring, target_.name);
+}
+
+// `Dog` and its `DogBuilder`, which @Builder generates, are renamed together
+// by the compiler: a file that names the latter would no longer find it.
+bool RenameScope::usesBuilder(std::string& error) {
+    if (target_.kind != Kind::TopLevel) return true;
+    const auto types = names_.types().find(target_.name, target_.file);
+    if (types.empty() || !types.front()->hasAnnotation("Builder")) return true;
+    const std::string builder = target_.name + "Builder";
+    names_.loadAllWith(builder);
+    for (const auto* doc : names_.documents()) {
+        if (!connected_.count(canonicalPath(doc->uri)) || !hasName(*doc, builder)) continue;
+        error = refusal("'" + builder + "', which @Builder generates from it, is used in " +
+                        UriUtils::uriToFilePath(doc->uri));
         return false;
     }
     return true;
 }
 
-// At most one declaration, and for a script variable none in another file than its own.
-bool RenameScope::variableIsUnambiguous(const Document& doc, std::string& error) const {
-    const int declarations = variableDeclarations(doc, target_.name);
-    if (declarations > (target_.kind == Kind::Local || isTargetFile(doc.uri) ? 1 : 0)) {
-        error = "cannot rename '" + target_.name + "': declared in multiple scopes in this file";
+bool RenameScope::collectIn(const Document& doc, std::vector<std::size_t>& tokens, std::string& error) {
+    const std::string path = UriUtils::uriToFilePath(doc.uri);
+    // MYT-535 — occurrences come from the tokens, which stop at a lexer error,
+    // and what they mean from the AST, which is that of an earlier text then.
+    if (!doc.lastParseSucceeded || !doc.tokensCoverContent()) {
+        error = refusal(path + " has a syntax error that hides what the name means there; fix it first");
+        return false;
+    }
+    const std::string file = canonicalPath(doc.uri);
+    const bool importsVariable = target_.kind == Kind::ScriptVariable && file != target_.file
+        && names_.imports().importsOf(file).count(target_.file) > 0;
+    for (const auto& meaning : callhier::meaningsOf(doc, target_.name, importsVariable)) {
+        reason_.clear();
+        Answer means = answer(doc, meaning);
+        if (means == Answer::Unknown) means = answerInPrograms(doc, meaning);
+        if (means == Answer::Yes) tokens.push_back(meaning.token);
+        if (means != Answer::Unknown) continue;
+        const std::string place = path + ":" + std::to_string(doc.tokens[meaning.token].location.getLine());
+        error = refusal((reason_.empty() ? "it is not known whether it is meant" : reason_) + " in " + place);
         return false;
     }
     return true;
+}
+
+// ---- what a place means ----
+
+RenameScope::Answer RenameScope::answer(const Document& doc, const NameMeaning& meaning) {
+    const std::string file = canonicalPath(doc.uri);
+    const bool isVariable = target_.kind == Kind::ScriptVariable;
+    const bool isTopLevel = target_.kind == Kind::TopLevel;
+    switch (meaning.kind) {
+        case NameMeaning::Kind::Local: return answerOfLocal(doc, meaning);
+        case NameMeaning::Kind::ScriptVariable: return isVariable && file == target_.file ? Answer::Yes : Answer::No;
+        case NameMeaning::Kind::Imported:
+            return isVariable ? answerOfFiles(names_.variableFiles(target_.name, file)) : Answer::No;
+        case NameMeaning::Kind::Field:
+        case NameMeaning::Kind::Method:
+            if (!target_.isMember()) return Answer::No;
+            return answerOfMember({meaning.type, file, doc, meaning.kind == NameMeaning::Kind::Method});
+        case NameMeaning::Kind::TopLevel:
+            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
+        case NameMeaning::Kind::Listed:
+            if (isVariable) return answerOfFiles(names_.variableFiles(target_.name, file));
+            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
+        case NameMeaning::Kind::Alias: return target_.kind == Kind::Alias ? Answer::Yes : Answer::No;
+        case NameMeaning::Kind::TypeParameter:
+            return target_.kind == Kind::TypeParameter && meaning.scope == target_.scope ? Answer::Yes : Answer::No;
+        case NameMeaning::Kind::Annotation:
+        case NameMeaning::Kind::BuiltIn: return Answer::No;
+        case NameMeaning::Kind::Unknown: break;
+    }
+    if (target_.isOfOneDocument()) return Answer::No;  // its scope knows all its uses
+    return !target_.isMember() && isBehindReceiver(doc, meaning.token) ? Answer::No : Answer::Unknown;
+}
+
+RenameScope::Answer RenameScope::answerOfFiles(const ProgramNames::Files& files) {
+    if (std::find(files.begin(), files.end(), target_.file) == files.end()) return Answer::No;
+    if (files.size() == 1) return Answer::Yes;
+    const auto other = std::find_if(files.begin(), files.end(),
+                                    [this](const std::string& file) { return file != target_.file; });
+    reason_ = "it is also declared in " + *other + ", which may be meant";
+    return Answer::Unknown;
+}
+
+RenameScope::Answer RenameScope::answerOfLocal(const Document& doc, const NameMeaning& meaning) const {
+    if (target_.kind == Kind::Local) return meansTheSame(meaning.use, target_.use) ? Answer::Yes : Answer::No;
+    if (target_.kind == Kind::Field) {
+        // A parameter that fills the field goes with it.
+        const bool isFilling = canonicalPath(doc.uri) == target_.file
+            && callhier::classFilledByName(doc, meaning.use, target_.name) == target_.type;
+        return isFilling ? Answer::Yes : Answer::No;
+    }
+    // `x = 1;` in a function declares a variable, or writes the one that the
+    // program declares if that comes first: the order of the imports decides.
+    const bool mayWrite = target_.kind == Kind::ScriptVariable && meaning.use.isUntyped;
+    return mayWrite ? Answer::Unknown : Answer::No;
+}
+
+RenameScope::Answer RenameScope::answerOfMember(const Receiver& receiver) {
+    auto& types = names_.types();
+    const auto kind = receiver.isCall ? TypeMemberKind::Method : TypeMemberKind::Field;
+    const bool isSameKind = receiver.isCall == (target_.kind == Kind::Method);
+    const auto found = types.find(receiver.type, receiver.file);
+    if (found.empty()) {
+        if (analysis::isNativeType(receiver.type)) return Answer::No;
+        // No file declares `DogBuilder`: it has a method for each field of Dog.
+        const auto& environment = receiver.doc.environment;
+        const bool isGenerated = environment && analysis::TypeHierarchy(*environment).isKnownType(receiver.type);
+        return isGenerated && isSameKind ? Answer::No : Answer::Unknown;
+    }
+    if (!isSameKind) return Answer::No;
+    bool isMeant = false;
+    bool isOther = false;
+    for (const auto* type : found) {
+        const auto declaring = types.declaring(*type, target_.name, kind);
+        if (declaring.empty() && !types.knowsAllAbove(*type)) return Answer::Unknown;
+        isOther = isOther || declaring.empty();
+        for (const auto* owner : declaring) (family_.count(owner) ? isMeant : isOther) = true;
+    }
+    if (isMeant && isOther) {
+        reason_ = "'" + receiver.type + "' is declared more than once, and may be another one";
+        return Answer::Unknown;
+    }
+    return isMeant ? Answer::Yes : Answer::No;
+}
+
+RenameScope::Answer RenameScope::answerInPrograms(const Document& doc, const NameMeaning& meaning) {
+    if (seenDocument_ != &doc) {
+        seenDocument_ = &doc;
+        seenByPrograms_.clear();
+        for (const auto& environment : names_.environmentsOf(doc)) {
+            seenByPrograms_.push_back(callhier::meaningsOf(doc, target_.name, false, environment));
+        }
+    }
+    Answer all = Answer::Unknown;
+    for (const auto& seen : seenByPrograms_) {
+        const auto same = std::find_if(seen.begin(), seen.end(),
+                                       [&](const NameMeaning& other) { return other.token == meaning.token; });
+        const Answer one = same != seen.end() ? answer(doc, *same) : Answer::Unknown;
+        if (one == Answer::Unknown || (all != Answer::Unknown && one != all)) return answerByName(doc, meaning.token);
+        all = one;
+    }
+    return all != Answer::Unknown ? all : answerByName(doc, meaning.token);
+}
+
+// For a receiver whose type nothing tells: whether the programs have members
+// of that name, and whether all of them are the target.
+RenameScope::Answer RenameScope::answerByName(const Document& doc, std::size_t token) {
+    if (!target_.isMember() || !isBehindReceiver(doc, token)) return Answer::Unknown;
+    const bool call = isCall(doc, token);
+    if (call != (target_.kind == Kind::Method)) {
+        // `Dog::builder().name("Rex")`: a field gives its builder a method.
+        const auto below = names_.types().below(*owner_);
+        const bool hasBuilder = call && std::any_of(below.begin(), below.end(),
+            [](const ProgramType* type) { return type->hasAnnotation("Builder"); });
+        if (hasBuilder) reason_ = "the method that @Builder generates from the field may be meant";
+        return hasBuilder ? Answer::Unknown : Answer::No;
+    }
+    const auto kind = call ? TypeMemberKind::Method : TypeMemberKind::Field;
+    const auto declaring = names_.types().withMember(canonicalPath(doc.uri), target_.name, kind);
+    const auto meant = std::count_if(declaring.begin(), declaring.end(),
+                                     [this](const ProgramType* type) { return family_.count(type) > 0; });
+    if (meant == 0) return Answer::No;
+    const bool mayBeArray = !call && target_.name == "length";
+    const bool isOnly = static_cast<std::size_t>(meant) == declaring.size() && !mayBeArray;
+    if (!isOnly) reason_ = "the type of the object is not known, and other types have a member of that name";
+    return isOnly ? Answer::Yes : Answer::Unknown;
 }
 
 } // namespace mtype::lsp

@@ -41,6 +41,10 @@ namespace mtype::lsp::analysis
         // null when it can't be read.
         const Document* addFile(const std::string& file);
 
+        // The same without loading it: null for a closed file that no call
+        // above has loaded.
+        const Document* documentOf(const std::string& file) const;
+
         // The open documents, then the loaded files, each by URI: "the first
         // that declares it" is the same one for the same request.
         const std::vector<std::string>& uris() const { return uris_; }

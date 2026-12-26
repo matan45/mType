@@ -1,6 +1,7 @@
 #include "MTypeLanguageServer.hpp"
 #include "protocol/RpcError.hpp"
 #include "protocol/ServerCapabilities.hpp"
+#include "protocol/WireColumns.hpp"
 #include "utils/JsonArray.hpp"
 #include "utils/UriUtils.hpp"
 #include "version/Version.hpp"
@@ -272,7 +273,14 @@ namespace mtype::lsp
         {
             throw RpcError(ErrorCode::MethodNotFound, "Method not found: " + method);
         }
-        return handler->second(params);
+        // A handler counts columns in bytes, the client in UTF-16 units.
+        WireColumns columns(*documentManager_);
+        const std::string uri = WireColumns::documentOf(params);
+        json request = params;
+        columns.receive(request, uri);
+        json result = handler->second(request);
+        columns.send(result, uri);
+        return result;
     }
 
     void MTypeLanguageServer::dispatchNotification(const std::string& method, const json& params)
@@ -361,10 +369,12 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::publishDiagnostics(const std::string& uri, const std::vector<Diagnostic>& diagnostics)
     {
-        send(JsonRpc::createNotification("textDocument/publishDiagnostics", {
+        json params = {
             {"uri", uri},
             {"diagnostics", toJsonArray(diagnostics)}
-        }));
+        };
+        WireColumns(*documentManager_).send(params, uri);
+        send(JsonRpc::createNotification("textDocument/publishDiagnostics", params));
     }
 
     void MTypeLanguageServer::logMessage(LogLevel level, const std::string& message)

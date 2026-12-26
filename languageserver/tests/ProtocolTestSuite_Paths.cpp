@@ -141,8 +141,8 @@ void ProtocolTestSuite::registerPathTests(LspTestHarness& harness) {
     harness.addTest("a .mtproj alias and search path with non-ASCII folders resolve", []() {
         const std::string library = "\xC3\x9C" "bung";  // German "exercise"
         UnicodeWorkspace ws;
-        ws.dir.createFile(kFolder + "/app.mtproj", "<Project>\n<SearchPath>" + library + "</SearchPath>\n"
-            "<Alias Name=\"@lib\" Path=\"" + library + "\" />\n</Project>\n");
+        ws.dir.createFile(kFolder + "/app.mtproj", "<Project><Imports>\n<SearchPath>" + library + "</SearchPath>\n"
+            "<Alias Name=\"@lib\" Path=\"" + library + "\" />\n</Imports></Project>\n");
         ws.dir.createFile(kFolder + "/" + library + "/" + kFile, "class Inner {}\n");
         ws.dir.createFile(kFolder + "/" + library + "/Other.mt", "class Other {}\n");
         ws.start();

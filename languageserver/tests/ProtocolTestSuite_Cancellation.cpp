@@ -261,12 +261,13 @@ void registerHandlerTests(LspTestHarness& harness) {
         CallHierarchyHandler calls(&f.docMgr, f.index);
         const auto item = calls.handlePrepare(util, {0, 10}).at(0);
         requireStopped("incoming calls", [&] { calls.handleIncoming(item, cancelled); });
-        require(references.handleReferences(util, {0, 10}, true).size() == 2, "and work again without that");
+        require(references.handleReferences(util, {0, 10}, true).size() == 3, "and work again without that");
 
         std::promise<void> scan;
         analysis::WorkspaceSymbolIndex index;
         index.setReadyFuture(scan.get_future().share());
-        requireStopped("the wait for the scan", [&] { index.workspaceFiles(cancelled); });
+        requireStopped("the wait for the list of files", [&] { index.workspaceFiles(cancelled); });
+        requireStopped("the wait until all are read", [&] { index.waitUntilReady(cancelled); });
     });
 }
 

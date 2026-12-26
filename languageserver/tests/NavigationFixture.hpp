@@ -7,6 +7,7 @@
 #include "TempDir.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -61,6 +62,12 @@ struct NavigationFixture {
         return uri;
     }
 };
+
+// A free name for what stands there; that of a type needs a capital letter.
+inline std::string newNameAt(NavigationFixture& f, const std::string& uri, const Position& at) {
+    const std::string word = f.docMgr.getWordAtPosition(uri, at.line, at.character);
+    return !word.empty() && std::isupper(static_cast<unsigned char>(word.front())) ? "Renamed" : "renamed";
+}
 
 // "Circle.mt:2" for a location: its file name and 0-based line.
 inline std::string fileAndLine(const std::string& uri, int line) {

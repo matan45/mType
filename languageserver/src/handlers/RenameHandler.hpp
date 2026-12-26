@@ -1,30 +1,35 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
-#include <vector>
 
-#include "RenameScope.hpp"
+#include "RenameTarget.hpp"
 #include "../DocumentManager.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../utils/LSPTypes.hpp"
 
 namespace mtype::lsp {
 
+class RenameScope;
+
 // MYT-294 — Safe symbol rename.
 //
-// Two design rules separate this from ReferencesHandler:
+// Three design rules:
 //   1. Occurrences come from the lexer's already-produced token stream
 //      (Document::tokens) and only IDENTIFIER tokens are considered.
 //      This excludes comments (the lexer drops them), string/number
 //      literals, keywords, and operators by construction — no regex
 //      over raw source text.
-//   2. prepareRename rejects keywords, builtins (anything defined under
-//      `/lib/`), tokens whose source span is a non-IDENTIFIER type, and
-//      symbols whose identity cannot be made unambiguous in v1
-//      (e.g., a member name shared by two unrelated classes).
-//
-// Which documents are edited, open or not, is RenameScope's answer.
+//   2. MYT-756 — each of them is decided by what it means (NameMeaning), in
+//      all programs with the declaration (RenameScope). One that can't be
+//      decided fails the rename, with its place: a rename is right or refused.
+//      So does a new name that is taken there (RenameConflicts).
+//   3. prepareRename rejects keywords, names of the standard library,
+//      tokens whose source span is a non-IDENTIFIER type, and
+//      names without a declaration. It looks no further than it has to; the
+//      rename can still be refused.
 class RenameHandler {
 public:
     explicit RenameHandler(DocumentManager* docMgr,
@@ -42,7 +47,8 @@ public:
         std::string error;
     };
 
-    PrepareResult prepareRename(const std::string& uri, const Position& position);
+    PrepareResult prepareRename(const std::string& uri, const Position& position,
+                                const CancellationToken& cancellation = CancellationToken::none());
 
     RenameResult rename(const std::string& uri,
                         const Position& position,
@@ -53,32 +59,13 @@ private:
     // Identifier rules — ASCII-only per MYT-294 v1 scope.
     static bool isValidIdentifier(const std::string& s);
     static bool isReservedKeyword(const std::string& s);
-    static bool isAsciiLine(const std::string& line);
 
-    // Classify the symbol the cursor points at. Fills `target` and `range`
-    // (the identifier at the cursor) and returns true on success; on failure
-    // returns false and writes a user-facing message into `error`.
-    bool classifyTarget(const std::string& uri,
-                        const Position& position,
-                        RenameTarget& target,
-                        Range& range,
-                        std::string& error) const;
-
-    // Finds the declaration of the name in `target`, whose token is the
-    // `index`-th of `doc`. False when there is none: a rename of the name in
-    // this file alone would silently leave the others behind.
-    bool findDeclaration(const Document& doc,
-                         const Position& position,
-                         std::size_t index,
-                         RenameTarget& target) const;
-
-    // The imported file that declares the script variable `name`, "" for none.
-    std::string importedVariableFile(const Document& doc, const std::string& name) const;
-
-    // The edits in one document: each IDENTIFIER token that is the target's name.
-    std::vector<TextEdit> editsIn(const Document& doc,
-                                  const RenameTarget& target,
-                                  const std::string& newName) const;
+    // Each of these fails with a user-facing message in `error`.
+    std::optional<std::size_t> tokenAt(const std::string& uri, const Position& position, std::string& error) const;
+    std::optional<RenameTarget> targetAt(ProgramNames& names, const Document& doc, std::size_t token,
+                                         std::string& error) const;
+    bool collectEdits(ProgramNames& names, RenameScope& scope, const std::string& newName,
+                      const CancellationToken& cancellation, WorkspaceEdit& edit, std::string& error) const;
 
     DocumentManager* documentManager_;
     std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex_;

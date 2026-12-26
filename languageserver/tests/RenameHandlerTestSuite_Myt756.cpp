@@ -21,10 +21,9 @@ std::string edited(const std::string& uri, const Range& range) {
 }
 
 // "file:line:column" of each edit.
-std::vector<std::string> renamed(NavigationFixture& f, const std::string& uri, const Position& at,
-                                 const std::string& newName = "renamed") {
+std::vector<std::string> renamed(NavigationFixture& f, const std::string& uri, const Position& at) {
     RenameHandler handler(&f.docMgr, f.index);
-    const auto result = handler.rename(uri, at, newName);
+    const auto result = handler.rename(uri, at, newNameAt(f, uri, at));
     require(result.ok, "the rename failed: " + result.error);
     std::vector<std::string> edits;
     for (const auto& [file, fileEdits] : result.edit.changes) {
@@ -160,13 +159,13 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
             "    lost();\n"                                          // 7
             "}\n");                                                  // 8
         const std::string rank = f.open("Rank.mt");
-        requireRefused(f, rank, {3, 22}, "'Comparable.compareTo' (defined in lib/)");
+        requireRefused(f, rank, {3, 22}, "'Comparable.compareTo' of the standard library");
         requireRefused(f, rank, {5, 14}, "its declaration was not found");
         requireRefused(f, rank, {6, 7}, "its declaration was not found");
         requireRefused(f, rank, {7, 5}, "its declaration was not found");
         const std::string dog = f.uriOf("Dog.mt");
         f.docMgr.openDocument(dog, kDog, 1);
-        requireRefused(f, dog, {1, 21}, "also declared in 'Cat'");
+        requireSameSet(renamed(f, dog, {1, 21}), {"Dog.mt:1:20", "both.mt:2:10"}, "bark of a Dog, not of a Cat");
     });
 
     harness.addTest("MYT-756 a closed file with a syntax error stops a rename only if it uses the name", []() {
@@ -192,8 +191,6 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
         const std::vector<std::string> expected =
             {"config.mt:0:4", "config.mt:1:42", "main.mt:1:6", "main.mt:2:0"};
         const std::string config = f.open("config.mt");
-        requireRefused(f, config, {0, 5}, "declared in multiple scopes");
-        f.write("shadow.mt", "import * from \"./config.mt\";\n");
         requireSameSet(renamed(f, config, {0, 5}), expected, "from the declaration");
         f.docMgr.openDocument(f.uriOf("main.mt"), f.files.at("main.mt"), 1);
         requireSameSet(renamed(f, f.uriOf("main.mt"), {1, 7}), expected, "from a use in another file");
@@ -232,15 +229,6 @@ void registerMyt756RenameHandlerTests(LspTestHarness& harness) {
         for (const Position at : {Position{1, 21}, Position{2, 21}, Position{3, 41}}) {
             requireSameSet(renamed(f, job, at), expected, "step from line " + std::to_string(at.line));
         }
-    });
-
-    harness.addTest("MYT-756 the edits count UTF-16 units, as the protocol does", []() {
-        NavigationFixture f;
-        f.write("Dog.mt", kDog);
-        // é is one unit and two bytes, the dog two units and four bytes.
-        f.write("main.mt", "import { Dog } from \"./Dog.mt\";\nstring s = \"\xC3\xA9 \xF0\x9F\x90\x95\"; Dog d = new Dog();\n");
-        requireSameSet(renamed(f, f.open("Dog.mt"), {0, 7}),
-            {"Dog.mt:0:6", "main.mt:0:9", "main.mt:1:19", "main.mt:1:31"}, "Dog");
     });
 }
 

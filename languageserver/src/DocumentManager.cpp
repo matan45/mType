@@ -42,6 +42,7 @@
 #include "utils/UriUtils.hpp"
 #include <sstream>
 #include <algorithm>
+#include <cctype>
 #include <regex>
 #include <unordered_set>
 
@@ -54,6 +55,10 @@ using namespace services;
 namespace mtype::lsp {
 
 namespace {
+
+bool isWordCharacter(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
 
 // MYT-361/594 — one MissingInterfaceMethod diagnostic per required signature
 // (the whole interface closure, substituted) that neither the class nor one of
@@ -250,7 +255,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // Clear diagnostics but preserve AST and environment if parse fails
         doc->diagnostics.clear();
         doc->tokens.clear();
-        doc->tokenOffsets.reset();
+        doc->tokenOffsets.emplace(doc->content);
 
         // Save previous AST and environment in case parse fails
         std::vector<std::unique_ptr<ast::ASTNode>> previousAst;
@@ -380,7 +385,6 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // speculative peek swallowed it.
         auto lexed = analysis::lexBestEffort(uri, doc->content);
         doc->tokens = std::move(lexed.tokens);
-        doc->tokenOffsets.emplace(doc->content);
         if (lexed.error) {
             analysis::appendUnlessReported(doc->diagnostics, std::move(*lexed.error));
         }
@@ -464,13 +468,12 @@ std::string DocumentManager::extractWordAtPosition(const std::string& content, i
     int end = character;
 
     // Move start backward
-    while (start > 0 && (std::isalnum(currentLine[start - 1]) || currentLine[start - 1] == '_')) {
+    while (start > 0 && isWordCharacter(currentLine[start - 1])) {
         start--;
     }
 
     // Move end forward
-    while (end < static_cast<int>(currentLine.length()) &&
-           (std::isalnum(currentLine[end]) || currentLine[end] == '_')) {
+    while (end < static_cast<int>(currentLine.length()) && isWordCharacter(currentLine[end])) {
         end++;
     }
 
@@ -554,7 +557,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
             if (currentLine[i] == ':' && currentLine[i - 1] == ':') {
                 colonPos = i - 1; // Position of the first colon
                 break;
-            } else if (!std::isalnum(currentLine[i]) && currentLine[i] != '_' && !std::isspace(currentLine[i])) {
+            } else if (!isWordCharacter(currentLine[i]) && !std::isspace(static_cast<unsigned char>(currentLine[i]))) {
                 // Found a character that's not part of an identifier, whitespace, or colon
                 break;
             }
@@ -563,7 +566,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
         if (colonPos != -1) {
             // This is a static member access: extract the class name before ::
             int classStart = colonPos - 1;
-            while (classStart >= 0 && (std::isalnum(currentLine[classStart]) || currentLine[classStart] == '_')) {
+            while (classStart >= 0 && isWordCharacter(currentLine[classStart])) {
                 classStart--;
             }
             classStart++;

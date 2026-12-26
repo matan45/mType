@@ -1,15 +1,14 @@
 #include "ProjectImports.hpp"
+#include "FileText.hpp"
 #include "PathText.hpp"
+#include "../../../mType/project/ProjectConfigParser.hpp"
 // MYT-309 — relative include so the build works even if the `packagemanager/src`
 // includedir hasn't been re-emitted by premake yet. The header sits at
 // packagemanager/src/, three levels up from languageserver/src/utils/.
 #include "MtModulesManager.hpp"
 
 #include <algorithm>
-#include <fstream>
 #include <iostream>
-#include <regex>
-#include <sstream>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -71,31 +70,25 @@ void ProjectImports::readProjectFile()
 {
     try
     {
-        std::ifstream file(PathText::toPath(projectFile_));
-        if (!file.is_open()) return;
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        const std::string content = buffer.str();
+        std::string text;
+        if (!utils::readFileText(projectFile_, text)) return;
+        // Not parse(): it takes a path in the ANSI code page on Windows, and
+        // refuses a project that has no source files yet.
+        const auto config = project::ProjectConfigParser().parseText(text, projectFile_);
         const fs::path root = PathText::toPath(projectRoot_);
-        const std::sregex_iterator end;
-
-        const std::regex searchPath("<SearchPath>(.*?)</SearchPath>");
-        for (std::sregex_iterator it(content.begin(), content.end(), searchPath); it != end; ++it)
+        for (const auto& written : config->imports.searchPaths)
         {
-            const std::string written = (*it)[1].str();
-            if (written.empty()) continue;
             const fs::path path = (root / PathText::toPath(written)).lexically_normal();
             if (mayRead(path, "search path")) searchPaths_.push_back(PathText::toUtf8(path));
             else ignoredSearchPath_ = true;
         }
-
-        const std::regex alias("<Alias\\s+Name=\"([^\"]+)\"\\s+Path=\"([^\"]+)\"\\s*/>");
-        for (std::sregex_iterator it(content.begin(), content.end(), alias); it != end; ++it)
+        for (const auto& [name, written] : config->imports.aliases)
         {
-            const std::string name = (*it)[1].str();
-            const fs::path path = (root / PathText::toPath((*it)[2].str())).lexically_normal();
+            const fs::path path = (root / PathText::toPath(written)).lexically_normal();
             addAlias(name, path, "alias " + name);
         }
+        for (const auto& package : config->dependencies.packages) libraries_.insert(package.name);
+        projectName_ = config->name;
         loaded_ = true;
     }
     catch (const std::exception& e)

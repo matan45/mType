@@ -2,6 +2,7 @@
 
 #include "WorkspaceFileParser.hpp"
 #include "ImportProximity.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/MtFileWalker.hpp"
 #include "../utils/PathText.hpp"
 #include "../utils/StringUtils.hpp"
@@ -10,9 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -91,18 +90,6 @@ namespace mtype::lsp::analysis
             }
             return sorted;
         }
-
-        // Reads a file from disk into a string. Returns false on failure
-        // (caller decides whether to silently skip or report).
-        bool readFileFromDisk(const std::string& filePath, std::string& outContent)
-        {
-            std::ifstream stream(PathText::toPath(filePath));
-            if (!stream.is_open()) return false;
-            outContent.assign(
-                (std::istreambuf_iterator<char>(stream)),
-                std::istreambuf_iterator<char>());
-            return true;
-        }
     } // namespace
 
     void WorkspaceSymbolIndex::setReadyFuture(std::shared_future<void> future)
@@ -120,6 +107,11 @@ namespace mtype::lsp::analysis
             return true;
         }
         return readyFuture_.wait_for(timeout) == std::future_status::ready;
+    }
+
+    void WorkspaceSymbolIndex::waitUntilReady(const CancellationToken& cancellation) const
+    {
+        while (!waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
     }
 
     void WorkspaceSymbolIndex::buildFromWorkspace(const std::string& workspaceRoot)
@@ -148,7 +140,7 @@ namespace mtype::lsp::analysis
         {
             if (buildCancelled_) return;
             std::string content;
-            if (!readFileFromDisk(path, content)) continue;
+            if (!utils::readFileText(path, content)) continue;
 
             const std::string key = UriUtils::filePathToUri(path);
             const auto version = diskVersion(key);
@@ -182,7 +174,7 @@ namespace mtype::lsp::analysis
         // The client also reports files in the folders that the scan skips.
         const std::string path = UriUtils::uriToFilePath(key);
         std::string content;
-        if (!utils::MtFileWalker::isWorkspaceFile(root, path) || !readFileFromDisk(path, content)) return;
+        if (!utils::MtFileWalker::isWorkspaceFile(root, path) || !utils::readFileText(path, content)) return;
         {
             std::lock_guard<std::mutex> lock(mutex_);
             workspaceFiles_.insert(key);
@@ -232,7 +224,7 @@ namespace mtype::lsp::analysis
         const std::string path = UriUtils::uriToFilePath(key);
         std::string content;
         const bool keep = utils::MtFileWalker::isWorkspaceFile(root, path)
-                       && readFileFromDisk(path, content);
+                       && utils::readFileText(path, content);
 
         std::uint64_t version = 0;
         {

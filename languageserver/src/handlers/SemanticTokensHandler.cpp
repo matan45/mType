@@ -113,7 +113,7 @@ SemanticTokensHandler::SemanticTokensHandler(DocumentManager* docMgr)
 
 SemanticTokens SemanticTokensHandler::handleSemanticTokensFull(const std::string& uri) {
     auto* doc = documentManager_->getDocument(uri);
-    if (!doc) return SemanticTokens{};
+    if (!doc || !doc->tokenOffsets) return SemanticTokens{};
 
     std::vector<std::string> knownClasses = collectKnownClasses(uri);
     std::vector<RawToken> tokens;
@@ -127,6 +127,13 @@ SemanticTokens SemanticTokensHandler::handleSemanticTokensFull(const std::string
         lineIndex++;
     }
 
+    // In flat numbers, out of the reach of WireColumns.
+    for (auto& token : tokens) {
+        const Position start = doc->tokenOffsets->toUtf16({token.line, token.startChar});
+        const Position end = doc->tokenOffsets->toUtf16({token.line, token.startChar + token.length});
+        token.startChar = start.character;
+        token.length = end.character - start.character;
+    }
     return deltaEncodeTokens(tokens);
 }
 

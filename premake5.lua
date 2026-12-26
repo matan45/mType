@@ -703,6 +703,7 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/TypeValidator_Generics.cpp",
       "mType/vm/compiler/types/TypeValidator_Operators.cpp",
       "mType/vm/compiler/types/OperandKind.cpp",
+      "mType/vm/compiler/visitors/ConstructorAutoBind.cpp",
 
       -- MYT-748, 751, 752: indexing, the choice of a constructor and who may
       -- use it, type arguments, shared the same way.
@@ -747,6 +748,13 @@ project "mtype-language-server-lib"
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",
+
+      -- MYT-756: the .mtproj, read as the compiler reads it.
+      "mType/project/ProjectConfigParser.cpp",
+      "mType/project/ProjectNames.cpp",
+      "mType/project/GlobMatcher.cpp",
+      "mType/project/XmlParser.cpp",
+      "mType/project/XmlEntityCodec.cpp",
 
       -- Lombok synthesis pass + its minimal optimizer scaffolding. The LSP
       -- runs this single pass on the parsed AST (DocumentManager) so the

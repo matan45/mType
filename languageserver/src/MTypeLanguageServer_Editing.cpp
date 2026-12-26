@@ -101,7 +101,7 @@ namespace mtype::lsp
     // there, but then the client can't show a reason.
     json MTypeLanguageServer::handlePrepareRename(const json& params)
     {
-        const auto result = renameHandler_->prepareRename(documentUri(params), position(params));
+        const auto result = renameHandler_->prepareRename(documentUri(params), position(params), cancellation());
         if (!result.ok) throw RequestRefused(result.error);
         return result.range;
     }

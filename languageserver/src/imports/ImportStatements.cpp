@@ -4,7 +4,9 @@
 
 #include "../../../mType/token/TokenType.hpp"
 
+#include <cctype>
 #include <optional>
+#include <string_view>
 
 namespace mtype::lsp::imports
 {
@@ -173,6 +175,20 @@ namespace mtype::lsp::imports
             if (tokens[i].type == TokenType::IMPORT && parser.parseBody(next, st) && !st.isLibrary()) {
                 out.push_back({st.path, st.pathToken});
             }
+        }
+        return out;
+    }
+
+    std::vector<std::string> importedPathsIn(const std::string& content)
+    {
+        constexpr std::string_view keyword = "import";
+        std::vector<std::string> out;
+        for (std::size_t at = content.find(keyword); at != std::string::npos; at = content.find(keyword, at + 1)) {
+            if (at > 0 && (std::isalnum(static_cast<unsigned char>(content[at - 1])) || content[at - 1] == '_')) continue;
+            const std::size_t open = content.find_first_of("\";", at + keyword.size());
+            if (open == std::string::npos || content[open] != '"') continue;
+            const std::size_t close = content.find_first_of("\"\n", open + 1);
+            if (close != std::string::npos && content[close] == '"') out.push_back(content.substr(open + 1, close - open - 1));
         }
         return out;
     }

@@ -19,11 +19,11 @@ bool isCall(const ::ast::ASTNode* node) {
         || dynamic_cast<const nc::SuperConstructorCallNode*>(node);
 }
 
-void visitCalls(const ::ast::ASTNode* node, AstPath& path, const std::function<void(const AstPath&)>& visit) {
+void visitNodes(const ::ast::ASTNode* node, AstPath& path, const std::function<void(const AstPath&)>& visit) {
     path.push_back(node);
-    if (isCall(node)) visit(path);
+    visit(path);
     forEachChild(node, [&](const ::ast::ASTNode* child) {
-        visitCalls(child, path, visit);
+        visitNodes(child, path, visit);
         return false;
     });
     path.pop_back();
@@ -93,11 +93,17 @@ const token::Token* nameTokenOf(const Document& doc, const ::ast::ASTNode& call,
 
 } // namespace
 
-void forEachCall(const Document& doc, const std::function<void(const AstPath&)>& visit) {
+void forEachNode(const Document& doc, const std::function<void(const AstPath&)>& visit) {
     if (const auto* program = getProgram(&doc)) {
         AstPath path;
-        visitCalls(program, path, visit);
+        visitNodes(program, path, visit);
     }
+}
+
+void forEachCall(const Document& doc, const std::function<void(const AstPath&)>& visit) {
+    forEachNode(doc, [&visit](const AstPath& path) {
+        if (isCall(path.back())) visit(path);
+    });
 }
 
 TypeNode enclosingType(const AstPath& path) {
@@ -134,6 +140,12 @@ Range callNameRange(const Document& doc, const ::ast::ASTNode& call) {
     if (const auto* tok = nameTokenOf(doc, call, name)) return tokenRange(tok->location, name.size());
     // The AST is that of an earlier text, or the tokens end at a lexer error.
     return nameTokenRange(&doc, call.getLocation(), name);
+}
+
+std::optional<std::size_t> callNameToken(const Document& doc, const ::ast::ASTNode& call) {
+    const auto* tok = nameTokenOf(doc, call, writtenName(call));
+    if (!tok) return std::nullopt;
+    return static_cast<std::size_t>(tok - doc.tokens.data());
 }
 
 AstPath callAt(const Document& doc, const Position& pos, const std::string& word) {

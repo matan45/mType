@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mtype::lsp::test {
@@ -247,6 +248,39 @@ void registerServerTests(LspTestHarness& harness) {
         ws.requireNotFound("broken/src/main.mt", "Util");
         ws.requireNotFound("folder/src/main.mt", "Util");
         ws.requireClean("good/src/main.mt", "Util");
+    });
+
+    harness.addTest("MYT-756 the editor and the compiler read the same entries of a .mtproj", []() {
+        const std::string alias = "import { Util } from \"@l/Util.mt\";\nUtil util = new Util();\n";
+        const std::vector<std::pair<std::string, std::string>> found = {
+            {"Path first, single quotes", project("<Alias Path='a&amp;b' Name='@l' />")},
+            {"with an end tag, over two lines", project("<Alias Name=\"@l\"\n    Path=\"a&amp;b\"></Alias>")},
+            {"behind a byte order mark", "\xEF\xBB\xBF" + project("<Alias Name=\"@l\" Path=\"a&amp;b\" />")},
+        };
+        for (const auto& [what, text] : found) {
+            Projects ws;
+            ws.write("app.mtproj", text);
+            ws.write("a&b/Util.mt", "class Util {}\n");
+            ws.start();
+            const std::string problems = ws.problems("src/main.mt", alias);
+            require(problems.empty(), what + ": " + problems);
+        }
+        const std::vector<std::string> notFound = {
+            project("<!-- <SearchPath>libs</SearchPath> -->"),
+            "<Project Name=\"p\" Version=\"1.0.0\"><SearchPath>libs</SearchPath></Project>\n",  // not in <Imports>
+        };
+        for (const auto& text : notFound) {
+            Projects ws;
+            ws.writeProject("", "Util");
+            ws.write("app.mtproj", text);
+            ws.start();
+            ws.requireNotFound("src/main.mt", "Util");
+        }
+        Projects ws;
+        ws.write("app.mtproj", project("<SearchPath>\n    libs\n  </SearchPath>"));
+        ws.write("libs/Util.mt", "class Util {}\n");
+        ws.start();
+        ws.requireClean("src/main.mt", "Util");
     });
 
     harness.addTest("MYT-756 path completion and the import quick fix in the second project", []() {
