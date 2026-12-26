@@ -39,7 +39,9 @@ Find references, rename and the callers of the call hierarchy look at every `.mt
   - It refuses names that others rely on: those of the standard library and of annotations, the methods that every object has (`toString`, `equals`, `hashCode`, ...), and the methods that the engine calls on a `@Script` class (`onStart`, `onUpdate`, `onDestroy`, ...).
   - A constructor parameter that fills a field by its name (`constructor(int k) {}` sets `this.k`) is renamed with the field, and so are the calls of the methods that `@Getter` and `@Setter` generate from it.
   - The `Bar` of `import { Foo as Bar }` is a name of its file: a rename of `Bar` changes that file only, one of `Foo` leaves `Bar` alone.
-  - It does not check whether the new name is already in use, and does not change names in texts, such as `getMethod("run", 0)`.
+  - It refuses a new name that is taken, and names the file and the line that has it: a variable, parameter or field that one of the two would hide, a member of a parent class or a subclass, a function, class or import alias of the same program, or a place that would mean the renamed one from then on. A method may get the name of another one that takes a different number of parameters, because the call tells which is meant. With the same number it is refused, also when the types differ.
+  - It refuses a new name that the compiler does not accept: keywords, types and functions of the language such as `Object` and `print`, and a first letter that the kind of the name does not allow (types start with a capital letter, functions and methods with a lowercase one).
+  - It does not change names in texts, such as `getMethod("run", 0)`.
 
 ## Projects
 
