@@ -89,6 +89,39 @@ void registerMyt594DocumentManagerTests(LspTestHarness& harness) {
             "get(int): Plant does not implement get(int): Animal, got:" + joined(missing));
     });
 
+    harness.addTest("MYT-750: a static and a private method implement no interface method", []() {
+        const auto missing = missingInterfaceMethods("file:///myt750_not_callable.mt",
+            "interface Shape {\n"
+            "    function area(): int;\n"
+            "    function name(): string;\n"
+            "    function size(): int;\n"
+            "}\n"
+            "class Square implements Shape {\n"
+            "    public static function area(): int { return 1; }\n"
+            "    private function name(): string { return \"s\"; }\n"
+            "    public function size(): int { return 2; }\n"
+            "}\n");
+        require(missing.size() == 2 && missing[0].find("'area'") != std::string::npos &&
+                    missing[1].find("'name'") != std::string::npos,
+            "area() is static and name() is private, got:" + joined(missing));
+    });
+
+    harness.addTest("MYT-750: a private overload does not hide the public one of a generic parent", []() {
+        requireNoMissing("file:///myt750_private_beside.mt",
+            "class Apple {}\n"
+            "interface Taker {\n"
+            "    function put(Apple a): int;\n"
+            "}\n"
+            "class Base {\n"
+            "    public function put(Apple a): int { return 1; }\n"
+            "}\n"
+            "class Mid<U> extends Base {\n"
+            "    private function put(U u): int { return 2; }\n"
+            "}\n"
+            "class Low extends Mid<Apple> implements Taker {}\n",
+            "put(Apple) is inherited from Base");
+    });
+
     harness.addTest("MYT-594: methods inherited through several levels satisfy the interface", []() {
         requireNoMissing("file:///myt594_multi_level.mt",
             "interface Runnable {\n"
