@@ -88,13 +88,10 @@ namespace vm::compiler::types
             return false;
         }
         const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(member->type);
-        const auto names = [&](const auto& parameters) {
-            return std::any_of(parameters.begin(), parameters.end(),
-                               [&](const auto& parameter) { return parameter.name == base; });
+        const auto names = [&base](const std::vector<std::string>& typeParameters) {
+            return std::find(typeParameters.begin(), typeParameters.end(), base) != typeParameters.end();
         };
-        const auto owner = environment->findClass(::types::TypeConversionUtils::extractBaseTypeName(member->ownerType));
-        const auto& own = member->typeParameters;
-        return std::find(own.begin(), own.end(), base) == own.end() && !(owner && names(owner->getGenericParameters()));
+        return !names(member->typeParameters) && !names(typeParametersOf(member->ownerType));
     }
 
     std::optional<TypeInferenceEngine::DeclaredMember> TypeInferenceEngine::declaredMemberOf(ast::ASTNode* node) const

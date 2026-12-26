@@ -161,7 +161,7 @@ The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are t
 
 ## Type Inference
 
-A call of a generic function or method may leave out its type arguments. The arguments say what they are:
+A call of a generic function or method, also of a method of an interface, may leave out its type arguments. The arguments say what they are:
 
 ```mtype
 function <T> boxOf(T value): Box<T> { return new Box<T>(value); }
@@ -174,7 +174,9 @@ later(new Dog(), new Cat());    // T is Animal, the nearest type that both are
 later(new Dog(), new Int(1));   // error: Type parameter 'T' cannot be both 'Dog' and 'Int'
 ```
 
-A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to:
+A literal takes the type that the parameter needs: `lead([1, 2])` for a `<T> lead(T[] items)` is a `lead<Int>` and passes an `Int[]`. There is no `int?`, so `orElse(null, 4)` for a `<T> orElse(T? a, T b)` is an `orElse<Int>`.
+
+A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to.:
 
 ```mtype
 function <T> empty(): Box<T> { return new Box<T>(null); }
@@ -187,8 +189,8 @@ empty();                        // error: Cannot infer type parameter(s) 'T' for
 
 The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
 
-- The type arguments of a method called on an interface are not inferred. Its type parameters stay unknown at run time (a `new Box<T>(...)` in it is no `Box<Int>`) unless the call writes them.
-- A method needs its type arguments written when its class has several methods of that name.
+- When a class or an interface has several methods of the name, the arguments choose the method first, and its type arguments are found after that. Written type arguments choose among the methods with that many type parameters.
+- What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`).
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
 
 ## Type Parameters Are Types

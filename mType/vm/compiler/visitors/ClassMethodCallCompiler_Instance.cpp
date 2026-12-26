@@ -171,7 +171,7 @@ namespace vm::compiler::visitors
             }
             // MYT-611: an interface receiver is checked against its signature.
             paramValidator->validateInterfaceMethodParameters(methodName, receiverType, arguments,
-                                                              node->getGenericTypeArguments(), node->getLocation());
+                                                              callee.ownTypeArguments(), node->getLocation());
         }
 
         // `obj?.method()` permits a nullable receiver.

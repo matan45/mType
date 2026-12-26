@@ -33,16 +33,24 @@ namespace vm::compiler::types
                              const std::vector<std::string>& argumentTypes,
                              const errors::SourceLocation& location) const;
 
+        // What a call gives, in the type parameters of the callee.
+        struct Result
+        {
+            const std::vector<std::string>& typeParameters;
+            std::string type;
+        };
         // Binds what the arguments left open to what `expectedType` says. Throws
         // a TypeException when it says something else and the result does not fit.
-        void applyExpectedType(const bytecode::BytecodeProgram::FunctionMetadata& function,
-                               const std::string& expectedType, Bindings& bindings,
+        void applyExpectedType(const Result& result, const std::string& expectedType, Bindings& bindings,
                                const errors::SourceLocation& location) const;
 
     private:
         const environment::Environment& environment;
         const TypeValidator& validator;
 
+        // There is no `int?`: a type parameter that the function uses as `T?`
+        // stands for the box class.
+        void boxNullable(const bytecode::BytecodeProgram::FunctionMetadata& function, Bindings& bindings) const;
         // `type` seen as the class or interface that `pattern` names.
         std::string projectedTo(const std::string& pattern, const std::string& type) const;
         std::string commonType(const std::string& left, const std::string& right) const;

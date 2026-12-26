@@ -4,7 +4,7 @@ import * from "../../lib/primitives/String.mt";
 import * from "../../numerics/support/Held.mt";
 
 function first(String a, String b): bool {
-    return keep<String>(a).as(new Same<String>()).get() < keep<String>(b).as(new Same<String>()).get();
+    return keep<String>(a).as(x -> x).get() < keep<String>(b).as(x -> x).get();
 }
 function largest(int[] numbers, String a, String b): int {
     int largest = 0;

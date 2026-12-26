@@ -10,7 +10,7 @@ import * from "../support/Held.mt";
 Int[] ints = [1, 2, 3];
 
 function <T> sumPlus(T a): T {
-    acc = keep<T>(a).as(new Same<T>()).get();
+    acc = keep<T>(a).as(x -> x).get();
     for (int k = 0; k < 3; k = k + 1) {
         acc = acc + 1;
     }

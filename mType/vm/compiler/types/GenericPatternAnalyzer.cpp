@@ -1,5 +1,6 @@
 #include "GenericPatternAnalyzer.hpp"
 #include <cstddef>
+#include "TypeParameterRename.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include <algorithm>
@@ -195,7 +196,7 @@ namespace vm::compiler::types
             {
                 // Conflicting binding detected
                 throw errors::TypeException(
-                    "Type inference conflict for parameter '" + binding.parameterName + "': " +
+                    "Type inference conflict for parameter '" + TypeParameterRename::undo(binding.parameterName) + "': " +
                     "previously inferred as '" + it->second + "', " +
                     "but " + contextInfo + " suggests '" + binding.concreteType + "'",
                     location

@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include <vector>
 #include "DeclaredMethods.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceCallSignature.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
@@ -197,23 +198,28 @@ namespace vm::compiler::types
         return hierarchy;
     }
 
-    std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
-        const std::string& receiverType,
-        ast::MethodCallNode* methodCall) const
+    std::optional<TypeInferenceEngine::DeclaredMember> TypeInferenceEngine::calledInterfaceMethod(
+        const ast::MethodCallNode& methodCall, const std::string& receiver) const
     {
-        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
-        const InterfaceMethod method =
-            findInterfaceMethod(receiver, methodCall->getMethodName(), methodCall->getArgumentCount());
-        const auto* sig = method.signature;
-        if (!sig || !sig->returnType)
+        const InterfaceMethod called = !environment || receiver.empty()
+            ? InterfaceMethod{}
+            : findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiver), methodCall.getMethodName(),
+                                  methodCall.getArgumentCount());
+        if (!called.signature || !called.signature->returnType)
         {
             return std::nullopt;
         }
-        // MYT-609: a return type naming none of the interface's type
-        // parameters (`int` of IntFunction.apply) is the call's type as
-        // declared; only a parameter the receiver left unbound is unknown.
-        return typeSeenByCaller({sig->returnType->toString(), method.owner->getName(), namesOf(sig->genericParameters)},
-                                receiver, methodCall->getGenericTypeArguments());
+        const auto& signature = *called.signature;
+        DeclaredMember member{withNull(signature.returnType->toString(), signature.returnNullable),
+                              called.owner->getName(), {}};
+        registration::recordTypeParameters(signature.genericParameters, member.typeParameters,
+                                           member.typeParameterBounds);
+        for (size_t i = 0; i < signature.parameters.size(); ++i)
+        {
+            const auto& type = signature.parameters[i].second;
+            member.parameterTypes.push_back(type ? withNull(type->toString(), signature.isParameterNullable(i)) : "");
+        }
+        return member;
     }
 
     std::string TypeInferenceEngine::interfaceParameterType(const InterfaceMethod& method, const std::string& receiver,

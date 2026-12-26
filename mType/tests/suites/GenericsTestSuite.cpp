@@ -1696,9 +1696,10 @@ namespace tests::testSuite
         addTestFromFile("MYT-753 Super Call That Says No Type Argument",
                         errorPath + "myt753SuperNothingSaysIt.mt", TestType::ERROR_EXPECTED,
                         "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'");
-        addTestFromFile("MYT-753 Super Call Of An Overloaded Generic Method",
-                        errorPath + "myt753SuperOverloaded.mt", TestType::ERROR_EXPECTED,
-                        "Generic method 'id' requires explicit type arguments here, like 'id<Type>(...)'");
+        addOutputVerificationTest("MYT-753 Super Call Of An Overloaded Generic Method",
+                        passPath + "myt753SuperOverloads.mt");
+        addMtcRoundTripTest("MYT-753 Super Call Of An Overloaded Generic Method (.mtc)",
+                        passPath + "myt753SuperOverloads.mt");
         addTestFromFile("MYT-753 Inferred Super Call With Another Result",
                         errorPath + "myt753SuperInferredResult.mt", TestType::ERROR_EXPECTED,
                         "Type mismatch: cannot assign Box<Int> to Box<String>");
@@ -1769,7 +1770,6 @@ namespace tests::testSuite
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
                  {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
                  {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
-                 {"myt752MethodOverloaded", "Generic method 'same' requires explicit type arguments here, like 'same<Type>(...)'"},
                  {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
                  {"myt752TargetOfNoUse", "Cannot infer type parameter(s) 'T' for function 'empty'"},
                  {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
@@ -1803,12 +1803,17 @@ namespace tests::testSuite
 
     void GenericsTestSuite::registerCallTypeArgumentTests()
     {
-        for (const std::string fixture : {"myt755BoundIsBool"})
+        for (const std::string fixture : {"myt752InterfaceInference",
+                                          "myt752MethodOverloads", "myt752LiteralArguments",
+                                          "myt755BoundIsBool"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt752InterfaceResult", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
+                 {"myt752InterfaceOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt752MethodOpenSameName", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})
         {

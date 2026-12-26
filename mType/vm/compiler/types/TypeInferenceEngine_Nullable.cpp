@@ -82,11 +82,9 @@ namespace vm::compiler::types
         {
             return false;
         }
-        if (const auto method = calledMethod(methodCall, receiver))
-        {
-            return memberTypeNullable(*method, receiver, methodCall->getGenericTypeArguments());
-        }
-        return interfaceMethodReturnNullable(receiver, methodCall).value_or(false);
+        // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
+        const auto method = calledMethod(methodCall, receiver);
+        return method && memberTypeNullable(*method, receiver, methodCall->getGenericTypeArguments());
     }
 
     bool TypeInferenceEngine::memberTypeNullable(const DeclaredMember& member, const std::string& receiverType,
@@ -123,47 +121,6 @@ namespace vm::compiler::types
         }
         const auto promised = ::types::TypeSubstitutionService().extractTypeArguments(inferExpressionClassName(promise));
         return promised.size() == 1 && ::types::TypeConversionUtils::isNullableType(promised.front());
-    }
-
-    std::optional<bool> TypeInferenceEngine::interfaceMethodReturnNullable(
-        const std::string& interfaceName, ast::MethodCallNode* methodCall) const
-    {
-        if (!environment)
-        {
-            return std::nullopt;
-        }
-        // The interface and the ones it extends, nearest first.
-        std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(
-            ::types::TypeConversionUtils::stripNullable(interfaceName))};
-        std::unordered_set<std::string> seen;
-        for (size_t i = 0; i < pending.size(); ++i)
-        {
-            auto interfaceDef = seen.insert(pending[i]).second ? environment->findInterface(pending[i]) : nullptr;
-            if (!interfaceDef)
-            {
-                continue;
-            }
-            for (const auto& signature : interfaceDef->getMethodSignatures())
-            {
-                if (signature.name == methodCall->getMethodName() &&
-                    signature.parameters.size() == methodCall->getArguments().size())
-                {
-                    if (signature.returnNullable || !signature.returnType)
-                    {
-                        return signature.returnNullable;
-                    }
-                    // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
-                    return memberTypeNullable({signature.returnType->toString(), interfaceDef->getName(),
-                                               namesOf(signature.genericParameters)},
-                                              interfaceName, methodCall->getGenericTypeArguments());
-                }
-            }
-            for (const auto& parent : interfaceDef->getExtendedInterfaces())
-            {
-                pending.push_back(::types::TypeConversionUtils::extractBaseTypeName(parent));
-            }
-        }
-        return std::nullopt;
     }
 
     bool TypeInferenceEngine::inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const

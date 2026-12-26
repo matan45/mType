@@ -6,9 +6,12 @@
 #include "ObjectMethodFallback.hpp"
 #include "NullableSpelling.hpp"
 #include "TypeArgumentInference.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
+#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -59,6 +62,61 @@ namespace vm::compiler::types
             ? ::types::TypeConversionUtils::getTypeDisplayName(type) : className;
     }
 
+    namespace
+    {
+        using ast::nodes::expressions::ArrayLiteralNode;
+
+        // The array literals that `argument` is, or that all branches of it
+        // are when it is a conditional expression; else none.
+        std::vector<ArrayLiteralNode*> arrayLiteralsOf(ast::ASTNode* argument)
+        {
+            if (const auto* conditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(argument)) {
+                auto literals = arrayLiteralsOf(conditional->getTrueExpression());
+                const auto others = arrayLiteralsOf(conditional->getFalseExpression());
+                literals.insert(literals.end(), others.begin(), others.end());
+                return others.empty() ? others : literals;
+            }
+            auto* literal = dynamic_cast<ArrayLiteralNode*>(argument);
+            return literal ? std::vector<ArrayLiteralNode*>{literal} : std::vector<ArrayLiteralNode*>{};
+        }
+    }
+
+    std::vector<std::string> TypeInferenceEngine::argumentTypeNames(
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const bytecode::BytecodeProgram::FunctionMetadata& callee) const
+    {
+        using ::types::TypeConversionUtils;
+        std::vector<std::string> types;
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            const std::string parameter =
+                i < callee.parameterTypes.size() ? TypeConversionUtils::stripNullable(callee.parameterTypes[i]) : "";
+            const bool isOpenArray = TypeConversionUtils::hasArraySuffix(parameter) &&
+                mentionsAny(parameter, callee.genericTypeParameters);
+            const auto literals = isOpenArray ? arrayLiteralsOf(arguments[i].get()) : std::vector<ArrayLiteralNode*>{};
+            const std::string type = argumentTypeName(arguments[i].get());
+            types.push_back(literals.empty() ? type : typeAsBoxes(literals, type));
+        }
+        return types;
+    }
+
+    std::string TypeInferenceEngine::typeAsBoxes(const std::vector<ArrayLiteralNode*>& literals,
+                                                 const std::string& type)
+    {
+        const std::string element = ::types::TypeConversionUtils::arrayElementTypeName(type);
+        if (!NullableSpelling::isPrimitive(element)) {
+            return type;
+        }
+        bool isEmpty = true;
+        bool hasNull = false;
+        for (const auto* literal : literals) {
+            for (const auto& value : literal->getElements()) {
+                isEmpty = false;
+                hasNull = hasNull || isEffectivelyNullLiteral(value.get());
+            }
+        }
+        return isEmpty ? "" : boxOfPrimitive(valueTypeOfName(element)) + (hasNull ? "?" : "") + type.substr(element.size());
+    }
+
     // MYT-600: type arguments substitute anywhere in the return type (`Bx<T>`);
     // a type parameter left unbound makes the type unknown. It is no class name
     // either: `<A> pick(A a): A` has no class A to offer, also when the program
@@ -81,14 +139,10 @@ namespace vm::compiler::types
         if (!typeValidator) {
             return {};
         }
-        std::vector<std::string> argumentTypes;
-        for (const auto& argument : arguments) {
-            argumentTypes.push_back(argumentTypeName(argument.get()));
-        }
         TypeArgumentInference::Bindings bindings;
         try {
             bindings = TypeArgumentInference(*environment, *typeValidator)
-                           .fromArguments(function, argumentTypes, location);
+                           .fromArguments(function, argumentTypeNames(arguments, function), location);
         } catch (const errors::TypeException&) {
             return {};  // Reported when the call itself is compiled.
         }
@@ -147,31 +201,43 @@ namespace vm::compiler::types
              metadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
         if (typeArgumentsFit && !metadata->returnType.empty()) {
             DeclaredMember member{metadata->returnType, metadataOwnerClassName(metadata),
-                                  metadata->genericTypeParameters};
-            if (!member.typeParameters.empty() && !metadata->parameterTypes.empty()) {
-                member.parameterTypes.assign(metadata->parameterTypes.begin() + 1, metadata->parameterTypes.end());
+                                  metadata->genericTypeParameters, metadata->genericTypeParameterBounds};
+            for (size_t i = 1; i < metadata->parameterTypes.size(); ++i) {
+                member.parameterTypes.push_back(withNull(
+                    metadata->parameterTypes[i], i < metadata->parameterNullable.size() && metadata->parameterNullable[i]));
             }
             return member;
         }
         const auto method = resolveEnvironmentMethodCall(methodCall);
         if (!method) {
-            return std::nullopt;
+            return calledInterfaceMethod(*methodCall, receiver);
         }
-        const auto unified = method->getUnifiedReturnType();
-        std::string type = unified ? unified->toString()
-                                   : ::types::TypeConversionUtils::getTypeDisplayName(method->getReturnType());
-        // MYT-608: the unified type drops the declared `?`.
-        if (method->isReturnNullable() && !::types::TypeConversionUtils::isNullableType(type)) {
-            type += "?";
-        }
-        DeclaredMember member{std::move(type), methodOwnerClassName(receiver, method),
-                              namesOf(method->getGenericTypeParameters())};
-        if (!member.typeParameters.empty()) {
-            for (const auto& [name, parameterType] : method->getUnifiedParameters()) {
-                member.parameterTypes.push_back(parameterType ? parameterType->toString() : "");
-            }
+        return declaredMethod(*method, methodOwnerClassName(receiver, method));
+    }
+
+    TypeInferenceEngine::DeclaredMember TypeInferenceEngine::declaredMethod(
+        const runtimeTypes::klass::MethodDefinition& method, std::string owner)
+    {
+        const auto returnType = method.getUnifiedReturnType();
+        DeclaredMember member{
+            withNull(returnType ? returnType->toString()
+                                : ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType()),
+                     method.isReturnNullable()),
+            std::move(owner), {}};
+        registration::recordTypeParameters(method.getGenericTypeParameters(), member.typeParameters,
+                                           member.typeParameterBounds);
+        const auto& parameters = method.getUnifiedParameters();
+        for (size_t i = 0; i < parameters.size(); ++i) {
+            const auto& type = parameters[i].second;
+            member.parameterTypes.push_back(type ? withNull(type->toString(), method.isParameterNullable(i)) : "");
         }
         return member;
+    }
+
+    // MYT-608: a unified type drops the `?` it is declared with.
+    std::string TypeInferenceEngine::withNull(std::string type, bool isNullable)
+    {
+        return isNullable && !::types::TypeConversionUtils::isNullableType(type) ? type + "?" : type;
     }
 
     std::string TypeInferenceEngine::methodCallReturnType(ast::MethodCallNode* methodCall) const
@@ -186,11 +252,9 @@ namespace vm::compiler::types
             }
         }
         const std::string receiver = resolveMethodCallReceiverClassName(methodCall);
-        if (const auto member = calledMethod(methodCall, receiver)) {
-            return typeSeenByCaller(*member, receiver, typeArgumentsOf(methodCall, *member, receiver)).value_or("");
-        }
-        // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
-        return receiver.empty() ? "" : interfaceMethodReturnTypeName(receiver, methodCall).value_or("");
+        const auto member = calledMethod(methodCall, receiver);
+        return member
+            ? typeSeenByCaller(*member, receiver, typeArgumentsOf(methodCall, *member, receiver)).value_or("") : "";
     }
 
     TypeInferenceEngine::ArrayShape TypeInferenceEngine::staticArrayShape(ast::ASTNode* expr) const
@@ -248,7 +312,7 @@ namespace vm::compiler::types
         {
             if (varNode->getName() == "this" && currentClassNode && inInstanceMethod)
             {
-                const std::string own = currentClassNode->getClassName();
+                const std::string own = withOwnTypeArguments(currentClassNode->getClassName());
                 return environment ? ObjectEqualsFallback::receiverTypeOf(*environment, *this, own,
                                                                           methodCall->getMethodName(),
                                                                           methodCall->getArguments())
@@ -268,7 +332,7 @@ namespace vm::compiler::types
             // `"ab".length()` is the box's method, as the call is emitted.
             receiverType = boxOfPrimitive(inferExpressionType(objectNode));
         }
-        receiverType = receiverByBound(receiverType, methodCall->getMethodName(), methodCall->getArgumentCount());
+        receiverType = receiverByBound(receiverType, *methodCall);
         receiverType = ObjectMethodFallback::receiverTypeOf(*environment, receiverType, methodCall->getMethodName(),
                                                             methodCall->getArgumentCount());
         return ObjectEqualsFallback::receiverTypeOf(*environment, *this, receiverType, methodCall->getMethodName(),

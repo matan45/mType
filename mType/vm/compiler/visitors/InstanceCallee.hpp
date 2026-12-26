@@ -39,7 +39,8 @@ namespace vm::compiler::visitors
         // The type arguments of the receiver and those of the call, by the
         // names of the type parameters they stand for.
         const Bindings& bindings() const { return typeBindings; }
-        // Those of the call alone, by position ("#0", "#1").
+        // Those of the call alone, written or inferred, also by position ("#0", "#1").
+        const std::vector<std::string>& ownTypeArguments() const { return typeArguments; }
         const Bindings& positionalTypeArguments() const { return positional; }
         // MYT-752: what the call gives, when its type arguments are inferred;
         // "" when they are written.
@@ -59,13 +60,16 @@ namespace vm::compiler::visitors
         const bytecode::BytecodeProgram::FunctionMetadata* metadata = nullptr;
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> definition;
         Bindings typeBindings;
+        std::vector<std::string> typeArguments;
         Bindings positional;
         std::string resultType;
 
         void findDeclaration();
         void bindTypeArguments();
         void requireTypeArgumentCount(size_t declared) const;
-        std::vector<std::string> inferTypeArguments();
+        // MYT-752: the written type arguments, or the inferred ones as for a
+        // function. None when one of them is left to a lambda.
+        std::vector<std::string> givenTypeArguments();
         // Of a class's method.
         std::vector<std::string> declaredParameterTypes() const;
         std::vector<std::string> ownTypeParameters() const;

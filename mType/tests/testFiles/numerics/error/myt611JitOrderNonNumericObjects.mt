@@ -9,7 +9,7 @@ class Node {
 }
 
 function <T> less(T a, T b): bool {
-    return keep<T>(a).as(new Same<T>()).get() < keep<T>(b).as(new Same<T>()).get();
+    return keep<T>(a).as(x -> x).get() < keep<T>(b).as(x -> x).get();
 }
 
 int lows = 0;
