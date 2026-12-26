@@ -1,0 +1,12 @@
+<Project Name="NullableCalls" Version="1.0.0">
+  <Source>
+    <Include>src/NullableCalls.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Imports>
+    <SearchPath>../../../lib</SearchPath>
+  </Imports>
+  <Dependencies>
+    <Package Name="NullableLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

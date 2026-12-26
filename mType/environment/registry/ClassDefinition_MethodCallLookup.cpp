@@ -35,6 +35,13 @@ namespace runtimeTypes::klass
             return result;
         }
 
+        // The parameter types of a static method as the name of a call spells them.
+        std::string staticSignature(const std::shared_ptr<MethodDefinition>& method)
+        {
+            return SignatureUtils::generateTypeSignatureFromNames(
+                vm::MethodSignature::fromMethodDefinition(method.get()).getParameterTypes());
+        }
+
         // A method of a class or of one above it, as that class sees it.
         struct SeenOverload
         {
@@ -44,16 +51,18 @@ namespace runtimeTypes::klass
             std::string signature;  // "Apple,#0": the method's own ones by position too (MYT-732)
         };
 
-        // The nearest class first.
-        std::vector<SeenOverload> seenOverloads(const ClassDefinition& viewer, const std::string& methodName)
+        // The nearest class first. MYT-274: a synthesized equals / hashCode
+        // stands beside the declared ones.
+        std::vector<SeenOverload> seenOverloads(const ClassDefinition& viewer, const std::string& methodName,
+                                                bool withSynthetic = true)
         {
             std::vector<SeenOverload> overloads;
             const auto collect = [&](const ClassDefinition& owner,
                                      const std::shared_ptr<const ClassDefinition>& ancestor,
                                      const OverrideSignature::Bindings& bindings) {
                 auto methods = owner.getAllInstanceMethodOverloads(methodName);
-                // MYT-274: a synthesized equals / hashCode stands beside the declared ones.
-                const auto synthetic = owner.getSyntheticInstanceMethodOverloads(methodName);
+                const auto synthetic = withSynthetic ? owner.getSyntheticInstanceMethodOverloads(methodName)
+                                                     : decltype(methods){};
                 methods.insert(methods.end(), synthetic.begin(), synthetic.end());
                 for (const auto& method : methods)
                 {
@@ -64,8 +73,9 @@ namespace runtimeTypes::klass
                     std::erase_if(ofClass, [&all](const auto& binding) { return all.contains(binding.first); });
                     all.insert(ofClass.begin(), ofClass.end());
                     const auto boundBy = [&](const OverrideSignature::Bindings& types) {
-                        return ::types::TypeConversionUtils::canonicalTypeName(
-                            OverrideSignature::bind(method->getTypeSignature(), types));
+                        // A `T` that is bound to `Apple?` leaves a `?` that a call name has not.
+                        return SignatureUtils::signatureType(::types::TypeConversionUtils::canonicalTypeName(
+                            OverrideSignature::bind(method->getTypeSignature(), types)));
                     };
                     overloads.push_back({method, ancestor, boundBy(ofClass), boundBy(all)});
                 }
@@ -80,34 +90,48 @@ namespace runtimeTypes::klass
             return overloads;
         }
 
-        const SeenOverload* findSeen(const std::vector<SeenOverload>& overloads, const std::string& wanted)
-        {
-            const std::string plain = SignatureUtils::withoutNullability(wanted);
-            const SeenOverload* found = nullptr;
-            for (const auto& overload : overloads)
-            {
-                if (overload.method->isAbstract() || SignatureUtils::withoutNullability(overload.signature) != plain)
-                {
-                    continue;
-                }
-                // Mid<U>'s private put(U) is no override of the put(Apple) that a Low extends Mid<Apple> inherits.
-                if (overload.ancestor && !OverrideSignature::isInherited(*overload.method))
-                {
-                    continue;
-                }
-                // A nested `?` does not count, unless the class has two that differ in nothing else.
-                if (!found || (found->ancestor == overload.ancestor && overload.signature == wanted))
-                {
-                    found = &overload;
-                }
-            }
-            return found;
-        }
+        using Form = std::string SeenOverload::*;  // the one of the two signatures that is compared
 
         // Whether calls that know their receiver as another class may find the method.
         bool isVisible(const SeenOverload& overload)
         {
             return OverrideSignature::isInherited(*overload.method);
+        }
+
+        // Whether the class has the method, its own or an inherited one: Mid<U>'s private put(U)
+        // is no override of the put(Apple) that a Low extends Mid<Apple> inherits.
+        bool isMember(const SeenOverload& overload)
+        {
+            return !overload.ancestor || isVisible(overload);
+        }
+
+        // Whether both name one method. A `?` inside a type argument does not
+        // count, as an override may have another one, unless a class has two
+        // methods that differ in nothing else.
+        bool isOneMethod(const std::vector<SeenOverload>& overloads, const std::string& first,
+                         const std::string& second, Form form)
+        {
+            if (first == second) return true;
+            if (SignatureUtils::withoutNullability(first) != SignatureUtils::withoutNullability(second)) return false;
+            const auto hasSecond = [&](const std::shared_ptr<const ClassDefinition>& ancestor) {
+                return std::any_of(overloads.begin(), overloads.end(), [&](const SeenOverload& other) {
+                    return other.ancestor == ancestor && other.*form == second && isMember(other);
+                });
+            };
+            return std::none_of(overloads.begin(), overloads.end(), [&](const SeenOverload& one) {
+                return one.*form == first && isMember(one) && hasSecond(one.ancestor);
+            });
+        }
+
+        // The nearest method with these parameter types.
+        const SeenOverload* findSeen(const std::vector<SeenOverload>& overloads, const std::string& wanted, Form form,
+                                     bool withAbstract)
+        {
+            const auto found = std::find_if(overloads.begin(), overloads.end(), [&](const SeenOverload& overload) {
+                return (withAbstract || !overload.method->isAbstract()) && isMember(overload) &&
+                       isOneMethod(overloads, overload.*form, wanted, form);
+            });
+            return found == overloads.end() ? nullptr : &*found;
         }
 
         size_t parameterCount(const MethodDefinition& method)
@@ -153,10 +177,8 @@ namespace runtimeTypes::klass
             {
                 if (parameterCount(*overload.method) != argCount) continue;
                 auto& others = isVisible(overload) ? visible : hidden;
-                const std::string plain = SignatureUtils::withoutNullability(overload.signature);
                 const bool isOverridden = std::any_of(others.begin(), others.end(), [&](const SeenOverload* nearer) {
-                    return SignatureUtils::withoutNullability(nearer->signature) == plain &&
-                           (nearer->ancestor != overload.ancestor || nearer->signature == overload.signature);
+                    return isOneMethod(overloads, nearer->signature, overload.signature, &SeenOverload::signature);
                 });
                 if (!isOverridden) others.push_back(&overload);
             }
@@ -181,29 +203,18 @@ namespace runtimeTypes::klass
         std::shared_ptr<MethodDefinition> declarationIn(const ClassDefinition& named, const CalledMethod& called,
                                                         const environment::Environment& environment)
         {
-            const auto overloads = seenOverloads(named, called.name);
-            const auto nearest = [&](const auto& matches) {
-                const SeenOverload* found = nullptr;
-                for (const auto& overload : overloads)
-                {
-                    if (overload.ancestor && !OverrideSignature::isInherited(*overload.method)) continue;
-                    if (matches(overload) && (!found || (found->ancestor == overload.ancestor &&
-                                                         overload.spelled == called.signature)))
-                    {
-                        found = &overload;
-                    }
-                }
-                return found;
-            };
-            const auto* found = nearest([&](const SeenOverload& overload) { return called.spells(overload.spelled); });
+            auto overloads = seenOverloads(named, called.name);
+            const auto* found = findSeen(overloads, called.signature, &SeenOverload::spelled, true);
             if (!found)
             {
-                found = nearest([&](const SeenOverload& overload) {
+                for (auto& overload : overloads)
+                {
                     auto typeParameters = named.getGenericParameters();
                     const auto& own = overload.method->getGenericTypeParameters();
                     typeParameters.insert(typeParameters.end(), own.begin(), own.end());
-                    return called.renames(overload.spelled, typeParameters, environment);
-                });
+                    overload.spelled = called.renamed(overload.spelled, typeParameters, environment);
+                }
+                found = findSeen(overloads, called.signature, &SeenOverload::spelled, true);
             }
             return found ? found->method : nullptr;
         }
@@ -267,7 +278,9 @@ namespace runtimeTypes::klass
             }
             const auto seen = declaration ? std::optional<std::string>(declaration->signature)
                                           : seenElsewhere(receiver, called, environment);
-            const auto* found = seen ? findSeen(overloads, *seen) : nullptr;
+            const auto* found =
+                seen ? findSeen(overloads, SignatureUtils::signatureType(*seen), &SeenOverload::signature, false)
+                     : nullptr;
             if (called.name == EQUALS && seen == OBJECT)
             {
                 found = orWrittenEquals(overloads, found);
@@ -298,32 +311,60 @@ namespace runtimeTypes::klass
             .first->second;
     }
 
+    std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllInstanceMethodOverloadsInHierarchy(
+        const std::string& methodName) const
+    {
+        const auto overloads = seenOverloads(*this, methodName, false);
+        std::vector<const SeenOverload*> visible;
+        // MYT-750: a parent's private one is not inherited. Offered only when
+        // there is no other, so that the call is refused for the access.
+        std::vector<std::shared_ptr<MethodDefinition>> hidden;
+        for (const auto& overload : overloads)
+        {
+            if (!isMember(overload))
+            {
+                hidden.push_back(overload.method);
+                continue;
+            }
+            const bool isOverridden = std::any_of(visible.begin(), visible.end(), [&](const SeenOverload* nearer) {
+                return nearer->ancestor != overload.ancestor &&
+                       isOneMethod(overloads, nearer->signature, overload.signature, &SeenOverload::signature);
+            });
+            if (!isOverridden) visible.push_back(&overload);
+        }
+        if (visible.empty()) return hidden;
+        std::vector<std::shared_ptr<MethodDefinition>> methods;
+        for (const auto* overload : visible) methods.push_back(overload->method);
+        return methods;
+    }
+
+    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodByTypeSignature(
+        const std::string& methodName, const std::string& typeSignature) const
+    {
+        const auto overloads = getAllStaticMethodOverloads(methodName);
+        const auto* found = CalledMethod::find(overloads, typeSignature, staticSignature);
+        return found ? *found : nullptr;
+    }
+
     std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodForCallName(const std::string& callName) const
     {
-        const std::string simpleName = SignatureUtils::extractSimpleName(callName.substr(0, callName.find('$')));
-        for (const auto& method : getAllStaticMethodOverloads(simpleName))
-        {
-            if (vm::MethodSignature::fromMethodDefinition(method.get()).toMangledName(getName(), true) == callName)
-            {
-                return method;
-            }
-        }
-        return nullptr;
+        const CalledMethod called(callName.substr(0, callName.find('$')));
+        return called.declaringType == getName() ? findStaticMethodByTypeSignature(called.name, called.signature)
+                                                 : nullptr;
     }
 
     std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodNamed(const std::string& name,
                                                                               size_t argCount) const
     {
         const CalledMethod called(name);
-        const auto signatureOf = [](const MethodDefinition& method) {
-            return SignatureUtils::generateTypeSignatureFromNames(
-                vm::MethodSignature::fromMethodDefinition(&method).getParameterTypes());
-        };
+        const auto hasArity = [argCount](const auto& method) { return method->getParameters().size() == argCount; };
+        if (!called.signature.empty())
+        {
+            const auto method = findStaticMethodByTypeSignature(called.name, called.signature);
+            return method && hasArity(method) ? method : nullptr;
+        }
         auto named = getAllStaticMethodOverloads(called.name);
-        std::erase_if(named, [&](const auto& method) {
-            return method->getParameters().size() != argCount ||
-                   (!called.signature.empty() && !called.spells(signatureOf(*method)));
-        });
+        std::erase_if(named, [&](const auto& method) { return !hasArity(method); });
         // As for instance methods, a private one counts only when there is no other.
         const auto isHidden = [](const auto& method) {
             return method->getAccessModifier() == ast::AccessModifier::PRIVATE;
@@ -335,7 +376,7 @@ namespace runtimeTypes::klass
         if (named.size() > 1)
         {
             std::vector<std::string> signatures;
-            for (const auto& method : named) signatures.push_back(signatureOf(*method));
+            for (const auto& method : named) signatures.push_back(staticSignature(method));
             refuseAmbiguousName(getName(), called.name, signatures);
         }
         return named.empty() ? nullptr : named.front();

@@ -55,7 +55,7 @@ namespace runtimeTypes::klass
                 auto typeParameters = named->getGenericParameters();
                 typeParameters.insert(typeParameters.end(), method.genericParameters.begin(),
                                       method.genericParameters.end());
-                if (!called.spells(spelled) && !called.renames(spelled, typeParameters, environment)) continue;
+                if (!called.spells(spelled) && called.renamed(spelled, typeParameters, environment).empty()) continue;
                 const auto bindings = vm::compiler::types::SupertypeProjector(environment).ownerBindings(
                     receiver.selfType(), ancestor.definition->getName());
                 return bound(method, bindings.value_or(std::unordered_map<std::string, std::string>{}));

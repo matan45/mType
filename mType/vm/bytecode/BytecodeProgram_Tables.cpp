@@ -1,5 +1,6 @@
 #include "BytecodeProgram.hpp"
 #include <stdexcept>
+#include "../../environment/registry/SignatureUtils.hpp"
 
 namespace vm::bytecode
 {
@@ -84,6 +85,28 @@ namespace vm::bytecode
             }
         }
         return called;
+    }
+
+    const BytecodeProgram::FunctionMetadata* BytecodeProgram::findFunctionIgnoringNullability(
+        const std::string& name) const
+    {
+        const auto candidates = functionIndicesByCallName.find(name.substr(0, name.find('/')));
+        if (candidates == functionIndicesByCallName.end())
+        {
+            return nullptr;
+        }
+        const std::string plain = runtimeTypes::klass::SignatureUtils::withoutNullability(name);
+        for (const size_t index : candidates->second)
+        {
+            const std::string& declared = functionIndexToName[index];
+            if (runtimeTypes::klass::SignatureUtils::withoutNullability(declared) == plain)
+            {
+                const FunctionNameHandle frame = internFrameName(name);
+                frameNameToMeta[frame.id] = &functions.at(declared);
+                return frameNameToMeta[frame.id];
+            }
+        }
+        return nullptr;
     }
 
     void BytecodeProgram::rebuildFrameTables() const {

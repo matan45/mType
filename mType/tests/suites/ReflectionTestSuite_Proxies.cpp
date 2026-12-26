@@ -24,7 +24,8 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-561 Proxy Forwards Every Call (.mtc)", passPath + "proxyForwarding.mt");
         addMtcRoundTripTest("MYT-561 Proxy Hot Loop Parity (.mtc)", passPath + "proxyHotLoop.mt");
         // MYT-750: the method with the types of the interface's runs.
-        for (const std::string fixture : {"interfaceMethodOverloads", "proxyForwardsOverloads"})
+        for (const std::string fixture : {"interfaceMethodOverloads", "proxyForwardsOverloads",
+                                          "arrayForNullableElements"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");

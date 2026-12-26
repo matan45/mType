@@ -151,7 +151,7 @@ namespace runtimeTypes::klass
         ConstructorDefinition* findConstructorNamed(const std::string& types, std::span<const value::Value> args) const;
         // MYT-721: the constructor the compiler chose, named by its
         // getTypeSignature(); nullptr when the class has none like it.
-        ConstructorDefinition* findConstructorBySignature(const std::string& signature, size_t argCount) const;
+        ConstructorDefinition* findConstructorBySignature(const std::string& signature) const;
         // The one an instruction means: by `signature`, or by the values when null.
         ConstructorDefinition* selectConstructor(std::span<const value::Value> args, const std::string* signature) const;
         size_t countConstructors(size_t argCount) const;
@@ -219,11 +219,6 @@ namespace runtimeTypes::klass
             const std::string& methodName) const;
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloadsInHierarchy(
             const std::string& methodName) const;
-
-        // Find method by type signature string
-        std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
-            const std::string& methodName,
-            const std::string& typeSignature) const;
 
         // NEW: Generic-related methods
         bool isGeneric() const { return isGenericClass; }
@@ -391,7 +386,11 @@ namespace runtimeTypes::klass
         MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount,
                                                          const environment::Environment& environment) const;
 
-        // This class's static method that a compiled call names, "Math::max/int,int$static".
+        // This class's static method `methodName` with these parameter types, as a call names them.
+        std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
+            const std::string& methodName, const std::string& typeSignature) const;
+
+        // The one that a compiled call names, "Math::max/int,int$static".
         std::shared_ptr<MethodDefinition> findStaticMethodForCallName(const std::string& callName) const;
 
         // The same for a name a host gives: "max", or "max/int,int" where the

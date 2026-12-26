@@ -92,6 +92,20 @@ namespace tests::testSuite
             requireError("noSuchFunction", [&] { api.callFunction("noSuchFunction"); });
         }
 
+        // The `?` of a parameter may be written or left out.
+        void checkNullableParameters(ScriptAPI& api)
+        {
+            const Value none(nullptr);
+            const Value bag = api.callFunction("newBag");
+            const Value apples = api.callFunction("newApples");
+            for (const std::string type : {"Apple", "Apple?"})
+            {
+                requireResult("held", api.callMethod(bag, "hold/" + type, {none}), "hold/" + type);
+                requireResult("washed", api.callStaticMethod("Bag", "wash/" + type + "[]", {apples}), "wash/" + type);
+                requireResult("peeled", api.callFunction("peel/" + type, {none}), "peel/" + type);
+            }
+        }
+
         void checkConstructors(ScriptAPI& api)
         {
             const Value none(nullptr);
@@ -120,5 +134,6 @@ namespace tests::testSuite
         addCallbackTest("MYT-750 A host names a static method", script, checkStaticMethods);
         addCallbackTest("MYT-750 A host names a function", script, checkFunctions);
         addCallbackTest("MYT-750 A host names a constructor", script, checkConstructors);
+        addCallbackTest("MYT-750 A host names a nullable parameter", script, checkNullableParameters);
     }
 }

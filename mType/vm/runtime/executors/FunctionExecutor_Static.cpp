@@ -10,6 +10,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/FunctionOwner.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
@@ -83,17 +84,12 @@ namespace vm::runtime
             }
             validateStaticMethodAccess(className, method->getName(), method->getAccessModifier());
 
-            funcMetadata = context.program->getFunction(qualifiedName);
-            const auto& loaded = vm->getLoadedPrograms();
-            for (size_t i = 0; i < loaded.size() && !funcMetadata; ++i) {
-                funcMetadata = loaded[i]->getFunction(qualifiedName);
-                if (funcMetadata) {
-                    targetProgramIndex = i;
-                    targetProgram = loaded[i];
-                }
-            }
-
-            if (funcMetadata) {
+            const auto owner = utils::findFunctionOwner(qualifiedName, targetProgram, targetProgramIndex,
+                                                        vm->getLoadedPrograms());
+            if (owner.metadata) {
+                funcMetadata = owner.metadata;
+                targetProgram = owner.program;
+                targetProgramIndex = owner.programIndex;
                 auto& cached = context.getOrCreateCachedState(callIp);
                 cached.cachedFuncMetadata = funcMetadata;
                 cached.cachedStartOffset = funcMetadata->startOffset;

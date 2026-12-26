@@ -17,9 +17,10 @@ namespace analysis
         // Declared in the class of `level` itself or generated for it (@Getter, @Data).
         bool implements(const Level& level, const MethodDefinition& abstractMethod, const Level& declaring)
         {
+            const auto overloads = declaring.cls->getAllInstanceMethodOverloads(abstractMethod.getName());
             const auto isImplementation = [&](const std::shared_ptr<MethodDefinition>& method) {
-                return !method->isAbstract() &&
-                       OverrideSignature::overrides(*method, level.bindings, abstractMethod, declaring.bindings);
+                return !method->isAbstract() && &abstractMethod == OverrideSignature::overriddenOf(
+                    overloads, declaring.bindings, *method, level.bindings).get();
             };
             const auto declared = level.cls->getAllInstanceMethodOverloads(abstractMethod.getName());
             const auto generated = level.cls->getSyntheticInstanceMethodOverloads(abstractMethod.getName());
@@ -35,7 +36,7 @@ namespace analysis
             {
                 for (const auto& overload : level.cls->getAllInstanceMethodOverloads(method.getName()))
                 {
-                    signatures.insert(OverrideSignature::of(*overload, level.bindings));
+                    signatures.insert(OverrideSignature::exact(*overload, level.bindings));
                 }
             }
             if (signatures.size() < 2) return method.getName();
@@ -97,13 +98,10 @@ namespace analysis
     {
         for (std::size_t i = 1; i < chain.size(); ++i)
         {
-            for (const auto& inherited : chain[i].cls->getAllInstanceMethodOverloads(method.getName()))
+            const auto overloads = chain[i].cls->getAllInstanceMethodOverloads(method.getName());
+            if (auto inherited = OverrideSignature::overriddenOf(overloads, chain[i].bindings, method))
             {
-                if (inherited && OverrideSignature::isInherited(*inherited) &&
-                    OverrideSignature::overrides(method, *inherited, chain[i].bindings))
-                {
-                    return inherited;
-                }
+                return inherited;
             }
         }
         return nullptr;

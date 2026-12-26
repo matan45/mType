@@ -66,10 +66,10 @@ namespace vm::compiler::registration
     {
         for (const auto& [owner, bindings] : ancestors)
         {
-            for (const auto& method : inheritedFrom(owner, childMethod->getName()))
+            const auto overloads = owner->getAllInstanceMethodOverloads(childMethod->getName());
+            if (auto method = OverrideSignature::overriddenOf(overloads, bindings, *childMethod))
             {
-                Inherited inherited{method, owner, bindings};
-                if (overrides(childMethod, inherited)) return inherited;
+                return Inherited{std::move(method), owner, bindings};
             }
         }
         return std::nullopt;

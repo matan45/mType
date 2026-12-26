@@ -131,7 +131,7 @@ Shelf<Apple> shelf = new AppleShelf();
 print(shelf.store(new Basket<Apple>()));   // apples
 ```
 
-- **Parameters** must match exactly. A method with the same name and number of parameters but other types (`store(Basket<Pear> basket)`) is a compile error, unless the class also overrides the inherited one: then it is an overload. A `?` inside type arguments (`Basket<Apple?>`) is not compared.
+- **Parameters** must match exactly. A method with the same name and number of parameters but other types (`store(Basket<Pear> basket)`) is a compile error, unless the class also overrides the inherited one: then it is an overload. A `?` inside type arguments (`Basket<Apple?>`) is not compared, unless the parent class has two methods that differ in nothing else: then each has its own override.
 - **The return type** may be a subtype, also inside a `Promise`. It may be nullable only if the inherited one is.
 - **Access** may not be narrowed, and a `final` method may not be overridden.
 - **A static method** may not have the name and parameter types of an inherited instance method, nor an instance method those of an inherited static one: `static function toString(): string` is a compile error. A static method may hide an inherited static one.
