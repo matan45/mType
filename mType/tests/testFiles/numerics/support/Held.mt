@@ -1,15 +1,9 @@
-// Values whose static type the compiler does not know. `keep(a).as(new Same<T>())`
-// calls a generic method of an interface without its type argument, which is not
-// inferred, so the type of `.get()` on the result is open, as behind
+// Values whose static type the compiler does not know. Nothing but a lambda names
+// the `R` of `keep(a).as(x -> x)`, called on an interface, so it is not inferred
+// and the type of `.get()` on the result is open, as behind
 // `stream.map(...)`. An operator on such a value is checked when it runs, on
 // what the boxes hold (MYT-755 refuses `+` on an Object and on a T).
 interface Change<A, R> { function run(A a): R; }
-
-class Same<T> implements Change<T, T> {
-    public constructor() {}
-    @Override
-    public function run(T a): T { return a; }
-}
 
 interface Held<T> {
     function get(): T;

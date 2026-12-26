@@ -19,7 +19,7 @@ if (x > 0) {
 }
 ```
 
-A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+A condition is a `bool`, or a `Bool`, which is unboxed (a `T extends Bool` in generic code as well). The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
 
 ```mtype
 if (count != 0) { ... }          // not: if (count)

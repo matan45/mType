@@ -4,16 +4,18 @@ class Badge extends Named { public constructor(string name) : super(name) { } }
 class Pear { public constructor() { } }
 class Box<E> { public E? item; public constructor(E? item) { this.item = item; } }
 
+// Called with a lambda for `same`, nothing says what T is.
+interface Same<T> { function of(T one): T; }
 interface Caster {
-    function <T> castsToBox(Object o): bool;
-    function <T> isBox(Object o): bool;
-    function <T> box(): Object;
+    function <T> castsToBox(Object o, Same<T> same): bool;
+    function <T> isBox(Object o, Same<T> same): bool;
+    function <T> box(Same<T> same): Object;
 }
 class PlainCaster implements Caster {
     public constructor() { }
-    public function <T> castsToBox(Object o): bool { Box<T> box = (Box<T>) o; return true; }
-    public function <T> isBox(Object o): bool { return o isClassOf Box<T>; }
-    public function <T> box(): Object { return new Box<T>(null); }
+    public function <T> castsToBox(Object o, Same<T> same): bool { Box<T> box = (Box<T>) o; return true; }
+    public function <T> isBox(Object o, Same<T> same): bool { return o isClassOf Box<T>; }
+    public function <T> box(Same<T> same): Object { return new Box<T>(null); }
 }
 
 function <T extends Named> nameOf(T item): string { return item.name; }

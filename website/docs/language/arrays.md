@@ -99,8 +99,15 @@ for (int i = 0; i < grid.length; i++) {
 ```
 
 :::note
-Sub-arrays in `K[][]` are views, not standalone arrays you can swap. Assigning a whole row (`grid[i] = newRow`) raises a runtime error in current builds — replace elements individually.
+The rows of a rectangular primitive array (`new int[3][3]`) are views, not standalone arrays you can swap. Assigning a whole row (`grid[i] = newRow`) raises a runtime error: replace elements individually, or create the array as `new int[3][]`.
 :::
+
+In any other array of arrays a row can be replaced, also by a literal, which is built as the row's type:
+
+```mtype
+Int[][] rows = new Int[2][2];
+rows[1] = [1, 2];       // an Int[]
+```
 
 ## Arrays of Class / Interface Types
 

@@ -5,6 +5,7 @@
 #include "ConditionalType.hpp"
 #include "GenericPatternAnalyzer.hpp"
 #include "SupertypeProjector.hpp"
+#include "TypeParameterRename.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -31,7 +32,8 @@ namespace vm::compiler::types
         for (size_t i = 0; i < count; ++i)
         {
             const std::string& pattern = function.parameterTypes[i];
-            nested.push_back(declared.contains(pattern) ? "" : projectedTo(pattern, argumentTypes[i]));
+            nested.push_back(declared.contains(TypeConversionUtils::stripNullable(pattern))
+                                 ? "" : projectedTo(pattern, argumentTypes[i]));
         }
         const Bindings exact =
             GenericPatternAnalyzer().inferTypeBindings(function.parameterTypes, nested, declared, location);
@@ -39,9 +41,9 @@ namespace vm::compiler::types
         Bindings bindings = exact;
         for (size_t i = 0; i < count; ++i)
         {
-            const std::string& pattern = function.parameterTypes[i];
+            const std::string pattern = TypeConversionUtils::stripNullable(function.parameterTypes[i]);
             const std::string& type = argumentTypes[i];
-            if (!declared.contains(pattern) || type.empty() || exact.contains(pattern))
+            if (!declared.contains(pattern) || type.empty() || type == "null" || exact.contains(pattern))
             {
                 continue;
             }
@@ -49,27 +51,80 @@ namespace vm::compiler::types
             const std::string common = isNew ? type : commonType(bound->second, type);
             if (common.empty())
             {
-                throw errors::TypeException("Type parameter '" + pattern + "' cannot be both '" + bound->second +
-                                                "' and '" + type + "'",
+                throw errors::TypeException("Type parameter '" + TypeParameterRename::undo(pattern) +
+                                                "' cannot be both '" + bound->second + "' and '" + type + "'",
                                             location);
             }
             bound->second = common;
         }
+        widenToOwnBounds(function, exact, bindings);
+        boxNullable(function, bindings);
         return bindings;
     }
 
-    void TypeArgumentInference::applyExpectedType(const bytecode::BytecodeProgram::FunctionMetadata& function,
-                                                  const std::string& expectedType, Bindings& bindings,
-                                                  const errors::SourceLocation& location) const
+    void TypeArgumentInference::widenToOwnBounds(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                 const Bindings& exact, Bindings& bindings) const
     {
-        const std::unordered_set<std::string> declared(function.genericTypeParameters.begin(),
-                                                       function.genericTypeParameters.end());
+        const auto& bounds = function.genericTypeParameterBounds;
+        for (size_t i = 0; i < function.genericTypeParameters.size() && i < bounds.size(); ++i)
+        {
+            const std::string& name = function.genericTypeParameters[i];
+            const auto inferred = bindings.find(name);
+            if (inferred == bindings.end() || exact.contains(name))
+            {
+                continue;
+            }
+            for (const std::string& bound : bounds[i])
+            {
+                const std::string seen = projectedTo(bound, inferred->second);
+                for (const auto& binding : GenericPatternAnalyzer().matchPattern(bound, seen, {name}))
+                {
+                    if (fits(binding.concreteType, inferred->second))
+                    {
+                        inferred->second = binding.concreteType;
+                    }
+                }
+            }
+        }
+    }
+
+    void TypeArgumentInference::boxNullable(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                            Bindings& bindings) const
+    {
+        const auto catalog = environment.getTypeCatalog();
+        const auto useBox = [&](const std::string& type) {
+            const auto bound = bindings.find(TypeConversionUtils::stripNullable(type));
+            const std::string box = bound != bindings.end() && catalog ? catalog->getBoxClassName(bound->second) : "";
+            if (!box.empty() && environment.findClass(box))
+            {
+                bound->second = box;
+            }
+        };
+        for (size_t i = 0; i < function.parameterTypes.size(); ++i)
+        {
+            // The `?` is in the name, or beside it.
+            if (TypeConversionUtils::isNullableType(function.parameterTypes[i]) ||
+                (i < function.parameterNullable.size() && function.parameterNullable[i]))
+            {
+                useBox(function.parameterTypes[i]);
+            }
+        }
+        if (TypeConversionUtils::isNullableType(function.returnType))
+        {
+            useBox(function.returnType);
+        }
+    }
+
+    void TypeArgumentInference::applyExpectedType(const Result& result, const std::string& expectedType,
+                                                  Bindings& bindings, const errors::SourceLocation& location) const
+    {
+        const std::unordered_set<std::string> declared(result.typeParameters.begin(), result.typeParameters.end());
         // `Dog? d = find();` of `function <T> find(): T?` is a `find<Dog>()`.
         const std::string wanted = TypeConversionUtils::stripNullable(expectedType);
-        const std::string result = TypeConversionUtils::stripNullable(function.returnType);
+        const std::string given = TypeConversionUtils::stripNullable(result.type);
         const std::string seen = SupertypeProjector(environment)
-                                     .project(result, TypeConversionUtils::extractBaseTypeName(wanted))
-                                     .value_or(result);
+                                     .project(given, TypeConversionUtils::extractBaseTypeName(wanted))
+                                     .value_or(given);
         std::vector<TypeBinding> conflicts;
         for (const auto& binding : GenericPatternAnalyzer().matchPattern(seen, wanted, declared))
         {
@@ -87,14 +142,14 @@ namespace vm::compiler::types
             conflicts.push_back(binding);
         }
         if (conflicts.empty() ||
-            fits(expectedType, ::types::TypeSubstitutionService().resolveGenericType(function.returnType, bindings)))
+            fits(expectedType, ::types::TypeSubstitutionService().resolveGenericType(result.type, bindings)))
         {
             return;
         }
         const TypeBinding& conflict = conflicts.front();
-        throw errors::TypeException("Type parameter '" + conflict.parameterName + "' inferred as '" +
-                                        bindings[conflict.parameterName] + "' from arguments but expected type suggests '" +
-                                        conflict.concreteType + "'",
+        throw errors::TypeException("Type parameter '" + TypeParameterRename::undo(conflict.parameterName) +
+                                        "' inferred as '" + bindings[conflict.parameterName] +
+                                        "' from arguments but expected type suggests '" + conflict.concreteType + "'",
                                     location);
     }
 
@@ -119,7 +174,7 @@ namespace vm::compiler::types
         std::string names;
         for (const std::string& typeParameter : typeParameters)
         {
-            names += (names.empty() ? "'" : ", '") + typeParameter + "'";
+            names += (names.empty() ? "'" : ", '") + TypeParameterRename::undo(typeParameter) + "'";
         }
         return errors::TypeException("Cannot infer type parameter(s) " + names + " for " + kind + " '" + name +
                                          "'. Provide explicit type arguments like '" + name + "<Type>(...)'",

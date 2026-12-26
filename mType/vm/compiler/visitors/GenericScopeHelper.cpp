@@ -223,6 +223,21 @@ namespace vm::compiler::visitors
         return bounds;
     }
 
+    std::unordered_map<std::string, std::vector<std::string>> typeParametersInScope(const CompilerContext& ctx)
+    {
+        std::unordered_map<std::string, std::vector<std::string>> scope;
+        const auto enter = [&scope](const std::vector<ast::GenericTypeParameter>& parameters) {
+            for (const auto& parameter : parameters)
+            {
+                scope[parameter.name] = parameter.constraints;
+            }
+        };
+        if (ctx.currentClassNode) enter(ctx.currentClassNode->getGenericParameters());
+        if (ctx.currentMethodNode) enter(ctx.currentMethodNode->getGenericTypeParameters());
+        if (ctx.currentFunctionNode) enter(ctx.currentFunctionNode->getGenericTypeParameters());
+        return scope;
+    }
+
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText)
     {
         for (const auto& identifier : ::types::TypeConversionUtils::typeIdentifiers(typeText))

@@ -23,6 +23,7 @@ namespace tests::testSuite
         void registerUnboundParameterTests();
         // MYT-752: a type parameter of the code being compiled is a type of its own.
         void registerTypeParameterTests();
+        void registerCallTypeArgumentTests();
     public:
         explicit GenericsTestSuite() : TestSuite("Generics Test Suite") {}
         void setupTests() override;

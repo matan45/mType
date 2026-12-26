@@ -72,23 +72,22 @@ namespace vm::compiler::visitors
         // MYT-597: an interface receiver's method is the interface's signature,
         // its own or an inherited one.
         std::optional<std::vector<std::string>> declared;
-        if (metadata || definition)
-        {
-            declared = ownTypeParameters();
-        }
-        else if (onInterface && node.hasGenericTypeArguments())
+        if (onInterface)
         {
             declared = ctx.typeInference.interfaceMethodTypeParameters(receiver, node.getMethodName(),
                                                                        node.getArgumentCount());
         }
-        const bool isInferred = declared && !declared->empty() && !node.hasGenericTypeArguments();
-        if (declared && !isInferred)
+        else if (metadata || definition)
+        {
+            declared = ownTypeParameters();
+        }
+        if (declared && (declared->empty() || node.hasGenericTypeArguments()))
         {
             requireTypeArgumentCount(declared->size());
         }
 
         requireObjectTypeArguments(node.getGenericTypeArguments(), node.getLocation());
-        const auto typeArguments = isInferred ? inferTypeArguments() : node.getGenericTypeArguments();
+        typeArguments = declared && !declared->empty() ? givenTypeArguments() : node.getGenericTypeArguments();
         for (size_t i = 0; declared && i < declared->size() && i < typeArguments.size(); ++i)
         {
             // A method's type parameter cannot hide one of the class
@@ -119,27 +118,45 @@ namespace vm::compiler::visitors
                                     node.getLocation());
     }
 
-    // MYT-752: as for a function, where it is certain what the method's type
-    // parameters are.
-    std::vector<std::string> InstanceCallee::inferTypeArguments()
+    std::vector<std::string> InstanceCallee::givenTypeArguments()
     {
         const std::string& name = node.getMethodName();
+        std::vector<std::string> given = node.getGenericTypeArguments();
         const auto signature = ctx.typeInference.genericMethodSignature(&node, receiver);
         if (!signature)
         {
+            if (!given.empty())
+            {
+                return given;
+            }
             throw errors::TypeException("Generic method '" + name + "' requires explicit type arguments here, like '" +
                                             name + "<Type>(...)'",
                                         node.getLocation());
         }
-        const Bindings inferred =
-            CallTypeArguments::infer(ctx, {"method", name, node.getArguments(), node.getLocation()}, *signature);
-        resultType = ::types::TypeSubstitutionService().resolveGenericType(signature->returnType, inferred);
-        std::vector<std::string> typeArguments;
-        for (const std::string& typeParameter : signature->genericTypeParameters)
+        // An interface method may be used like `stream.map(x -> x * 2)`.
+        const CallTypeArguments::Call call{"method", name, node.getArguments(), node.getLocation(), onInterface};
+        const auto& typeParameters = signature->genericTypeParameters;
+        Bindings byName;
+        for (size_t i = 0; i < given.size() && i < typeParameters.size(); ++i)
         {
-            typeArguments.push_back(inferred.at(typeParameter));
+            byName[typeParameters[i]] = given[i];
         }
-        return typeArguments;
+        const bool isInferred = given.empty();
+        if (isInferred)
+        {
+            byName = CallTypeArguments::infer(ctx, call, *signature);
+        }
+        CallTypeArguments::requireBounds(ctx, call, *signature, byName);
+        if (!isInferred || byName.size() < typeParameters.size())
+        {
+            return given; // the written ones, or none when a lambda leaves one open
+        }
+        resultType = ::types::TypeSubstitutionService().resolveGenericType(signature->returnType, byName);
+        for (const std::string& typeParameter : typeParameters)
+        {
+            given.push_back(byName.at(typeParameter));
+        }
+        return given;
     }
 
     std::vector<types::ExpectedParameter> InstanceCallee::parameters() const
@@ -152,8 +169,7 @@ namespace vm::compiler::visitors
             // on Collection.
             parameters = ctx.typeInference
                              .interfaceMethodExpectedParameterTypes(receiver, node.getMethodName(),
-                                                                    node.getArgumentCount(),
-                                                                    node.getGenericTypeArguments())
+                                                                    node.getArgumentCount(), typeArguments)
                              .value_or(std::vector<types::ExpectedParameter>{});
         }
         else

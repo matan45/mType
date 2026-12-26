@@ -392,6 +392,20 @@ void registerTypeArgumentTests(LspTestHarness& harness) {
             "class Own { public function made(): int { return 1; } public function m(): void { made(); } }\n",
             "");
     });
+
+    harness.addTest("MYT-752 this of a generic class and an array literal say the type arguments", [GENERIC]() {
+        requireOperandErrors(BOXES + GENERIC +
+            "function <U> show(Node<U> node, U value): void { }\n"
+            "function <U> count(Node<U> node): int { return 1; }\n"
+            "function <U> first(U[] items): U { return items[0]; }\n"
+            "function <U> add(U[] items, U item): void { }\n"
+            "class Node<T> { public T item; public constructor(T item) { this.item = item; }\n"
+            "    public function m(): void { count(this); show(this, this.item); } }\n"
+            "first([1, 2]);\n"
+            "add([1, 2], new Int(3));\n"
+            "add(true ? [1] : [2], new Int(3));\n",
+            "");
+    });
 }
 
 // A type that a signature names by an import alias.

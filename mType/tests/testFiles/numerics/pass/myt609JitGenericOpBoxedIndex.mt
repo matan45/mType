@@ -7,23 +7,23 @@ import * from "../../lib/primitives/Int.mt";
 import * from "../support/Held.mt";
 
 function sub(int[] arr, Int a, Int b): int {
-    return arr[keep<Int>(a).as(new Same<Int>()).get() - keep<Int>(b).as(new Same<Int>()).get()];
+    return arr[keep<Int>(a).as(x -> x).get() - keep<Int>(b).as(x -> x).get()];
 }
 
 function div(int[] arr, Int a, Int b): int {
-    return arr[keep<Int>(a).as(new Same<Int>()).get() / keep<Int>(b).as(new Same<Int>()).get()];
+    return arr[keep<Int>(a).as(x -> x).get() / keep<Int>(b).as(x -> x).get()];
 }
 
 function mod(int[] arr, Int a, Int b): int {
-    return arr[keep<Int>(a).as(new Same<Int>()).get() % keep<Int>(b).as(new Same<Int>()).get()];
+    return arr[keep<Int>(a).as(x -> x).get() % keep<Int>(b).as(x -> x).get()];
 }
 
 function add(int[] arr, Int a, Int b): int {
-    return arr[keep<Int>(a).as(new Same<Int>()).get() + keep<Int>(b).as(new Same<Int>()).get()];
+    return arr[keep<Int>(a).as(x -> x).get() + keep<Int>(b).as(x -> x).get()];
 }
 
 function castBack(int[] arr, Int a, Int b): int {
-    return arr[(int) (keep<Int>(a).as(new Same<Int>()).get() - keep<Int>(b).as(new Same<Int>()).get())];
+    return arr[(int) (keep<Int>(a).as(x -> x).get() - keep<Int>(b).as(x -> x).get())];
 }
 
 int[] arr = new int[10];

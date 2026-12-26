@@ -7,7 +7,7 @@ import * from "../../lib/reflect/Array.mt";
 import * from "../support/Held.mt";
 
 function sum(Object a, Object b): Object {
-    return keep<Object>(a).as(new Same<Object>()).get() + keep<Object>(b).as(new Same<Object>()).get();
+    return keep<Object>(a).as(x -> x).get() + keep<Object>(b).as(x -> x).get();
 }
 
 int[] ints = [1];

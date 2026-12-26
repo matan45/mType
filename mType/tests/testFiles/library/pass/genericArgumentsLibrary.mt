@@ -52,3 +52,10 @@ function libGrams(Apple a): int { return a.grams; }
 function libGrow(LibGrower grower): int { return grower.grow(3).grams; }
 function <T> libSame(T value): T { return value; }
 function <T> libPut(LibHolder<T> holder, T value): void { holder.set(value); }
+
+// MYT-43, MYT-752
+interface LibMaker { function <T extends LibNamed> hold(T item): LibHolder<T>; }
+class LibHolders implements LibMaker {
+    public constructor() { }
+    public function <T extends LibNamed> hold(T item): LibHolder<T> { return new LibHolder<T>(item); }
+}

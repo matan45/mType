@@ -7,7 +7,9 @@
 #include "TypeNames.hpp"
 
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../mType/ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
@@ -34,6 +36,13 @@ namespace mtype::lsp::analysis
         {
             const auto names = TypeConversionUtils::typeIdentifiers(typeName);
             return std::find(names.begin(), names.end(), typeParameter) != names.end();
+        }
+
+        // The compiler may take the numbers of a literal for Int objects there.
+        bool mayBeLiteral(const ast::ASTNode* argument)
+        {
+            return dynamic_cast<const ast::nodes::expressions::ArrayLiteralNode*>(argument) ||
+                   dynamic_cast<const ast::nodes::expressions::TernaryExpNode*>(argument);
         }
 
         // What the compiler takes `argument` for. "" when its type is not
@@ -145,7 +154,8 @@ namespace mtype::lsp::analysis
         for (std::size_t i = 0; i < call.arguments.size(); ++i) {
             const auto* argument = call.arguments[i].get();
             const std::string& parameter = signature.parameterTypes[i];
-            const bool isSame = place.types.isSameHere(parameter, declared);
+            const bool isSame = place.types.isSameHere(parameter, declared) &&
+                                !(TypeConversionUtils::hasArraySuffix(parameter) && mayBeLiteral(argument));
             argumentTypes.push_back(isSame ? typeOf(place.types, argument) : "");
             // The compiler learns nothing from a lambda either.
             const bool isLambda = dynamic_cast<const ast::nodes::expressions::LambdaNode*>(argument);

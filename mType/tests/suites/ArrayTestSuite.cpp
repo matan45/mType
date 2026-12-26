@@ -852,6 +852,12 @@ namespace tests::testSuite
                         errorPath + "myt752LiteralOtherArgument.mt",
                         TestType::ERROR_EXPECTED,
                         "expected 'List<Int>' but got 'ArrayList<String>' at index 0");
+        addOutputVerificationTest("MYT-749 Literal As A Row", passPath + "myt749RowLiteral.mt");
+        addMtcRoundTripTest("MYT-749 Literal As A Row (.mtc)", passPath + "myt749RowLiteral.mt");
+        addTestFromFile("MYT-749 Wrong Element Of A Literal Row",
+                        errorPath + "myt749RowLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected 'Int' but got 'string' at index 1");
         addTestFromFile("MYT-752 Array Of A Type Parameter As Object[]",
                         errorPath + "myt752TypeParameterArrayArg.mt",
                         TestType::ERROR_EXPECTED,

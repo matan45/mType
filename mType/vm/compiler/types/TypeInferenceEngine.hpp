@@ -61,6 +61,11 @@ namespace vm::compiler::types
         // The type an argument gives to a type parameter ("int", "Animal[]",
         // "Dog"); "" when it is not known.
         std::string argumentTypeName(ast::ASTNode* argument) const;
+        // The same for each argument of a call of `callee`. A literal `[1, 2]`
+        // is an Int[] where the parameter is an array of a type parameter: it
+        // is built as the parameter's type.
+        std::vector<std::string> argumentTypeNames(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                                   const bytecode::BytecodeProgram::FunctionMetadata& callee) const;
 
         // Keeps what is inferred from here until the first operand that is not
         // a binary operation is compiled. Compiling a chain
@@ -89,6 +94,36 @@ namespace vm::compiler::types
             const TypeInferenceEngine& engine;
         };
 
+        // The type and class name of the operations, and whether a call may be
+        // null, as inferred during one outermost inference. Inferring `a + b` asks for each operand's type,
+        // and BoxOperatorPlan and the class-name inference ask again; a call
+        // asks for its receiver and, once per candidate overload, for its
+        // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
+        // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
+        // kept only while the outermost call runs, or a BinaryChainScope keeps
+        // them; nothing they depend on changes meanwhile (inference does not
+        // modify the compiler's state).
+        class InferenceScope
+        {
+        public:
+            explicit InferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                ++engine.inferenceDepth;
+            }
+            ~InferenceScope()
+            {
+                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
+                {
+                    engine.forgetInferences();
+                }
+            }
+            InferenceScope(const InferenceScope&) = delete;
+            InferenceScope& operator=(const InferenceScope&) = delete;
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+
         // Sets the kept inferences aside while something is inferred in
         // another context (the right operand of `&&` under the null facts of
         // the left one).
@@ -108,11 +143,13 @@ namespace vm::compiler::types
             {
                 types.swap(engine.typeMemo);
                 classNames.swap(engine.classNameMemo);
+                callNullables.swap(engine.callNullableMemo);
             }
 
             const TypeInferenceEngine& engine;
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
+            std::unordered_map<const ast::ASTNode*, bool> callNullables;
         };
 
         // Nullability inference - returns true if expression may evaluate to null
@@ -233,10 +270,10 @@ namespace vm::compiler::types
 
         // MYT-750: a call on a value typed by a type parameter is one on the
         // bound that declares the method: "An" for `t.name()` with `T extends An`.
+        // When several do, their methods are the overloads of the call.
         // `receiverType` itself for any other receiver, for a method that no
         // bound declares, and for one of Object's.
-        std::string receiverByBound(const std::string& receiverType, const std::string& methodName,
-                                    size_t argCount) const;
+        std::string receiverByBound(const std::string& receiverType, const ast::MethodCallNode& call) const;
 
         // MYT-750: the name of a call that an interface declares, after that
         // interface: "Sink::put/T". nullopt when the receiver is no interface
@@ -284,7 +321,9 @@ namespace vm::compiler::types
             std::string type;
             std::string ownerType;
             std::vector<std::string> typeParameters;
-            // Of a method with type parameters, without `this`.
+            // Of a method: the bounds of its type parameters, parallel to
+            // them, and what it takes, without `this`.
+            std::vector<std::vector<std::string>> typeParameterBounds = {};
             std::vector<std::string> parameterTypes = {};
         };
         // The type of a member in the names of the code that uses it: "T" on a
@@ -298,11 +337,11 @@ namespace vm::compiler::types
         // `this` in a generic class is a "Bx<T>", although it is spelled "Bx".
         std::string withOwnTypeArguments(const std::string& receiverType) const;
 
-        // MYT-752: the generic method of a class that the call names, in the
-        // names of the caller, to infer its type arguments from. nullopt for
-        // any other method, and for one of several with its name: which of them
-        // runs may depend on the type arguments. A type parameter with the name
-        // of one of the caller's in the receiver's type gets another name.
+        // MYT-752: the generic method that the call names, the chosen one of
+        // several overloads, in the names of the caller, to infer its type
+        // arguments from. nullopt for any other method. A type parameter with
+        // the name of one of the caller's in the receiver's type gets another
+        // name.
         std::optional<bytecode::BytecodeProgram::FunctionMetadata> genericMethodSignature(
             ast::MethodCallNode* methodCall, const std::string& receiver) const;
 
@@ -477,27 +516,34 @@ namespace vm::compiler::types
         // a normal VariableNode, while type inference needs the current class.
         std::string resolveMethodCallReceiverClassName(ast::MethodCallNode* methodCall) const;
 
+        static std::string withNull(std::string type, bool isNullable);
+        // The type of array literals that may be built with boxes: "Int[]" for
+        // "int[]", "Int?[]" when one holds a null, "" when all are empty.
+        static std::string typeAsBoxes(const std::vector<ast::nodes::expressions::ArrayLiteralNode*>& literals,
+                                       const std::string& type);
+
+        // The one of several `bounds` with the method whose overload the call chooses.
+        std::string boundOfCall(const std::vector<std::string>& bounds, const ast::MethodCallNode& call) const;
+        // The methods the call can mean on a value of type `bound`.
+        std::vector<DeclaredMember> methodsOfBound(const std::string& bound, const ast::MethodCallNode& call) const;
+
         // The names of the type parameters a class or interface declares.
         std::vector<std::string> typeParametersOf(const std::string& typeName) const;
         static bool mentionsAny(const std::string& typeName, const std::vector<std::string>& names);
 
-        // The method a call runs, when it is one of a class; and what the call
-        // returns, "" when that is not known.
+        // The method a call runs, as the class or interface of the receiver
+        // declares it; and what the call returns, "" when that is not known.
         std::optional<DeclaredMember> calledMethod(ast::MethodCallNode* methodCall, const std::string& receiver) const;
+        static DeclaredMember declaredMethod(const runtimeTypes::klass::MethodDefinition& method, std::string owner);
+        // The same as calledMethod for an interface receiver only.
+        std::optional<DeclaredMember> calledInterfaceMethod(const ast::MethodCallNode& methodCall,
+                                                            const std::string& receiver) const;
         std::string methodCallReturnType(ast::MethodCallNode* methodCall) const;
 
         // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
         static std::string metadataOwnerClassName(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
         // Classes, interfaces, primitives and type parameters in scope.
         bool namesOnlyKnownTypes(const std::string& typeName) const;
-        // An interface receiver's method (own or from an extended interface)
-        // whose declared return type mentions the interface's type
-        // parameters, seen through the receiver ("E" on a List<Num> is
-        // "Num"). nullopt otherwise (not an interface, not found, the method
-        // has its own type parameters, nothing substituted, or not fully
-        // resolved): interface calls stay untyped as before.
-        std::optional<std::string> interfaceMethodReturnTypeName(const std::string& receiverType,
-                                                                 ast::MethodCallNode* methodCall) const;
         struct InterfaceMethod
         {
             std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> owner;
@@ -542,9 +588,8 @@ namespace vm::compiler::types
         // current class (own or inherited) was declared `?`; nullopt when the
         // name is no such field.
         std::optional<bool> currentClassFieldNullable(const std::string& name) const;
-        // MYT-608: the declared `?` of a method of an interface receiver.
-        std::optional<bool> interfaceMethodReturnNullable(const std::string& interfaceName,
-                                                          ast::MethodCallNode* methodCall) const;
+        // Of a function or a method call.
+        bool inferCallNullable(ast::ASTNode* call) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
@@ -567,35 +612,6 @@ namespace vm::compiler::types
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
 
-        // The type and class name of the operations inferred during one
-        // outermost inference. Inferring `a + b` asks for each operand's type,
-        // and BoxOperatorPlan and the class-name inference ask again; a call
-        // asks for its receiver and, once per candidate overload, for its
-        // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
-        // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
-        // kept only while the outermost call runs, or a BinaryChainScope keeps
-        // them; nothing they depend on changes meanwhile (inference does not
-        // modify the compiler's state).
-        class InferenceScope
-        {
-        public:
-            explicit InferenceScope(const TypeInferenceEngine& engine) : engine(engine)
-            {
-                ++engine.inferenceDepth;
-            }
-            ~InferenceScope()
-            {
-                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
-                {
-                    engine.forgetInferences();
-                }
-            }
-            InferenceScope(const InferenceScope&) = delete;
-            InferenceScope& operator=(const InferenceScope&) = delete;
-
-        private:
-            const TypeInferenceEngine& engine;
-        };
         // classMethodSignature's results, by method definition (a null entry:
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
@@ -606,11 +622,13 @@ namespace vm::compiler::types
         {
             typeMemo.clear();
             classNameMemo.clear();
+            callNullableMemo.clear();
         }
 
         mutable int inferenceDepth = 0;
         mutable bool binaryChainOpen = false;
         mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
         mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
+        mutable std::unordered_map<const ast::ASTNode*, bool> callNullableMemo;
     };
 }

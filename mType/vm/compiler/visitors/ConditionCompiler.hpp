@@ -8,9 +8,10 @@ namespace vm::compiler::visitors
 {
     /**
      * A value that decides which way to go: the condition of if, while, do,
-     * for and ?:, and an operand of !, && and ||. It is a bool, or a Bool,
-     * which is unboxed. An object, a promise or a string used to compile too
-     * and counted as true; a Bool that may be null failed when it ran.
+     * for and ?:, and an operand of !, && and ||. It is a bool, or a Bool (also
+     * a `T extends Bool`), which is unboxed. An object, a promise or a string
+     * used to compile too and counted as true; a Bool that may be null failed
+     * when it ran.
      */
     class ConditionCompiler
     {

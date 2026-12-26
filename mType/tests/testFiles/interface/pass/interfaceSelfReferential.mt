@@ -51,5 +51,6 @@ print(older.name);  // Should print "Alice"
 Employee e1 = new Employee("Charlie", 35, 50000);
 Employee e2 = new Employee("Diana", 40, 60000);
 
-Employee olderEmployee = findOlder<Employee>(e1, e2);
+// An Employee is a Comparable<Person>, so T is Person (MYT-43).
+Person olderEmployee = findOlder<Person>(e1, e2);
 print(olderEmployee.name);  // Should print "Diana"
