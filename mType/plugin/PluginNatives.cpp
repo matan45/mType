@@ -6,9 +6,28 @@
 #include "../value/ValueShim.hpp"
 #include "../value/InternedString.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 
 namespace plugin
 {
+    namespace
+    {
+        // Runs `work`; what the loader refuses becomes a RuntimeException the
+        // script can catch.
+        template <typename Work>
+        void catchable(const ::environment::NativeContext& ctx, Work&& work)
+        {
+            try
+            {
+                work();
+            }
+            catch (const ::errors::RuntimeException& e)
+            {
+                ::vm::runtime::utils::ErrorLocationHelper::rethrowForScript(ctx.env, e);
+            }
+        }
+    }
+
     void PluginNatives::registerAll(std::shared_ptr<::environment::Environment> env)
     {
         auto registry = env->getNativeRegistry();
@@ -51,7 +70,7 @@ namespace plugin
             throw ::errors::RuntimeException("__plugin_load: VM not initialized");
         }
 
-        PluginLoader::instance().load(path, ctx.env, ctx.vm);
+        catchable(ctx, [&] { PluginLoader::instance().load(path, ctx.env, ctx.vm); });
         return ::value::Value();  /* void */
     }
 
@@ -71,7 +90,7 @@ namespace plugin
             throw ::errors::RuntimeException("__plugin_unload: VM not initialized");
         }
 
-        PluginLoader::instance().unload(path, ctx.env, ctx.vm);
+        catchable(ctx, [&] { PluginLoader::instance().unload(path, ctx.env, ctx.vm); });
         return ::value::Value();  /* void */
     }
 

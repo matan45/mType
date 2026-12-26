@@ -8,6 +8,7 @@
 #include "ForEachSource.hpp"
 #include "IteratorClose.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../runtime/utils/LoopSource.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -16,6 +17,7 @@
 namespace vm::compiler::visitors
 {
     namespace stdlib = ::constants::stdlib;
+    using runtime::utils::LoopSource;
 
     namespace
     {
@@ -49,7 +51,7 @@ namespace vm::compiler::visitors
                                       ast::ForEachNode* node)
         {
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, uint64_t{1}, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, static_cast<uint64_t>(LoopSource::LIST), node);
             ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
             const size_t iteratorSlot = lastDeclaredSlot(ctx);
@@ -393,30 +395,9 @@ namespace vm::compiler::visitors
             // === ITERATOR PATH ===
             // Use GET_ITERATOR, ITERATOR_HAS_NEXT, ITERATOR_NEXT opcodes.
             // Collection is already on the stack from node->getCollection()->accept().
-            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, node);
-
-            // Determine if collection is a known non-nullable variable
-            bool iteratorNonNull = false;
-            if (auto* collectionVar = dynamic_cast<ast::VariableNode*>(node->getCollection()))
-            {
-                const std::string& collVarName = collectionVar->getName();
-                if (ctx.nullNarrowing.isNarrowedNonNull(collVarName))
-                {
-                    iteratorNonNull = true;
-                }
-                else if (ctx.variableTracker.existsInFunction(collVarName))
-                {
-                    iteratorNonNull = !ctx.variableTracker.getLocalNullableByName(collVarName);
-                }
-                else if (ctx.globalRegistry.exists(collVarName))
-                {
-                    iteratorNonNull = !ctx.globalRegistry.isNullable(collVarName);
-                }
-                if (iteratorNonNull)
-                {
-                    ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-                }
-            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR,
+                                         static_cast<uint64_t>(untypedSource ? LoopSource::UNTYPED : LoopSource::ITERABLE),
+                                         node);
 
             // Store iterator in local variable (STORE_LOCAL re-pushes — POP it)
             ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
@@ -432,10 +413,6 @@ namespace vm::compiler::visitors
             size_t loopStart = ctx.program.getCurrentOffset();
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_HAS_NEXT, node);
-            if (iteratorNonNull)
-            {
-                ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-            }
 
             // Jump if false (no more elements)
             size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
@@ -443,10 +420,6 @@ namespace vm::compiler::visitors
             // Get next element
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_NEXT, node);
-            if (iteratorNonNull)
-            {
-                ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-            }
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
             ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);

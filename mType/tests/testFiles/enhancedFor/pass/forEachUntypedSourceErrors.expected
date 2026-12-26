@@ -1,0 +1,17 @@
+array 1500 seen 6 7
+array of int 1500 seen 0 0 0
+list 1500 seen 4 5
+value class 1500 seen 0 1 2
+grid 1500 3 rows, 6 cells
+number 1500 ClassCastException: Cannot iterate over Int: it is neither an array nor an Iterable
+object 1500 ClassCastException: Cannot iterate over Dog: it is neither an array nor an Iterable
+lookalike 1500 ClassCastException: Cannot iterate over Lookalike: it is neither an array nor an Iterable
+lambda 1500 ClassCastException: Cannot iterate over a lambda for Task: it is neither an array nor an Iterable
+element of a T[] 1500 ClassCastException: Cannot iterate over Dog: it is neither an array nor an Iterable
+element of a T[], a list 1500 seen 4 5
+toArray() 1500 ClassCastException: Cannot iterate over String: it is neither an array nor an Iterable
+toArray(), an array 1500 seen 6 7
+no iterator 1500 NullPointerException: Cannot iterate: iterator() returned null
+no iterator, untyped 1500 NullPointerException: Cannot iterate: iterator() returned null
+an iterator 1500 sum 9
+Cannot iterate: iterator() returned null

@@ -66,7 +66,7 @@ namespace constants::stdlib {
 
     // lib/Iterable.mt
     namespace iterable {
-        // Read by: TypeValidator_Operations.cpp (for-each source must implement it).
+        // Read by: TypeValidator_Operations.cpp, LoopSource.cpp (for-each source must implement it).
         constexpr const char* NAME = "Iterable";
         // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR).
         constexpr const char* ITERATOR = "iterator";
@@ -239,9 +239,9 @@ namespace constants::stdlib {
     // lib/iterators/ArrayIteratorHelper.mt (moved out of lib/stream/StreamImpl.mt
     // by MYT-572; StreamImpl.mt imports it, so every collection and stream script
     // registers the class).
-    // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR
-    // on a runtime array; the compiler lowers source-level array loops to an
-    // index loop, so this is a fallback). Must keep a one-argument constructor.
+    // Read by: LoopSource.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR on a
+    // runtime array; the compiler lowers source-level array loops to an index
+    // loop, so this is for a source typed Object or by a type parameter).
     namespace arrayIteratorHelper {
         constexpr const char* NAME = "ArrayIteratorHelper";
         constexpr const char* ARRAY = "array";

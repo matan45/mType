@@ -67,8 +67,8 @@ The runtime exposes two natives:
 
 | Function | Purpose |
 |---|---|
-| `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws on architecture mismatch, missing entry point, or ABI version mismatch. |
-| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. A later call of one of them fails with `Function not found`. |
+| `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws a `RuntimeException` on a missing file, architecture mismatch, missing entry point, or ABI version mismatch. |
+| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. A later call of one of them throws an `IllegalStateException` ("Function not found: ..."). |
 
 ### Plugin author quick start
 
@@ -137,7 +137,7 @@ The `MTypePluginHost` struct is a function-pointer table (no C++ types cross the
 ### Lifetime, errors, and ABI versioning
 
 - **Value lifetime.** Every `MTypeValue*` handed to a plugin (input args, return values from `makeXxx` / `arrayGet` / `objGet`) is owned by a per-call host arena. Pointers are valid only for the duration of the current native call. To retain a primitive across calls, copy it out with `getInt`/`getFloat`/`getString`/etc.
-- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception. A refused `objSet` (status `MT_ERR_TYPE`) and an `objGet` of an unknown field record such an error themselves (MYT-658), so the script sees it even if the plugin ignores the status; the first such error is kept, and a later `raiseError` replaces it.
+- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception: of the class `type` when the program has an exception class of that name (`"IllegalArgumentException"`, or one of its own that extends `Exception`), else a `RuntimeException` with the message `type: message`. The program must import `lib/exceptions/Exception.mt` or a file that does; without an exception class the error ends it. A refused `objSet` (status `MT_ERR_TYPE`) and an `objGet` of an unknown field record such an error themselves (MYT-658), so the script sees it even if the plugin ignores the status; the first such error is kept, and a later `raiseError` replaces it.
 - **ABI version.** `mtype_plugin_register`'s first argument is the host's ABI version. Plugins must check it equals `MTYPE_PLUGIN_ABI_VERSION` (defined in the header) and return non-zero on mismatch — the loader will close the library and report failure.
 
 ### Reentrancy

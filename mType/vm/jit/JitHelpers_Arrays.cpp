@@ -38,6 +38,22 @@ namespace vm::jit
             const value::ValueType elemType = types::TypeConversionUtils::stringToValueType(elementTypeName);
             return std::make_shared<value::NativeArray>(static_cast<size_t>(size), elemType, elementTypeName);
         }
+
+        // Compiled code cannot be unwound, so the error of an array too large
+        // for the memory waits, as every other.
+        int64_t storeArray(JitContext* ctx, const auto& create)
+        {
+            try
+            {
+                create();
+                return kJitOk;
+            }
+            catch (...)
+            {
+                keepPendingException(ctx);
+                return kJitFault;
+            }
+        }
     }
 
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
@@ -45,8 +61,9 @@ namespace vm::jit
     {
         if (size < 0)
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
-        *dest = createArray(size, ctx->program->getConstantPool().getString(typeIndex));
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            *dest = createArray(size, ctx->program->getConstantPool().getString(typeIndex));
+        });
     }
 
     // `new T[n]`: an array of what T stands for in the running call.
@@ -57,10 +74,11 @@ namespace vm::jit
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
         const std::string& writtenType = ctx->program->getConstantPool().getString(typeIndex);
         std::string storage;
-        *dest = createArray(size, ctx->vm ? vm::runtime::utils::createdElementType(
-                                                writtenType, ctx->vm->getCallStack(), storage)
-                                          : writtenType);
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            *dest = createArray(size, ctx->vm ? vm::runtime::utils::createdElementType(
+                                                    writtenType, ctx->vm->getCallStack(), storage)
+                                              : writtenType);
+        });
     }
 
     // MYT-146: multi-dim array construction. The sizes are the arguments of the
@@ -97,9 +115,10 @@ namespace vm::jit
             dimensions.push_back(size);
         }
 
-        sizes.replaceWith(dest, ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
-                                                                 static_cast<size_t>(totalDims), ctx->program));
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            sizes.replaceWith(dest, ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
+                                                                     static_cast<size_t>(totalDims), ctx->program));
+        });
     }
 
     namespace
@@ -172,7 +191,7 @@ namespace vm::jit
             std::string mismatch;
             if (!NativeArrayAccess::checkStore(*arr, static_cast<size_t>(index), *newValue,
                                                ctx->environment, mismatch))
-                return jit_raise_type_message(ctx, ip, mismatch);
+                return jit_raise_class_cast(ctx, ip, mismatch);
             try
             {
                 arr->setUnchecked(static_cast<size_t>(index), *newValue);

@@ -106,7 +106,7 @@ int next = (Int) o + 1;       // 3; `o + 1` is a compile error
 string shown = "" + o + 1;    // "21"
 ```
 
-`/` on two integers cuts off the fraction (`7 / 2` is `3`, `-7 / 2` is `-3`). `%` is the remainder and has the sign of the left operand: `-7 % 3` is `-1`, `7.5 % 2` is `1.5`. Dividing by zero throws "Division by zero" or "Modulo by zero", also with floating-point numbers.
+`/` on two integers cuts off the fraction (`7 / 2` is `3`, `-7 / 2` is `-3`). `%` is the remainder and has the sign of the left operand: `-7 % 3` is `-1`, `7.5 % 2` is `1.5`. Dividing by zero ends the program with "Division by zero" or "Modulo by zero", also with floating-point numbers; no `catch` can take it, so check the divisor first.
 
 An operand that may be `null` needs a null check first. The exceptions are `==` and `!=`, and `+` beside a `string`, where a null reads `null`: `"n = " + n`. A `String?` as the left operand of a string literal, or beside another `String`, still needs the check: with `String? s`, `"a" + s` works and `s + "b"` is a compile error.
 

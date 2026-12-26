@@ -49,6 +49,7 @@ namespace vm::runtime::utils
         }
 
         static std::string iteration() { return "Cannot iterate over null"; }
+        static std::string iterator() { return "Cannot iterate: iterator() returned null"; }
         static std::string await() { return "Cannot await null"; }
 
     private:

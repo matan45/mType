@@ -510,7 +510,7 @@ namespace tests::testSuite
         addTestFromFile("Jagged Row Reassign Rejected (view semantics)",
                         errorPath + "jaggedRowReassign_error.mt",
                         TestType::ERROR_EXPECTED,
-                        "single index");
+                        "Cannot replace a row of a multi-dimensional array");
         // arrayDeclCovarianceStrict_error.mt is intentionally left
         // unregistered: it pins MYT-137 strict-invariance, which is blocked
         // on array-literal target-type inference. Flip on with MYT-137.
@@ -611,6 +611,14 @@ namespace tests::testSuite
                         errorPath + "myt608JitNewArrayNegativeSizeHotFn.mt",
                         TestType::ERROR_EXPECTED,
                         "Array size cannot be negative: -1");
+        addTestFromFile("MYT-748 Element Of An Object That Holds No Array",
+                        errorPath + "elementOfAnObjectWithoutArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access an element of Int: it is not an array");
+        addTestFromFile("MYT-748 Grid With Too Many Elements In Compiled Function",
+                        errorPath + "hugeGridHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array exceeds maximum element count");
         addOutputVerificationTest("MYT-608 OSR Array Fault Caught With Current Locals",
                         passPath + "myt608OsrArrayOobCaughtLocals.mt");
         addOutputVerificationTest("MYT-608 JIT Array Fault Caught By Caller",

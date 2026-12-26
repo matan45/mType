@@ -29,7 +29,9 @@ namespace environment {
         std::shared_ptr<vm::runtime::VirtualMachine> vm;
         services::ScriptAPI* api = nullptr;
         
-        // Convenience for throwing mType exceptions from C++
+        // Throws an exception the script can catch: one of the class `type`
+        // when the program has that exception class, else a RuntimeException
+        // with "type: message".
         [[noreturn]] void throwException(const std::string& type, const std::string& message);
     };
 }

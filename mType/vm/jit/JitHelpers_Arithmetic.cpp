@@ -132,7 +132,7 @@ namespace vm::jit
         auto owner = vm::runtime::utils::findFunctionOwner(
             funcName, ctx->program, jitProgramIndexOf(ctx, ctx->program), ctx->vm->getLoadedPrograms());
         if (!owner.metadata)
-            throw errors::RuntimeException("Function not found: " + funcName);
+            vm::runtime::utils::throwFunctionNotFound(funcName, ctx->vm->getEnvironment());
         return owner;
     }
 

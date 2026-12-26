@@ -1,8 +1,11 @@
 #pragma once
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <vector>
 #include "../../bytecode/BytecodeProgram.hpp"
+
+namespace environment { class Environment; }
 
 namespace vm::runtime::utils
 {
@@ -22,4 +25,9 @@ namespace vm::runtime::utils
     FunctionOwner findFunctionOwner(const std::string& name,
                                     const bytecode::BytecodeProgram* caller, size_t callerIndex,
                                     const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms);
+
+    // The IllegalStateException of a call whose function is gone: its plugin or
+    // its library was unloaded, or the host did not register it.
+    [[noreturn]] void throwFunctionNotFound(const std::string& name,
+                                            const std::shared_ptr<environment::Environment>& env);
 }

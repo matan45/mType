@@ -12,9 +12,13 @@ sidebar_position: 5
 ```text
 Exception
 ├── RuntimeException
+│   ├── ClassCastException
 │   ├── IllegalArgumentException
+│   ├── IllegalStateException
 │   ├── IndexOutOfBoundsException
+│   ├── NoSuchElementException
 │   ├── NullPointerException
+│   ├── UnsupportedOperationException
 │   └── ReflectiveOperationException
 │       ├── ClassNotFoundException
 │       ├── NoSuchFieldException
@@ -53,6 +57,39 @@ try {
 
 A single `try` can have multiple `catch` clauses for different exception types; the first compatible one runs.
 
+## Errors of the Run Time
+
+What goes wrong while a correct program runs is an exception too, so a `catch` can take it and `finally` blocks run:
+
+| Exception | Raised by |
+| --- | --- |
+| `NullPointerException` | a field, a method, an element, the `length` or the value of `null`; a for-each over `null`; an `iterator()` that returns `null`; `throw` of a `null` that the compiler could not know, such as a field that was never assigned |
+| `IndexOutOfBoundsException` | an index outside the array; a start outside the text in `substring` |
+| `ClassCastException` | a cast to a type the object does not have; `o[0]` or `o.length` when the `Object` or `T` holds no array; a for-each over an element of an `Object[]` or `T[]` that is neither an array nor an `Iterable`; an object with other type arguments than the elements of its array (`Box<String>` into a `Box<Int>[]`) |
+| `IllegalArgumentException` | a negative array size; `Random.nextInt(min, max)` when `max` is not greater than `min` |
+| `UnsupportedOperationException` | replacing a row of an array that was created with all its sizes |
+| `IllegalStateException` | a call into a plugin or library that was unloaded |
+
+```mtype
+import * from "lib/exceptions/ClassCastException.mt";
+import * from "lib/primitives/Int.mt";
+
+Object o = new Int(5);
+try {
+    print(o[0]);
+} catch (ClassCastException e) {
+    print(e.getMessage());    // Cannot access an element of Int: it is not an array
+}
+```
+
+The class must be part of the program: import it, or a file that imports it. Without it the exception is a `RuntimeException` or an `Exception`, whichever the program has. A program with none of them ends at the error.
+
+These errors end the program, and neither `catch` nor `finally` runs:
+
+- a division or a modulo by zero, and a shift by less than 0 or more than 63
+- a stack overflow, and an array that does not fit in memory
+- an `await` that would never end
+
 ## Custom Exceptions
 
 ```mtype
@@ -86,7 +123,7 @@ error[MT-E5003]: uncaught exception of type 'RuntimeException': count is negativ
          at __script_main__ (orders.mt)
 ```
 
-A run-time error of the VM (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
+An error that no `catch` can take (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
 
 An exception that `await` passes on is reported where it was thrown. The last line of its trace has the place of the `await`:
 

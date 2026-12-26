@@ -15,6 +15,7 @@
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include "../../../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../../../vm/runtime/utils/NativeObjectMethods.hpp"
 #include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
 #include "../../../vm/runtime/utils/SameClassEquality.hpp"
@@ -55,23 +56,23 @@ namespace environment::registry::builtin
         return engine;
     }
 
-    static int64_t randomNextInt_fn(int64_t min, int64_t max)
+    // An argument a native cannot take is an exception of the script.
+    [[noreturn]] static void refuse(const ::environment::NativeContext& ctx, const char* exceptionClass, const char* message)
     {
-        if (max <= min)
-        {
-            throw errors::RuntimeException("__random_nextInt: max must be greater than min");
-        }
+        ::vm::runtime::utils::ErrorLocationHelper::throwUserException(ctx.env, exceptionClass, message);
+    }
+
+    static int64_t randomNextInt_fn(::environment::NativeContext& ctx, int64_t min, int64_t max)
+    {
+        if (max <= min) refuse(ctx, "IllegalArgumentException", "Random.nextInt: max must be greater than min");
 
         std::uniform_int_distribution<int64_t> distribution(min, max - 1);
         return distribution(randomEngine());
     }
 
-    static double randomNextFloat_fn(double min, double max)
+    static double randomNextFloat_fn(::environment::NativeContext& ctx, double min, double max)
     {
-        if (max <= min)
-        {
-            throw errors::RuntimeException("__random_nextFloat: max must be greater than min");
-        }
+        if (!(min < max)) refuse(ctx, "IllegalArgumentException", "Random.nextFloat: max must be greater than min");
 
         std::uniform_real_distribution<double> distribution(min, max);
         return distribution(randomEngine());
@@ -113,16 +114,15 @@ namespace environment::registry::builtin
         return static_cast<int64_t>(pos);
     }
 
-    static std::string substring_fn(const std::string& str, int64_t startIndex, int64_t length)
+    static std::string substring_fn(::environment::NativeContext& ctx, const std::string& str,
+                                    int64_t startIndex, int64_t length)
     {
-        if (startIndex < 0)
-            throw errors::RuntimeException("substring: startIndex cannot be negative");
-        if (length < 0)
-            throw errors::RuntimeException("substring: length cannot be negative");
+        if (startIndex < 0) refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex cannot be negative");
+        if (length < 0) refuse(ctx, "IllegalArgumentException", "substring: length cannot be negative");
 
         const size_t strLen = str.length();
         if (static_cast<size_t>(startIndex) > strLen)
-            throw errors::RuntimeException("substring: startIndex out of bounds");
+            refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex out of bounds");
 
         size_t actualLength = static_cast<size_t>(length);
         if (static_cast<size_t>(startIndex) + actualLength > strLen)

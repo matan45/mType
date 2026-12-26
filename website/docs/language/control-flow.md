@@ -116,6 +116,8 @@ for (String word : list) {
 
 The source must not be `null`: one that may be needs a check before the loop (compile error).
 
+An element of an `Object[]` or a `T[]` can be a source too. The loop then finds out when it starts what the element is: an array and an `Iterable` are iterated, anything else is a `ClassCastException`.
+
 When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
 
 An exception that leaves the loop, from its body or from `hasNext()` or `next()`, closes the iterator too, before a `catch` or `finally` around the loop runs. If `close()` throws as well, the first exception goes on and the one of `close()` is dropped.
@@ -210,7 +212,7 @@ function test(): int {
 }
 ```
 
-A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
+A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. Only an error that [ends the program](../stdlib/exceptions.md#errors-of-the-run-time), such as a division by zero, passes it. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
 
 A `finally` that is itself left by `return`, `break`, `continue` or an exception overrides what was under way: the earlier return is dropped, and so is an exception that no `catch` took.
 
