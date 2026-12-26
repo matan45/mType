@@ -64,6 +64,7 @@ namespace vm::compiler::visitors
         {
             ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, argument, parameter));
             ctx.typeInference.keepNullness(argument);
+            ctx.typeInference.goDownTo(argument);
             argument->accept(ctx.visitor);
         }
         if (parameter.type.empty() || BoxUnboxing::boxTo(ctx, parameter.type, argument))

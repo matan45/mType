@@ -16,6 +16,12 @@ namespace vm::compiler::types
     ConditionalType::Result TypeInferenceEngine::conditionalType(
         ast::nodes::expressions::TernaryExpNode* ternary) const
     {
+        return answerOnce(ternary, &Answers::conditional, [&] { return inferConditional(ternary); });
+    }
+
+    ConditionalType::Result TypeInferenceEngine::inferConditional(
+        ast::nodes::expressions::TernaryExpNode* ternary) const
+    {
         const ConditionalType::Branch left = conditionalBranch(ternary, true);
         const ConditionalType::Branch right = conditionalBranch(ternary, false);
         // Compiled already: the type is what its branches left, whatever has

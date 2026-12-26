@@ -13,9 +13,9 @@
 #include "ElementAccess.hpp"
 #include "ExpectedTypeContext.hpp"
 #include "LibraryFunctionSignatures.hpp"
+#include "NullFlowMemo.hpp"
 #include "NullNarrowingTracker.hpp"
 #include <functional>
-#include <map>
 #include <string>
 #include <memory>
 #include <optional>
@@ -44,12 +44,28 @@ namespace vm::compiler::types
      */
     class TypeInferenceEngine
     {
-        using NullFacts = std::map<std::string, NullFlowState::Origin>;
+        // What is known about an operation besides its type and class name.
+        struct Answers
+        {
+            std::optional<bool> mayBeNull;  // the result of a call
+            std::optional<bool> isKnownNonNull;
+            // What a call runs: the method, or the name of the free function.
+            std::optional<std::shared_ptr<runtimeTypes::klass::MethodDefinition>> method;
+            std::optional<std::string> function;
+            std::optional<ConditionalType::Result> conditional;
+        };
         struct Inferences
         {
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
-            std::unordered_map<const ast::ASTNode*, bool> callNullables;
+            std::unordered_map<const ast::ASTNode*, Answers> answers;
+
+            void merge(Inferences& other)
+            {
+                types.merge(other.types);
+                classNames.merge(other.classNames);
+                answers.merge(other.answers);
+            }
         };
 
     public:
@@ -76,32 +92,31 @@ namespace vm::compiler::types
         std::vector<std::string> argumentTypeNames(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
                                                    const bytecode::BytecodeProgram::FunctionMetadata& callee) const;
 
-        // Keeps what is inferred from here until the first operand that is not
-        // a binary operation is compiled. Compiling a chain
-        // `a + b + c + ...` goes down its left operands and asks for each
-        // one's type and class name; nothing is compiled and no narrowing or
-        // binding changes on the way down, so the answers of the first level
-        // hold for all. end() before anything else is compiled.
-        class BinaryChainScope
+        // Keeps what is inferred while the compiler goes down a chain: from
+        // `a + b + c` to its left operands, from `f(g(h(x)))` to the call that
+        // each argument is. Each one asks for the types of all below it; nothing
+        // is compiled and no narrowing or binding changes on the way down, so
+        // the answers of the first level hold for all. endChain() before
+        // anything else is compiled, and after it.
+        class ChainScope
         {
         public:
-            explicit BinaryChainScope(const TypeInferenceEngine& engine) : engine(engine)
+            explicit ChainScope(const TypeInferenceEngine& engine) : engine(engine)
             {
-                engine.binaryChainOpen = true;
+                engine.chainOpen = true;
             }
-            ~BinaryChainScope() { end(); }
-            BinaryChainScope(const BinaryChainScope&) = delete;
-            BinaryChainScope& operator=(const BinaryChainScope&) = delete;
-
-            void end()
-            {
-                engine.binaryChainOpen = false;
-                engine.forgetInferences();
-            }
+            ~ChainScope() { engine.endChain(); }
+            ChainScope(const ChainScope&) = delete;
+            ChainScope& operator=(const ChainScope&) = delete;
 
         private:
             const TypeInferenceEngine& engine;
         };
+        void endChain() const;
+        // Called before an operand, a receiver or an argument is compiled: ends
+        // the chain unless the operand goes on with it (and ends it), or is a
+        // variable or a literal, which changes nothing.
+        void goDownTo(ast::ASTNode* operand) const;
 
         // The type and class name of the operations, and whether a call may be
         // null, as inferred during one outermost inference. Inferring `a + b` asks for each operand's type,
@@ -109,7 +124,7 @@ namespace vm::compiler::types
         // asks for its receiver and, once per candidate overload, for its
         // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
         // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
-        // kept only while the outermost call runs, or a BinaryChainScope keeps
+        // kept only while the outermost call runs, or a ChainScope keeps
         // them; nothing they depend on changes meanwhile (inference does not
         // modify the compiler's state).
         class InferenceScope
@@ -121,7 +136,7 @@ namespace vm::compiler::types
             }
             ~InferenceScope()
             {
-                if (--engine.inferenceDepth == 0 && !engine.binaryChainOpen)
+                if (--engine.inferenceDepth == 0 && !engine.chainOpen)
                 {
                     engine.forgetInferences();
                 }
@@ -142,13 +157,11 @@ namespace vm::compiler::types
         {
         public:
             SeparateInferenceScope(const TypeInferenceEngine& engine, const NullFlowState& state)
-                : engine(engine), facts(state.facts().begin(), state.facts().end())
+                : engine(engine), state(state)
             {
-                if (auto kept = engine.inferencesOfStates.extract(facts); !kept.empty())
+                if (auto kept = engine.inferencesOfStates.extract(state); !kept.empty())
                 {
-                    types = std::move(kept.mapped().types);
-                    classNames = std::move(kept.mapped().classNames);
-                    callNullables = std::move(kept.mapped().callNullables);
+                    inferences = std::move(kept.mapped());
                 }
                 swapWithEngine();
             }
@@ -157,10 +170,7 @@ namespace vm::compiler::types
                 swapWithEngine();
                 if (engine.keepsInferences())
                 {
-                    auto& kept = engine.inferencesOfStates[facts];
-                    kept.types.merge(types);
-                    kept.classNames.merge(classNames);
-                    kept.callNullables.merge(callNullables);
+                    engine.inferencesOfStates[state].merge(inferences);
                 }
             }
             SeparateInferenceScope(const SeparateInferenceScope&) = delete;
@@ -169,17 +179,18 @@ namespace vm::compiler::types
         private:
             void swapWithEngine()
             {
-                types.swap(engine.typeMemo);
-                classNames.swap(engine.classNameMemo);
-                callNullables.swap(engine.callNullableMemo);
+                inferences.types.swap(engine.typeMemo);
+                inferences.classNames.swap(engine.classNameMemo);
+                inferences.answers.swap(engine.answerMemo);
             }
 
             const TypeInferenceEngine& engine;
-            const NullFacts facts;
-            std::unordered_map<const ast::ASTNode*, value::ValueType> types;
-            std::unordered_map<const ast::ASTNode*, std::string> classNames;
-            std::unordered_map<const ast::ASTNode*, bool> callNullables;
+            const NullFlowState state;
+            Inferences inferences;
         };
+
+        // Kept as long as the inferences are.
+        NullFlowMemo& nullFlowMemo() const { return flowMemo; }
 
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
@@ -448,6 +459,7 @@ namespace vm::compiler::types
         // whichever overload registered last, when it is not overloaded or
         // none can be chosen.
         std::string freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const;
+        std::string resolveFreeFunction(ast::FunctionCallNode* funcCall) const;
 
         int objectArgumentScore(const std::string& argClassName, const std::string& paramType) const;
 
@@ -621,6 +633,7 @@ namespace vm::compiler::types
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethod(ast::MethodCallNode* methodCall) const;
 
         // Whether the class has or inherits several methods of that name,
         // static ones and others together: they share the metadata's name.
@@ -652,12 +665,14 @@ namespace vm::compiler::types
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
         // The parts of isKnownNonNull: whether the declared type of a variable,
         // a field, a call or an awaited promise says so.
+        bool inferKnownNonNull(ast::ASTNode* node) const;
         bool isDeclaredNonNull(ast::ASTNode* node) const;
         std::optional<DeclaredMember> declaredMemberOf(ast::ASTNode* node) const;
         // MYT-735: a cast changes the class of a value, not whether it is null.
         bool inferCastNullable(ast::CastExpression* castExpr) const;
         // MYT-735: null in either branch, each under what the condition checked.
         bool inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const;
+        ConditionalType::Result inferConditional(ast::nodes::expressions::TernaryExpNode* ternary) const;
         // The branch taken when the condition is true, or false.
         ConditionalType::Branch conditionalBranch(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const;
 
@@ -676,21 +691,38 @@ namespace vm::compiler::types
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
         mutable LibraryFunctionSignatures librarySignatures;
 
-        bool keepsInferences() const { return inferenceDepth > 0 || binaryChainOpen; }
+        // The kept answer about `node`, else what `infer` gives, which is kept.
+        template <typename Answer, typename Infer>
+        Answer answerOnce(const ast::ASTNode* node, std::optional<Answer> Answers::* kept, Infer infer) const
+        {
+            const InferenceScope scope(*this);
+            if (const auto known = answerMemo.find(node); known != answerMemo.end() && known->second.*kept)
+            {
+                return *(known->second.*kept);
+            }
+            Answer answer = infer();
+            answerMemo[node].*kept = answer;
+            return answer;
+        }
+
+        bool keepsInferences() const { return inferenceDepth > 0 || chainOpen; }
         void forgetInferences() const
         {
             typeMemo.clear();
             classNameMemo.clear();
-            callNullableMemo.clear();
+            answerMemo.clear();
             inferencesOfStates.clear();
+            flowMemo.clear();
         }
 
         mutable int inferenceDepth = 0;
-        mutable bool binaryChainOpen = false;
+        mutable bool chainOpen = false;
         mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
         mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
-        mutable std::unordered_map<const ast::ASTNode*, bool> callNullableMemo;
+        mutable std::unordered_map<const ast::ASTNode*, Answers> answerMemo;
         // The same for the states that SeparateInferenceScope has left.
-        mutable std::map<NullFacts, Inferences> inferencesOfStates;
+        mutable std::unordered_map<NullFlowState, Inferences, NullFlowState::HashOfFacts, NullFlowState::SameFacts>
+            inferencesOfStates;
+        mutable NullFlowMemo flowMemo;
     };
 }

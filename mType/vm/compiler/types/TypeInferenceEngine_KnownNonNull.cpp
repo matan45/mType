@@ -70,6 +70,13 @@ namespace vm::compiler::types
         {
             return kept->second.isKnownNonNull;
         }
+        // Each store in an argument asks for the value it stores, and so does
+        // each store around it.
+        return answerOnce(node, &Answers::isKnownNonNull, [&] { return inferKnownNonNull(node); });
+    }
+
+    bool TypeInferenceEngine::inferKnownNonNull(ast::ASTNode* node) const
+    {
         if (auto* value = storedValue(node))
         {
             const auto* member = dynamic_cast<ast::MemberAssignmentNode*>(node);

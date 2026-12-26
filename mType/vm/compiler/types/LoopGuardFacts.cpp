@@ -88,12 +88,12 @@ namespace vm::compiler::types
             std::vector<std::string> known;
             if (leavesLoop(guard.getThenStatement()))
             {
-                known = facts.whenFalseNonNull;
+                known.assign(facts.whenFalseNonNull.begin(), facts.whenFalseNonNull.end());
                 eraseAssigned(known, guard.getElseStatement());
             }
             else if (leavesLoop(guard.getElseStatement()))
             {
-                known = facts.whenTrueNonNull;
+                known.assign(facts.whenTrueNonNull.begin(), facts.whenTrueNonNull.end());
                 eraseAssigned(known, guard.getThenStatement());
             }
             return known;

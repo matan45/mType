@@ -176,6 +176,7 @@ namespace vm::compiler::visitors
                     // 1. String concatenation with mixed types may return primitive strings.
                     // 2. Native functions like print() handle both primitive and Box strings.
                     // null stays null: `print(map.get("none"))`.
+                    ctx.typeInference.goDownTo(arguments[i].get());
                     arguments[i]->accept(ctx.visitor);
                     if ((argClassName == "Int" || argClassName == "Float" || argClassName == "Bool") &&
                         BoxUnboxing::isLoaded(ctx, argClassName))
@@ -185,6 +186,7 @@ namespace vm::compiler::visitors
                 }
                 else
                 {
+                    ctx.typeInference.goDownTo(arguments[i].get());
                     arguments[i]->accept(ctx.visitor);
                 }
             }

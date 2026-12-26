@@ -16,37 +16,15 @@ namespace vm::compiler::types
 {
     namespace
     {
-        using Keys = std::vector<std::string>;
+        using Keys = std::unordered_set<std::string>;
 
-        bool contains(const Keys& keys, const std::string& key)
+        // Drops the keys of what `assigned`, stored after they were read, changes.
+        void eraseAssigned(Keys& keys, const std::vector<std::string>& assigned)
         {
-            return std::find(keys.begin(), keys.end(), key) != keys.end();
-        }
-
-        Keys both(Keys left, const Keys& right)
-        {
-            for (const auto& key : right)
+            if (keys.empty() || assigned.empty())
             {
-                if (!contains(left, key))
-                {
-                    left.push_back(key);
-                }
+                return;
             }
-            return left;
-        }
-
-        Keys common(const Keys& left, const Keys& right)
-        {
-            Keys result;
-            std::copy_if(left.begin(), left.end(), std::back_inserter(result),
-                         [&](const std::string& key) { return contains(right, key); });
-            return result;
-        }
-
-        // Drops the keys of what `later`, which runs after them, assigns.
-        void eraseAssigned(Keys& keys, ast::ASTNode* later)
-        {
-            const Keys assigned = NullAssignmentScan::keysAssignedIn({later});
             std::erase_if(keys, [&](const std::string& key) {
                 return std::any_of(assigned.begin(), assigned.end(), [&](const std::string& other) {
                     return NullFactKey::mayBeBelow(key, other);
@@ -54,46 +32,31 @@ namespace vm::compiler::types
             });
         }
 
-        void forgetAssigned(NullConditionFacts& left, ast::ASTNode* right)
+        // `node` when it is a `&&` or a `||`.
+        ast::BinaryOpNode* logicalOperation(ast::ASTNode* node)
         {
-            eraseAssigned(left.whenTrueNonNull, right);
-            eraseAssigned(left.whenFalseNonNull, right);
+            auto* binary = dynamic_cast<ast::BinaryOpNode*>(node);
+            const bool isLogical = binary && (binary->getOperator() == token::TokenType::AND ||
+                                              binary->getOperator() == token::TokenType::OR);
+            return isLogical ? binary : nullptr;
         }
 
-        NullConditionFacts negated(NullConditionFacts facts)
+        void negate(NullConditionFacts& facts)
         {
             std::swap(facts.whenTrueNonNull, facts.whenFalseNonNull);
             std::swap(facts.neverTrue, facts.neverFalse);
-            return facts;
         }
 
-        NullConditionFacts conjunction(ast::BinaryOpNode* node)
+        // `left && right`. It is false when `left` is, or when `left` is true
+        // and `right` is false.
+        void conjunction(NullConditionFacts& left, const NullConditionFacts& right)
         {
-            NullConditionFacts left = analyzeNullCondition(node->getLeft());
-            const NullConditionFacts right = analyzeNullCondition(node->getRight());
-            forgetAssigned(left, node->getRight());
-            NullConditionFacts result;
-            result.whenTrueNonNull = both(left.whenTrueNonNull, right.whenTrueNonNull);
-            result.whenFalseNonNull = common(left.whenFalseNonNull,
-                                             both(left.whenTrueNonNull, right.whenFalseNonNull));
-            result.neverTrue = left.neverTrue || right.neverTrue;
-            result.neverFalse = left.neverFalse && right.neverFalse;
-            return result;
-        }
-
-        // `a || b` is `!(!a && !b)`.
-        NullConditionFacts disjunction(ast::BinaryOpNode* node)
-        {
-            NullConditionFacts left = analyzeNullCondition(node->getLeft());
-            const NullConditionFacts right = analyzeNullCondition(node->getRight());
-            forgetAssigned(left, node->getRight());
-            NullConditionFacts result;
-            result.whenFalseNonNull = both(left.whenFalseNonNull, right.whenFalseNonNull);
-            result.whenTrueNonNull = common(left.whenTrueNonNull,
-                                            both(left.whenFalseNonNull, right.whenTrueNonNull));
-            result.neverFalse = left.neverFalse || right.neverFalse;
-            result.neverTrue = left.neverTrue && right.neverTrue;
-            return result;
+            std::erase_if(left.whenFalseNonNull, [&](const std::string& key) {
+                return !left.whenTrueNonNull.contains(key) && !right.whenFalseNonNull.contains(key);
+            });
+            left.whenTrueNonNull.insert(right.whenTrueNonNull.begin(), right.whenTrueNonNull.end());
+            left.neverTrue = left.neverTrue || right.neverTrue;
+            left.neverFalse = left.neverFalse && right.neverFalse;
         }
 
         // What has a value when `node` has one: the node, and what it is read
@@ -103,7 +66,7 @@ namespace vm::compiler::types
             const auto assigned = NullFactKey::ofAssigned(node);
             if (const auto key = assigned ? assigned : NullFactKey::throughSafe(node))
             {
-                keys.push_back(*key);
+                keys.insert(*key);
             }
             auto* member = dynamic_cast<ast::MemberAccessNode*>(node);
             auto* call = dynamic_cast<ast::MethodCallNode*>(node);
@@ -117,9 +80,9 @@ namespace vm::compiler::types
                 addProven(call->getObject(), receiver);
                 for (const auto& argument : call->getArguments())
                 {
-                    eraseAssigned(receiver, argument.get());
+                    eraseAssigned(receiver, NullAssignmentScan::keysAssignedIn({argument.get()}));
                 }
-                keys.insert(keys.end(), receiver.begin(), receiver.end());
+                keys.merge(receiver);
             }
         }
 
@@ -147,25 +110,73 @@ namespace vm::compiler::types
         }
     }
 
+    void combineNullOperands(NullOperandFacts& left, token::TokenType op, const NullOperandFacts& right)
+    {
+        eraseAssigned(left.facts.whenTrueNonNull, right.assigned);
+        eraseAssigned(left.facts.whenFalseNonNull, right.assigned);
+        if (op == token::TokenType::AND)
+        {
+            conjunction(left.facts, right.facts);
+        }
+        else  // `a || b` is `!(!a && !b)`
+        {
+            NullConditionFacts other = right.facts;
+            negate(other);
+            negate(left.facts);
+            conjunction(left.facts, other);
+            negate(left.facts);
+        }
+        left.assigned.insert(left.assigned.end(), right.assigned.begin(), right.assigned.end());
+    }
+
+    std::vector<ast::BinaryOpNode*> logicalChain(ast::ASTNode* node)
+    {
+        std::vector<ast::BinaryOpNode*> chain;
+        while (auto* operation = logicalOperation(node))
+        {
+            chain.push_back(operation);
+            node = operation->getLeft();
+        }
+        std::reverse(chain.begin(), chain.end());
+        return chain;
+    }
+
+    NullOperandFacts analyzeNullOperand(ast::ASTNode* node)
+    {
+        if (const auto chain = logicalChain(node); !chain.empty())
+        {
+            NullOperandFacts result = analyzeNullOperand(chain.front()->getLeft());
+            for (auto* operation : chain)
+            {
+                combineNullOperands(result, operation->getOperator(), analyzeNullOperand(operation->getRight()));
+            }
+            return result;
+        }
+        if (auto* negation = dynamic_cast<ast::UnaryOpNode*>(node);
+            negation && negation->getOperator() == token::TokenType::NOT)
+        {
+            NullOperandFacts result = analyzeNullOperand(negation->getOperand());
+            negate(result.facts);
+            return result;
+        }
+        return {analyzeNullCondition(node), NullAssignmentScan::keysAssignedIn({node})};
+    }
+
     NullConditionFacts analyzeNullCondition(ast::ASTNode* node)
     {
+        NullConditionFacts result;
         if (auto* binary = dynamic_cast<ast::BinaryOpNode*>(node))
         {
-            switch (binary->getOperator())
-            {
-            case token::TokenType::AND:
-                return conjunction(binary);
-            case token::TokenType::OR:
-                return disjunction(binary);
-            default:
-                return comparison(binary);
-            }
+            return logicalOperation(node) ? analyzeNullOperand(node).facts : comparison(binary);
         }
-        NullConditionFacts result;
         if (auto* negation = dynamic_cast<ast::UnaryOpNode*>(node))
         {
-            return negation->getOperator() == token::TokenType::NOT
-                ? negated(analyzeNullCondition(negation->getOperand())) : result;
+            if (negation->getOperator() == token::TokenType::NOT)
+            {
+                result = analyzeNullCondition(negation->getOperand());
+                negate(result);
+            }
+            return result;
         }
         if (auto* literal = dynamic_cast<ast::BoolNode*>(node))
         {
