@@ -16,14 +16,12 @@ namespace vm::compiler::types
     ConditionalType::Result TypeInferenceEngine::conditionalType(
         ast::nodes::expressions::TernaryExpNode* ternary) const
     {
-        return answerOnce(ternary, &Answers::conditional, [&] { return inferConditional(ternary); });
+        return answerConditional(ternary, &Answers::conditional, [&] { return inferConditional(ternary); });
     }
 
     ConditionalType::Result TypeInferenceEngine::inferConditional(
         ast::nodes::expressions::TernaryExpNode* ternary) const
     {
-        const ConditionalType::Branch left = conditionalBranch(ternary, true);
-        const ConditionalType::Branch right = conditionalBranch(ternary, false);
         // Compiled already: the type is what its branches left, whatever has
         // become known about null since.
         if (resolvedTypes)
@@ -31,15 +29,27 @@ namespace vm::compiler::types
             if (const auto compiled = resolvedTypes->find(ternary); compiled != resolvedTypes->end())
             {
                 const std::string& type = compiled->second;
-                return {type.empty() ? ConditionalType::Kind::Unknown : ConditionalType::Kind::Known, type,
-                        !ConditionalType::isPrimitive(type) && (left.mayBeNull || right.mayBeNull)};
+                const bool mayBeNull = !ConditionalType::isPrimitive(type) &&
+                                       (branchMayBeNull(ternary, true) || branchMayBeNull(ternary, false));
+                return {type.empty() ? ConditionalType::Kind::Unknown : ConditionalType::Kind::Known, type, mayBeNull};
             }
         }
+        const ConditionalType::Branch left = conditionalBranch(ternary, true);
+        const ConditionalType::Branch right = conditionalBranch(ternary, false);
         if (!environment || !typeValidator)
         {
             return {ConditionalType::Kind::Unknown, "", left.mayBeNull || right.mayBeNull};
         }
         return ConditionalType(*environment, *typeValidator).of(left, right);
+    }
+
+    bool TypeInferenceEngine::branchMayBeNull(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const
+    {
+        // A long `a ? b : c ? d : ...` is not walked again after each of its parts.
+        auto* nested = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(
+            holds ? ternary->getTrueExpression() : ternary->getFalseExpression());
+        const auto kept = keptNullness.find(nested);
+        return kept != keptNullness.end() ? kept->second.mayBeNull : conditionalBranch(ternary, holds).mayBeNull;
     }
 
     ConditionalType::Branch TypeInferenceEngine::conditionalBranch(ast::nodes::expressions::TernaryExpNode* ternary,

@@ -89,6 +89,26 @@ namespace vm::compiler::visitors
             return node.getIsSafe() ? types::NullFactKey::throughSafe(node.getObject()) : std::nullopt;
         }
 
+        // The arguments are checked in the state that the receiver leaves.
+        void previewReceiver(types::NullFlowPreview& flow, const ast::MethodCallNode& node,
+                             const std::optional<std::string>& notNull)
+        {
+            flow.evaluate(node.getObject());
+            if (notNull)
+            {
+                flow.narrow(*notNull);
+            }
+        }
+
+        void narrowReceiver(CompilerContext& ctx, const std::optional<std::string>& notNull)
+        {
+            if (notNull)
+            {
+                ctx.typeInference.endChain();
+                ctx.nullNarrowing.narrowToNonNull(*notNull);
+            }
+        }
+
         // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
         // null receiver is popped and null pushed (emitSkippedCall), any other
         // makes the call. Returns the jump of the null, 0 for a plain `.`.
@@ -134,16 +154,11 @@ namespace vm::compiler::visitors
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
         // Nothing is compiled until the callee is known: what is inferred about
-        // the receiver and the arguments is kept, for nested calls. The
-        // arguments are checked in the state that the receiver leaves.
+        // the receiver and the arguments is kept, for nested calls.
         const types::TypeInferenceEngine::ChainScope chain(ctx.typeInference);
         std::optional<types::NullFlowPreview> flow(std::in_place, &ctx.nullNarrowing, ctx.typeInference);
-        flow->evaluate(node->getObject());
         const auto notNull = notNullInArguments(*node);
-        if (notNull)
-        {
-            flow->narrow(*notNull);
-        }
+        previewReceiver(*flow, *node, notNull);
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
@@ -169,11 +184,7 @@ namespace vm::compiler::visitors
         const size_t receiverIsNull = emitReceiverTest(ctx, *node);
         // MYT-749: a null receiver skips the arguments and what they assign.
         const types::NullFlowState skipped = ctx.nullNarrowing.state();
-        if (notNull)
-        {
-            ctx.typeInference.endChain();
-            ctx.nullNarrowing.narrowToNonNull(*notNull);
-        }
+        narrowReceiver(ctx, notNull);
 
         TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();

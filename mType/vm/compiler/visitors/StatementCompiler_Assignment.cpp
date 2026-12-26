@@ -37,6 +37,7 @@ namespace vm::compiler::visitors
         {
             ElementRead::setTakesNull(value, targetTakesNull(*node, target));
             bool autoBoxed = compileAssignedValue(node, value, isReassignment, existingClassName);
+            ctx.typeInference.endChain();
 
             if (isReassignment)
             {
@@ -129,6 +130,7 @@ namespace vm::compiler::visitors
                                                                                  existingClassName));
         ExpectedTypeScope scope(ctx, expected);
         ctx.typeInference.keepNullness(value);
+        ctx.typeInference.goDownTo(value);
         value->accept(ctx.visitor);
         return false;
     }
@@ -177,6 +179,7 @@ namespace vm::compiler::visitors
 
     void StatementCompiler::validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed)
     {
+        const types::TypeInferenceEngine::InferenceScope scope(ctx.typeInference);  // each check asks for the type
         // MYT-612: `int x = quiet();` (quiet returns void) has no value.
         VoidValueCheck::requireValue(ctx, value);
         const value::ValueType varType = node->getVariableType();

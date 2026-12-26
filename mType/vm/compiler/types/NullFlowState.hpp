@@ -2,8 +2,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -21,12 +23,15 @@ namespace vm::compiler::types
         // Check: a null check or a type test found a value. Assignment: a
         // value that is not null was stored.
         enum class Origin { Check, Assignment };
-        using Facts = std::unordered_map<std::string, Origin>;
+        // Sorted by key: copied often, for every branch that learns something.
+        using Facts = std::vector<std::pair<std::string, Origin>>;
 
         // The state where no path arrives: joining it changes nothing.
         static NullFlowState unreachable();
 
         void add(const std::string& key, Origin origin);
+        // What either of them knows.
+        void addAll(const NullFlowState& other);
         // Drops what is known about `key` and every path below it (`key.f`).
         void forget(const std::string& key);
         // Another path arrives here: only what both know holds.
@@ -39,6 +44,8 @@ namespace vm::compiler::types
 
         [[nodiscard]] bool isReachable() const { return reachable; }
         [[nodiscard]] const Facts& facts() const;
+        // How `key` is known to hold a value, if it is.
+        [[nodiscard]] std::optional<Origin> find(const std::string& key) const;
         template <typename Predicate>
         void forgetIf(const Predicate& predicate)
         {

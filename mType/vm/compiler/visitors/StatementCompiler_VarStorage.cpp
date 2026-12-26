@@ -41,6 +41,15 @@ namespace vm::compiler::visitors
             }
             return node.isNullableType() && !name.ends_with('?') ? name + "?" : name;
         }
+
+        // Whether to remember that a variable of `type` holds a value once
+        // `value` is stored in it. A primitive always does.
+        bool isWorthNoting(const CompilerContext& ctx, ast::ASTNode* value, value::ValueType type, bool nullable)
+        {
+            const bool primitive = type == value::ValueType::INT || type == value::ValueType::FLOAT ||
+                                   type == value::ValueType::BOOL || type == value::ValueType::STRING;
+            return (nullable || !primitive) && ctx.typeInference.isKnownNonNull(value);
+        }
     }
 
     // MYT-608/609: the value of `name = value` is checked against the
@@ -125,7 +134,7 @@ namespace vm::compiler::visitors
         }
 
         int scopeDepth = ctx.variableTracker.getCurrentScopeDepth();
-        const bool nonNull = ctx.typeInference.isKnownNonNull(node->getValue());
+        const bool nonNull = isWorthNoting(ctx, node->getValue(), varType, node->isNullableType());
         ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType(),
                                           node->getIsFinal());
         ctx.nullNarrowing.store(name, nonNull);
@@ -178,7 +187,7 @@ namespace vm::compiler::visitors
         }
 
         // MYT-749: asked while `name` still means what the value reads.
-        const bool nonNull = ctx.typeInference.isKnownNonNull(node->getValue());
+        const bool nonNull = isWorthNoting(ctx, node->getValue(), type, nullable);
         ctx.variableTracker.declareLocal(name, type, className, nullable, node->getIsFinal());
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
         ctx.nullNarrowing.store(name, nonNull);
@@ -220,7 +229,8 @@ namespace vm::compiler::visitors
             size_t nameIndex = ctx.program.getConstantPool().addString(node->getVariableName());
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
             // MYT-608: facts about the stored name no longer hold.
-            ctx.nullNarrowing.store(node->getVariableName(), ctx.typeInference.isKnownNonNull(node->getValue()));
+            ctx.nullNarrowing.store(node->getVariableName(),
+                                    isWorthNoting(ctx, node->getValue(), target.type, target.nullable));
             return;
         }
         case AssignmentTarget::Kind::NewLocal:
@@ -293,7 +303,7 @@ namespace vm::compiler::visitors
                                      static_cast<uint64_t>(target.relativeSlot),
                                      static_cast<uint64_t>(nameIndex), node);
         // MYT-608: facts about the stored name no longer hold.
-        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
+        ctx.nullNarrowing.store(name, isWorthNoting(ctx, node->getValue(), target.type, target.nullable));
     }
 
     void StatementCompiler::emitFieldStore(ast::AssignmentNode* node)

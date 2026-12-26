@@ -57,7 +57,10 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitAssignmentNode(ast::AssignmentNode* node)
     {
-        return statementCompiler.compileAssignment(node);
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
+        value::Value result = statementCompiler.compileAssignment(node);
+        context.typeInference.forgetNestedConditionals();
+        return result;
     }
 
     value::Value BytecodeCompiler::visitBinaryOpNode(ast::BinaryOpNode* node)
@@ -73,6 +76,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitTernaryOpNode(ast::TernaryOpNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Conditional);
         return expressionCompiler.compileTernaryOp(node);
     }
 
@@ -170,6 +175,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitLambdaNode(ast::LambdaNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Lambda);
         return functionCompiler.compileLambda(node);
     }
 

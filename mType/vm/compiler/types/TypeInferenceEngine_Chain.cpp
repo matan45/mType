@@ -10,6 +10,7 @@
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../ast/nodes/statements/AssignmentNode.hpp"
 
 // How long inferences are kept while a chain of operations or calls compiles.
 namespace vm::compiler::types
@@ -20,7 +21,8 @@ namespace vm::compiler::types
         bool isLink(ast::ASTNode* node)
         {
             return dynamic_cast<ast::BinaryOpNode*>(node) || dynamic_cast<ast::FunctionCallNode*>(node) ||
-                   dynamic_cast<ast::NewNode*>(node) || ast::nodes::classes::methodCallOf(node);
+                   dynamic_cast<ast::NewNode*>(node) || dynamic_cast<ast::AssignmentNode*>(node) ||
+                   ast::nodes::classes::methodCallOf(node);
         }
 
         // Compiling it changes nothing that is known about the program.

@@ -67,6 +67,12 @@ namespace vm::compiler::types
                 answers.merge(other.answers);
             }
         };
+        struct NestedConditional
+        {
+            NullFlowState state;
+            Answers answers;
+        };
+        using NestedConditionals = std::unordered_map<const ast::ASTNode*, NestedConditional>;
 
     public:
         TypeInferenceEngine(
@@ -117,6 +123,41 @@ namespace vm::compiler::types
         // the chain unless the operand goes on with it (and ends it), or is a
         // variable or a literal, which changes nothing.
         void goDownTo(ast::ASTNode* operand) const;
+
+        // While a conditional compiles, the answers about those nested in it are
+        // kept with the state each of them starts from: each level of
+        // `a ? b : c ? d : ...` asks for all below it, and none of it is compiled
+        // yet. Not for a lambda inside, which may compile for several types.
+        class ConditionalScope
+        {
+        public:
+            enum class Kind { Conditional, Lambda };
+
+            ConditionalScope(const TypeInferenceEngine& engine, Kind kind)
+                : engine(engine), outer(engine.nestedConditionals)
+            {
+                if (kind == Kind::Lambda || !outer)
+                {
+                    engine.nestedConditionals = kind == Kind::Lambda ? nullptr : &own;
+                }
+            }
+            ~ConditionalScope() { engine.nestedConditionals = outer; }
+            ConditionalScope(const ConditionalScope&) = delete;
+            ConditionalScope& operator=(const ConditionalScope&) = delete;
+
+        private:
+            const TypeInferenceEngine& engine;
+            NestedConditionals* const outer;
+            NestedConditionals own;
+        };
+        // A variable was declared, which a conditional not compiled yet may read.
+        void forgetNestedConditionals() const
+        {
+            if (nestedConditionals)
+            {
+                nestedConditionals->clear();
+            }
+        }
 
         // The type and class name of the operations, and whether a call may be
         // null, as inferred during one outermost inference. Inferring `a + b` asks for each operand's type,
@@ -675,6 +716,8 @@ namespace vm::compiler::types
         ConditionalType::Result inferConditional(ast::nodes::expressions::TernaryExpNode* ternary) const;
         // The branch taken when the condition is true, or false.
         ConditionalType::Branch conditionalBranch(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const;
+        // For a conditional that is compiled: a nested one is what it was then.
+        bool branchMayBeNull(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const;
 
         // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`:
         // the `?` of its type as the caller sees it, only the outer one.
@@ -705,6 +748,31 @@ namespace vm::compiler::types
             return answer;
         }
 
+        // The same about a conditional (ConditionalScope).
+        template <typename Answer, typename Infer>
+        Answer answerConditional(const ast::ASTNode* conditional, std::optional<Answer> Answers::* kept,
+                                 Infer infer) const
+        {
+            return answerOnce(conditional, kept, [&]() -> Answer {
+                const bool isCompiled = resolvedTypes && resolvedTypes->contains(conditional);
+                if (!nestedConditionals || !nullNarrowingTracker || isCompiled)
+                {
+                    return infer();
+                }
+                NestedConditional& nested = (*nestedConditionals)[conditional];
+                if (!nested.state.hasSameFacts(nullNarrowingTracker->state()))
+                {
+                    nested = {nullNarrowingTracker->state(), {}};
+                }
+                if (!(nested.answers.*kept))
+                {
+                    const Answer answer = infer();
+                    nested.answers.*kept = answer;
+                }
+                return *(nested.answers.*kept);
+            });
+        }
+
         bool keepsInferences() const { return inferenceDepth > 0 || chainOpen; }
         void forgetInferences() const
         {
@@ -724,5 +792,6 @@ namespace vm::compiler::types
         mutable std::unordered_map<NullFlowState, Inferences, NullFlowState::HashOfFacts, NullFlowState::SameFacts>
             inferencesOfStates;
         mutable NullFlowMemo flowMemo;
+        mutable NestedConditionals* nestedConditionals = nullptr;  // null: no conditional compiles
     };
 }
