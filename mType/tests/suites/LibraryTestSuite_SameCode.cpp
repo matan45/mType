@@ -12,7 +12,8 @@
 #include "../../value/ValueShim.hpp"
 
 // MYT-757: declarations are the same in the file of the program, in a .mtc of
-// it and in a library: what static fields hold at first.
+// it and in a library: what static fields hold at first, and the constants in
+// the arguments of annotations.
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -109,6 +110,34 @@ namespace tests::testSuite
             }
         }
 
+        const std::string kAnnotated =
+            "@Retention(RUNTIME)\nannotation Limit { int max = 0; string label = \"\"; float ratio = 0.5; int[] list = [1]; }\n"
+            "class Limits { public static final int BASE = 40; public static final int TWICE = BASE * 2; }\n"
+            "@Limit(max = Limits::BASE + 1, list = [Limits::BASE, 2 + 3])\n"
+            "interface Bounded {\n"
+            "    @Limit(max = Limits::BASE + 2, label = \"lim\" + \"it\")\n    function take(int n): int;\n}\n"
+            "@Limit(max = Limits::TWICE, ratio = 1.0 / 4.0)\n"
+            "class Bound implements Bounded {\n"
+            "    @Limit(max = 7 * 3 % 5) public int field = 1;\n"
+            "    @Limit(max = -(4 - 6)) public constructor() { }\n"
+            "    @Limit(max = Limits::BASE > 3 ? 11 : 12) public function take(int n): int { return n; }\n}\n";
+        const std::string kReflect =
+            "function show(string at, Annotation? limit): void {\n"
+            "    if (limit == null) { print(at + \" none\"); return; }\n"
+            "    print(at + \" \" + limit.getInt(\"max\") + \" \" + limit.getParameter(\"label\") + \" \" + limit.getFloat(\"ratio\")\n"
+            "          + \" \" + limit.getParameter(\"list\"));\n}\n"
+            "for (string name : [\"Bounded\", \"Bound\"]) {\n"
+            "    Class c = Class::forName(name);\n    show(name, c.getAnnotation(\"Limit\"));\n"
+            "    show(\"take\", c.getMethod(\"take\", 1).getAnnotation(\"Limit\"));\n}\n"
+            "show(\"field\", Class::forName(\"Bound\").getField(\"field\").getAnnotation(\"Limit\"));\n"
+            "show(\"constructor\", Class::forName(\"Bound\").getConstructors()[0].getAnnotation(\"Limit\"));\n";
+
+        void checkAnnotationConstants()
+        {
+            requireSameOutput("same_annotations", kAnnotated, kReflect,
+                              "Bounded 41  0.5 40,5\ntake 42 limit 0.5 1\nBound 80  0.25 1\ntake 11  0.5 1\n"
+                              "field 1  0.5 1\nconstructor 2  0.5 1\n");
+        }
     }
 
     void LibraryTestSuite::setupSameCodeTests()
@@ -116,5 +145,7 @@ namespace tests::testSuite
         addCallbackTest("MYT-757 A static field without a value starts the same in a library", "",
                         [](services::ScriptAPI&) { checkFirstValues(); });
         addInterpreterCallbackTest("MYT-757 A static field without a value of a loaded library", "", checkLoadedLibrary);
+        addCallbackTest("MYT-757 Constants of annotations are the same in compiled files", "",
+                        [](services::ScriptAPI&) { checkAnnotationConstants(); });
     }
 }

@@ -164,6 +164,13 @@ namespace tests::testSuite
         addOutputVerificationTest("Annotation Const - Folded Arg On Method",
                                   passPath + "annotation_const_on_method_pass.mt");
 
+        for (const std::string fixture : {"arithmetic", "string_concat", "unary_ternary", "refs_const", "string_array_scoped",
+                                          "imported", "expr_float_widen", "on_method"})
+        {
+            addMtcRoundTripTest("Annotation Const - " + fixture + " (.mtc)",
+                                passPath + "annotation_const_" + fixture + "_pass.mt");
+        }
+
         addOutputVerificationTest("Annotation DI - Reflection Field Injection + Qualifier Constant",
                                   passPath + "di_field_injection_pass.mt");
 
@@ -516,6 +523,8 @@ namespace tests::testSuite
                                   passPath + "myt651InterfaceMethodAnnotationsParse.mt");
         addOutputVerificationTest("MYT-651 Interface Method Constant Argument",
                                   passPath + "myt651InterfaceMethodConstantArgument.mt");
+        addMtcRoundTripTest("MYT-651 Interface Method Constant Argument (.mtc)",
+                            passPath + "myt651InterfaceMethodConstantArgument.mt");
         addOutputVerificationTest("MYT-651 Interface Method @Override",
                                   passPath + "myt651InterfaceMethodOverride.mt");
         addTestFromFile("MYT-750 overrideInterfaceOtherTypes", errorPath + "overrideInterfaceOtherTypes.mt",

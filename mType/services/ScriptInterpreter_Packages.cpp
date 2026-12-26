@@ -14,7 +14,6 @@
 #include "../analysis/UnusedVariableAnalyzer.hpp"
 #include "../diagnostics/DiagnosticList.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
-#include "../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 #include "../project/PackageLinker.hpp"
 #include "../project/ProjectConfigParser.hpp"
 #include "../project/mtclib/ProgramLibraries.hpp"
@@ -130,7 +129,6 @@ namespace services
         ImportResolver(compileEnvironment).resolveImports(ast.get());
         ImplicitReflectionImport::apply(ast.get(), *importManager, *compileEnvironment);
         diagnostics::addNew(warnings, analysis::UnusedVariableAnalyzer::analyze(ast.get()));
-        optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
         ast = optimizationService->applyOptimizations(std::move(ast), compileEnvironment);
 
         vm::compiler::BytecodeCompiler packageCompiler(compileEnvironment, true);
