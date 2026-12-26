@@ -176,7 +176,7 @@ later(new Dog(), new Int(1));   // error: Type parameter 'T' cannot be both 'Dog
 
 A literal takes the type that the parameter needs: `lead([1, 2])` for a `<T> lead(T[] items)` is a `lead<Int>` and passes an `Int[]`. There is no `int?`, so `orElse(null, 4)` for a `<T> orElse(T? a, T b)` is an `orElse<Int>`.
 
-A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to.:
+A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to. An `await` passes it on: `Box<Int> box = await emptyLater();` asks for a `Promise<Box<Int>>`.
 
 ```mtype
 function <T> empty(): Box<T> { return new Box<T>(null); }

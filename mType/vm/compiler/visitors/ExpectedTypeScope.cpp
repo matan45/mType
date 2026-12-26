@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
@@ -34,9 +35,13 @@ namespace vm::compiler::visitors
             return dynamic_cast<LambdaNode*>(literalIn(value)) != nullptr;
         }
 
-        // A call, or a conditional expression with one in a branch.
+        // A call, awaited or not, or a conditional expression with one in a branch.
         bool isCall(ast::ASTNode* value)
         {
+            if (auto* awaited = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(value))
+            {
+                return isCall(awaited->getExpressionPtr());
+            }
             if (auto* conditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(value))
             {
                 return isCall(conditional->getTrueExpression()) || isCall(conditional->getFalseExpression());
@@ -145,6 +150,13 @@ namespace vm::compiler::visitors
             return forLiteral(context, argument, parameterType);
         }
         return types::ExpectedTypeContext(value::ValueType::OBJECT, parameterType);
+    }
+
+    types::ExpectedTypeContext ExpectedTypeScope::forAwaited(const CompilerContext& context)
+    {
+        auto expected = context.getCurrentExpectedTypeContext();
+        expected.isAwaited = true;
+        return expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forArrayElement(const CompilerContext& context, ast::ASTNode* element,

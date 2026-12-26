@@ -4,7 +4,9 @@
 #include "../types/TypeParameterRename.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -24,6 +26,18 @@ namespace vm::compiler::visitors
             }
             return false;
         }
+
+        // What the call gives where it stands: under an `await`, what its promise holds.
+        std::string resultOf(const CompilerContext& ctx, const std::string& returnType, bool isAwaited)
+        {
+            if (!isAwaited || !::types::BuiltinPromise::isNamedBy(returnType, ctx.env.get()))
+            {
+                return returnType;
+            }
+            const auto held = ::types::TypeSubstitutionService().extractTypeArguments(
+                ::types::TypeConversionUtils::stripNullable(returnType));
+            return held.size() == 1 ? held.front() : returnType;
+        }
     }
 
     CallTypeArguments::Bindings CallTypeArguments::infer(const CompilerContext& ctx, const Call& call,
@@ -37,8 +51,9 @@ namespace vm::compiler::visitors
             expected.expectedType == value::ValueType::ARRAY;
         if (expected.isActive && isReference && !expected.expectedClassName.empty() && !callee.returnType.empty())
         {
-            inference.applyExpectedType({callee.genericTypeParameters, callee.returnType}, expected.expectedClassName, bindings,
-                                        call.location);
+            inference.applyExpectedType({callee.genericTypeParameters,
+                                         resultOf(ctx, callee.returnType, expected.isAwaited)},
+                                        expected.expectedClassName, bindings, call.location);
         }
 
         std::string unbound;

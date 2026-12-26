@@ -1804,7 +1804,7 @@ namespace tests::testSuite
     void GenericsTestSuite::registerCallTypeArgumentTests()
     {
         for (const std::string fixture : {"myt752InterfaceInference",
-                                          "myt752MethodOverloads", "myt752LiteralArguments",
+                                          "myt752MethodOverloads", "myt752LiteralArguments", "myt752AwaitTarget",
                                           "myt755BoundIsBool"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
@@ -1814,6 +1814,7 @@ namespace tests::testSuite
                  {"myt752InterfaceResult", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt752InterfaceOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt752MethodOpenSameName", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
+                 {"myt752AwaitTargetMismatch", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})
         {

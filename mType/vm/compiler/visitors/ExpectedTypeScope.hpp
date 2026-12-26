@@ -35,6 +35,10 @@ namespace vm::compiler::visitors
         static types::ExpectedTypeContext forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
                                                        const std::string& targetType);
 
+        // The context around an `await` for the awaited expression:
+        // `Box<Int> box = await empty();`.
+        static types::ExpectedTypeContext forAwaited(const CompilerContext& context);
+
         // MYT-606: the context for one element of a literal built as
         // `elementType`; inactive for `Object`, unless it is a lambda.
         static types::ExpectedTypeContext forArrayElement(const CompilerContext& context, ast::ASTNode* element,
