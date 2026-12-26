@@ -80,7 +80,7 @@ Written:  1 .mtc
 
 ### Clean
 
-`mType --clean MyApp.mtproj` deletes the output folder. A project may build into a folder outside its own (`<Output Directory="../out" />`), but `--clean` deletes only below the project folder: it refuses a folder outside, also when a link leads there, and one that holds `.mt`, `.mtproj` or `.mtworkspace` files, which no build writes. For a workspace it deletes nothing when it refuses the folder of one member.
+`mType --clean MyApp.mtproj` deletes the output folder. A project may build into a folder outside its own (`<Output Directory="../out" />`), but `--clean` deletes only below the project folder: it refuses a folder outside, also when a link leads there, the `libs` folder with the project's compiled packages, and a folder that holds `.mt`, `.mtproj` or `.mtworkspace` files, which no build writes. For a workspace it deletes nothing when it refuses the folder of one member.
 
 ## Packages
 

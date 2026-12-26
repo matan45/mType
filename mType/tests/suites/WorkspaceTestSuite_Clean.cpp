@@ -78,6 +78,30 @@ namespace tests::testSuite
             }
         }
 
+        void checkFile()
+        {
+            const auto project = projectWithNeighbour("clean_file");
+            project.add("app/app.mtproj", projectInto("notes"));
+            project.add("app/notes", "mine");
+            requireText(project.mType("--clean", "app/app.mtproj"), "notes is a file", "mType --clean");
+            requireKept(project, "app/notes");
+        }
+
+        // The compiled packages of the project; mtpm does not bring them back.
+        void checkLibraries()
+        {
+            const auto project = projectWithNeighbour("clean_libraries");
+            project.add("app/libs/Tool.mtcLib", "mine");
+            project.add("app/app.mtproj", projectInto("libs"));
+            requireText(project.mType("--clean", "app/app.mtproj"), "has the libraries of the project", "mType --clean");
+            requireKept(project, "app/libs/Tool.mtcLib");
+
+            project.add("app/app.mtproj", projectInto("out"));
+            project.add("app/out/libs/Tool.mtcLib", "copied beside the executable");
+            requireText(project.mType("--clean", "app/app.mtproj"), "Clean completed", "mType --clean, libs of a build");
+            if (project.has("app/out")) throw std::runtime_error("--clean left the output folder");
+        }
+
         void checkSourceFolder()
         {
             const auto project = projectWithNeighbour("clean_sources");
@@ -126,6 +150,8 @@ namespace tests::testSuite
         add("deletes the output folder of the project", checkBuildFolder);
         add("refuses a folder outside the project", checkFolderOutside);
         add("refuses a folder with source files", checkSourceFolder);
+        add("refuses a file", checkFile);
+        add("refuses the folder of the project's libraries", checkLibraries);
         add("does not go through links", checkLinks);
         add("of a workspace deletes nothing when it refuses a member", checkWorkspace);
     }
