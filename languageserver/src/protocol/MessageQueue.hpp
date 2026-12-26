@@ -48,6 +48,10 @@ public:
     // as answered.
     std::optional<ClientMessage> next();
 
+    // Waits for the next message or the end, at most until `limit`; false when
+    // neither has come by then.
+    bool waitUntil(std::chrono::steady_clock::time_point limit);
+
 private:
     struct State;
 

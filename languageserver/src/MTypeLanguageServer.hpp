@@ -8,6 +8,7 @@
 #include <iosfwd>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include "DocumentManager.hpp"
@@ -99,6 +100,12 @@ private:
     // Re-parse every open document and republish its diagnostics, after the
     // imports they see changed (a file on disk, or a closed unsaved buffer).
     void refreshOpenDocuments();
+    void refreshDocument(const std::string& uri);
+    // MYT-756 — an edit also changes what is wrong in the open documents that
+    // import the file. They follow when the client has been quiet for a moment,
+    // one at a time, so that a message waits for one parse at most.
+    void scheduleImporterRefresh();
+    void refreshNextImporter();
     // Reading features — MTypeLanguageServer_Features.cpp.
     json handleCompletion(const json& params);
     json handleCompletionItemResolve(const json& params);
@@ -133,6 +140,8 @@ private:
     void publishDiagnostics(const std::string& uri, const std::vector<Diagnostic>& diagnostics);
     // To stderr and, once initialized, to the client as window/logMessage.
     void logMessage(LogLevel level, const std::string& message);
+    // For the exception being handled: that `what` failed.
+    void logCurrentFailure(const std::string& what);
     void send(const std::string& message);
 
     std::shared_ptr<MessageReader> reader_;
@@ -140,6 +149,7 @@ private:
     std::shared_ptr<const CancellationToken> request_;  // null outside of a request
     std::ostream& out_;
     State state_ = State::Uninitialized;
+    std::optional<std::chrono::steady_clock::time_point> importerRefreshDue_;
     std::unordered_map<std::string, RequestHandler> requestHandlers_;
     std::unordered_map<std::string, NotificationHandler> notificationHandlers_;
 

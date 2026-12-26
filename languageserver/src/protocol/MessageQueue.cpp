@@ -59,6 +59,7 @@ struct MessageQueue::State {
     void cancel(const json& body);
     void end() noexcept;
     void release();
+    bool hasNext() const { return ended || !waiting.empty(); }
 
     const std::shared_ptr<MessageReader> reader;  // used by the thread only
     bool exited = false;                          // the same: whether it read `exit`
@@ -132,7 +133,8 @@ void MessageQueue::State::end() noexcept {
     for (const auto& [id, request] : requests) request->cancel();
 }
 
-// The thread need not wait for the server any more. Call with the lock held.
+// The thread need not wait for the server any more. Call with the lock held, as
+// hasNext().
 void MessageQueue::State::release() {
     isDone = true;
     changed.notify_all();
@@ -162,7 +164,7 @@ std::optional<ClientMessage> MessageQueue::next() {
     std::unique_lock<std::mutex> lock(state_->mutex);
     state_->requests.erase(state_->handled);
     state_->handled.clear();
-    state_->changed.wait(lock, [this] { return state_->ended || !state_->waiting.empty(); });
+    state_->changed.wait(lock, [this] { return state_->hasNext(); });
     if (state_->waiting.empty()) {
         state_->release();
         return std::nullopt;
@@ -171,6 +173,11 @@ std::optional<ClientMessage> MessageQueue::next() {
     state_->waiting.pop_front();
     if (message.cancellation) state_->handled = message.body.at("id").dump();
     return message;
+}
+
+bool MessageQueue::waitUntil(std::chrono::steady_clock::time_point limit) {
+    std::unique_lock<std::mutex> lock(state_->mutex);
+    return state_->changed.wait_until(lock, limit, [this] { return state_->hasNext(); });
 }
 
 } // namespace mtype::lsp

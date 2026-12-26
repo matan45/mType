@@ -177,6 +177,11 @@ namespace mtype::lsp
         MessageQueue messages(reader_, patience_);
         while (!shouldExit_)
         {
+            if (importerRefreshDue_ && !messages.waitUntil(*importerRefreshDue_))
+            {
+                refreshNextImporter();
+                continue;
+            }
             const auto message = messages.next();
             if (!message) return;
             try
@@ -288,9 +293,7 @@ namespace mtype::lsp
         }
         catch (...)
         {
-            const Failure failure = currentFailure();
-            logMessage(failure.code == ErrorCode::InternalError ? LogLevel::Error : LogLevel::Warning,
-                method + " failed: " + failure.message);
+            logCurrentFailure(method);
         }
     }
 
@@ -373,6 +376,13 @@ namespace mtype::lsp
             {"type", static_cast<int>(level)},
             {"message", "[mtype-lsp] " + message}
         }));
+    }
+
+    void MTypeLanguageServer::logCurrentFailure(const std::string& what)
+    {
+        const Failure failure = currentFailure();
+        logMessage(failure.code == ErrorCode::InternalError ? LogLevel::Error : LogLevel::Warning,
+            what + " failed: " + failure.message);
     }
 
     void MTypeLanguageServer::send(const std::string& message)
