@@ -604,6 +604,15 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(text.find("Missing") != std::string::npos, "the element type has to exist: " + text);
     });
 
+    harness.addTest("MYT-748 MYT-755 a void parameter, and null as an operand of a condition", []() {
+        std::string text = diagnosticsOf("function f(void x): void { }\n");
+        require(text.find("A parameter cannot be void") != std::string::npos, "void parameter: " + text);
+        for (const char* condition : {"flag && null", "null || flag", "!null"}) {
+            text = diagnosticsOf("bool flag = true;\nif (" + std::string(condition) + ") { print(1); }\n");
+            require(text.find("null") != std::string::npos, std::string(condition) + ": " + text);
+        }
+    });
+
     registerMyt735DiagnosticsTests(harness);
     registerDuplicateCaseDiagnosticsTests(harness);
     registerMyt742DiagnosticsTests(harness);
