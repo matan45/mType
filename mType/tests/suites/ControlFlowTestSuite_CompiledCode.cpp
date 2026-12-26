@@ -11,6 +11,7 @@
 #include "../../vm/jit/JitProfiler.hpp"
 #include "../../vm/jit/LoopProfiler.hpp"
 #include "../../vm/jit/OSRManager.hpp"
+#include "../../vm/profiler/ProfilerContext.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
 // MYT-738: wrong results of compiled code, and the loop and function shapes the
@@ -336,6 +337,31 @@ namespace tests::testSuite
             require(amongMany <= alone + 1024, "a loop among 200 other variables needs " + std::to_string(amongMany) +
                                                " bytes of code, alone " + std::to_string(alone));
         }
+
+        // Every call is in the profile, whichever tier runs the caller and the
+        // function. (Inlined calls are not.)
+        void checkProfiledCalls(ScriptInterpreter& interp)
+        {
+            struct Profiling
+            {
+                Profiling() { vm::profiler::ProfilerContext::initialize(vm::profiler::ProfilerMode::LIGHT); }
+                ~Profiling() { vm::profiler::ProfilerContext::shutdown(); }
+            } profiling;
+            TempProjects projects("jitprofile");
+            loadWithLibraries(interp, projects.program(
+                "function inner(int i): int { try { return i % 3; } finally { int unused = i; } }\n"
+                "function outer(int i): int { try { return inner(i); } finally { int unused = i; } }\n"
+                "class App {\n  public static function run(int n): int {\n    int t = 0;\n"
+                "    for (int i = 0; i < n; i++) { t = t + outer(i); }\n    return t;\n  }\n}\n"), {});
+            requireCall(interp, "App", 1999);
+            const auto& profiles = vm::profiler::ProfilerContext::getInstance().getFunctionProfiles();
+            for (const std::string name : {"inner/int", "outer/int"})
+            {
+                const auto profile = profiles.find(name);
+                const uint64_t calls = profile == profiles.end() ? 0 : profile->second.callCount;
+                require(calls == 2000, name + ": expected 2000 profiled calls, got " + std::to_string(calls));
+            }
+        }
     }
 
     void ControlFlowTestSuite::addCompiledCodeTests()
@@ -372,6 +398,7 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-754 Compiled Loops Of A Script With Many Variables (.mtc)",
                             passPath + "jitLoopOfManyVariables.mt");
         addInterpreterCallbackTest("MYT-754 A Loop Is Compiled For Its Own Variables", "", checkLoopCodeSize);
+        addInterpreterCallbackTest("MYT-754 Calls Of Compiled Functions Are Profiled", "", checkProfiledCalls);
         for (const std::string file : {"constantTextInBodies", "deadCodeInBodies"})
         {
             addOutputVerificationTest("MYT-754 " + file, passPath + file + ".mt");
