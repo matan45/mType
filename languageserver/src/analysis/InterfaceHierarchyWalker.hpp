@@ -22,9 +22,10 @@ void walkInterfaceHierarchyImpl(
     const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
     const ::types::TypeSubstitutionService& subst,
     std::unordered_set<std::string>& visiting,
+    std::unordered_set<std::string>& visited,
     Visitor&& visit)
 {
-    if (!registry) return;
+    if (!registry || visited.count(interfaceName)) return;
 
     auto [baseName, typeArgs] = subst.parseGenericTypeName(interfaceName);
     if (baseName.empty()) baseName = interfaceName;
@@ -52,19 +53,21 @@ void walkInterfaceHierarchyImpl(
         std::string resolvedParent = substitutions.empty()
             ? parent
             : substituteTypeName(parent, substitutions);
-        walkInterfaceHierarchyImpl(resolvedParent, registry, subst, visiting,
+        walkInterfaceHierarchyImpl(resolvedParent, registry, subst, visiting, visited,
                                    std::forward<Visitor>(visit));
     }
 
     visit(*iface, substitutions);
 
     visiting.erase(baseName);
+    visited.insert(interfaceName);
 }
 
 }  // namespace detail
 
 // Visit every reachable interface in the hierarchy rooted at `rootName`,
-// calling `visit(InterfaceDefinition, substitutions)` for each. Parents are
+// calling `visit(InterfaceDefinition, substitutions)` for each, once for the
+// same type arguments (MYT-756: there can be a million ways to one). Parents are
 // visited before the root (post-order on the parent edge, pre-order on the
 // node), matching the de-duplication order both legacy DFS sites relied on
 // — methods declared on a parent emit before the same name reused on a
@@ -85,7 +88,8 @@ void walkInterfaceHierarchy(
     Visitor&& visit)
 {
     std::unordered_set<std::string> visiting;
-    detail::walkInterfaceHierarchyImpl(rootName, registry, subst, visiting,
+    std::unordered_set<std::string> visited;
+    detail::walkInterfaceHierarchyImpl(rootName, registry, subst, visiting, visited,
                                        std::forward<Visitor>(visit));
 }
 

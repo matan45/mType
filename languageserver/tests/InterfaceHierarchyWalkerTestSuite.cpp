@@ -95,10 +95,7 @@ void InterfaceHierarchyWalkerTestSuite::registerTests(LspTestHarness& harness) {
         require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
 
         auto order = collectVisitOrder("D", doc->environment);
-        // D extends C (-> B -> A) and L (-> A). The shared ancestor A may
-        // legitimately be visited once per path (consumers de-duplicate with
-        // an "already emitted" set), so only presence and ordering relative
-        // to D are pinned here.
+        // D extends C (-> B -> A) and L (-> A).
         int d = firstIndexOf(order, "D");
         require(d >= 0, "root D must be visited");
         require(std::count(order.begin(), order.end(), "D") == 1,
@@ -110,6 +107,27 @@ void InterfaceHierarchyWalkerTestSuite::registerTests(LspTestHarness& harness) {
             require(idx < d, std::string("ancestor ") + ancestor
                 + " must be visited before root D");
         }
+    });
+
+    // MYT-756 — in a diamond on a diamond the ways up double with each level.
+    harness.addTest("MYT-756 an ancestor is visited once for each of its type arguments", []() {
+        std::string text = "interface Left0<T> { function get(): T; }\ninterface Right0<T> { }\n";
+        for (int i = 1; i <= 12; ++i) {
+            const std::string below = std::to_string(i - 1);
+            const std::string parents = " extends Left" + below + "<T>, Right" + below + "<T> { }\n";
+            text += "interface Left" + std::to_string(i) + "<T>" + parents;
+            text += "interface Right" + std::to_string(i) + "<T>" + parents;
+        }
+        text += "interface Two extends Left12<Int>, Right12<String> { }\n";
+        auto docMgr = makeDocManager("file:///t.mt", text);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        auto order = collectVisitOrder("Left12<Int>", doc->environment);
+        require(order.size() == 25, "expected 25 visits, got " + std::to_string(order.size()));
+        order = collectVisitOrder("Two", doc->environment);
+        require(std::count(order.begin(), order.end(), "Left0") == 2, "expected Left0<Int> and Left0<String>");
+        require(order.back() == "Two" && order.size() == 51, "got " + std::to_string(order.size()) + " visits");
     });
 
     harness.addTest("unknown root visits nothing", []() {

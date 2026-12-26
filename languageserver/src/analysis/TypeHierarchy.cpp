@@ -178,8 +178,8 @@ namespace mtype::lsp::analysis
     {
         if (!interfaces_) return;
 
-        // walkInterfaceHierarchy visits parents before children and re-visits
-        // a diamond's shared ancestor. Keeping each interface's first visit
+        // walkInterfaceHierarchy visits parents before children, and an
+        // ancestor again for other type arguments. Keeping each interface's first visit
         // and reversing gives "every interface before what it extends".
         std::vector<InterfaceLink> order;
         std::unordered_set<std::string> seen;
