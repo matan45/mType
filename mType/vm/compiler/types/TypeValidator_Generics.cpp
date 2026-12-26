@@ -149,6 +149,10 @@ namespace vm::compiler::types
         {
             return ObjectAssignability::Ok;
         }
+        if (varClass == "Object" && ::types::TypeConversionUtils::hasArraySuffix(valueClass))
+        {
+            return ObjectAssignability::Ok;  // MYT-281: an array is an Object
+        }
         if (::types::TypeConversionUtils::hasArraySuffix(varClass) &&
             ::types::TypeConversionUtils::hasArraySuffix(valueClass))
         {

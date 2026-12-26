@@ -1255,9 +1255,12 @@ namespace tests::testSuite
         }
 
         // === MYT-750: a private method is not inherited ===
-        addOutputVerificationTest("MYT-750 privateMethodIsNotOverridden", passPath + "privateMethodIsNotOverridden.mt");
-        addMtcRoundTripTest("MYT-750 privateMethodIsNotOverridden (.mtc)",
-                            passPath + "privateMethodIsNotOverridden.mt");
+        // ... and an Object parameter of a constructor takes an array.
+        for (const std::string fixture : {"privateMethodIsNotOverridden", "constructorObjectParameterTakesArray"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
 
         // === A store to a field of a value object keeps what its value changed ===
         addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
