@@ -32,7 +32,6 @@
 namespace environment::registry::builtin
 {
     using ::value::Value;
-    using ::vm::runtime::utils::ErrorLocationHelper;
 
     // ---- Math (single-arg numeric → double) -----------------------------
     static double sqrt_fn(double x) { return std::sqrt(x); }
@@ -57,19 +56,15 @@ namespace environment::registry::builtin
         return engine;
     }
 
-    // The generators of Random.nextInt(min, max) and Random.nextFloat(min, max).
-    static void requireRange(const ::environment::NativeContext& ctx, const char* method, bool isRange)
+    // An argument a native cannot take is an exception of the script.
+    [[noreturn]] static void refuse(const ::environment::NativeContext& ctx, const char* exceptionClass, const char* message)
     {
-        if (!isRange)
-        {
-            ErrorLocationHelper::throwUserException(ctx.env, "IllegalArgumentException",
-                                                    std::string(method) + ": max must be greater than min");
-        }
+        ::vm::runtime::utils::ErrorLocationHelper::throwUserException(ctx.env, exceptionClass, message);
     }
 
     static int64_t randomNextInt_fn(::environment::NativeContext& ctx, int64_t min, int64_t max)
     {
-        requireRange(ctx, "Random.nextInt", min < max);
+        if (max <= min) refuse(ctx, "IllegalArgumentException", "Random.nextInt: max must be greater than min");
 
         std::uniform_int_distribution<int64_t> distribution(min, max - 1);
         return distribution(randomEngine());
@@ -77,7 +72,7 @@ namespace environment::registry::builtin
 
     static double randomNextFloat_fn(::environment::NativeContext& ctx, double min, double max)
     {
-        requireRange(ctx, "Random.nextFloat", min < max);
+        if (!(min < max)) refuse(ctx, "IllegalArgumentException", "Random.nextFloat: max must be greater than min");
 
         std::uniform_real_distribution<double> distribution(min, max);
         return distribution(randomEngine());
@@ -122,15 +117,12 @@ namespace environment::registry::builtin
     static std::string substring_fn(::environment::NativeContext& ctx, const std::string& str,
                                     int64_t startIndex, int64_t length)
     {
-        const auto refuse = [&ctx](const char* exceptionClass, const char* message) {
-            ErrorLocationHelper::throwUserException(ctx.env, exceptionClass, message);
-        };
-        if (startIndex < 0) refuse("IndexOutOfBoundsException", "substring: startIndex cannot be negative");
-        if (length < 0) refuse("IllegalArgumentException", "substring: length cannot be negative");
+        if (startIndex < 0) refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex cannot be negative");
+        if (length < 0) refuse(ctx, "IllegalArgumentException", "substring: length cannot be negative");
 
         const size_t strLen = str.length();
         if (static_cast<size_t>(startIndex) > strLen)
-            refuse("IndexOutOfBoundsException", "substring: startIndex out of bounds");
+            refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex out of bounds");
 
         size_t actualLength = static_cast<size_t>(length);
         if (static_cast<size_t>(startIndex) + actualLength > strLen)
