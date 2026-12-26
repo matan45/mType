@@ -349,7 +349,7 @@ namespace tests::testSuite
                         passPath + "nullAwaitCaught.mt");
         addTestFromFile("Uncaught Null Element Field Has A Location",
                         errorPath + "nullElementField.mt",
-                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Cannot access field 'x' on null object");
+                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Element 0 of the 'P[]' was never set");
         addTestFromFile("Uncaught Null Array Length Has A Location",
                         errorPath + "nullArrayLength.mt",
                         TestType::ERROR_EXPECTED, "nullArrayLength.mt:4:11: Runtime error: Cannot get the length of a null array");
@@ -399,5 +399,48 @@ namespace tests::testSuite
         }
         addTestFromFile("Null Flow Error: nullToBoundConstructor", errorPath + "nullToBoundConstructor.mt",
                         TestType::ERROR_EXPECTED, "Cannot pass nullable value to non-nullable constructor parameter 1");
+        setupEvaluationOrderTests();
+    }
+
+    // MYT-749: every part of an expression and every label is checked with what
+    // is known where it runs.
+    void NullSafetyTestSuite::setupEvaluationOrderTests()
+    {
+        for (const std::string fixture : {"orderOfParts", "orderOfLabels", "overloadByNullState",
+                                          "safeCallProvesReceiver", "storedValueIsNotNull", "forUpdateAfterGuard",
+                                          "staticFieldFacts", "nestedCallsUnderChecks", "fieldClearedByCall"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("Null Flow: " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        const std::string argument = "Cannot pass nullable value to non-nullable parameter ";
+        const std::string field = "Cannot access field 'v' on nullable receiver";
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"orderFunction", argument + "2 of 'need'"},
+                 {"orderMethod", argument + "2 of 'need'"},
+                 {"orderInterface", argument + "2 of 'need'"},
+                 {"orderReceiver", argument + "1 of 'need'"},
+                 {"orderConditional", argument + "2 of 'need'"},
+                 {"orderIndex", argument + "1 of 'first'"},
+                 {"orderConstructor", "Cannot pass nullable value to non-nullable constructor parameter 2"},
+                 {"orderLiteral", "Cannot store a value that may be null in an element of 'Node[]'"},
+                 {"orderCompound", field},
+                 {"switchLaterLabel", field},
+                 {"switchLabelToDefault", field},
+                 {"matchLabelToLaterArm", field},
+                 {"matchLabelSetsSubject", field},
+                 {"safeCallSetsReceiver", field},
+                 {"typeParameterMayBeNull", "Cannot call method 'toString' on nullable receiver"},
+                 {"forUpdateContinue", "Cannot access field 'next' on nullable receiver"},
+                 {"forUpdateAssigned", "Cannot access field 'next' on nullable receiver"},
+                 {"staticFieldLost", field},
+                 {"staticFieldLostInSubclass", field},
+                 {"staticFieldUnchecked", field},
+                 {"staticFieldOfSubclassUnchecked", field},
+             })
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

@@ -107,6 +107,23 @@ namespace parser
         type.setNullable(true);
     }
 
+    void TypeParser::requireValueType(ValueType type, const std::string& place, const errors::SourceLocation& location)
+    {
+        if (type == ValueType::VOID)
+        {
+            throw ParseException(place + " cannot be void: only a function returns void", location);
+        }
+    }
+
+    void TypeParser::requireValueType(const ast::GenericType& type, const std::string& place,
+                                      const errors::SourceLocation& location)
+    {
+        if (!type.isGenericParameter() && !type.isParameterized())
+        {
+            requireValueType(type.getConcreteType(), place, location);
+        }
+    }
+
     std::shared_ptr<ast::GenericType> TypeParser::parseNestedNonNullType(TokenStream& stream, int& nesting,
                                                                          bool takesNullableElements)
     {
@@ -242,6 +259,7 @@ namespace parser
             {
                 parseNullableSuffix(stream, *baseType);
             }
+            requireValueType(*baseType, "An element of an array", stream.location());
             countNesting(stream, nesting);
             stream.expect(TokenType::LBRACKET);
             stream.expect(TokenType::RBRACKET);

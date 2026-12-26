@@ -161,7 +161,7 @@ namespace vm::runtime
                         if (!field.isPublic()) requireFieldAccess(field, fieldName);
                     },
                     fieldValue)) {
-                throwNoElementField(array->getUnchecked(arrayIndex), fieldName, false);
+                throwNoElementField(*array, index, fieldName, false);
             }
             context.stackManager->push(std::move(fieldValue));
         }
@@ -192,7 +192,7 @@ namespace vm::runtime
                         if (!field.isPublic()) requireFieldAccess(field, fieldName);
                     },
                     valueToSet)) {
-                throwNoElementField(array->getUnchecked(arrayIndex), fieldName, true);
+                throwNoElementField(*array, index, fieldName, true);
             }
         }
 
@@ -234,8 +234,8 @@ namespace vm::runtime
         // (NullPointerException) or something else that has no such member (a
         // ClassCastException for the array).
         [[noreturn]] void throwNotAnArray(const value::Value& receiver) const;
-        [[noreturn]] void throwNoElementField(const value::Value& element, const std::string& fieldName,
-                                              bool isSet) const;
+        [[noreturn]] void throwNoElementField(const value::NativeArray& array, int64_t index,
+                                              const std::string& fieldName, bool isSet) const;
         [[noreturn]] void throwRowStore() const;
 
         // Inlined helpers for the hot GET/SET dispatch paths.

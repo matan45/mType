@@ -128,6 +128,7 @@ namespace vm::compiler::visitors
             : ExpectedTypeScope::forOwnTarget(ctx, value, reassignmentTargetType(node, isReassignment,
                                                                                  existingClassName));
         ExpectedTypeScope scope(ctx, expected);
+        ctx.typeInference.keepNullness(value);
         value->accept(ctx.visitor);
         return false;
     }

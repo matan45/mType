@@ -55,6 +55,11 @@ namespace vm::compiler::types
             }
             node = cast->getExpression();
         }
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(node))
+        {
+            return isEffectivelyNullLiteral(conditional->getTrueExpression()) &&
+                   isEffectivelyNullLiteral(conditional->getFalseExpression());
+        }
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
     }
 
@@ -91,7 +96,9 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        return classDef->getField(fieldName);
+        // `Sub::COUNT` is the field of the class that declares it.
+        const auto owner = overload::StaticMemberOwner::fieldOwner(classDef, fieldName);
+        return (owner ? owner : classDef)->getField(fieldName);
     }
 
     std::shared_ptr<runtimeTypes::klass::FieldDefinition>

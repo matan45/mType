@@ -113,7 +113,7 @@ namespace vm::compiler::types
         NullFlowState inherited;
         for (const auto& [key, origin] : current.facts())
         {
-            if (key.find('.') == std::string::npos)
+            if (key.find('.') == std::string::npos && key.find("::") == std::string::npos)
             {
                 inherited.add(key, origin);
             }
@@ -138,7 +138,7 @@ namespace vm::compiler::types
     bool NullNarrowingTracker::isClosureAssigned(const std::string& key) const
     {
         const std::string root = NullFactKey::rootName(key);
-        if (root == "this" || root == "super")
+        if (root == "this" || root == "super" || root.find("::") != std::string::npos)
         {
             return false;
         }

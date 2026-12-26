@@ -36,13 +36,14 @@ namespace vm::runtime
                                                        utils::ArrayErrorMessages::rowStore());
     }
 
-    void ArrayExecutor::throwNoElementField(const value::Value& element, const std::string& fieldName,
-                                            bool isSet) const {
-        if (utils::isNullValue(element)) {
+    void ArrayExecutor::throwNoElementField(const value::NativeArray& array, int64_t index,
+                                            const std::string& fieldName, bool isSet) const {
+        if (utils::isNullValue(array.getUnchecked(static_cast<size_t>(index)))) {
             utils::ErrorLocationHelper::throwUserException(
                 context, environment, "NullPointerException",
-                utils::NullAccessMessages::field(context.program->getInstructions()[context.instructionPointer],
-                                                 fieldName, isSet));
+                utils::NullAccessMessages::elementField(
+                    context.program->getInstructions()[context.instructionPointer], index,
+                    array.getElementTypeName(), fieldName, isSet));
         }
         utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
             context, utils::NativeArrayAccess::elementFieldError(isSet, fieldName));

@@ -1,8 +1,10 @@
 #include "TypeInferenceEngine.hpp"
-#include "NullConditionFacts.hpp"
+#include <algorithm>
 #include "NullFactKey.hpp"
+#include "NullFlowPreview.hpp"
 #include "NullableSpelling.hpp"
 #include "GetClassIntrinsic.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
@@ -55,12 +57,15 @@ namespace vm::compiler::types
             return *fieldNullable;
         }
 
-        if (globalRegistry.exists(varName))
+        // `S::f`, which used to count as never null.
+        if (const size_t scope = varName.rfind("::"); scope != std::string::npos)
         {
-            return globalRegistry.isNullable(varName);
+            const std::string className = varName.substr(0, scope);
+            const auto classDef = environment ? environment->findClass(className) : nullptr;
+            return classDef && fieldNullable(classDef, className, varName.substr(scope + 2));
         }
 
-        return false;
+        return globalRegistry.exists(varName) && globalRegistry.isNullable(varName);
     }
 
     bool TypeInferenceEngine::inferMethodCallNullable(ast::MethodCallNode* methodCall) const
@@ -84,7 +89,7 @@ namespace vm::compiler::types
         }
         // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
         const auto method = calledMethod(methodCall, receiver);
-        return method && memberTypeNullable(*method, receiver, methodCall->getGenericTypeArguments());
+        return method && memberTypeNullable(*method, receiver, typeArgumentsOf(methodCall, *method, receiver));
     }
 
     bool TypeInferenceEngine::memberTypeNullable(const DeclaredMember& member, const std::string& receiverType,
@@ -177,14 +182,30 @@ namespace vm::compiler::types
         }
         if (root == "this")
         {
-            return key;
+            return key == root ? key : fieldNullKey(key.substr(root.size() + 1));
+        }
+        if (root.find("::") != std::string::npos && environment)
+        {
+            return overload::StaticMemberOwner::qualifiedStaticField(*environment, root) + key.substr(root.size());
         }
         // MYT-749: a variable that hides another of its name is another key.
         if (const auto* local = variableTracker.findLocalByName(root))
         {
             return root + "#" + std::to_string(local->declaration) + key.substr(root.size());
         }
-        return currentClassFieldNullable(root) ? "this." + key : key;
+        return currentClassFieldNullable(root) ? fieldNullKey(key) : key;
+    }
+
+    std::string TypeInferenceEngine::fieldNullKey(const std::string& path) const
+    {
+        const std::string name = path.substr(0, path.find('.'));
+        const auto classDef = currentClassNode && environment
+            ? environment->findClass(currentClassNode->getClassName()) : nullptr;
+        const auto field = classDef ? classDef->getFieldInHierarchy(name) : nullptr;
+        return field && field->isStatic()
+            ? overload::StaticMemberOwner::qualifiedStaticField(*environment, classDef->getName() + "::" + name) +
+                  path.substr(name.size())
+            : "this." + path;
     }
 
     bool TypeInferenceEngine::inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const
@@ -198,9 +219,20 @@ namespace vm::compiler::types
         {
             return false;
         }
-        // `T` returned by `id<Apple?>(x)` is an `Apple?`.
+        // `T` returned by `id<Apple?>(x)` is an `Apple?`, by `first(a)` with an
+        // `Int?[] a` an `Int?`.
         return memberTypeNullable({funcMeta->returnType, "", funcMeta->genericTypeParameters}, "",
-                                  funcCall->getGenericTypeArguments());
+                                  typeArgumentsOf(funcCall, *funcMeta));
+    }
+
+    bool TypeInferenceEngine::mayHoldNull(const std::vector<std::unique_ptr<ast::ASTNode>>& elements) const
+    {
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        return std::any_of(elements.begin(), elements.end(), [&](const auto& element) {
+            const bool mayBeNull = inferExpressionNullable(element.get());
+            flow.evaluate(element.get());
+            return mayBeNull;
+        });
     }
 
     bool TypeInferenceEngine::inferCastNullable(ast::CastExpression* castExpr) const
@@ -233,6 +265,7 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const
     {
         if (!node) return false;
+        if (const auto kept = keptNullness.find(node); kept != keptNullness.end()) return kept->second.mayBeNull;
         InferenceScope scope(*this);
 
         if (dynamic_cast<ast::NullNode*>(node))

@@ -141,6 +141,7 @@ namespace vm::compiler::visitors
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
+        void requireNonNullCallReceiver(const ast::MethodCallNode& node);
         // A plain `.` needs a receiver that is not null, an element of an
         // `Int?[]` too (MYT-749). `access`: "access" or "assign".
         void requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,

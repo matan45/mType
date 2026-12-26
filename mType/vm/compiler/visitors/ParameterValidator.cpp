@@ -5,6 +5,7 @@
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
@@ -359,6 +360,7 @@ namespace vm::compiler::visitors
             return; // No actual parameters to validate (only 'this' or empty)
         }
 
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             // Make sure we don't go out of bounds
@@ -373,6 +375,7 @@ namespace vm::compiler::visitors
                                  ? methodMetadata->parameterNullable[i + parameterTypeOffset] : false;
             validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, paramNullable,
                                         &calleeTypeParameters);
+            flow.evaluate(arguments[i].get());
         }
     }
 

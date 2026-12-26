@@ -43,17 +43,21 @@ namespace vm::compiler::types
             return result;
         }
 
-        // Drops the facts about what the right operand assigns.
-        void forgetAssigned(NullConditionFacts& left, ast::ASTNode* right)
+        // Drops the keys of what `later`, which runs after them, assigns.
+        void eraseAssigned(Keys& keys, ast::ASTNode* later)
         {
-            const Keys assigned = NullAssignmentScan::keysAssignedIn({right});
-            const auto isAssigned = [&](const std::string& key) {
+            const Keys assigned = NullAssignmentScan::keysAssignedIn({later});
+            std::erase_if(keys, [&](const std::string& key) {
                 return std::any_of(assigned.begin(), assigned.end(), [&](const std::string& other) {
                     return NullFactKey::mayBeBelow(key, other);
                 });
-            };
-            std::erase_if(left.whenTrueNonNull, isAssigned);
-            std::erase_if(left.whenFalseNonNull, isAssigned);
+            });
+        }
+
+        void forgetAssigned(NullConditionFacts& left, ast::ASTNode* right)
+        {
+            eraseAssigned(left.whenTrueNonNull, right);
+            eraseAssigned(left.whenFalseNonNull, right);
         }
 
         NullConditionFacts negated(NullConditionFacts facts)
@@ -109,7 +113,13 @@ namespace vm::compiler::types
             }
             else if (call && call->getIsSafe())
             {
-                addProven(call->getObject(), keys);
+                Keys receiver;
+                addProven(call->getObject(), receiver);
+                for (const auto& argument : call->getArguments())
+                {
+                    eraseAssigned(receiver, argument.get());
+                }
+                keys.insert(keys.end(), receiver.begin(), receiver.end());
             }
         }
 

@@ -283,12 +283,13 @@ namespace vm::jit
     }
 
     // The element is null, or holds something without fields.
-    static int64_t raiseNoElementField(const value::Value& element, const std::string& fieldName, bool isSet,
-                                       JitContext* ctx, uint64_t ip)
+    static int64_t raiseNoElementField(const value::NativeArray& array, size_t index, const std::string& fieldName,
+                                       bool isSet, JitContext* ctx, uint64_t ip)
     {
-        if (vm::runtime::utils::isNullValue(element))
-            return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::field(
-                ctx->program->getInstructions()[ip], fieldName, isSet));
+        if (vm::runtime::utils::isNullValue(array.getUnchecked(index)))
+            return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::elementField(
+                ctx->program->getInstructions()[ip], static_cast<int64_t>(index), array.getElementTypeName(),
+                fieldName, isSet));
         return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(isSet, fieldName));
     }
 
@@ -305,7 +306,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::getElementField(arr, index, fieldName, declaringClass, check, field))
-                return raiseNoElementField(arr.getUnchecked(index), fieldName, false, ctx, ip);
+                return raiseNoElementField(arr, index, fieldName, false, ctx, ip);
             *dest = std::move(field);
             return kJitOk;
         }
@@ -327,7 +328,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::setElementField(arr, index, fieldName, declaringClass, check, newValue))
-                return raiseNoElementField(arr.getUnchecked(index), fieldName, true, ctx, ip);
+                return raiseNoElementField(arr, index, fieldName, true, ctx, ip);
             return kJitOk;
         }
         catch (...)

@@ -151,7 +151,7 @@ if (first != null) {
 }
 ```
 
-A `?` after the brackets is about the array itself: `Int[]?` is an array of `Int`, or `null`; `Int?[]?` may be `null` and hold `null`. An array that may be `null` needs a check before it is indexed, measured (`.length`) or walked with a `for`-each. A primitive is never `null`, so `int?[]` is a compile error. An `Int[]` can be used where an `Int?[]` is expected, not the other way round.
+A `?` after the brackets is about the array itself: `Int[]?` is an array of `Int`, or `null`; `Int?[]?` may be `null` and hold `null`. `new Int[]?[2]` makes an array for two such rows. An array that may be `null` needs a check before it is indexed, measured (`.length`) or walked with a `for`-each. A primitive is never `null`, so `int?[]` is a compile error. An `Int[]` can be used where an `Int?[]` is expected, not the other way round.
 
 A new `Shape[]` starts without elements. To read one that was never set throws a `NullPointerException` at the read:
 

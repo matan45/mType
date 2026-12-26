@@ -1,6 +1,7 @@
 #include "FunctionCallHelper.hpp"
 #include "FunctionArgumentCheck.hpp"
 #include "ParameterValidator.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../../errors/TypeException.hpp"
@@ -82,25 +83,18 @@ namespace vm::compiler::visitors
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
-        if (!funcMetadata)
-        {
-            return;
-        }
-
         // Native functions handle their own parameter checking at runtime.
-        if (funcMetadata->isNative)
+        if (!funcMetadata || funcMetadata->isNative)
         {
             return;
         }
 
         if (funcMetadata->parameterCount != arguments.size())
         {
-            throw errors::EnvironmentException(
-                "Function '" + functionName + "' expects " +
-                std::to_string(funcMetadata->parameterCount) +
-                " parameter(s) but got " + std::to_string(arguments.size()),
-                node->getLocation()
-            );
+            throw errors::EnvironmentException("Function '" + functionName + "' expects " +
+                                                   std::to_string(funcMetadata->parameterCount) +
+                                                   " parameter(s) but got " + std::to_string(arguments.size()),
+                                               node->getLocation());
         }
 
         if (funcMetadata->parameterTypes.empty())
@@ -108,6 +102,7 @@ namespace vm::compiler::visitors
             return;
         }
 
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             // The `T x` of a call `id<Apple?>(null)` is an `Apple?`.
@@ -117,6 +112,7 @@ namespace vm::compiler::visitors
             const FunctionArgumentCheck check(
                 ctx, {functionName, i + 1, ::types::TypeConversionUtils::stripNullable(type), nullable});
             check.require(arguments[i].get(), node->getLocation());
+            flow.evaluate(arguments[i].get());
         }
     }
 }
