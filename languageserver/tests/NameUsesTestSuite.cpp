@@ -65,11 +65,12 @@ void NameUsesTestSuite::registerTests(LspTestHarness& harness) {
             "function g(): int { while ((t/*all*/ = 5) < 4) {} t/*all*/ = 3; return t/*all*/; }\n"}}, "t", true);
     });
 
-    harness.addTest("MYT-756 a call of a lambda variable is a use of the variable", []() {
+    // The compiler calls the function: a lambda runs with the method of its interface.
+    harness.addTest("MYT-756 a call is no use of a lambda variable", []() {
         requireFoundAndRenamed({{"main.mt",
             "interface Fn { function apply(int n): int; }\n"
-            "function twice(int n): int { return n * 2; }\n"
-            "function f(Fn twice/*param*/): int { return twice/*param*/(1) + twice/*param*/.apply(2); }\n"}}, "twice");
+            "function twice/*function*/(int n): int { return n * 2; }\n"
+            "function f(Fn twice/*param*/): int { return twice/*function*/(1) + twice/*param*/.apply(2); }\n"}}, "twice");
     });
 
     harness.addTest("MYT-756 a script variable is found in the files that import it", []() {

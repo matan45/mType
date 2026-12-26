@@ -106,6 +106,14 @@ void registerProgramTests(LspTestHarness& harness) {
         }, "limit", {"it is not known whether it is meant", "set.mt:1"});
     });
 
+    harness.addTest("MYT-756 a call never means a variable of that name", []() {
+        requireRenamed({{"main.mt", "function size/*function*/(): int { return 4; }\n"
+                                    "function f(): int { int size/*local*/ = size/*function*/(); return size/*local*/ + size/*function*/(); }\n"
+                                    "class Dog {\n    public function size/*method*/(): int { return 1; }\n"
+                                    "    public function f(int size/*param*/): int { return size/*method*/() + size/*param*/; }\n}\n"}},
+                       "size");
+    });
+
     // `missing` has no declaration, so its type is not known.
     // The compiler accepts two interfaces of one name that say the same.
     harness.addTest("MYT-756 a rename is refused for a type that a program declares twice", []() {

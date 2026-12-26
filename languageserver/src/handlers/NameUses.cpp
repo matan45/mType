@@ -134,17 +134,10 @@ private:
 
     // ---- nodes ----
 
-    // `name`, `A::name`, a call of the lambda in `name`.
+    // `name`, `A::name`. Not `name()`: a call never means a variable, also
+    // not one with a lambda, which runs with `name.run()`.
     bool variable(const AstPath& path) {
-        const auto* node = path.back();
-        if (const auto* call = dynamic_cast<const nf::FunctionCallNode*>(node)) {
-            if (call->getFunctionName() == name_ && scopes_.at(path).find(name_)) {
-                const Position at = callNameRange(doc_, *call).start;
-                addPlain(path, analysis::identifierTokenAt(doc_.tokens, at.line, at.character));
-            }
-            return true;
-        }
-        const auto* read = dynamic_cast<const ne::VariableNode*>(node);
+        const auto* read = dynamic_cast<const ne::VariableNode*>(path.back());
         if (!read) return false;
         if (read->getName() == name_) {
             addPlain(path, tokenAt(read->getLocation()));
