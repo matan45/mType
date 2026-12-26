@@ -58,7 +58,7 @@ void requireType(const CompletionScope& scope, const std::string& name, const st
 std::string spelled(const CompletionScope& scope) {
     std::ostringstream text;
     text << scope.enclosingClass << ' ' << scope.enclosingCallable;
-    for (const auto& binding : scope.bindings) {
+    for (const auto& binding : scope.bindings()) {
         text << ' ' << binding.name << '/' << static_cast<int>(binding.kind) << binding.global << binding.nullable
              << binding.declaration << '/' << binding.initializer << '/'
              << (binding.type ? analysis::typeNameOf(binding.type) : "");
@@ -83,7 +83,7 @@ void requireUnbound(const CompletionScope& scope, const std::string& name) {
 }
 
 std::size_t bindingCount(const CompletionScope& scope, const std::string& name) {
-    return static_cast<std::size_t>(std::count_if(scope.bindings.begin(), scope.bindings.end(),
+    return static_cast<std::size_t>(std::count_if(scope.bindings().begin(), scope.bindings().end(),
         [&](const analysis::ScopeBinding& b) { return b.name == name; }));
 }
 
@@ -480,8 +480,8 @@ class Shape {
     }
 }
 string second = "two";
-function pick(int which): int {
-    copy = which;
+function pick(int which, int first): int {
+    copy = which + first;
     switch (copy) {
         case 1: int one = 1; copy = one; break;
         case 2: two = 2; one = 4; copy = two + one; break;
@@ -516,11 +516,21 @@ void registerWalkTests(LspTestHarness& harness) {
         visits.insert(visits.end(), paths.rbegin(), paths.rend());
         for (std::size_t i = 0; i < paths.size(); ++i) visits.push_back(paths[i * 37 % paths.size()]);
         analysis::ScopeResolver walk(doc->environment);
+        std::size_t shadowed = 0;
         for (std::size_t i = 0; i < visits.size(); ++i) {
             const std::string expected = spelled(analysis::resolveScope(visits[i], doc->environment));
             const std::string actual = spelled(walk.at(visits[i]));
             require(actual == expected, "visit " + std::to_string(i) + ": expected " + expected + "\ngot " + actual);
+            // By name the innermost one, as a look at all of them finds it.
+            const auto& all = walk.at(visits[i]).bindings();
+            for (const auto& binding : all) {
+                const auto last = std::find_if(all.rbegin(), all.rend(),
+                                               [&](const analysis::ScopeBinding& b) { return b.name == binding.name; });
+                require(walk.at(visits[i]).find(binding.name) == &*last, "visit " + std::to_string(i) + ": " + binding.name);
+                if (&*last != &binding) ++shadowed;
+            }
         }
+        require(shadowed > 0, "a name should hide another one somewhere");
     });
 }
 

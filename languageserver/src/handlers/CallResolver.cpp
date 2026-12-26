@@ -50,11 +50,12 @@ CallResolver::DeclaredType CallResolver::findType(const std::string& name) const
     return it != types_.end() ? it->second : DeclaredType{};
 }
 
-std::vector<ResolvedTarget> CallResolver::resolve(const Document& doc, const AstPath& path) const {
+std::vector<ResolvedTarget> CallResolver::resolve(const Document& doc, const AstPath& path,
+                                                  analysis::ScopeResolver& scopes) const {
     const auto* call = path.back();
-    if (auto* function = dynamic_cast<const nf::FunctionCallNode*>(call)) return functionCall(doc, path, *function);
+    if (auto* function = dynamic_cast<const nf::FunctionCallNode*>(call)) return functionCall(doc, path, *function, scopes);
     if (auto* inherited = dynamic_cast<const nc::SuperMethodCallNode*>(call)) return superCall(doc, path, *inherited);
-    if (auto* method = dynamic_cast<const nc::MethodCallNode*>(call)) return instanceCall(doc, path, *method);
+    if (auto* method = dynamic_cast<const nc::MethodCallNode*>(call)) return instanceCall(doc, path, *method, scopes);
     const std::string constructed = calledName(path);
     if (constructed.empty()) return {};
     return {{kKindConstructor, constructed, "", false}};
@@ -67,7 +68,8 @@ std::string CallResolver::ownerOf(const Document& doc, const std::string& type, 
 }
 
 std::vector<ResolvedTarget> CallResolver::functionCall(const Document& doc, const AstPath& path,
-                                                       const nf::FunctionCallNode& call) const {
+                                                       const nf::FunctionCallNode& call,
+                                                       analysis::ScopeResolver& scopes) const {
     // `Class::method(...)` without type arguments is a FunctionCallNode too.
     const std::string& name = call.getFunctionName();
     if (const std::size_t scope = name.rfind("::"); scope != std::string::npos) {
@@ -77,8 +79,7 @@ std::vector<ResolvedTarget> CallResolver::functionCall(const Document& doc, cons
     // MYT-718 — a method of the class around the call wins over a function.
     if (const TypeNode cls = enclosingType(path)) {
         if (doc.environment) {
-            const auto scope = analysis::resolveScope(path, doc.environment);
-            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, 0, 0, &scope);
+            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, 0, 0, &scopes.at(path));
             for (const auto& hit : resolver.bareMethodHits(name)) {
                 if (hit.params.size() == call.getArgumentCount()) return {{kKindMethod, hit.owner, name, hit.isStatic}};
             }
@@ -110,7 +111,8 @@ std::vector<ResolvedTarget> CallResolver::superCall(const Document& doc, const A
 }
 
 std::vector<ResolvedTarget> CallResolver::instanceCall(const Document& doc, const AstPath& path,
-                                                       const nc::MethodCallNode& call) const {
+                                                       const nc::MethodCallNode& call,
+                                                       analysis::ScopeResolver& scopes) const {
     const std::string& name = call.getMethodName();
     if (call.getIsStaticCall()) {
         if (auto* cls = dynamic_cast<const ne::VariableNode*>(call.getObject())) {
@@ -118,8 +120,7 @@ std::vector<ResolvedTarget> CallResolver::instanceCall(const Document& doc, cons
         }
     }
     if (doc.environment) {
-        const auto scope = analysis::resolveScope(path, doc.environment);
-        const ReceiverTypeResolver resolver(doc.environment, &doc.ast, 0, 0, &scope);
+        const ReceiverTypeResolver resolver(doc.environment, &doc.ast, 0, 0, &scopes.at(path));
         // Its full spelling: a call on a `Foo[]` is none of a method of Foo.
         const std::string type = resolver.resolveTypeName(call.getObject(), name);
         if (!type.empty()) return {{kKindMethod, ownerOf(doc, type, name), name, false}};

@@ -1,5 +1,7 @@
 #include "DeclarationAtCursor.hpp"
 
+#include "EnclosingTypes.hpp"
+
 #include "../../../mType/token/TokenType.hpp"
 
 namespace mtype::lsp::analysis
@@ -87,32 +89,6 @@ namespace mtype::lsp::analysis
         return kNoToken;
     }
 
-    std::string enclosingTypeName(const std::vector<Token>& tokens, const utils::TokenOffsets& offsets,
-                                  std::size_t index)
-    {
-        std::vector<std::string> bodies;  // one per open `{`: its type's name, or ""
-        std::string pending;               // a type whose body hasn't opened yet
-        bool expectName = false;
-        for (std::size_t i = 0; i < index && i < tokens.size(); ++i) {
-            switch (tokens[i].type) {
-                case TokenType::CLASS:
-                case TokenType::INTERFACE: expectName = true; break;
-                case TokenType::IDENTIFIER:
-                    if (expectName) pending = offsets.text(tokens[i]);
-                    expectName = false;
-                    break;
-                case TokenType::LBRACE: bodies.push_back(pending); pending.clear(); break;
-                case TokenType::RBRACE: if (!bodies.empty()) bodies.pop_back(); break;
-                case TokenType::SEMICOLON: pending.clear(); expectName = false; break;
-                default: break;
-            }
-        }
-        for (auto it = bodies.rbegin(); it != bodies.rend(); ++it) {
-            if (!it->empty()) return *it;
-        }
-        return {};
-    }
-
     std::optional<MethodDeclaration> methodDeclarationAt(const std::vector<Token>& tokens,
                                                          const utils::TokenOffsets& offsets, int line, int character)
     {
@@ -123,7 +99,7 @@ namespace mtype::lsp::analysis
         if (idx + 1 >= tokens.size() || tokens[idx + 1].type != TokenType::LPAREN) return std::nullopt;
 
         MethodDeclaration decl;
-        decl.owner = enclosingTypeName(tokens, offsets, idx);
+        decl.owner = EnclosingTypes(tokens, offsets).at(idx);
         if (decl.owner.empty()) return std::nullopt;  // a top-level function
         decl.name = offsets.text(tokens[idx]);
         decl.arity = parameterCount(tokens, idx + 1);

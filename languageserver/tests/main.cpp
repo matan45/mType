@@ -22,6 +22,7 @@
 #include "DefinitionHandlerTestSuite.hpp"
 #include "DiagnosticsHandlerTestSuite.hpp"
 #include "CodeLensHandlerTestSuite.hpp"
+#include "LongFileTestSuite.hpp"
 #include "ReferencesHandlerTestSuite.hpp"
 #include "RenameHandlerTestSuite.hpp"
 #include "NameUsesTestSuite.hpp"
@@ -120,6 +121,7 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("references", "ReferencesHandler Tests", ReferencesHandlerTestSuite)
     RUN_SUITE("rename", "RenameHandler Tests", RenameHandlerTestSuite)
     RUN_SUITE("nameuses", "NameUses Tests", NameUsesTestSuite)
+    RUN_SUITE("longfile", "Long File Tests", LongFileTestSuite)
     RUN_SUITE("signaturehelp", "SignatureHelpHandler Tests", SignatureHelpHandlerTestSuite)
     RUN_SUITE("callsitescanner", "CallSiteScanner Tests", CallSiteScannerTestSuite)
     RUN_SUITE("semantictokens", "SemanticTokensHandler Tests", SemanticTokensHandlerTestSuite)

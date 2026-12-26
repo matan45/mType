@@ -201,6 +201,26 @@ void registerMyt756ReferencesHandlerTests(LspTestHarness& harness) {
         }
     });
 
+    harness.addTest("MYT-756 a type parameter is that of its own class, interface or function", []() {
+        const Files files = {{"main.mt",
+            "class Box<T/*box*/> {\n"                                                                      // 0
+            "    private T/*box*/ item; // T here is a word\n"                                             // 1
+            "    public constructor(T/*box*/ item) {}\n"                                                   // 2
+            "    public function get(): T/*box*/ { return this.item; }\n"                                  // 3
+            "    public function <T/*own*/> pick(T/*own*/ a, T/*own*/ b): T/*own*/ { return a; }\n"        // 4
+            "    public function same(Box<T/*box*/> o): bool { print(\"T\"); return o == this; }\n"        // 5
+            "}\n"
+            "interface Source<K, T/*source*/> { function next(K key): T/*source*/; }\n"
+            "function <T/*function*/> first(T/*function*/[] all): T/*function*/ { return all[0]; }\n"
+            "print(new Box<Int>(new Int(1)).get());\n"}};
+        requireByMeaning(files, "T", false);
+        NavigationFixture f;
+        f.write("main.mt", files.at("main.mt"));
+        const std::string uri = f.open("main.mt");
+        requireSameSet(referencesTo(f, uri, {1, 12}, false), {"main.mt:1", "main.mt:2", "main.mt:3", "main.mt:5"},
+                       "T without its declaration");
+    });
+
     harness.addTest("MYT-756 references keep to the programs with the declaration", []() {
         requireByMeaning({
             {"a.mt", "class Dog/*a*/ { public function bark(): int { return 1; } }\nprint(new Dog/*a*/().bark());\n"},

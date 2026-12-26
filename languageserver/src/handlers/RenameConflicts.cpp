@@ -2,7 +2,6 @@
 
 #include "NameAtCursor.hpp"
 #include "../DocumentManager.hpp"
-#include "../analysis/DeclarationAtCursor.hpp"
 #include "../analysis/NativeNames.hpp"
 #include "../utils/UriUtils.hpp"
 
@@ -44,13 +43,13 @@ std::string declaredAlready(const std::string& name, const std::string& place) {
     return "'" + name + "' is declared already in " + place;
 }
 
-// Where the local that `meaning` declares is visible.
-TokenRange scopeOf(const Document& doc, const NameMeaning& meaning) {
-    if (meaning.use.isUntyped) return analysis::callableAround(doc.tokens, meaning.token);
-    return analysis::scopeOfVariable(doc.tokens, meaning.token);
-}
-
 } // namespace
+
+RenameConflicts::View::View(const Document& document)
+    : doc(document), file(canonicalPath(document.uri))
+    , types(document.tokens, utils::TokenOffsets(document.content)), scopes(document.tokens)
+{
+}
 
 RenameConflicts::RenameConflicts(ProgramNames& names, const RenameScope& scope, std::string newName,
                                  const CancellationToken& cancellation)
@@ -104,6 +103,7 @@ void RenameConflicts::findFiles() {
         const auto below = types.below(*type);
         below_.insert(below.begin(), below.end());
     }
+    for (const auto* type : below_) belowIn_[type->file].insert(type->name());
     if (target_.kind == Kind::Method) {
         for (const auto* type : below_) files_.insert(type->file);
     } else if (!target_.isOfOneDocument()) {
@@ -127,28 +127,29 @@ std::vector<const Document*> RenameConflicts::documents() const {
 }
 
 RenameConflicts::View RenameConflicts::viewOf(const Document& doc, const std::vector<std::size_t>& edits) const {
-    View view{doc, canonicalPath(doc.uri), {}, regionsOf(doc, edits)};
+    View view(doc);
+    view.regions = regionsOf(view, edits);
     std::copy_if(edits.begin(), edits.end(), std::back_inserter(view.edits),
                  [&doc](std::size_t token) { return !isBehindReceiver(doc, token); });
     return view;
 }
 
-std::vector<TokenRange> RenameConflicts::regionsOf(const Document& doc, const std::vector<std::size_t>& edits) const {
-    const auto& tokens = doc.tokens;
+std::vector<TokenRange> RenameConflicts::regionsOf(const View& view, const std::vector<std::size_t>& edits) const {
+    const auto& scopes = view.scopes;
     if (edits.empty()) return {};
     std::vector<TokenRange> regions;
     if (target_.kind == Kind::TypeParameter) {
-        regions.push_back({target_.scope, analysis::declarationEnd(tokens, target_.scope)});
+        regions.push_back({target_.scope, scopes.declarationEnd(target_.scope)});
     } else if (target_.kind == Kind::Local) {
         // The first place is the declaration.
-        regions.push_back(target_.use.isUntyped ? analysis::callableAround(tokens, edits.front())
-                                                : analysis::scopeOfVariable(tokens, edits.front()));
+        regions.push_back(target_.use.isUntyped ? scopes.callableAround(edits.front())
+                                                : scopes.ofVariable(edits.front()));
         const bool hasAll = std::all_of(edits.begin(), edits.end(),
                                         [&regions](std::size_t token) { return regions.front().holds(token); });
-        if (!hasAll) regions.front() = {0, tokens.size()};
+        if (!hasAll) regions.front() = {0, view.doc.tokens.size()};
     } else if (target_.kind == Kind::Field) {
         for (const std::size_t token : edits) {
-            if (analysis::isConstructorParameter(tokens, token)) regions.push_back(analysis::scopeOfVariable(tokens, token));
+            if (scopes.isConstructorParameter(token)) regions.push_back(scopes.ofVariable(token));
         }
     }
     return regions;
@@ -265,7 +266,7 @@ std::string RenameConflicts::atEdits(const View& view) {
         if (isVariable() && startsType) {
             return "a name with a capital letter reads as that of a type in " + placeOf(view.doc, token);
         }
-        const std::string type = analysis::enclosingTypeName(view.doc.tokens, *view.doc.tokenOffsets, token);
+        const std::string& type = view.types.at(token);
         if (type.empty() || !seen.insert(type).second) continue;
         if (std::string reason = ofMembersAround(view, type); !reason.empty()) return reason;
     }
@@ -356,7 +357,7 @@ bool RenameConflicts::isInTheWayOfField(const View& view, const NameMeaning& mea
     if (!isInFamily(view, meaning.token)) return false;
     // A parameter of the constructor fills the field of its name.
     if (meaning.kind == NameMeaning::Kind::Local) {
-        return meaning.use.isUntyped || analysis::isConstructorParameter(view.doc.tokens, meaning.token);
+        return meaning.use.isUntyped || view.scopes.isConstructorParameter(meaning.token);
     }
     return meaning.kind != NameMeaning::Kind::Field && meaning.kind != NameMeaning::Kind::Annotation;
 }
@@ -383,10 +384,8 @@ bool RenameConflicts::isCallable(const Document& doc, const NameMeaning& meaning
 
 // Whether the class around a place has the renamed member.
 bool RenameConflicts::isInFamily(const View& view, std::size_t token) const {
-    const std::string type = analysis::enclosingTypeName(view.doc.tokens, *view.doc.tokenOffsets, token);
-    return std::any_of(below_.begin(), below_.end(), [&](const ProgramType* member) {
-        return member->name() == type && member->file == view.file;
-    });
+    const auto types = belowIn_.find(view.file);
+    return types != belowIn_.end() && types->second.count(view.types.at(token)) > 0;
 }
 
 // Whether a place declares the new name for a part of the text where the
@@ -394,13 +393,14 @@ bool RenameConflicts::isInFamily(const View& view, std::size_t token) const {
 bool RenameConflicts::hidesAnEdit(const View& view, const NameMeaning& meaning) const {
     TokenRange scope;
     if (meaning.kind == NameMeaning::Kind::Local && meaning.use.isDeclaration) {
-        scope = scopeOf(view.doc, meaning);
+        scope = meaning.use.isUntyped ? view.scopes.callableAround(meaning.token) : view.scopes.ofVariable(meaning.token);
     } else if (meaning.kind == NameMeaning::Kind::TypeParameter && meaning.token == meaning.scope) {
-        scope = {meaning.token, analysis::declarationEnd(view.doc.tokens, meaning.token)};
+        scope = {meaning.token, view.scopes.declarationEnd(meaning.token)};
     } else {
         return false;
     }
-    return std::any_of(view.edits.begin(), view.edits.end(), [&scope](std::size_t token) { return scope.holds(token); });
+    const auto edit = std::lower_bound(view.edits.begin(), view.edits.end(), scope.first);
+    return edit != view.edits.end() && scope.holds(*edit);
 }
 
 } // namespace mtype::lsp
