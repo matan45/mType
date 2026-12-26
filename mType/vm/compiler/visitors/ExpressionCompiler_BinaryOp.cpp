@@ -210,7 +210,7 @@ namespace vm::compiler::visitors
             emitBoxLiteral(plan->boxClass, right);
         }
 
-        size_t methodNameIndex = ctx.program.getConstantPool().addString(plan->methodName);
+        size_t methodNameIndex = ctx.program.getConstantPool().addString(plan->callName());
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
                                      static_cast<uint64_t>(methodNameIndex),
                                      1u,

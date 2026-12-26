@@ -22,6 +22,6 @@ namespace vm::jit
                                     const std::string& callName, size_t argCount, JitContext* ctx, size_t ip);
 
         // The static method "Class::name/int$static"; other names pass.
-        static void requireStatic(const std::string& qualifiedName, size_t argCount, JitContext* ctx, size_t ip);
+        static void requireStatic(const std::string& qualifiedName, JitContext* ctx, size_t ip);
     };
 }

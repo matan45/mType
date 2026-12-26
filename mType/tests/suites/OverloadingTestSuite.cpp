@@ -313,7 +313,7 @@ namespace tests::testSuite
                                           "boxArgumentPrefersTypeParameter", "isClassOfArgument",
                                           "boundedArgumentFitsOverload", "ownEqualsBesideParents",
                                           "typeParameterOfCaller", "accessibleOverloads",
-                                          "equalsObjectBesideOwnType",
+                                          "equalsObjectBesideOwnType", "staticOverloadOfTheCall",
                                           "privateOverloadOfGenericParent", "classNamedLikeTypeParameter"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
@@ -339,7 +339,8 @@ namespace tests::testSuite
                  {"privateConstructorOverloadOnly", "Cannot access private constructor"},
                  {"ambiguousWithNarrowerThird", "2. put(Object,Apple,Apple)"},
                  {"ambiguousWithNarrowerFirst", "2. Bag::put(Apple,Object,Object)"},
-                 {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"}})
+                 {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"},
+                 {"unqualifiedStaticWrongCount", "Method 'Counter::next' expects 1 parameter(s) but got 0"}})
         {
             addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }

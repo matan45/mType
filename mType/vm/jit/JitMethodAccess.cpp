@@ -66,21 +66,18 @@ namespace vm::jit
                 found.definingClassName, ctx, ip);
     }
 
-    void JitMethodAccess::requireStatic(const std::string& qualifiedName, size_t argCount, JitContext* ctx,
-                                        size_t ip)
+    void JitMethodAccess::requireStatic(const std::string& qualifiedName, JitContext* ctx, size_t ip)
     {
         const std::string owner = JitCallerClass::ofFunction(qualifiedName);
         if (owner.empty() || !ctx->environment)
         {
             return;
         }
-        const std::string name = qualifiedName.substr(owner.size() + 2);
-        const std::string simpleName = name.substr(0, name.find_first_of("/$"));
         auto classDef = ctx->environment->getClassRegistry()->findClass(owner);
-        auto method = classDef ? classDef->findStaticMethod(simpleName, argCount) : nullptr;
+        auto method = classDef ? classDef->findStaticMethodForCallName(qualifiedName) : nullptr;
         if (method && method->getAccessModifier() != AccessModifier::PUBLIC)
         {
-            require(simpleName, method->getAccessModifier(), owner, ctx, ip);
+            require(method->getName(), method->getAccessModifier(), owner, ctx, ip);
         }
     }
 }

@@ -114,7 +114,6 @@ namespace vm::compiler::visitors
         CompoundRead* compoundRead = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
-        bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer
 
         // Generic type binding stack for functions and methods
         std::vector<std::unordered_map<std::string, std::string>> genericTypeBindingStack;

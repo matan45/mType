@@ -148,8 +148,8 @@ namespace vm::compiler::visitors
                                          size_t argCount,
                                          const ast::SourceLocation& location);
         // A call on a primitive runs the method of its box class: checked
-        // against that class when the program has it.
-        void validatePrimitiveReceiverMethod(ast::MethodCallNode* node);
+        // against that class when the program has it, and named by it.
+        std::string primitiveCallName(ast::MethodCallNode* node);
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);

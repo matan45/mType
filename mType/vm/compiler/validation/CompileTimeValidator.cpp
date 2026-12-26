@@ -23,8 +23,7 @@ namespace vm::compiler::validation
     }
 
     void CompileTimeValidator::validateFunctionExists(const std::string& functionName,
-                                                     const ast::SourceLocation& location,
-                                                     const std::string& currentClassName)
+                                                     const ast::SourceLocation& location)
     {
         // For overload-aware validation, check if ANY function with this name exists
         // The exact overload will be resolved during compilation
@@ -51,22 +50,6 @@ namespace vm::compiler::validation
         if (nativeRegistry && nativeRegistry->hasNativeFunction(functionName))
         {
             return; // Found as native function
-        }
-
-        // If we're in a class context, check if it's a static method of the current class
-        if (!currentClassName.empty())
-        {
-            auto classRegistry = environment->getClassRegistry();
-            auto classDef = classRegistry->findClass(currentClassName);
-            if (classDef)
-            {
-                // Check if ANY static method with this name exists (overload-aware)
-                const auto& staticMethods = classDef->getStaticMethods();
-                if (staticMethods.find(functionName) != staticMethods.end())
-                {
-                    return; // Found as static method of current class
-                }
-            }
         }
 
         // MYT-289 follow-up: explicit opt-out for runtime-resolved natives.

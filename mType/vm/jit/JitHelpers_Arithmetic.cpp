@@ -295,7 +295,7 @@ namespace vm::jit
                 owner = ownerOf(ctx, funcName);
             }
             const auto* funcMeta = owner.metadata;
-            JitMethodAccess::requireStatic(funcName, argCount, ctx, bytecodeOffset);
+            JitMethodAccess::requireStatic(funcName, ctx, bytecodeOffset);
 
             // MYT-322: probe JitCodeCache exactly once per IP. Native delegates
             // are never JIT-dispatched; skip the lookup when nativeFn is set.
