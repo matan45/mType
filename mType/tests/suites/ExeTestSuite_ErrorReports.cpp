@@ -75,11 +75,23 @@ namespace tests::testSuite
             requireReport(project.runBuilt("build/app"), "Shares.mt:3:",
                           {"at Shares::each/int,int$static (", "Main.mt:6:"});
         }
+
+        void checkMainBesideAnotherMain()
+        {
+            const CommandLineProject project("exe_two_mains", {
+                {"app.mtproj", projectText("app")},
+                {"src/Main.mt", "@EntryPoint\nclass Main {\n"
+                                "    public static function main(int n): void { print(\"number\"); }\n"
+                                "    public static function main(string[] args): void { print(\"arguments\"); }\n}\n"}});
+            requireText(project.mType("--build --exe", "app.mtproj"), "Build succeeded", "mType --build --exe");
+            requireText(project.runBuilt("build/app"), "arguments", "the program");
+        }
     }
 
     void ExeTestSuite::addErrorReportTests()
     {
         addCallbackTest("Exe - Uncaught Error Names The Source File (MYT-743)", "", [](auto&) { checkErrorOfOneProgram(); });
         addCallbackTest("Exe - Uncaught Error In A Library (MYT-743)", "", [](auto&) { checkErrorInALibrary(); });
+        addCallbackTest("Exe - main Beside Another main (MYT-750)", "", [](auto&) { checkMainBesideAnotherMain(); });
     }
 }

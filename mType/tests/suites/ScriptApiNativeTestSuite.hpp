@@ -30,5 +30,7 @@ namespace tests::testSuite
         void setupAsyncLambdaTests();
         // ScriptApiNativeTestSuite_Rebuild.cpp
         void setupRebuildTests();
+        // MYT-750 (ScriptApiNativeTestSuite_CallNames.cpp).
+        void setupCallNameTests();
     };
 }

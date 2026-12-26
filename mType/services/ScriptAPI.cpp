@@ -111,7 +111,8 @@ namespace services
         {
             // Check if method is async — if so, schedule via EventLoop
             auto classDef = instance->getClassDefinition();
-            auto method = classDef->findInstanceMethodInHierarchy(methodName, args.size());
+            const auto method =
+                classDef->findInstanceMethodForCallNameCached(methodName, args.size(), *environment).method;
             if (method && method->getIsAsync())
             {
                 auto* eventLoop = vm->ensureEventLoop();
@@ -151,7 +152,7 @@ namespace services
         if (vm)
         {
             // Check if method is async — if so, schedule via EventLoop
-            auto method = classDef->findStaticMethod(methodName, args.size());
+            const auto method = classDef->findStaticMethodNamed(methodName, args.size());
             if (method && method->getIsAsync())
             {
                 auto* eventLoop = vm->ensureEventLoop();
