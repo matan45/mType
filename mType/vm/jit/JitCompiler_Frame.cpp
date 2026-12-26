@@ -363,19 +363,15 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             emitCleanup(s);
 
-            // MYT-268: bind the per-function exception-exit label after the
-            // normal epilogue. A pending-exception check jumps to it; we want
-            // it reached only via that jump. Emit an explicit cc.ret() so the post-loop
-            // fall-through cleanup above can't fall into the deopt-exit
-            // cleanup (which would double-destroy boxed locals via
-            // emitCleanup's jit_value_destroy invokes). The hasAwaitDeoptExit
-            // guard avoids binding an unreferenced label in functions with
-            // no AWAIT.
+            // MYT-268: the exception exit comes after the normal epilogue and is
+            // reached only by a jump: without the cc.ret() in front of it the
+            // cleanup above would run into this one and destroy the boxed
+            // locals twice. A function in which nothing raises has none.
             const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
-            if (s.hasAwaitDeoptExit)
+            if (s.hasExceptionExit)
             {
                 cc.ret();
-                cc.bind(s.functionDeoptExitLabel);
+                cc.bind(s.exceptionExitLabel);
                 cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
                 emitCleanup(s);
                 cc.ret();

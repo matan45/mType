@@ -324,10 +324,10 @@ namespace vm::jit
         // rethrowing, so a catch in this function sees the loop's state
         // (it used to see the locals from OSR entry).
         const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
-        if (s.hasAwaitDeoptExit)
+        if (s.hasExceptionExit)
         {
             cc.ret();
-            cc.bind(s.functionDeoptExitLabel);
+            cc.bind(s.exceptionExitLabel);
             invalidateAllHints(s);
             emitLocalsWriteBack(s);
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, osrFaultExit)), 1);

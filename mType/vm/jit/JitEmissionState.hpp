@@ -200,18 +200,13 @@ namespace vm::jit
         asmjit::x86::Gp tailCallCounter;  // MYT-226: per-frame depth counter
         bool selfTailCallEnabled = true;
 
-        // MYT-601: also the pending-exception exit for failed calls and
-        // type-parameter helpers (emitPendingExceptionExit), in function and
-        // OSR loop compiles; emitOSRBody binds it too.
-        // MYT-268: AWAIT leaves through it when jit_await stashed the
-        // promise's rejection. Allocated lazily by the first check that needs
-        // it; emitFunctionBody binds it after emitCodegenLoop and emits
-        // emitCleanup + cc.ret. Only one cleanup epilogue per function,
-        // mirroring the OSR path's single osrExit lambda. hasAwaitDeoptExit is true once
-        // the label has been created (not yet bound — cc.bind happens
-        // later in emitFunctionBody).
-        asmjit::Label functionDeoptExitLabel;
-        bool hasAwaitDeoptExit = false;
+        // Where compiled code stops for an exception that no handler in it
+        // takes, whatever instruction raised it (MYT-268, MYT-601): the cleanup
+        // and the return, once per function or OSR loop. exceptionLeaveLabel
+        // makes the label for the first instruction that needs it;
+        // emitFunctionBody and emitOSRBody bind it behind the body.
+        asmjit::Label exceptionExitLabel;
+        bool hasExceptionExit = false;
 
         // MYT-207: self-recursive direct-call optimization for NON-tail sites.
         // selfFuncCallLabel == FuncNode->label() of the currently compiling

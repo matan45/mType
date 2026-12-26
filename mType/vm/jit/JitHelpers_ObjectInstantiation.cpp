@@ -149,7 +149,7 @@ namespace vm::jit
                 parseGenericTypeName(className, ctx->environment, genericTypeBindings);
 
             // MYT-570: a HashMap / HashSet must be created through
-            // VirtualMachine::createObject, which attaches the native store.
+            // VirtualMachine::createObjectFromJit, which attaches the native store.
             // Their constructors are not trivial today; this keeps a future
             // trivial one from silently skipping the store.
             if (baseClassName == ::constants::stdlib::hashMap::NAME ||
@@ -174,7 +174,7 @@ namespace vm::jit
 
             // Constructor overload selection depends on runtime argument
             // types. Only cache the direct path when this arity is
-            // unambiguous; otherwise the existing createObject path keeps
+            // unambiguous; otherwise the existing createObjectFromJit path keeps
             // overload behavior exact.
             if (countConstructorsWithArity(classDef, argCount) != 1)
                 return;

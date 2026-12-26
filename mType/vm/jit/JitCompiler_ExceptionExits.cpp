@@ -22,12 +22,12 @@ namespace vm::jit
     // the pending exception on return.
     asmjit::Label exceptionLeaveLabel(JitEmissionState& s)
     {
-        if (!s.hasAwaitDeoptExit)
+        if (!s.hasExceptionExit)
         {
-            s.functionDeoptExitLabel = s.cc.new_label();
-            s.hasAwaitDeoptExit = true;
+            s.exceptionExitLabel = s.cc.new_label();
+            s.hasExceptionExit = true;
         }
-        return s.functionDeoptExitLabel;
+        return s.exceptionExitLabel;
     }
 
     asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)

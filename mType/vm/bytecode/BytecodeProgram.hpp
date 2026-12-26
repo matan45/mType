@@ -609,7 +609,7 @@ namespace vm::bytecode
         //
         // `tag == PrimitiveTypeTag::NONE` after resolution means the class
         // is NOT a primitive wrapper (Int/Float/Bool/String with
-        // "value" at field 0); the helper falls through to createObject.
+        // "value" at field 0); the helper falls through to createObjectFromJit.
         struct PrimitiveWrapperResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -631,7 +631,7 @@ namespace vm::bytecode
         // choice is unambiguous for the arity.
         //
         // `resolved` without a `classDef` means "known unsafe for the direct
-        // path"; callers must fall back to VirtualMachine::createObject to
+        // path"; callers must fall back to VirtualMachine::createObjectFromJit to
         // preserve overload/access/error behavior.
         struct ObjectConstructionResolution
         {
