@@ -192,6 +192,12 @@ namespace packagemanager
 
     InstallResult PackageInstaller::install(const std::vector<PackageDependency>& dependencies)
     {
+        return installFrom(usableLockfile(dependencies), dependencies);
+    }
+
+    InstallResult PackageInstaller::installFrom(const std::optional<Lockfile>& lockfile,
+                                                const std::vector<PackageDependency>& dependencies)
+    {
         InstallResult result;
 
         // Without a lock file mtpm has installed nothing here: a package that
@@ -213,7 +219,6 @@ namespace packagemanager
                 }
             }
 
-            const auto lockfile = usableLockfile(dependencies);
             const ResolvedPackages resolved = lockfile ? resolveFrom(*lockfile) : resolveAnew(dependencies);
 
             fs::create_directories(fs::path(projectRoot) / "mt_modules");
@@ -235,22 +240,22 @@ namespace packagemanager
         return result;
     }
 
-    InstallResult PackageInstaller::addPackage(const std::string& name,
-                                                const std::string& versionRange,
+    InstallResult PackageInstaller::addPackage(const PackageDependency& package,
                                                 std::vector<PackageDependency>& dependencies)
     {
-        // Check if already in dependencies
-        for (auto& dep : dependencies)
+        const auto isPackage = [&package](const PackageDependency& dep) { return dep.name == package.name; };
+        const auto listed = std::find_if(dependencies.begin(), dependencies.end(), isPackage);
+        if (listed == dependencies.end())
         {
-            if (dep.name == name)
-            {
-                dep.versionRange = versionRange;
-                return install(dependencies);
-            }
+            dependencies.push_back(package);
         }
-
-        dependencies.push_back({name, versionRange});
-        return install(dependencies);
+        else
+        {
+            listed->versionRange = package.versionRange;
+            if (!package.source.empty()) listed->source = package.source;
+            dependencies.erase(std::remove_if(listed + 1, dependencies.end(), isPackage), dependencies.end());
+        }
+        return installFrom(std::nullopt, dependencies);
     }
 
     InstallResult PackageInstaller::removePackage(const std::string& name,

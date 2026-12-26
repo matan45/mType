@@ -25,7 +25,9 @@ mtpm --version
 mtpm add Logger@^1.0.0 --source github:owner/Logger
 ```
 
-This appends a `<dependency>` entry to your `.mtproj` and clones the source into `mt_modules/`.
+This clones the source into `mt_modules/` and writes a `<Package>` entry into your `.mtproj`. When the project lists the package already, its entry gets the new version, and the new source if you name one. The versions of the other packages are looked up again as well. When the package cannot be installed, the `.mtproj` stays as it is.
+
+The version may be a range: see [the forms](projects.md#versions). Quote it when the shell has a meaning for its characters: `mtpm add "Logger@>=1.0.0 <2.0.0"`.
 
 ## Installing
 

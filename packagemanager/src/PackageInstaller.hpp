@@ -41,9 +41,11 @@ namespace packagemanager
         // what is installed but not needed by any of them
         InstallResult install(const std::vector<PackageDependency>& dependencies);
 
-        // Add a package: resolve, install, return updated dependency list
-        InstallResult addPackage(const std::string& name,
-                                 const std::string& versionRange,
+        // Add a package, or change the one of its name: resolve, install,
+        // return updated dependency list. Without a source it keeps its own.
+        // Resolves every package again: the lock file would answer with the
+        // version that is there
+        InstallResult addPackage(const PackageDependency& package,
                                  std::vector<PackageDependency>& dependencies);
 
         // Remove a package and return updated dependency list. Its files stay
@@ -62,6 +64,8 @@ namespace packagemanager
 
         // The steps of install().
         std::optional<Lockfile> usableLockfile(const std::vector<PackageDependency>& dependencies);
+        InstallResult installFrom(const std::optional<Lockfile>& lockfile,
+                                  const std::vector<PackageDependency>& dependencies);
         ResolvedPackages resolveFrom(const Lockfile& lockfile);
         ResolvedPackages resolveAnew(const std::vector<PackageDependency>& dependencies);
         void installPackages(const ResolvedPackages& resolved, InstallResult& result);

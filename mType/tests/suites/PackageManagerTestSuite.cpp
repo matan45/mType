@@ -1,6 +1,6 @@
 #include "PackageManagerTestSuite.hpp"
 #include "../testFramework/TestTempDir.hpp"
-#include "SemVer.hpp"
+#include "SemVerRange.hpp"
 #include "PackageManifest.hpp"
 #include "Lockfile.hpp"
 #include "PackageRegistry.hpp"
@@ -52,6 +52,7 @@ namespace tests::testSuite
             }
 
             void remove(const std::string& name) { requireSuccess(installer.removePackage(name, declared)); }
+            void add(const packagemanager::PackageDependency& package) { requireSuccess(installer.addPackage(package, declared)); }
 
             // In mt_modules, and in the lock file: "name@version ", sorted.
             void requirePackages(const std::string& expected) const
@@ -1137,6 +1138,20 @@ namespace tests::testSuite
             project.install({{"utils", "2.1.0"}});
             project.requirePackages("utils@2.1.0 ");
         });
+
+        addCallbackTest("Add: a listed package gets the version asked for", "", [](services::ScriptAPI&) {
+            InstallProject project("add_twice");
+            project.install({{"utils", "2.0.0"}, {"mathlib", "^1"}, {"utils", "~2.0"}});
+            project.requirePackages("mathlib@1.2.0 utils@2.0.0 ");
+            project.add({"utils", "latest"});
+            project.requirePackages("mathlib@1.2.0 utils@2.1.0 ");
+            project.add({"mathlib", "1.0"});
+            project.requirePackages("mathlib@1.0.0 utils@2.1.0 ");
+            project.remove("mathlib");
+            project.requirePackages("utils@2.1.0 ");
+        });
+
+        setupProjectFileTests();
 
         // =============================================
         // Malformed Manifest / Registry Robustness

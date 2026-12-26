@@ -11,5 +11,8 @@ namespace tests::testSuite
     public:
         explicit PackageManagerTestSuite() : TestSuite("Package Manager Test Suite") {}
         void setupTests() override;
+
+    private:
+        void setupProjectFileTests();  // MYT-757 (PackageManagerTestSuite_ProjectFile.cpp)
     };
 }
