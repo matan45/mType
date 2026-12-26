@@ -335,6 +335,10 @@ namespace vm::runtime
         // Runs the body's frames, those above `targetDepth`, until they
         // return, an await suspends them or an exception leaves them.
         void runAsyncBody(size_t targetDepth);
+        // The promise the body awaited was rejected: raised at the AWAIT, so
+        // that a `catch` around it finds it. The AWAIT already advanced the
+        // instruction pointer.
+        [[noreturn]] void raisePendingRejection();
         // Takes the body's frames and operands off the stacks.
         std::shared_ptr<SuspendedBody> putBodyAside(const NestedEntry& entry);
         void resumeWhenSettled(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
@@ -554,6 +558,8 @@ namespace vm::runtime
         // handler in scope. False when an exception escaped: `escaped`
         // holds it.
         bool runMiniInterpretLoop(size_t savedCallStackDepth, std::optional<std::exception_ptr>& escaped);
+        // runNestedLoop for a caller that lets no exception through.
+        bool runNestedLoopNoThrow(size_t targetDepth, std::optional<std::exception_ptr>& escaped);
 
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }

@@ -212,10 +212,7 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
-                if (debugActive)
-                {
-                    debugStopAtException(e);
-                }
+                debugStopAtException(e);
                 // Delegate exception handling to ExceptionHandler.
                 auto result = exceptionHandler->handleUserException(e, instructionPointer);
 

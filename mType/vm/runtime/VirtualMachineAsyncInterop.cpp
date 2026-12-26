@@ -135,6 +135,14 @@ namespace vm::runtime
         }
     }
 
+    void VirtualMachine::raisePendingRejection()
+    {
+        const auto rejection = std::move(interopPendingRejection.value());
+        interopPendingRejection.reset();
+        --instructionPointer;
+        throwAwaitRejection(rejection, executionCtx->program, instructionPointer);
+    }
+
     void VirtualMachine::runAsyncBody(size_t targetDepth)
     {
         auto& currentProgram = executionCtx->program;
@@ -143,16 +151,7 @@ namespace vm::runtime
         {
             try
             {
-                // The promise the body awaited was rejected: raised at the
-                // AWAIT, so that a `catch` around it finds it. The AWAIT
-                // already advanced the instruction pointer.
-                if (interopPendingRejection.has_value())
-                {
-                    const auto rejection = std::move(interopPendingRejection.value());
-                    interopPendingRejection.reset();
-                    --instructionPointer;
-                    throwAwaitRejection(rejection, currentProgram, instructionPointer);
-                }
+                if (interopPendingRejection.has_value()) raisePendingRejection();
                 if (debugActive)
                 {
                     debugPauseIfNeeded();
@@ -162,10 +161,7 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
-                if (debugActive)
-                {
-                    debugStopAtException(e);
-                }
+                debugStopAtException(e);
                 // The search stops at the body's own frames, as every interop
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(

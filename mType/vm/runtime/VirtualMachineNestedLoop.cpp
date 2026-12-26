@@ -35,12 +35,8 @@ namespace vm::runtime
         AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& currentProgram = executionCtx->program;
         const bool debugActive = isDebugActive();
-        while (callStack.size() > targetDepth)
+        while (callStack.size() > targetDepth && instructionPointer < currentProgram->getInstructionCount())
         {
-            if (instructionPointer >= currentProgram->getInstructionCount())
-            {
-                break;
-            }
             const auto& instr = currentProgram->getInstruction(instructionPointer);
             if (debugActive)
             {
@@ -53,10 +49,7 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 utils::FrameTrace(*this).describe(e);
-                if (debugActive)
-                {
-                    debugStopAtException(e);
-                }
+                debugStopAtException(e);
                 auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, targetDepth);
                 if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
@@ -118,24 +111,26 @@ namespace vm::runtime
         }
     }
 
+    bool VirtualMachine::runNestedLoopNoThrow(size_t targetDepth, std::optional<std::exception_ptr>& escaped)
+    {
+        try
+        {
+            return runNestedLoop(targetDepth, /*countInstructions=*/false, escaped);
+        }
+        catch (...)
+        {
+            escaped.emplace(std::current_exception());
+            return false;
+        }
+    }
+
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,
                                               std::optional<std::exception_ptr>& escaped)
     {
         // The debugger runs without compiled code: this call is one the
         // interpreter makes itself (the toString() of a concatenation). It
         // stops there like in any other; this loop has no hook, for its speed.
-        if (debuggingEnabled && isDebugActive())
-        {
-            try
-            {
-                return runNestedLoop(savedCallStackDepth, /*countInstructions=*/false, escaped);
-            }
-            catch (...)
-            {
-                escaped.emplace(std::current_exception());
-                return false;
-            }
-        }
+        if (isDebugActive()) return runNestedLoopNoThrow(savedCallStackDepth, escaped);
 
         // executionCtx->program, re-read on every instruction via the
         // reference, so an executor that switches program (a cross-library

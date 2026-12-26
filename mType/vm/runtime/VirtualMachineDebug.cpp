@@ -55,7 +55,7 @@ namespace vm::runtime
 
     void VirtualMachine::debugStopAtException(const errors::UserException& thrown)
     {
-        if (!isNewException(thrown)) return;
+        if (!isDebugActive() || !isNewException(thrown)) return;
 
         // A rejection is thrown where it is awaited, and the instruction
         // pointer is behind the AWAIT by now.
