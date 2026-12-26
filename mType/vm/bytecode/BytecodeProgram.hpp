@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <list>
+#include <map>
 #include <memory>
 #include <vector>
 #include <optional>
@@ -17,6 +18,7 @@
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
 #include "LambdaInterfaceTable.hpp"
+#include "LambdaSites.hpp"
 #include "LibraryReference.hpp"
 #include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
@@ -822,6 +824,15 @@ namespace vm::bytecode
         // starts, in case function metadata was changed from outside this
         // class's own edit operations.
         void invalidateFunctionRanges() const;
+        // The innermost function whose code holds `offset`; null for the script's.
+        const FunctionMetadata* functionAround(size_t offset) const;
+        // The code, start and end, of the functions in [start, end) other than
+        // one that is all of it, by their start.
+        std::vector<std::pair<size_t, size_t>> functionsWithin(size_t start, size_t end) const;
+        // MYT-754: the lambdas that a function, or the script, with the code
+        // [start, end) creates. Found once: the JIT asks at every compile, and
+        // for every loop.
+        const CodeLambdas& lambdasOf(size_t start, size_t end) const;
         const FunctionMetadata* getFunction(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
         // MYT-650: an entry of getFunctions().
@@ -952,7 +963,10 @@ namespace vm::bytecode
         mutable std::vector<size_t> functionRangeReach;
         mutable const BytecodeProgram* functionRangeOwner = nullptr;
         mutable bool functionRangesStale = true;
+        // lambdasOf(), by the code; forgotten with the ranges.
+        mutable std::map<std::pair<size_t, size_t>, CodeLambdas> lambdasByCode;
         void refreshFunctionRanges() const;
+        void requireFunctionRanges() const;
         long long containingFunctionRange(size_t offset) const;
 
         // MYT-650: see BytecodeProgram_MethodKeyIndex.cpp.
