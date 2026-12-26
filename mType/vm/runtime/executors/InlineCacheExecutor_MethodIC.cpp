@@ -308,11 +308,7 @@ namespace vm::runtime
         // MYT-182: resolve across main + loaded library programs so the IC entry
         // carries the owning program identity. Library callees would otherwise
         // dispatch against context.program and jump into unrelated bytecode.
-        auto resolution = utils::MethodResolver::resolve(
-            lookupResult.qualifiedName,
-            lookupResult.definingClassName,
-            simpleMethodName,
-            context, *vm);
+        auto resolution = utils::MethodResolver::resolve(lookupResult.qualifiedName, context, *vm);
         if (!resolution.funcMetadata) return;
 
         MethodICEntry entry;

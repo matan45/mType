@@ -32,7 +32,6 @@ namespace vm::bytecode
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
         invalidateFunctionRanges();
-        methodKeyIndexOwner = nullptr;  // MYT-650: an insertion can reorder `functions`
 
         // allPrimitiveParams is computed once at registration: the listed types
         // never need convertLambdaArgumentsToInterfaces or auto-boxing at call sites.
@@ -64,6 +63,27 @@ namespace vm::bytecode
         // for the program's lifetime.
         FunctionNameHandle handle = internFrameName(name);
         frameNameToMeta[handle.id] = &functions[name];
+    }
+
+    std::vector<const BytecodeProgram::FunctionMetadata*> BytecodeProgram::findFunctionsCalled(
+        const std::string& callName) const
+    {
+        std::vector<const FunctionMetadata*> called;
+        const auto candidates = functionIndicesByCallName.find(callName.substr(0, callName.find('/')));
+        if (candidates == functionIndicesByCallName.end())
+        {
+            return called;
+        }
+        const std::string prefix = callName + "/";
+        for (const size_t index : candidates->second)
+        {
+            const std::string& name = functionIndexToName[index];
+            if (name == callName || name.starts_with(prefix))
+            {
+                called.push_back(&functions.at(name));
+            }
+        }
+        return called;
     }
 
     void BytecodeProgram::rebuildFrameTables() const {

@@ -95,8 +95,7 @@ namespace vm::runtime
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
             utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
             runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
-            resolution = utils::MethodResolver::resolve(
-                lookupResult.qualifiedName, lookupResult.definingClassName, simpleMethodName, context, *vm);
+            resolution = utils::MethodResolver::resolve(lookupResult.qualifiedName, context, *vm);
         } else if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
             utils::ErrorLocationHelper::throwRuntimeError(context,
                 "Instance method not found: " + simpleMethodName +
