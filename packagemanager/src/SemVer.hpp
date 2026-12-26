@@ -1,6 +1,5 @@
 #pragma once
 #include <string>
-#include <vector>
 #include <stdexcept>
 
 namespace packagemanager
@@ -25,19 +24,4 @@ namespace packagemanager
         bool operator>(const SemVer& other) const;
         bool operator>=(const SemVer& other) const;
     };
-
-    struct SemVerRange
-    {
-        SemVer minVersion;
-        SemVer maxVersion;
-        bool minInclusive = true;
-        bool maxInclusive = false;
-
-        static SemVerRange parse(const std::string& rangeStr);
-
-        bool satisfiedBy(const SemVer& version) const;
-    };
-
-    // Find the highest version in a list that satisfies the range
-    SemVer findBestMatch(const std::vector<SemVer>& versions, const SemVerRange& range);
 }

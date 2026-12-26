@@ -103,7 +103,25 @@ A `<Package>` of a project is there as source or as a compiled library.
 4. the folders in the environment variable `MTCPATH` (separated by `;` on Windows, by `:` elsewhere)
 5. the project's `<SearchPath>`s
 
-In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the range in the project file. A library found must have a version the project asks for; the error names the file and both versions.
+The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions.
+
+### Versions
+
+The `Version` of a `<Package>` has one of these forms, for `mType` and for `mtpm`:
+
+| Form | Versions |
+|---|---|
+| `1.2.3`, `=1.2.3` | this one |
+| `1.2`, `1.2.x` | every `1.2` |
+| `1`, `1.x` | every `1` |
+| `^1.2.3` | `1.2.3` and later, below `2.0.0` |
+| `~1.2.3` | `1.2.3` and later, below `1.3.0` |
+| `>=1.2.3`, `>1.2.3`, `<=1.2.3`, `<1.2.3` | as compared |
+| `>=1.2.3 <2.0.0` | both; a comma may stand between them |
+| `^1.2.3 \|\| ^2.0.0` | either |
+| `*`, `latest` | any |
+
+The numbers after `^`, `~` and a comparison may be short too: `^1` is `^1.0.0`. Write `<` as `&lt;` in the project file. A compiled library may have a version of another form, such as `1.0.0-beta`; only the same text asks for it. A text with one of the signs `^ ~ < > = * |` that has none of the forms is an error at its place in the project file.
 
 ### Running with packages
 

@@ -190,6 +190,7 @@ namespace tests::testSuite
         setupLargeDeclarationTests();
         setupBuildParsingTests();
         setupPackageTests();
+        setupPackageVersionTests();
         setupProjectRunTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
