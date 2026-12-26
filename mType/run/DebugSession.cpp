@@ -178,6 +178,39 @@ int runInDebugMode(const std::string& filename,
     // StdoutGuard restores std::cout and clears protocol stream on all exit paths
 }
 
+namespace
+{
+    // Listens for a single attaching debug client, and blocks until it connects
+    // (the engine/host equivalent of stdin).
+    std::shared_ptr<net::ISocket> waitForClient(DebugSocketServer& server, int port)
+    {
+        // Shared with the accept thread, which outlives this function.
+        const auto client = std::make_shared<std::promise<uintptr_t>>();
+        const auto accepted = std::make_shared<std::atomic<bool>>(false);
+
+        server.start(port, /*host: every interface*/ "",
+            [client, accepted](uintptr_t fd)
+            {
+                // Additional connections are ignored: one debug client at a time.
+                if (!accepted->exchange(true)) { client->set_value(fd); }
+            },
+            [](const std::string& err)
+            {
+                std::cerr << "Debug socket error: " << err << std::endl;
+            });
+
+        std::cerr << "mType debug server listening on port " << port
+                  << " - waiting for a debugger to attach..." << std::endl;
+
+        const uintptr_t clientFd = client->get_future().get();
+#ifdef _WIN32
+        return std::make_shared<DebugSocket>(clientFd);
+#else
+        return std::make_shared<DebugSocket>(static_cast<int>(clientFd));
+#endif
+    }
+}
+
 int runInDebugModePort(const std::string& filename,
                        constants::ExecutionMode execMode,
                        int port)
@@ -192,37 +225,8 @@ int runInDebugModePort(const std::string& filename,
         ScriptInterpreter interpreter(execMode);
         interpreter.enableDebugging();
 
-        // Listen for a single attaching debug client.
         DebugSocketServer server;
-        std::promise<uintptr_t> clientPromise;
-        std::future<uintptr_t> clientFuture = clientPromise.get_future();
-        std::atomic<bool> accepted{false};
-
-        server.start(port, /*host: every interface*/ "",
-            [&](uintptr_t fd)
-            {
-                bool expected = false;
-                if (accepted.compare_exchange_strong(expected, true))
-                {
-                    clientPromise.set_value(fd);
-                }
-                // Additional connections are ignored: one debug client at a time.
-            },
-            [](const std::string& err)
-            {
-                std::cerr << "Debug socket error: " << err << std::endl;
-            });
-
-        std::cerr << "mType debug server listening on port " << port
-                  << " - waiting for a debugger to attach..." << std::endl;
-
-        // Block until a client connects (the engine/host equivalent of stdin).
-        uintptr_t clientFd = clientFuture.get();
-#ifdef _WIN32
-        std::shared_ptr<net::ISocket> sock = std::make_shared<DebugSocket>(clientFd);
-#else
-        std::shared_ptr<net::ISocket> sock = std::make_shared<DebugSocket>(static_cast<int>(clientFd));
-#endif
+        const std::shared_ptr<net::ISocket> sock = waitForClient(server, port);
 
         // Route protocol output to the socket; read commands back from it.
         debugger::DebugProtocol::setProtocolWriter(
