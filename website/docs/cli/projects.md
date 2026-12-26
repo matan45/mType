@@ -33,7 +33,8 @@ For example, a project called `Tom & Jerry's Game` is written as `Name="Tom &amp
 A name is part of file names (`<name>.exe`, `<name>.mtcLib`), so the name of a project and of a `<Package>` must be one that every system can write to a file. It cannot have `/ \ : * ? " < > |` or a control character, start with a space, end with a space or a dot, or be a device of Windows (`CON`, `NUL`, `COM1`, ...). `@scope/name` is allowed: a folder and a file name. A version follows the same rule. The error names the place in the project file:
 
 ```text
-app.mtproj:1:16: Project name 'a:b' has ':', which no file name can have
+error[MT-E6002]: Project name 'a:b' has ':', which no file name can have
+  --> app.mtproj:1:16
 ```
 
 `mType --init` refuses such a name too, and `mtpm` takes letters, digits, `_` and `-` only.
