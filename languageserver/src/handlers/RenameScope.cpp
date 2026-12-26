@@ -46,6 +46,15 @@ bool isBehindReceiver(const Document& doc, std::size_t token) {
 
 bool isCall(const Document& doc, std::size_t token) { return typeAt(doc, token + 1) == TT::LPAREN; }
 
+// For the same answer each time.
+std::vector<const ProgramType*> sorted(const std::unordered_set<const ProgramType*>& types) {
+    std::vector<const ProgramType*> all(types.begin(), types.end());
+    std::sort(all.begin(), all.end(), [](const ProgramType* a, const ProgramType* b) {
+        return std::tie(a->name(), a->file) < std::tie(b->name(), b->file);
+    });
+    return all;
+}
+
 bool hasName(const Document& doc, const std::string& name) {
     return std::any_of(doc.tokens.begin(), doc.tokens.end(),
                        [&](const token::Token& tok) { return utils::isNamed(doc, tok, name); });
@@ -71,7 +80,7 @@ std::string RenameScope::refusal(const std::string& reason) const {
 }
 
 bool RenameScope::collect(Tokens& tokens, std::string& error) {
-    if (!isRenameable(error)) return false;
+    if (!isRenameable(error) || !isDeclaredOnce(error)) return false;
     connect();
     if (!usesBuilder(error)) return false;
     for (const auto* doc : names_.documents()) {
@@ -113,11 +122,7 @@ bool RenameScope::isRenameable(std::string& error) {
 
 bool RenameScope::hasRenameableFamily(std::string& error) {
     for (const auto* type : names_.types().sharing(*owner_, target_.name)) family_.insert(type);
-    std::vector<const ProgramType*> sorted(family_.begin(), family_.end());  // for the same answer each time
-    std::sort(sorted.begin(), sorted.end(), [](const ProgramType* a, const ProgramType* b) {
-        return std::tie(a->name(), a->file) < std::tie(b->name(), b->file);
-    });
-    for (const auto* type : sorted) {
+    for (const auto* type : sorted(family_)) {
         cancellation_.throwIfCancelled();
         const std::string reason = reasonAgainst(*type);
         if (reason.empty()) continue;
@@ -140,6 +145,22 @@ std::string RenameScope::reasonAgainst(const ProgramType& type) const {
     const bool isScript = std::any_of(below.begin(), below.end(),
                                       [](const ProgramType* sub) { return sub->hasAnnotation("Script"); });
     return isScript ? "the engine calls " + method + " of a @Script class by this name" : "";
+}
+
+// Two declarations that say the same no longer do when only one is renamed.
+bool RenameScope::isDeclaredOnce(std::string& error) {
+    auto meant = family_;
+    if (target_.kind == Kind::TopLevel) {
+        const auto types = names_.types().find(target_.name, target_.file);
+        meant.insert(types.begin(), types.end());
+    }
+    for (const auto* type : sorted(meant)) {
+        const auto* twin = names_.types().twinOf(*type);
+        if (!twin) continue;
+        error = refusal("'" + type->name() + "' is declared twice in a program, in " + type->file + " and " + twin->file);
+        return false;
+    }
+    return true;
 }
 
 std::vector<RenameTarget> RenameScope::accessors() const {

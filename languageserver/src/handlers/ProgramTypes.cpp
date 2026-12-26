@@ -149,6 +149,16 @@ ProgramTypes::Types ProgramTypes::sharing(const ProgramType& type, const std::st
     return all;
 }
 
+const ProgramType* ProgramTypes::twinOf(const ProgramType& type) {
+    const auto& files = imports_.programsWith(type.file);
+    load(files);
+    const Types& named = byName_[type.name()];
+    const auto twin = std::find_if(named.begin(), named.end(), [&](const ProgramType* other) {
+        return other != &type && files.count(other->file) > 0;
+    });
+    return twin != named.end() ? *twin : nullptr;
+}
+
 bool ProgramTypes::knowsAllAbove(const ProgramType& type) {
     Types ahead{&type};
     std::unordered_set<const ProgramType*> seen{&type};

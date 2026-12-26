@@ -54,6 +54,10 @@ public:
     // names it.
     Types sharing(const ProgramType& type, const std::string& method);
 
+    // Another type of that name in a program with `type`; null for none. The
+    // compiler accepts two interfaces that say the same.
+    const ProgramType* twinOf(const ProgramType& type);
+
     // Whether a file declares every type above `type`, or the language does.
     bool knowsAllAbove(const ProgramType& type);
 

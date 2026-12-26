@@ -47,6 +47,7 @@ private:
     bool isRenameable(std::string& error);
     bool hasRenameableFamily(std::string& error);
     std::string reasonAgainst(const ProgramType& type) const;
+    bool isDeclaredOnce(std::string& error);
     void connect();
     bool usesBuilder(std::string& error);
     bool collectIn(const Document& doc, std::vector<std::size_t>& tokens, std::string& error);

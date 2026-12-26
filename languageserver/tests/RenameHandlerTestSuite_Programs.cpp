@@ -107,6 +107,20 @@ void registerProgramTests(LspTestHarness& harness) {
     });
 
     // `missing` has no declaration, so its type is not known.
+    // The compiler accepts two interfaces of one name that say the same.
+    harness.addTest("MYT-756 a rename is refused for a type that a program declares twice", []() {
+        const std::string twin = "interface Shape { function area(): int; }\n";
+        const Files member = {
+            {"a.mt", "interface Shape { function area/*at*/(): int; }\n"},
+            {"b.mt", "import * from \"./a.mt\";\n" + twin + "class Sq implements Shape {\n"
+                     "    @Override public function area(): int { return 1; }\n}\nprint(new Sq().area());\n"},
+        };
+        requireRefused(member, "area", {"'Shape' is declared twice in a program", "a.mt", "b.mt"});
+        Files type = member;
+        type["a.mt"] = "interface Shape/*at*/ { function area(): int; }\n";
+        requireRefused(type, "Shape", {"'Shape' is declared twice in a program"});
+    });
+
     harness.addTest("MYT-756 an object of unknown type has the member of the only class with one", []() {
         const std::string dog = "class Dog { public function bark/*at*/(): int { return 1; } }\n";
         requireRenamedAt({
