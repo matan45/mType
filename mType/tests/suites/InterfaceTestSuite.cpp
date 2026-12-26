@@ -724,6 +724,11 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED, "Class 'X' implements interface 'Mark' twice");
         addTestFromFile("MYT-750 inheritsOverloadsOfOneCount", errorPath + "inheritsOverloadsOfOneCount.mt",
                         TestType::ERROR_EXPECTED, "Interface 'H' inherits 'f(string)' from 'F' and 'f(int)' from 'G'");
+        addTestFromFile("MYT-750 staticMethodImplements", errorPath + "staticMethodImplements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'name' in class 'Apple' must not be static when implementing interface 'Named'");
+        addTestFromFile("MYT-750 inheritedStaticMethodImplements", errorPath + "inheritedStaticMethodImplements.mt",
+                        TestType::ERROR_EXPECTED, "must not be static when implementing interface 'Named' (inherited from 'Fruit')");
         addTestFromFile("MYT-750 boundReceiverWrongArgument", errorPath + "boundReceiverWrongArgument.mt",
                         TestType::ERROR_EXPECTED, "Method 'f' parameter 1 expects string but got int");
 

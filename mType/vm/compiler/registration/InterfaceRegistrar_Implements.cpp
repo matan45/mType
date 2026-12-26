@@ -259,11 +259,19 @@ namespace vm::compiler::registration
         const std::string wanted = OverrideSignature::ignoringNullability(
             runtimeTypes::klass::InterfaceCallSignature::bound(signature, required.substitutions));
         const size_t arity = signature.parameters.size();
-        const ImplementingMethod exact = findImplementingMethod(
+        const auto hasTypes = [&](const MethodDefinition& method, const SubstitutionMap& scope) {
+            return userArity(method) == arity &&
+                   OverrideSignature::ignoringNullability(OverrideSignature::of(method, scope)) == wanted;
+        };
+        // First what a call can run: Bag<U>'s private put(U) does not stand
+        // before its put(Apple) in a class that extends Bag<Apple>.
+        const ImplementingMethod callable = findImplementingMethod(
             classDef, signature.name, [&](const MethodDefinition& method, const SubstitutionMap& scope) {
-                return userArity(method) == arity &&
-                       OverrideSignature::ignoringNullability(OverrideSignature::of(method, scope)) == wanted;
+                return !method.isStatic() && method.getAccessModifier() == ast::AccessModifier::PUBLIC &&
+                       hasTypes(method, scope);
             });
+        const ImplementingMethod exact =
+            callable.method ? callable : findImplementingMethod(classDef, signature.name, hasTypes);
         return exact.method ? exact : findImplementingMethod(
             classDef, signature.name, [arity](const MethodDefinition& method, const SubstitutionMap&) {
                 return userArity(method) == arity;
@@ -323,6 +331,15 @@ namespace vm::compiler::registration
 
         const std::string suffix = viaSuffix(required.viaName) +
             (impl.inherited ? " (inherited from '" + impl.declaringClass->getName() + "')" : std::string());
+
+        // A call through the interface runs a method of the object.
+        if (impl.method->isStatic()) {
+            throw errors::TypeException(
+                "Method '" + signature.name + "' in class '" + classDef->getName() +
+                "' must not be static when implementing interface '" + required.displayName + "'" + suffix,
+                methodLocation
+            );
+        }
 
         // Validate that interface methods are implemented as public
         if (impl.method->getAccessModifier() != ast::AccessModifier::PUBLIC) {
