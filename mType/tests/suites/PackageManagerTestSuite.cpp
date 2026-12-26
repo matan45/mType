@@ -1091,7 +1091,10 @@ namespace tests::testSuite
                     ", got " + it->second.integrity);
             }
 
+            const fs::path installed = tempDir / "mt_modules" / "@mathlib";
+            const std::string installedHash = "sha256-" + packagemanager::Sha256::hashDirectory(installed.string());
             cleanup();
+            if (installedHash != newHash) throw std::runtime_error("--force-resolve kept the files of before");
         });
 
         // =============================================

@@ -37,7 +37,7 @@ mtpm install
 
 Resolves and pulls every declared dependency, respecting version ranges.
 
-The versions are written to `mtproj.lock`. The next install takes them from there as long as they are in the ranges of the project file. Packages in `mt_modules/` that no declared dependency needs are removed.
+The versions are written to `mtproj.lock`. The next install takes them from there as long as they are in the ranges of the project file. Packages in `mt_modules/` that no declared dependency needs are removed. `mtpm install --force-resolve` ignores the lock file: it looks the versions up again and copies every package, also one whose version stays the same.
 
 ## Removing
 

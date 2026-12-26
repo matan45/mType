@@ -34,7 +34,8 @@ namespace packagemanager
 
         // When set, install() ignores any existing lockfile (bypassing
         // integrity verification) and re-resolves dependencies from scratch,
-        // rewriting the lockfile with fresh hashes.
+        // rewriting the lockfile with fresh hashes and copying every package
+        // again.
         void setForceResolve(bool value);
 
         // Install all dependencies declared in the given list, and remove

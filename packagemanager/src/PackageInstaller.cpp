@@ -141,7 +141,8 @@ namespace packagemanager
         {
             bool hasInstalledPackage = modulesManager.isInstalled(name);
             auto installedManifest = modulesManager.getInstalledManifest(name);
-            bool isCurrent = installedManifest
+            // The same version may have other files now: that is what forces.
+            bool isCurrent = !forceResolve && installedManifest
                 && installedManifest->name == name
                 && installedManifest->version == pkg.version;
 
