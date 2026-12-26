@@ -143,31 +143,23 @@ namespace vm::runtime::utils
     // Renames "#i" to calleeTypeParameters[i]. Positions the callee does not
     // declare are dropped, and so is everything when the callee is unknown or
     // not generic: nothing the call staged may stay visible under a "#" name.
+    // It runs at every such call, so it allocates nothing: no type parameter is
+    // called "#i", and each entry can go back under its new name at once.
     inline void bindPositionalTypeArgs(TypeArgMap& staged, const std::vector<std::string>* calleeTypeParameters)
     {
         if (!hasPositionalTypeArgs(staged))
         {
             return;
         }
-        std::vector<TypeArgMap::node_type> renamed;
-        if (calleeTypeParameters)
+        for (size_t i = 0; calleeTypeParameters && i < calleeTypeParameters->size(); ++i)
         {
-            renamed.reserve(calleeTypeParameters->size());
-            for (size_t i = 0; i < calleeTypeParameters->size(); ++i)
+            if (auto node = staged.extract(positionalTypeArgKey(i)))
             {
-                auto node = staged.extract(positionalTypeArgKey(i));
-                if (!node.empty())
-                {
-                    node.key() = (*calleeTypeParameters)[i];
-                    renamed.push_back(std::move(node));
-                }
+                node.key() = (*calleeTypeParameters)[i];
+                staged.insert(std::move(node));
             }
         }
-        staged.clear();
-        for (auto& node : renamed)
-        {
-            staged.insert(std::move(node));
-        }
+        std::erase_if(staged, [](const auto& entry) { return entry.first.starts_with('#'); });
     }
 
     // "T" or "Box", not "Box<T>" or "T[]".
