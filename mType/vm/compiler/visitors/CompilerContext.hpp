@@ -14,6 +14,7 @@
 #include "../types/ExpectedTypeContext.hpp"
 #include "../types/NullNarrowingTracker.hpp"
 #include "../analysis/ClosureAssignmentScan.hpp"
+#include "../analysis/NestedReferenceCollector.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
@@ -21,8 +22,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <string>
+#include <utility>
 
 namespace vm::compiler
 {
@@ -104,6 +107,9 @@ namespace vm::compiler::visitors
         // it is analysed against (analysis::LambdaCaptureStability). Set with
         // EnclosingBodyScope.
         ast::ASTNode* enclosingBodyRoot = nullptr;
+        // The names that lambdas and other callables anywhere in that body use,
+        // once something asked for them.
+        std::optional<analysis::NestedReferenceResult> namesInNestedCallables;
         // MYT-612: the statement being compiled as a statement (its value is
         // unused), set by statementCleanup::compileStatement.
         ast::ASTNode* currentStatement = nullptr;
@@ -283,13 +289,15 @@ namespace vm::compiler::visitors
     {
     public:
         EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body, bool programLevel = false)
-            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedAssigned_(assignedIn(ctx, body, programLevel))
+            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedNames_(std::exchange(ctx.namesInNestedCallables, {})),
+              savedAssigned_(assignedIn(ctx, body, programLevel))
         {
             ctx_.enclosingBodyRoot = body;
         }
         ~EnclosingBodyScope()
         {
             ctx_.enclosingBodyRoot = saved_;
+            ctx_.namesInNestedCallables = std::move(savedNames_);
             ctx_.nullNarrowing.setClosureAssigned(std::move(savedAssigned_));
         }
         EnclosingBodyScope(const EnclosingBodyScope&) = delete;
@@ -311,6 +319,7 @@ namespace vm::compiler::visitors
 
         CompilerContext& ctx_;
         ast::ASTNode* saved_;
+        std::optional<analysis::NestedReferenceResult> savedNames_;
         types::NullNarrowingTracker::ClosureAssigned savedAssigned_;
     };
 }
