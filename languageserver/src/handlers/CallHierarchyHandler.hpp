@@ -16,7 +16,9 @@ namespace mtype::lsp {
 // constructors with an explicit ConstructorNode. A call belongs to what its
 // receiver's type declares (CallResolver.hpp); only where that type is
 // unknown, to every class with a method of the name. Lambdas are transparent:
-// calls inside their bodies bubble up to the enclosing real callable.
+// calls inside their bodies bubble up to the enclosing real callable. A call in
+// the initial value of a field has the field as its caller, one in top-level
+// code the file (MYT-756).
 // Overloads of the same (name, class) collapse into one CallHierarchyItem;
 // per-overload precision would require argument-type inference (out of scope).
 //

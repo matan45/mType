@@ -1,11 +1,12 @@
 #pragma once
 
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 #include "../DocumentManager.hpp"
 #include "../utils/LSPTypes.hpp"
+
+namespace mtype::lsp::analysis { class CallReceiverTypes; }
 
 namespace mtype::lsp {
 
@@ -26,7 +27,8 @@ namespace mtype::lsp {
 //      functional interface's SAM signature; if the target isn't a
 //      resolvable functional interface, no hint is emitted.
 //
-// The handler walks the document's token stream rather than the AST.
+// The handler walks the document's token stream rather than the AST, which it
+// only asks for the types of receivers (analysis::CallReceiverTypes).
 // On partial / unparsed source it returns an empty vector — never
 // throws — so an edit mid-keystroke degrades to "no hints" cleanly.
 class InlayHintHandler {
@@ -56,7 +58,7 @@ private:
         // `a.foo().bar(...)`. When non-empty, this is the already-resolved
         // class/interface name to look the method up on, populated from the
         // return type of the preceding link in the chain. emitParameterHints
-        // prefers this over the receiverName→ReceiverTypeMap lookup.
+        // prefers this over the type of receiverName.
         std::string receiverClassName;
         int callLine = 0;             // 0-based line of the LPAREN token
         std::vector<CallArg> args;
@@ -73,25 +75,19 @@ private:
         std::string targetInterface;      // resolved from the lexical context, may be empty
     };
 
-    // Map of variable name → declared class name, populated in pass 1.
-    // Replaces an earlier O(N×M) per-call token scan: the rule "first
-    // `IDENTIFIER IDENTIFIER` pair where the second is the var name"
-    // can be answered once by sweeping the token list, so we do.
-    using ReceiverTypeMap = std::unordered_map<std::string, std::string>;
-
     // Pass 1 — extract call sites and lambda sites from the token stream.
     void collectSites(
         const Document* doc,
         const Range& range,
         std::vector<CallSite>& calls,
         std::vector<LambdaSite>& lambdas,
-        ReceiverTypeMap& receiverTypes) const;
+        analysis::CallReceiverTypes& receivers) const;
 
     // Pass 2a — for each call site, resolve parameter names and emit hints.
     void emitParameterHints(
         const Document* doc,
         const std::vector<CallSite>& calls,
-        const ReceiverTypeMap& receiverTypes,
+        analysis::CallReceiverTypes& receivers,
         std::vector<InlayHint>& out) const;
 
     // Pass 2b — for each lambda, resolve target interface SAM types and emit hints.

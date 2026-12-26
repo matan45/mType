@@ -95,6 +95,10 @@ struct Document {
     // caused by an import change keeps `version`, so caches of results
     // derived from the environment key on this instead.
     std::uint64_t parseGeneration = 0;
+
+    // MYT-756 — the editor changed the text of a file it imports, directly or
+    // not, since the last parse: the diagnostics may not be right any more.
+    bool importsChanged = false;
 };
 
 // Outcome of DocumentManager::updateDocument (MYT-422).
@@ -138,6 +142,10 @@ public:
 
     // Parse document with full semantic analysis
     void parseDocument(const std::string& uri);
+
+    // MYT-756 — a document whose `importsChanged` is set, nullopt when there is
+    // none. A re-parse brings it up to date. DocumentManager_Imports.cpp.
+    std::optional<std::string> staleImporter() const;
 
     // Forget every parsed import. Call when the project configuration
     // changes, before re-parsing open documents. Editor buffers are kept.
@@ -189,6 +197,8 @@ private:
 
     void addDocument(const std::string& uri, const std::string& content, int version,
                      bool diskSnapshot);
+    // Hands the text to the imports and marks the documents that saw another one.
+    void setOpenBuffer(const std::string& uri, const std::string& content);
 
     std::string extractWordAtPosition(const std::string& content, int line, int character) const;
 

@@ -76,7 +76,7 @@ namespace mtype::lsp
 
         for (const auto& imported : imports::scanImportedPaths(doc->tokens, doc->content))
         {
-            if (importExists(doc->uri, imported.path)) continue;
+            if (!isImportMissing(doc->uri, imported.path)) continue;
 
             // Without its quotes.
             const auto& place = doc->tokens[imported.token].location;
@@ -93,7 +93,7 @@ namespace mtype::lsp
         return result;
     }
 
-    bool DiagnosticsHandler::importExists(const std::string& uri, const std::string& importPath) const
+    bool DiagnosticsHandler::isImportMissing(const std::string& uri, const std::string& importPath) const
     {
         // First with the project's search paths and aliases, then next to the file.
         const std::string file = UriUtils::uriToFilePath(uri);
@@ -101,9 +101,9 @@ namespace mtype::lsp
         if (rules && rules->isLoaded())
         {
             const std::string baseDir = PathText::toUtf8(PathText::toPath(file).parent_path());
-            if (!rules->resolveImport(baseDir, importPath).empty()) return true;
+            if (!rules->resolveImport(baseDir, importPath).empty() || rules->mayBeOutside(importPath)) return false;
         }
-        return fs::exists(PathText::toPath(resolveImportPath(uri, importPath)));
+        return !fs::exists(PathText::toPath(resolveImportPath(uri, importPath)));
     }
 
     std::string DiagnosticsHandler::resolveImportPath(const std::string& baseUri, const std::string& relativePath)

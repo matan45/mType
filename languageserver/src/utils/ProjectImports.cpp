@@ -32,6 +32,13 @@ bool isWithin(const fs::path& path, const std::string& folder)
     return std::mismatch(outer.begin(), outer.end(), inner.begin(), inner.end()).first == outer.end();
 }
 
+// The alias that an import path starts with, "" when it has none.
+std::string aliasIn(const std::string& importPath)
+{
+    if (importPath.empty() || importPath[0] != '@') return "";
+    return importPath.substr(0, importPath.find_first_of("/\\"));
+}
+
 } // namespace
 
 ProjectImports::ProjectImports(const std::string& projectFile, const std::string& workspaceRoot)
@@ -43,10 +50,18 @@ ProjectImports::ProjectImports(const std::string& projectFile, const std::string
     readProjectFile();
 }
 
-bool ProjectImports::mayRead(const fs::path& path, const std::string& what)
+// The last one of a name counts, also when it is left out.
+void ProjectImports::addAlias(const std::string& name, const fs::path& path, const std::string& what)
+{
+    aliases_.erase(name);
+    ignoredAliases_.erase(name);
+    if (mayRead(path, what)) aliases_[name] = PathText::toUtf8(path);
+    else ignoredAliases_.insert(name);
+}
+
+bool ProjectImports::mayRead(const fs::path& path, const std::string& what) const
 {
     if (isWithin(path, projectRoot_) || isWithin(path, workspaceRoot_)) return true;
-    ignoredOutsidePaths_ = true;
     std::cerr << "[mType LSP] Ignoring " << what << " outside of the project and the workspace: "
               << PathText::toUtf8(path) << std::endl;
     return false;
@@ -71,6 +86,7 @@ void ProjectImports::readProjectFile()
             if (written.empty()) continue;
             const fs::path path = (root / PathText::toPath(written)).lexically_normal();
             if (mayRead(path, "search path")) searchPaths_.push_back(PathText::toUtf8(path));
+            else ignoredSearchPath_ = true;
         }
 
         const std::regex alias("<Alias\\s+Name=\"([^\"]+)\"\\s+Path=\"([^\"]+)\"\\s*/>");
@@ -78,7 +94,7 @@ void ProjectImports::readProjectFile()
         {
             const std::string name = (*it)[1].str();
             const fs::path path = (root / PathText::toPath((*it)[2].str())).lexically_normal();
-            if (mayRead(path, "alias " + name)) aliases_[name] = PathText::toUtf8(path);
+            addAlias(name, path, "alias " + name);
         }
         loaded_ = true;
     }
@@ -98,8 +114,7 @@ void ProjectImports::addPackageAliases()
         for (const auto& [nativeName, nativePath] : packages.getAliases())
         {
             const std::string name = PathText::toUtf8(fs::path(nativeName));
-            const fs::path path(nativePath);
-            if (mayRead(path, "package " + name)) aliases_[name] = PathText::toUtf8(path);
+            addAlias(name, fs::path(nativePath), "package " + name);
         }
     }
     catch (const std::exception& e)
@@ -114,12 +129,9 @@ void ProjectImports::addPackageAliases()
 std::string ProjectImports::resolveImport(const std::string& baseDir, const std::string& importPath) const
 {
     std::string expanded = importPath;
-    if (!expanded.empty() && expanded[0] == '@')
-    {
-        const std::size_t slash = std::min(expanded.find_first_of("/\\"), expanded.size());
-        const auto alias = aliases_.find(expanded.substr(0, slash));
-        if (alias != aliases_.end()) expanded = alias->second + expanded.substr(slash);
-    }
+    const std::string name = aliasIn(importPath);
+    const auto alias = aliases_.find(name);
+    if (alias != aliases_.end()) expanded = alias->second + importPath.substr(name.size());
 
     const fs::path path = PathText::toPath(expanded);
     std::vector<std::string> folders;
@@ -140,6 +152,14 @@ std::string ProjectImports::resolveImport(const std::string& baseDir, const std:
         if (fs::exists(candidate, failed)) return PathText::toUtf8(candidate);
     }
     return "";
+}
+
+bool ProjectImports::mayBeOutside(const std::string& importPath) const
+{
+    const std::string alias = aliasIn(importPath);
+    if (ignoredAliases_.count(alias) > 0) return true;
+    // A path is looked for in the search paths unless it is an absolute one.
+    return ignoredSearchPath_ && aliases_.count(alias) == 0 && PathText::toPath(importPath).is_relative();
 }
 
 } // namespace mtype::lsp

@@ -397,6 +397,22 @@ void WorkspaceSymbolIndexTestSuite::registerTests(LspTestHarness& harness) {
         require(names(index) == "new.mt script.mt ", "after closing a deleted file: " + names(index));
     });
 
+    harness.addTest("MYT-756 a file event does not bring in a file that the scan skips", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", "class Dog {}\n");
+        TempDir elsewhere;
+        elsewhere.createFile("Cat.mt", "class Cat {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(dir.path());
+        for (const std::string folder : {"build", "node_modules/pack", ".git"}) {
+            dir.createFile(folder + "/Cat.mt", "class Cat {}\n");
+            index.reindexFile(uriOf(dir, folder + "/Cat.mt"));
+        }
+        index.reindexFile(uriOf(elsewhere, "Cat.mt"));
+        require(index.findByName("Cat").empty(), "Cat is not a class of the workspace");
+        require(index.workspaceFiles() == std::vector<std::string>{uriOf(dir, "Dog.mt")}, "Dog.mt is its only file");
+    });
+
     harness.addTest("MYT-742 a request does not wait for a large file", []() {
         analysis::WorkspaceSymbolIndex index;
         index.reindexFile("file:///small.mt", "class Small {}\n");

@@ -84,9 +84,10 @@ public:
 
     /**
      * The editor's live text for `filePath`; it wins over disk until
-     * clearOpenBuffer. Unchanged text keeps the cached parse.
+     * clearOpenBuffer. Unchanged text keeps the cached parse. Returns true
+     * when the file read otherwise before, i.e. importers need a re-parse.
      */
-    void setOpenBuffer(const std::string& filePath, const std::string& content);
+    bool setOpenBuffer(const std::string& filePath, const std::string& content);
 
     /**
      * The editor closed `filePath`; reads go back to disk. Returns true

@@ -1,7 +1,9 @@
 #include "InlayHintHandlerTestSuite.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <string>
+#include <vector>
 
 #include "../src/DocumentManager.hpp"
 #include "../src/handlers/InlayHintHandler.hpp"
@@ -384,6 +386,52 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "expected class-side 'n:' hint to win over interface-side 'q:'");
         require(countHintsWithLabel(hints, "q:", InlayHintKind::Parameter) == 0,
             "interface-side 'q:' must not appear when class defines the method");
+    });
+
+    harness.addTest("MYT-756 each call has the hints of its own receiver's class", []() {
+        const std::string src =
+            "class Box { public constructor() {} public function put(int item): int { return item; } }\n"     // 0
+            "class Lot { public constructor() {} public function put(int count): int { return count; } }\n"   // 1
+            "function f(Box b): int { return b.put(1); }\n\n\n\n\n"                                          // 2
+            "function g(Lot b): int { return b.put(2); }\n"                                                  // 7
+            "class Holder {\n"                                                                              // 8
+            "    public Lot b;\n"                                                                           // 9
+            "    public constructor() { this.b = new Lot(); }\n"                                            // 10
+            "    public function h(): int { return b.put(3) + this.b.put(4); }\n"                           // 11
+            "}\n";                                                                                          // 12
+        const auto labels = [](const std::vector<InlayHint>& hints) {
+            std::string all;
+            for (const auto& hint : hints) all += std::to_string(hint.position.line) + hint.label + " ";
+            return all;
+        };
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+        const std::string found = labels(handler.handleInlayHint("file:///t.mt", fullDoc()));
+        require(found == "2item: 7count: 11count: 11count: ", "got " + found);
+
+        // While the text does not parse, by the nearest such call of the last AST.
+        docMgr->updateDocument("file:///t.mt", "int broken = ;\n\n" + src, 2);
+        const std::string shifted = labels(handler.handleInlayHint("file:///t.mt", fullDoc()));
+        require(shifted == "4item: 9count: 13count: 13count: ", "got " + shifted);
+    });
+
+    // It took 76 s when each call read the whole AST.
+    harness.addTest("MYT-756 the hints of a long file take no time per call and line", []() {
+        std::string src;
+        for (int i = 0; i < 300; ++i) {
+            const std::string n = std::to_string(i);
+            src += "class C" + n + " {\n    public constructor(int a) {}\n    public function m" + n
+                + "(int k): int {\n        int s = k;\n        s = s + 1;\n        s = s + 2;\n        s = s + 3;\n"
+                  "        return s;\n    }\n    public function use(C" + n + " o): int { return o.m" + n + "(1); }\n}\n";
+        }
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+        const auto start = std::chrono::steady_clock::now();
+        const auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        const auto taken = std::chrono::steady_clock::now() - start;
+        require(countHintsWithLabel(hints, "k:", InlayHintKind::Parameter) == 300, "expected a hint at each call");
+        require(taken < std::chrono::seconds(5), "took "
+            + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(taken).count()) + " ms");
     });
 
     harness.addTest("unknown receiver type produces no hint and no crash", []() {

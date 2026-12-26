@@ -4,6 +4,7 @@
 #include "LspTestHarness.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <iterator>
 #include <sstream>
@@ -20,6 +21,10 @@ namespace mtype::lsp::test {
 // a test can use a reply (e.g. a CallHierarchyItem) in its next request.
 class LspSession {
 public:
+    // The end of the input is only that of a pump, so the server waits long for
+    // its requests: a slow machine has its time.
+    explicit LspSession(std::chrono::milliseconds patience = std::chrono::minutes(5)) : server_(in_, out_, patience) {}
+
     void request(const json& id, const std::string& method, const json& params = json::object()) {
         frame(json{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}}.dump());
     }
@@ -117,7 +122,7 @@ private:
 
     std::stringstream in_;
     std::stringstream out_;
-    MTypeLanguageServer server_{in_, out_};
+    MTypeLanguageServer server_;
     std::vector<json> received_;
     std::size_t consumed_ = 0;
     int exitCode_ = -1;

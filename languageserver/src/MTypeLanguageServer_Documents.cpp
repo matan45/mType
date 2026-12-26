@@ -14,10 +14,11 @@ namespace mtype::lsp
 {
     namespace
     {
-        // Idle window for debouncing per-keystroke reindex requests. Tuned
-        // to absorb a fast typing burst (~5 keys/sec) without blocking the
-        // moment the user pauses. Tweak if it feels sluggish.
-        constexpr auto kReindexDebounceWindow = std::chrono::milliseconds(250);
+        // Idle window for what each keystroke would start again: the reindex
+        // of the file and the refresh of its importers. Tuned to absorb a fast
+        // typing burst (~5 keys/sec) without blocking the moment the user
+        // pauses. Tweak if it feels sluggish.
+        constexpr auto kDebounceWindow = std::chrono::milliseconds(250);
 
         // Nothing above the task's thread catches: an exception here would end
         // the server.
@@ -78,6 +79,7 @@ namespace mtype::lsp
 
         documentManager_->openDocument(uri, text, version);
         diagnosticsHandler_->publishDiagnostics(uri);
+        scheduleImporterRefresh();
 
         // Keep the workspace symbol index in sync with the newly-parsed
         // document so the missing-import quick fix can surface symbols
@@ -113,6 +115,7 @@ namespace mtype::lsp
             return;
         }
         diagnosticsHandler_->publishDiagnostics(uri);
+        scheduleImporterRefresh();
         // Refresh the workspace index entries for this file.
         // Debounced so a typing burst only fires one reindex after the
         // user pauses (full lex+parse on every keystroke is wasteful).
@@ -159,7 +162,7 @@ namespace mtype::lsp
             // the main thread never holds an index lock while it takes this
             // one, so this can't deadlock. It waits at most for one reindex.
             std::unique_lock<std::mutex> lock(debouncer->mutex);
-            debouncer->changed.wait_for(lock, kReindexDebounceWindow, [&] { return debouncer->stopping; });
+            debouncer->changed.wait_for(lock, kDebounceWindow, [&] { return debouncer->stopping; });
             // Otherwise a newer request came in, or the server is ending.
             if (!debouncer->stopping && debouncer->versions[uri] == version)
             {
@@ -254,10 +257,35 @@ namespace mtype::lsp
         // the previous import-not-found error survives even after the
         // alias map or workspace file set changes. publishDiagnostics
         // then validates imports against the refreshed state.
-        for (const auto& uri : documentManager_->getAllOpenUris())
+        for (const auto& uri : documentManager_->getAllOpenUris()) refreshDocument(uri);
+    }
+
+    void MTypeLanguageServer::refreshDocument(const std::string& uri)
+    {
+        documentManager_->parseDocument(uri);
+        diagnosticsHandler_->publishDiagnostics(uri);
+    }
+
+    void MTypeLanguageServer::scheduleImporterRefresh()
+    {
+        if (documentManager_->staleImporter()) importerRefreshDue_ = std::chrono::steady_clock::now() + kDebounceWindow;
+    }
+
+    void MTypeLanguageServer::refreshNextImporter()
+    {
+        const auto uri = state_ == State::Running ? documentManager_->staleImporter() : std::nullopt;
+        if (!uri)
         {
-            documentManager_->parseDocument(uri);
-            diagnosticsHandler_->publishDiagnostics(uri);
+            importerRefreshDue_.reset();
+            return;
+        }
+        try
+        {
+            refreshDocument(*uri);
+        }
+        catch (...)
+        {
+            logCurrentFailure("refreshing " + *uri);
         }
     }
 } // namespace mtype::lsp

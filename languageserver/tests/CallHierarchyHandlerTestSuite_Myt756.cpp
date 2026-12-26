@@ -51,7 +51,7 @@ void registerMyt756CallHierarchyHandlerTests(LspTestHarness& harness) {
         f.write("one.mt",
             "import { helper } from \"./util.mt\";\n"
             "function start(): void { helper(); }\n"
-            "helper();\n");                                // no callable around it
+            "helper();\n");                                // 2
         f.write("two.mt", "import { helper } from \"./util.mt\";\nfunction start(): void { helper(); }\n");
         const std::string job = f.open("Job.mt");
         CallHierarchyHandler handler(&f.docMgr, f.index);
@@ -62,7 +62,8 @@ void registerMyt756CallHierarchyHandlerTests(LspTestHarness& harness) {
         require(helper.uri == f.uriOf("util.mt"), "helper is in util.mt, got " + helper.uri);
         requireSameSet(calleesOf(handler, helper), {"util.mt:0 base x1"}, "callees of helper");
         requireSameSet(callersOf(handler, helper),
-            {"Job.mt:2 Job x1", "Job.mt:3 run x2", "one.mt:1 start x1", "two.mt:1 start x1"}, "callers of helper");
+            {"Job.mt:2 Job x1", "Job.mt:3 run x2", "one.mt:1 start x1", "one.mt:0 one.mt x1", "two.mt:1 start x1"},
+            "callers of helper");
         require(f.docMgr.getAllOpenUris() == std::vector<std::string>{job}, "a file stayed loaded");
     });
 
@@ -108,6 +109,65 @@ void registerMyt756CallHierarchyHandlerTests(LspTestHarness& harness) {
         const auto second = preparedAt(handler, uri, {3, 15});
         require(second.selectionRange.start.line == 1 && second.selectionRange.start.character == 26, "b.go() is B's");
         requireSameSet(callersOf(handler, second), {"main.mt:2 f x1"}, "callers of B.go");
+    });
+
+    harness.addTest("MYT-756 super.get() is no call of the method that overrides get()", []() {
+        NavigationFixture f;
+        f.write("base.mt", "class Base {\n    public function get(): int { return 1; }\n}\n");
+        f.write("main.mt",
+            "import * from \"./base.mt\";\n"                                                  // 0
+            "class Sub extends Base {\n"                                                       // 1
+            "    @Override\n"                                                                  // 2
+            "    public function get(): int { return super.get() + 1; }\n"                     // 3
+            "    public function both(): int { return this.get() + super.get(); }\n"           // 4
+            "}\n");                                                                            // 5
+        const std::string uri = f.open("main.mt");
+        CallHierarchyHandler handler(&f.docMgr, f.index);
+        requireSameSet(callersOf(handler, preparedAt(handler, uri, {3, 21})), {"main.mt:4 both x1"}, "callers of Sub.get");
+        const auto inherited = preparedAt(handler, uri, {3, 48});  // on super.get()
+        require(described(inherited, 0) == "base.mt:1 get x0", "got " + described(inherited, 0));
+        requireSameSet(callersOf(handler, inherited), {"main.mt:3 get x1", "main.mt:4 both x1"}, "callers of Base.get");
+
+        // Without the import only the names in the workspace tell what `super` is.
+        f.docMgr.updateDocument(uri, f.files.at("main.mt").substr(f.files.at("main.mt").find('\n')), 2);
+        f.docMgr.openDocument(f.uriOf("base.mt"), f.files.at("base.mt"), 1);
+        requireSameSet(callersOf(handler, preparedAt(handler, uri, {3, 21})), {"main.mt:4 both x1"},
+                       "callers of Sub.get without the import");
+    });
+
+    harness.addTest("MYT-756 a field and the code of a file are callers too", []() {
+        NavigationFixture f;
+        f.write("main.mt",
+            "interface Fn { function go(): int; }\n"                                             // 0
+            "function one(int k): int { return k; }\n"                                           // 1
+            "class W {\n"                                                                        // 2
+            "    private int a = one(1) + one(2);\n"                                             // 3
+            "    public static Fn b = () -> one(3);\n"                                           // 4
+            "    public constructor() { this.a = one(4); }\n"                                    // 5
+            "}\n"                                                                                // 6
+            "for (int i = 0; i < 2; i++) { print(one(i)); }\n"                                   // 7
+            "Fn late = () -> one(5);\n"                                                          // 8
+            "print(new W().a);\n");                                                              // 9
+        const std::string uri = f.open("main.mt");
+        CallHierarchyHandler handler(&f.docMgr, f.index);
+        const auto calls = handler.handleIncoming(preparedAt(handler, uri, {1, 10}));
+        std::vector<std::string> callers;
+        for (const auto& call : calls) {
+            const auto& from = call.from;
+            callers.push_back(described(from, call.fromRanges.size()) + " " + std::to_string(static_cast<int>(from.kind))
+                              + " " + from.detail.value_or("-"));
+            require(handler.handleIncoming(from).empty() == (from.name != "W"), "callers of " + from.name);
+        }
+        requireSameSet(callers, {"main.mt:3 a x2 8 W", "main.mt:4 b x1 8 W · static", "main.mt:5 W x1 9 constructor",
+                                 "main.mt:0 main.mt x2 1 -"}, "callers of one");
+
+        for (const auto& call : calls) {
+            const auto callees = calleesOf(handler, call.from);
+            const std::string ones = "main.mt:1 one x" + std::to_string(call.fromRanges.size());
+            const bool isFile = call.from.name == "main.mt";
+            requireSameSet(callees, isFile ? std::vector<std::string>{ones, "main.mt:5 W x1"} : std::vector<std::string>{ones},
+                           "callees of " + call.from.name);
+        }
     });
 }
 

@@ -19,6 +19,7 @@ struct ResolvedTarget {
     std::string className;  // of a method or constructor
     std::string name;       // of a function or method
     bool isStatic = false;
+    bool isExact = false;   // of `super.m()`: runs this method, never an override
 };
 
 // The function or method whose name is declared at `pos`. Read from the

@@ -12,8 +12,8 @@ using namespace callhier;
 
 namespace {
 
-// The callables around or behind calls, in the order they were found, each
-// with the ranges of its calls.
+// The items around or behind calls, in the order they were found, each with the
+// ranges of its calls.
 template <typename Entry>
 class CallGroups {
 public:
@@ -36,9 +36,14 @@ private:
     std::unordered_map<std::string, std::size_t> indexOf_;
 };
 
-// The function, method or constructor around a call; an empty kind in
-// top-level code.
-ItemId callerOf(const AstPath& call) {
+// The field whose initial value a call is in, null elsewhere.
+const nc::FieldNode* enclosingField(const AstPath& call) {
+    return call.size() > 2 ? dynamic_cast<const nc::FieldNode*>(call[2]) : nullptr;
+}
+
+// The function, method, constructor or field around a call; in top-level code
+// the file.
+ItemId callerOf(const Document& doc, const AstPath& call) {
     const auto* callable = enclosingCallable(call);
     const TypeNode type = enclosingType(call);
     const std::string className = type ? type.name() : "";
@@ -47,13 +52,16 @@ ItemId callerOf(const AstPath& call) {
     }
     if (auto* method = dynamic_cast<const nc::MethodNode*>(callable)) return {kKindMethod, className, method->getName()};
     if (callable) return {kKindConstructor, className, ""};
-    return {};
+    if (const auto* field = enclosingField(call)) return {kKindField, className, field->getName()};
+    return {kKindFile, "", fileNameOf(doc)};
 }
 
 CallHierarchyItem callerItem(const Document& doc, const ItemId& caller, const AstPath& call) {
+    if (caller.kind == kKindFile) return itemForFile(doc);
+    const TypeNode type = enclosingType(call);
+    if (caller.kind == kKindField) return itemForField(doc, type, *enclosingField(call));
     const auto& location = enclosingCallable(call)->getLocation();
     if (caller.kind == kKindFunction) return itemForFunction(doc, caller.name, location);
-    const TypeNode type = enclosingType(call);
     if (caller.kind == kKindConstructor) return itemForConstructor(doc, type, location);
     const auto* method = dynamic_cast<const nc::MethodNode*>(enclosingCallable(call));
     return itemForMethod(doc, type, {caller.name, location, method && method->getIsStatic()});
@@ -64,7 +72,8 @@ CallHierarchyItem callerItem(const Document& doc, const ItemId& caller, const As
 bool canRun(const ResolvedTarget& target, const ItemId& item, const CallResolver& resolver) {
     if (target.kind != item.kind || target.name != item.name) return false;
     if (target.className == item.className) return true;
-    return target.kind == kKindMethod && !target.isStatic && resolver.isBelow(item.className, target.className);
+    const bool isDispatched = target.kind == kKindMethod && !target.isStatic && !target.isExact;
+    return isDispatched && resolver.isBelow(item.className, target.className);
 }
 
 // The item of what a call means; nullopt when no document of `candidates`
@@ -140,7 +149,7 @@ std::vector<CallHierarchyIncomingCall> CallHierarchyHandler::handleIncoming(
     const CallHierarchyItem& item, const CancellationToken& cancellation)
 {
     const ItemId id = extractId(item);
-    if (id.kind.empty()) return {};
+    if (id.kind.empty() || id.kind == kKindField || id.kind == kKindFile) return {};
     const std::string& name = id.kind == kKindConstructor ? id.className : id.name;
     analysis::ReferenceCandidates candidates(*documentManager_, workspaceIndex_.get(), cancellation);
     candidates.addFilesWith(name);
@@ -153,8 +162,8 @@ std::vector<CallHierarchyIncomingCall> CallHierarchyHandler::handleIncoming(
         const Document* doc = documentManager_->getDocument(uri);
         if (!doc) continue;
         forEachCall(*doc, [&](const AstPath& call) {
-            const ItemId caller = callerOf(call);
-            if (caller.kind.empty() || calledName(call) != name) return;
+            if (calledName(call) != name) return;
+            const ItemId caller = callerOf(*doc, call);
             for (const auto& target : resolver.resolve(*doc, call)) {
                 if (!canRun(target, id, resolver)) continue;
                 // By file too: every program has its own `main`.
@@ -187,7 +196,7 @@ std::vector<CallHierarchyOutgoingCall> CallHierarchyHandler::handleOutgoing(
 
     std::vector<AstPath> calls;  // those of every overload
     forEachCall(*doc, [&](const AstPath& call) {
-        const ItemId caller = callerOf(call);
+        const ItemId caller = callerOf(*doc, call);
         if (caller.kind == id.kind && caller.className == id.className && caller.name == id.name) calls.push_back(call);
     });
     return calledItems(*doc, calls, *documentManager_, workspaceIndex_.get());

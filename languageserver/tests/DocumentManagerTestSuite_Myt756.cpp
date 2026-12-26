@@ -1,5 +1,6 @@
 // MYT-756 — utils::tokenText reads a token's text through the line starts the
-// document keeps with its tokens. Both must come from the same parse.
+// document keeps with its tokens. Both must come from the same parse. And which
+// documents an edit in a file they import makes stale.
 
 #include "DocumentManagerTestSuite.hpp"
 
@@ -7,9 +8,11 @@
 #include "../src/utils/LSPUtils.hpp"
 #include "../src/utils/TokenOffsets.hpp"
 #include "../../mType/token/TokenType.hpp"
+#include "NavigationFixture.hpp"
 #include "TestFixtures.hpp"
 
 #include <string>
+#include <vector>
 
 namespace mtype::lsp::test {
 
@@ -31,9 +34,57 @@ void requireIdentifiers(const Document& doc, const std::string& expected, const 
     require(got == expected, label + ": expected '" + expected + "', got '" + got + "'");
 }
 
+// The stale documents by file name, brought up to date on the way.
+std::vector<std::string> staleImporters(DocumentManager& docMgr) {
+    std::vector<std::string> names;
+    while (const auto uri = docMgr.staleImporter()) {
+        names.push_back(uri->substr(uri->rfind('/') + 1));
+        docMgr.parseDocument(*uri);
+    }
+    return names;
+}
+
+void registerImporterTests(LspTestHarness& harness) {
+    harness.addTest("MYT-756 an edit makes the documents stale that import the file", []() {
+        NavigationFixture f;
+        const std::string text = "function give(): int { return 1; }\n";
+        f.write("a.mt", text);
+        f.write("direct.mt", "import { give } from \"./a.mt\";\nint d = give();\n");
+        f.write("middle.mt", "import { give } from \"./a.mt\";\n");
+        f.write("indirect.mt", "import * from \"./middle.mt\";\nint i = give();\n");
+        f.write("other.mt", "int o = 1;\n");
+        for (const std::string name : {"direct.mt", "indirect.mt", "other.mt"}) f.open(name);
+        f.docMgr.openDiskSnapshot(f.uriOf("middle.mt"), f.files.at("middle.mt"));  // not in the editor
+
+        const std::string a = f.uriOf("a.mt");
+        f.docMgr.openDocument(a, text, 1);
+        require(!f.docMgr.staleImporter(), "opened with the text on disk");
+        f.docMgr.updateDocument(a, "function give(): int { return 1; }\r\n", 2);
+        require(!f.docMgr.staleImporter(), "only the line ends changed");
+        f.docMgr.updateDocument(a, "function give(): str", 3);
+        f.docMgr.updateDocument(a, "function give(): string { return \"s\"; }\n", 4);
+        requireSameSet(staleImporters(f.docMgr), {"direct.mt", "indirect.mt"}, "stale after the edits");
+        f.docMgr.updateDocument(a, "function give(", 5);
+        requireSameSet(staleImporters(f.docMgr), {"direct.mt", "indirect.mt"}, "stale while the file is broken");
+        f.docMgr.updateDocument(a, text, 6);
+        requireSameSet(staleImporters(f.docMgr), {"direct.mt", "indirect.mt"}, "stale when it is right again");
+    });
+
+    harness.addTest("MYT-756 two files that import each other make each other stale, not themselves", []() {
+        NavigationFixture f;
+        f.write("a.mt", "import * from \"./b.mt\";\nclass A {}\n");
+        f.write("b.mt", "import * from \"./a.mt\";\nclass B {}\n");
+        const std::string a = f.open("a.mt");
+        f.open("b.mt");
+        f.docMgr.updateDocument(a, f.files.at("a.mt") + "class A2 {}\n", 2);
+        requireSameSet(staleImporters(f.docMgr), {"b.mt"}, "stale after an edit in a.mt");
+    });
+}
+
 } // namespace
 
 void registerMyt756DocumentManagerTests(LspTestHarness& harness) {
+    registerImporterTests(harness);
 
     harness.addTest("MYT-756 token texts follow an edit that moves every line", []() {
         auto docMgr = makeDocManager(kUri, "int first = 1;\nint second = first;\n");
