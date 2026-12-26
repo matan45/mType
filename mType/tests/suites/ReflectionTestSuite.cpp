@@ -533,5 +533,9 @@ namespace tests::testSuite
         // === MYT-499: supertype mirrors carry no nullability ===
         addOutputVerificationTest("MYT-499 Nullable Supertype Mirrors",
                         passPath + "myt499NullableSupertypeMirrors.mt");
+        addOutputVerificationTest("MYT-749 Nullable Argument Mirrors",
+                        passPath + "nullableArgumentMirrors.mt");
+        addMtcRoundTripTest("MYT-749 Nullable Argument Mirrors (.mtc)",
+                        passPath + "nullableArgumentMirrors.mt");
     }
 }

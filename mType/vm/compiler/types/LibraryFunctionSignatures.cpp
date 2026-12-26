@@ -1,6 +1,7 @@
 #include "LibraryFunctionSignatures.hpp"
 #include <unordered_set>
 #include "GenericPatternAnalyzer.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/FunctionDefinition.hpp"
 #include "../../../environment/registry/FunctionRegistry.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
@@ -17,10 +18,8 @@ namespace vm::compiler::types
         {
             auto signature = std::make_unique<FunctionMetadata>();
             signature->name = function.getName();
-            for (const auto& typeParameter : function.getGenericTypeParameters())
-            {
-                signature->genericTypeParameters.push_back(typeParameter.name);
-            }
+            registration::recordTypeParameters(function.getGenericTypeParameters(), signature->genericTypeParameters,
+                                               signature->genericTypeParameterBounds);
             const std::unordered_set<std::string> typeParameters(signature->genericTypeParameters.begin(),
                                                                  signature->genericTypeParameters.end());
             for (const auto& [name, declared] : function.getParameters())

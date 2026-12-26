@@ -8,14 +8,16 @@
 #include "../jit/JitContext.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
 #include "../jit/ic/TypeFeedbackCollector.hpp"
+#include "../profiler/ProfilerHookHelper.hpp"
 #include "executors/FunctionExecutor.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 
 namespace vm::runtime
 {
-    // MYT-601: pops the call frame that runCompiledCallee pushes for a
-    // compiled generic callee, on every exit path including a rethrown error.
+    // The call frame of a compiled callee, or for most of them only the report
+    // to the profiler, which a frame makes by itself. Undone on every exit path
+    // including a rethrown error.
     class VirtualMachine::CalleeFrameScope
     {
     public:
@@ -26,12 +28,54 @@ namespace vm::runtime
         {
             if (pushed)
                 vm_.popCallStack();
+            else if (reported)
+                profiler::ProfilerHookHelper::onFunctionExit(*reported);
+        }
+
+        // MYT-601: a generic call site staged its type arguments with
+        // BIND_TYPE_ARGS for the frame this call pushes. The interpreted path
+        // and JIT->JIT dispatch push one; without it the compiled callee's
+        // `isClassOf T` / `(T) o` resolved against the caller's frame. Only
+        // generic calls pay for the push, and calls into another program
+        // (MYT-719): what the callee calls starts from its frame's program,
+        // and functions that create lambdas (MYT-754).
+        void enter(void (*jitCode)(jit::JitContext*), const bytecode::BytecodeProgram& calleeProgram,
+                   size_t calleeProgramIndex, const std::string& frameName)
+        {
+            const size_t callerIndex = vm_.callStack.empty() ? 0 : vm_.callStack.back().programIndex;
+            if (calleeProgramIndex != callerIndex ||
+                (vm_.executionCtx && vm_.executionCtx->pendingTypeArgs) ||
+                vm_.jitCodeCache->needsFrame(jitCode))
+            {
+                pushFrame(calleeProgram, calleeProgramIndex, frameName);
+            }
+            else if (profiler::ProfilerHookHelper::isProfilingEnabled())
+            {
+                profiler::ProfilerHookHelper::onFunctionEntry(frameName);
+                reported = &frameName;
+            }
         }
 
         bool pushed = false;
 
     private:
         VirtualMachine& vm_;
+        const std::string* reported = nullptr;
+
+        // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
+        void pushFrame(const bytecode::BytecodeProgram& calleeProgram, size_t calleeProgramIndex,
+                       const std::string& frameName)
+        {
+            CallFrame frame;
+            frame.returnAddress = vm_.instructionPointer;
+            frame.frameBase = 0;
+            frame.localBase = 0;
+            frame.functionName = calleeProgram.internFrameName(frameName);
+            frame.thisInstance = nullptr;
+            frame.programIndex = calleeProgramIndex;
+            vm_.pushCallFrame(std::move(frame));  // adopts pendingTypeArgs
+            pushed = true;
+        }
     };
 
     void VirtualMachine::trySpecializeArithmetic(
@@ -210,29 +254,8 @@ namespace vm::runtime
         if (sepPos != std::string::npos)
             jitCtx.callingClassName = qualifiedName.substr(0, sepPos);
 
-        // MYT-601: a generic call site staged its type arguments with
-        // BIND_TYPE_ARGS for the frame this call pushes. The interpreted path
-        // and JIT->JIT dispatch push one; without it the compiled callee's
-        // `isClassOf T` / `(T) o` resolved against the caller's frame. Only
-        // generic calls pay for the push, and calls into another program
-        // (MYT-719): what the callee calls starts from its frame's program,
-        // and functions that create lambdas (MYT-754).
         CalleeFrameScope frameScope(*this);
-        const size_t callerIndex = callStack.empty() ? 0 : callStack.back().programIndex;
-        if (calleeProgramIndex != callerIndex || (executionCtx && executionCtx->pendingTypeArgs) ||
-            jitCodeCache->needsFrame(jitCode))
-        {
-            // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
-            CallFrame frame;
-            frame.returnAddress = instructionPointer;
-            frame.frameBase = 0;
-            frame.localBase = 0;
-            frame.functionName = calleeProgram->internFrameName(frameName);
-            frame.thisInstance = nullptr;
-            frame.programIndex = calleeProgramIndex;
-            pushCallFrame(std::move(frame));  // adopts pendingTypeArgs
-            frameScope.pushed = true;
-        }
+        frameScope.enter(jitCode, *calleeProgram, calleeProgramIndex, frameName);
         if (!callStack.empty()) jitCtx.stackScopeBase = callStack.back().stackObjectScopeDepth;
 
         const size_t waitsBefore = waitsInPlace;

@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 #include "SupertypeProjector.hpp"
+#include "TypeParameterRename.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -96,25 +97,19 @@ namespace vm::compiler::types
     std::optional<bytecode::BytecodeProgram::FunctionMetadata> TypeInferenceEngine::genericMethodSignature(
         ast::MethodCallNode* methodCall, const std::string& receiver) const
     {
-        const std::string receiverType = withOwnTypeArguments(receiver);
-        const auto classDef =
-            environment ? environment->findClass(TypeConversionUtils::extractBaseTypeName(receiverType)) : nullptr;
-        if (!classDef || methodCall->getIsStaticCall() || isOverloadedMethod(classDef, methodCall->getMethodName()))
-        {
-            return std::nullopt;
-        }
-        const auto method = calledMethod(methodCall, receiver);
+        const auto method = methodCall->getIsStaticCall() ? std::nullopt : calledMethod(methodCall, receiver);
         if (!method || method->typeParameters.empty())
         {
             return std::nullopt;
         }
+        const std::string receiverType = withOwnTypeArguments(receiver);
         bytecode::BytecodeProgram::FunctionMetadata signature;
         for (std::string name : method->typeParameters)
         {
             // `<T> f(Box<T> box) { box.map(x); }` with a `<T> map`: two types T.
             while (mentionsAny(receiverType, {name}))
             {
-                name += "_of_" + methodCall->getMethodName();
+                name = TypeParameterRename::apply(name);
             }
             signature.genericTypeParameters.push_back(std::move(name));
         }
@@ -126,6 +121,19 @@ namespace vm::compiler::types
         for (const std::string& type : method->parameterTypes)
         {
             signature.parameterTypes.push_back(seen(type));
+        }
+        for (const auto& bounds : method->typeParameterBounds)
+        {
+            auto& seenBounds = signature.genericTypeParameterBounds.emplace_back();
+            for (const std::string& bound : bounds)
+            {
+                // One that names a type parameter the receiver leaves open says nothing.
+                const std::string type = seen(bound);
+                if (!type.empty())
+                {
+                    seenBounds.push_back(type);
+                }
+            }
         }
         return signature;
     }

@@ -1,41 +1,93 @@
 #include "CallTypeArguments.hpp"
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
+#include "GenericScopeHelper.hpp"
+#include "../registration/TypeParameterFacts.hpp"
+#include "../types/GenericBoundChecker.hpp"
+#include "../types/TypeParameterRename.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
-    types::TypeArgumentInference::Bindings CallTypeArguments::infer(
-        const CompilerContext& ctx, const Call& call, const bytecode::BytecodeProgram::FunctionMetadata& callee)
+    namespace
     {
-        std::vector<std::string> argumentTypes;
-        for (const auto& argument : call.arguments)
+        bool isLeftToLambda(const CallTypeArguments::Call& call, const CallTypeArguments::FunctionMetadata& callee,
+                            const std::string& typeParameter)
         {
-            argumentTypes.push_back(ctx.typeInference.argumentTypeName(argument.get()));
+            for (size_t i = 0; i < call.arguments.size() && i < callee.parameterTypes.size(); ++i)
+            {
+                const auto names = ::types::TypeConversionUtils::typeIdentifiers(callee.parameterTypes[i]);
+                if (dynamic_cast<ast::nodes::expressions::LambdaNode*>(call.arguments[i].get()) &&
+                    std::find(names.begin(), names.end(), typeParameter) != names.end())
+                {
+                    return true;
+                }
+            }
+            return false;
         }
+
+        // What the call gives where it stands: under an `await`, what its promise holds.
+        std::string resultOf(const CompilerContext& ctx, const std::string& returnType, bool isAwaited)
+        {
+            if (!isAwaited || !::types::BuiltinPromise::isNamedBy(returnType, ctx.env.get()))
+            {
+                return returnType;
+            }
+            const auto held = ::types::TypeSubstitutionService().extractTypeArguments(
+                ::types::TypeConversionUtils::stripNullable(returnType));
+            return held.size() == 1 ? held.front() : returnType;
+        }
+    }
+
+    CallTypeArguments::Bindings CallTypeArguments::infer(const CompilerContext& ctx, const Call& call,
+                                                         const FunctionMetadata& callee)
+    {
         const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
-        auto bindings = inference.fromArguments(callee, argumentTypes, call.location);
+        auto bindings = inference.fromArguments(callee, ctx.typeInference.argumentTypeNames(call.arguments, callee),
+                                                call.location);
         const auto expected = ctx.getCurrentExpectedTypeContext();
         const bool isReference = expected.expectedType == value::ValueType::OBJECT ||
             expected.expectedType == value::ValueType::ARRAY;
         if (expected.isActive && isReference && !expected.expectedClassName.empty() && !callee.returnType.empty())
         {
-            inference.applyExpectedType(callee, expected.expectedClassName, bindings, call.location);
+            inference.applyExpectedType({callee.genericTypeParameters,
+                                         resultOf(ctx, callee.returnType, expected.isAwaited)},
+                                        expected.expectedClassName, bindings, call.location);
         }
 
-        std::string unbound;
-        for (const auto& typeParameter : callee.genericTypeParameters)
+        auto open = types::TypeArgumentInference::openIn(callee, bindings);
+        if (call.takesOpenLambdas)
         {
-            if (!bindings.contains(typeParameter))
-            {
-                unbound += (unbound.empty() ? "'" : ", '") + typeParameter + "'";
-            }
+            std::erase_if(open, [&](const std::string& name) { return isLeftToLambda(call, callee, name); });
         }
-        if (!unbound.empty())
+        if (!open.empty())
         {
-            throw errors::TypeException("Cannot infer type parameter(s) " + unbound + " for " + call.kind + " '" +
-                                            call.name + "'. Provide explicit type arguments like '" + call.name +
-                                            "<Type>(...)'",
-                                        call.location);
+            throw types::TypeArgumentInference::notInferred(open, call.kind, call.name, call.location);
         }
         return bindings;
+    }
+
+    void CallTypeArguments::requireBounds(const CompilerContext& ctx, const Call& call,
+                                          const FunctionMetadata& callee, const Bindings& bindings)
+    {
+        const auto& bounds = callee.genericTypeParameterBounds;
+        if (std::all_of(bounds.begin(), bounds.end(), [](const auto& ofOne) { return ofOne.empty(); }))
+        {
+            return;
+        }
+        const auto violation = types::GenericBoundChecker(*ctx.env).checkCall(
+            call.kind + " '" + call.name + "'",
+            registration::recordedTypeParameters(callee.genericTypeParameters, bounds), bindings,
+            typeParametersInScope(ctx));
+        if (violation)
+        {
+            throw errors::TypeException(types::TypeParameterRename::undo(violation->message), call.location);
+        }
     }
 }

@@ -59,10 +59,11 @@ namespace vm::compiler::visitors
             }
             return {};
         }
-        return node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
-                                              : CallTypeArguments::infer(ctx, {"function", node.getFunctionName(),
-                                                                               node.getArguments(), node.getLocation()},
-                                                                         *function);
+        const CallTypeArguments::Call call{"function", node.getFunctionName(), node.getArguments(), node.getLocation()};
+        auto bindings = node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
+                                                       : CallTypeArguments::infer(ctx, call, *function);
+        CallTypeArguments::requireBounds(ctx, call, *function, bindings);
+        return bindings;
     }
 
     void FunctionCallHelper::cacheReturnType(ast::FunctionCallNode* node, const std::string& resolvedFunctionName)

@@ -20,6 +20,7 @@ namespace vm::compiler::overload
     {
     public:
         using Overloads = std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>;
+        using Constructors = std::vector<const runtimeTypes::klass::ConstructorDefinition*>;
         // Whether one of the overloads takes the arguments of the call.
         using Fits = std::function<bool(const Overloads&)>;
 
@@ -28,6 +29,9 @@ namespace vm::compiler::overload
 
         // Whether a member of `declaringClass` with this access may be called.
         [[nodiscard]] bool allows(ast::AccessModifier access, const std::string& declaringClass) const;
+
+        // Those of the constructors of `className` that may be called.
+        [[nodiscard]] Constructors among(const Constructors& constructors, const std::string& className) const;
 
         // The overloads a call on `receiver`, which declares or inherits them, chooses among.
         [[nodiscard]] Overloads forCall(const Overloads& overloads,

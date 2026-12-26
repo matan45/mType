@@ -1,6 +1,5 @@
 #include "ConstructorSelector.hpp"
 #include "AccessibleOverloads.hpp"
-#include <algorithm>
 #include <cstdint>
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
@@ -38,7 +37,8 @@ namespace vm::compiler::overload
         const Bindings& bindings, const TypeParameterNames& typeParameters,
         const ast::SourceLocation& location) const
     {
-        const auto best = bestOf(usable, arguments, bindings, typeParameters);
+        const auto best = ranking(bindings, typeParameters)
+                              .bestOf(usable, ctx.typeInference.inferArgumentParameterTypes(arguments));
         if (best.empty())
         {
             throw errors::NoMatchingOverloadException(className, signatures(usable), argumentNames(arguments), location);
@@ -62,21 +62,8 @@ namespace vm::compiler::overload
         const TypeParameterNames& typeParameters, const ast::SourceLocation& location) const
     {
         const std::string caller = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        const AccessibleOverloads access(*ctx.env, caller);
-        std::vector<const Constructor*> candidates;
-        std::vector<const Constructor*> accessible;
-        for (const auto& constructor : classDef.getConstructors())
-        {
-            if (constructor->getParameterCount() != arguments.size())
-            {
-                continue;
-            }
-            candidates.push_back(constructor.get());
-            if (access.allows(constructor->getAccessModifier(), classDef.getName()))
-            {
-                accessible.push_back(constructor.get());
-            }
-        }
+        const auto candidates = ConstructorRanking::withParameterCount(classDef, arguments.size());
+        const auto accessible = AccessibleOverloads(*ctx.env, caller).among(candidates, classDef.getName());
 
         std::exception_ptr mismatch;
         auto usable = accepting(accessible, arguments, bindings, typeParameters, location, mismatch);
@@ -126,9 +113,7 @@ namespace vm::compiler::overload
         }
         const auto nullArgument = OverloadResolver::refusedNull(
             ctx.typeInference.inferArgumentParameterTypes(arguments), [&](const auto& argumentTypes) {
-                return std::any_of(constructors.begin(), constructors.end(), [&](const Constructor* constructor) {
-                    return rank(*constructor, argumentTypes, bindings, typeParameters).complete;
-                });
+                return ranking(bindings, typeParameters).anyTakes(constructors, argumentTypes);
             });
         if (nullArgument)
         {
@@ -139,50 +124,12 @@ namespace vm::compiler::overload
                                                   location);
     }
 
-    std::vector<ConstructorSelector::Ranked> ConstructorSelector::bestOf(
-        const std::vector<const Constructor*>& usable, const Arguments& arguments, const Bindings& bindings,
-        const TypeParameterNames& typeParameters) const
+    ConstructorRanking ConstructorSelector::ranking(const Bindings& bindings,
+                                                    const TypeParameterNames& typeParameters) const
     {
-        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        std::vector<Ranked> ranked;
-        for (const auto* constructor : usable)
-        {
-            auto candidate = rank(*constructor, argumentTypes, bindings, typeParameters);
-            if (candidate.takesLambdas)
-            {
-                ranked.push_back(std::move(candidate));
-            }
-        }
-        return CandidateMatch::unbeaten(ranked, [](const Ranked& one) -> const CandidateMatch& { return one.match; });
-    }
-
-    ConstructorSelector::Ranked ConstructorSelector::rank(const Constructor& constructor,
-                                                          const std::vector<value::ParameterType>& argumentTypes,
-                                                          const Bindings& bindings,
-                                                          const TypeParameterNames& typeParameters) const
-    {
-        const auto mayBeNull = [this](const std::string& name) {
-            return visitors::typeParamInScopeMayBeNullable(ctx, name);
-        };
-        Ranked ranked{&constructor, {}, true, true};
-        for (size_t i = 0; i < argumentTypes.size(); ++i)
-        {
-            const auto parameter =
-                OverloadResolver::boundParameter(constructor.getParametersWithTypes()[i].second, bindings, mayBeNull);
-            auto conversion = OverloadResolver::analyzeParameterConversion(
-                argumentTypes[i], parameter, *ctx.env, &typeParameters);
-            if (!conversion.isValid())
-            {
-                // The checks above accepted it, so it only ranks last; but
-                // they accept a lambda for any type (MYT-744).
-                conversion = ParameterConversion(ConversionType::GENERIC_PARAMETER, 0);
-                ranked.complete = false;
-                ranked.takesLambdas = ranked.takesLambdas && !argumentTypes[i].lambdaParameterCount;
-            }
-            ranked.match.conversions.push_back(conversion);
-        }
-        ranked.match.calculateScore();
-        return ranked;
+        return {*ctx.env, bindings, typeParameters, [this](const std::string& name) {
+                    return visitors::typeParamInScopeMayBeNullable(ctx, name);
+                }};
     }
 
     std::vector<std::string> ConstructorSelector::argumentNames(const Arguments& arguments) const

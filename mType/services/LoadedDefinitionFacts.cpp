@@ -12,6 +12,7 @@
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
+#include "../vm/compiler/registration/TypeParameterFacts.hpp"
 #include "../vm/compiler/visitors/TrivialConstructorMarker.hpp"
 
 namespace services
@@ -223,14 +224,7 @@ namespace services
     std::vector<ast::GenericTypeParameter> LoadedDefinitionFacts::typeParameters(
         const std::vector<std::string>& names, const std::vector<std::vector<std::string>>& bounds)
     {
-        std::vector<ast::GenericTypeParameter> parameters;
-        parameters.reserve(names.size());
-        for (size_t i = 0; i < names.size(); ++i)
-        {
-            parameters.push_back(i < bounds.size() ? ast::GenericTypeParameter(names[i], bounds[i])
-                                                   : ast::GenericTypeParameter(names[i]));
-        }
-        return parameters;
+        return vm::compiler::registration::recordedTypeParameters(names, bounds);
     }
 
     void LoadedDefinitionFacts::applyConstructor(runtimeTypes::klass::ConstructorDefinition& constructor,

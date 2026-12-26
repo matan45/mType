@@ -41,6 +41,9 @@ namespace vm::compiler::types
         // Set on an inactive context that hides the one around it.
         bool hidesOuter = false;
 
+        // Whether the expression is awaited: the type is what its promise holds.
+        bool isAwaited = false;
+
         // Default constructor - creates inactive context
         ExpectedTypeContext()
             : expectedType(value::ValueType::VOID)

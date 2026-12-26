@@ -197,14 +197,15 @@ void ImportResolver::fileChangedOnDisk(const std::string& filePath, bool existen
     }
 }
 
-void ImportResolver::setOpenBuffer(const std::string& filePath, const std::string& content) {
+bool ImportResolver::setOpenBuffer(const std::string& filePath, const std::string& content) {
     const std::string key = normalizePath(filePath);
-    auto [it, inserted] = openBuffers_.try_emplace(key, content);
-    if (!inserted) {
-        if (it->second == content) return; // same text: the cached parse still holds
-        it->second = content;
-    }
+    const auto open = openBuffers_.find(key);
+    if (open != openBuffers_.end() && open->second == content) return false; // the cached parse still holds
+    std::string before;
+    const bool isOther = !readSource(key, before) || !sameText(before, content);
+    openBuffers_.insert_or_assign(key, content);
     forget(key);
+    return isOther;
 }
 
 bool ImportResolver::clearOpenBuffer(const std::string& filePath) {

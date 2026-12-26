@@ -55,12 +55,13 @@ namespace reflection
      *  - in a scope (MYT-546), a type parameter of the method or the declaring
      *    class/interface: its type-parameter handle.
      * A class wins over an interface of the same name. Anything else raises
-     * ClassNotFoundException.
+     * ClassNotFoundException. No `?` counts, not even that of a type argument:
+     * a Class carries no nullability (MYT-499).
      */
     class TypeMirrorFactory
     {
     public:
-        static int64_t handleFor(ReflectionContext& context, const ::types::UnifiedTypePtr& type,
+        static int64_t handleFor(ReflectionContext& context, const ::types::UnifiedTypePtr& declared,
                                  const std::shared_ptr<environment::Environment>& env,
                                  const TypeScope* scope = nullptr);
 

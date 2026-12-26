@@ -5,6 +5,7 @@
 #include <string_view>
 #include "LambdaParser.hpp"
 #include "TypeParser.hpp"
+#include "utilities/AsyncValidator.hpp"
 #include "utilities/ParserUtils.hpp"
 #include "utilities/QualifiedNameParser.hpp"
 #include "../ast/nodes/classes/MemberAccessNode.hpp"
@@ -205,7 +206,7 @@ namespace parser
         auto* lambda = dynamic_cast<LambdaNode*>(operand.get());
         if (!lambda && tokenStream.check(TokenType::FUNCTION))
         {
-            throw ParseException("'async' of a function comes after 'function': 'function async f()'", location);
+            utilities::AsyncValidator::raiseAsyncBeforeFunction(location);
         }
         if (!lambda)
         {

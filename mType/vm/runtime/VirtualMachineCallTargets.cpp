@@ -213,7 +213,7 @@ namespace vm::runtime
         utils::ResolvedCallTarget target;
         target.programTag = programTag;
         target.definingClassName = className;
-        // The hot path (jit_new_object -> createObject): no string is built
+        // The hot path (jit_new_object -> createObjectFromJit): no string is built
         // when the cache holds the body for this program set.
         if (takeCached(ctor.getCallTargetCache(), target))
         {

@@ -7,6 +7,8 @@
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -68,14 +70,23 @@ namespace vm::compiler::visitors
             valueReceiver.emit();
             kept.load();
         }
+
+        // The result of `x?.f()` where `receiverIsNull` jumps to.
+        void emitNullInsteadOfCall(CompilerContext& ctx, ast::MethodCallNode* node, size_t receiverIsNull)
+        {
+            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
+            ctx.emitter.patchJump(receiverIsNull);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.patchJump(end);
+        }
     }
 
     std::string ClassCompiler::instanceReceiverType(const ast::MethodCallNode& node) const
     {
         // MYT-723, MYT-724: Object, for its methods on an interface, array or promise.
-        const std::string declared = ctx.typeInference.receiverByBound(
-            ctx.typeInference.inferExpressionClassName(node.getObject()), node.getMethodName(),
-            node.getArgumentCount());
+        const std::string declared =
+            ctx.typeInference.receiverByBound(ctx.typeInference.inferExpressionClassName(node.getObject()), node);
         requirePromiseMember(ctx, declared, node);
         const std::string receiverType = types::ObjectMethodFallback::receiverTypeOf(
             *ctx.env, declared, node.getMethodName(), node.getArgumentCount());
@@ -91,10 +102,14 @@ namespace vm::compiler::visitors
         ctx.callReceiver = nullptr;
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
+        // Nothing is compiled until the callee is known: what is inferred about
+        // the receiver and the arguments is kept, for nested calls.
+        std::optional<types::TypeInferenceEngine::InferenceScope> findingCallee(std::in_place, ctx.typeInference);
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
         const InstanceCallee callee(ctx, *node, receiverType, callName);
+        findingCallee.reset();
         if (!callee.inferredResult().empty())
         {
             ctx.resolvedTypes[node] = callee.inferredResult();
@@ -131,11 +146,7 @@ namespace vm::compiler::visitors
 
         if (node->getIsSafe())
         {
-            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
-            ctx.emitter.patchJump(receiverIsNull);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-            ctx.emitter.patchJump(end);
+            emitNullInsteadOfCall(ctx, node, receiverIsNull);
         }
     }
 
@@ -156,7 +167,7 @@ namespace vm::compiler::visitors
             }
             // MYT-611: an interface receiver is checked against its signature.
             paramValidator->validateInterfaceMethodParameters(methodName, receiverType, arguments,
-                                                              node->getGenericTypeArguments(), node->getLocation());
+                                                              callee.ownTypeArguments(), node->getLocation());
         }
 
         // `obj?.method()` permits a nullable receiver.

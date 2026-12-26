@@ -62,6 +62,8 @@ namespace vm::compiler::types
 
         // Return, throw: no path goes on.
         void leave() { current.leave(); }
+        // Code that no path reaches (UnreachableCode).
+        void enterUnreachable() { current.enter(); }
         void enterJump(Jump::Kind kind, std::vector<std::string> assigned = {});
         Jump exitJump();
         void leaveByBreak() { leaveTo(/*isBreak*/ true); }

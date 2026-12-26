@@ -35,6 +35,7 @@
 
 #include <optional>
 #include <unordered_set>
+#include <vector>
 
 namespace mtype::lsp {
 
@@ -99,12 +100,19 @@ types::UnifiedTypePtr globalVariableType(const environment::Environment& env, co
     return nullptr;
 }
 
-// `this` is the enclosing class itself; `super` keeps the `extends` clause's
+// `this` is the enclosing class itself, `Node<T>` in `class Node<T>`, as the
+// compiler types it; `super` keeps the `extends` clause's
 // arguments (MYT-496: `Box<Int>`) so the parent's members substitute, and no
 // `extends` means the implicit Object. Null when there's no enclosing class.
 types::UnifiedTypePtr thisOrSuperType(const ast::nodes::classes::ClassNode* cls, const std::string& name) {
     if (!cls) return nullptr;
-    if (name == "this") return types::UnifiedType::classType(cls->getClassName());
+    if (name == "this") {
+        std::vector<types::UnifiedTypePtr> own;
+        for (const auto& parameter : cls->getGenericParameters()) {
+            own.push_back(types::UnifiedType::classType(parameter.name));
+        }
+        return types::UnifiedType::classType(cls->getClassName(), own);
+    }
     if (cls->hasParentClass()) return analysis::unifiedTypeFromTypeName(cls->getParentClassName());
     return types::UnifiedType::classType(analysis::kObjectClassName);
 }

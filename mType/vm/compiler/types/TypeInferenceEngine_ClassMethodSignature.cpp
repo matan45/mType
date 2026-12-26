@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <unordered_set>
 #include "GenericPatternAnalyzer.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
@@ -167,12 +168,10 @@ namespace vm::compiler::types
             {
                 signature->returnType = ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType());
             }
-            std::unordered_set<std::string> typeParameters;
-            for (const auto& typeParameter : method.getGenericTypeParameters())
-            {
-                signature->genericTypeParameters.push_back(typeParameter.name);
-                typeParameters.insert(typeParameter.name);
-            }
+            registration::recordTypeParameters(method.getGenericTypeParameters(), signature->genericTypeParameters,
+                                               signature->genericTypeParameterBounds);
+            const std::unordered_set<std::string> typeParameters(signature->genericTypeParameters.begin(),
+                                                                 signature->genericTypeParameters.end());
             for (const auto& type : signature->parameterTypes)
             {
                 signature->parameterTypeParameterUsage.push_back(

@@ -7,7 +7,7 @@ import * from "../../lib/primitives/Float.mt";
 import * from "../support/Held.mt";
 
 function <T> plus(T a, T b): T {
-    return keep<T>(a).as(new Same<T>()).get() + keep<T>(b).as(new Same<T>()).get();
+    return keep<T>(a).as(x -> x).get() + keep<T>(b).as(x -> x).get();
 }
 
 int total = 0;

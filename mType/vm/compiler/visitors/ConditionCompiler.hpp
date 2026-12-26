@@ -8,16 +8,17 @@ namespace vm::compiler::visitors
 {
     /**
      * A value that decides which way to go: the condition of if, while, do,
-     * for and ?:, and an operand of !, && and ||. It is a bool, or a Bool,
-     * which is unboxed. An object, a promise or a string used to compile too
-     * and counted as true; a Bool that may be null failed when it ran.
+     * for and ?:, and an operand of !, && and ||. It is a bool, or a Bool (also
+     * a `T extends Bool`), which is unboxed. An object, a promise or a string
+     * used to compile too and counted as true; a Bool that may be null failed
+     * when it ran.
      */
     class ConditionCompiler
     {
     public:
-        // Compiles a condition and leaves a bool on the stack. `place` names
-        // it in an error: "The condition of 'if'".
-        static void compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& place);
+        // Compiles the condition of `statement` ("if", "?:") and leaves a bool
+        // on the stack.
+        static void compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& statement);
 
         // Makes an operand of `symbol` ("&&"), which has just been compiled, a bool.
         static void operandToBool(CompilerContext& ctx, ast::ASTNode* operand, value::ValueType type,

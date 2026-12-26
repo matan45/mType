@@ -46,6 +46,15 @@ namespace errors
     {
     }
 
+    AccessViolationException AccessViolationException::ofConstructor(const std::string& className,
+                                                                     ast::AccessModifier modifier,
+                                                                     const std::string& callingClass,
+                                                                     const SourceLocation& loc)
+    {
+        return AccessViolationException(className + " constructor", "constructor", modifier, className,
+                                        callingClass.empty() ? "global scope" : callingClass, loc);
+    }
+
     std::string AccessViolationException::formatDetailedMessage() const
     {
         std::ostringstream oss;

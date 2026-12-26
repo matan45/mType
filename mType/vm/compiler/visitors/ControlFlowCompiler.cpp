@@ -3,11 +3,14 @@
 #include <cstdint>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "ThrownValueCheck.hpp"
+#include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../types/NullConditionFacts.hpp"
 
@@ -30,9 +33,31 @@ namespace vm::compiler::visitors
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
     }
 
+    // The branch that a literal condition rules out is checked and leaves no code.
+    void ControlFlowCompiler::compileDecidedIf(ast::IfNode* node, bool condition)
+    {
+        auto* taken = condition ? node->getThenStatement() : node->getElseStatement();
+        auto* ruledOut = condition ? node->getElseStatement() : node->getThenStatement();
+        if (ruledOut)
+        {
+            const UnreachableCode neverRuns(ctx);
+            compileBranch(ruledOut);
+        }
+        if (taken)
+        {
+            compileBranch(taken);
+        }
+    }
+
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
+        if (const auto decided = ast::utils::decidedCondition(node->getCondition()))
+        {
+            compileDecidedIf(node, *decided);
+            return std::monostate{};
+        }
+
+        ConditionCompiler::compile(ctx, node->getCondition(), "if");
         const size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
         // MYT-749: each branch starts with what the condition says there; after
@@ -100,8 +125,8 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileThrow(ast::ThrowNode* node)
     {
-        // Compile the exception expression (should evaluate to an object)
         node->getException()->accept(ctx.visitor);
+        ThrownValueCheck::require(ctx, node->getException());
 
         // Emit THROW instruction with source location
         ctx.emitter.emitWithLocation(bytecode::OpCode::THROW, node);

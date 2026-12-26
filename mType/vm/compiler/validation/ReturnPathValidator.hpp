@@ -48,10 +48,10 @@ namespace vm::compiler::validation
          */
         static bool pathAlwaysReturns(ast::ASTNode* node);
 
-        // Whether the body ends in a loop that never does, also in a branch of
-        // its last statement: the loop's exit is a jump behind the last
-        // instruction, which the JIT cannot place.
-        static bool endsInEndlessLoop(ast::ASTNode* node);
+        // Whether a loop of the body never ends, also in a branch. When no code
+        // follows it, the loop's exit is a jump behind the last instruction,
+        // which the JIT cannot place.
+        static bool hasEndlessLoop(ast::ASTNode* node);
 
     private:
         using Statements = std::vector<std::unique_ptr<ast::ASTNode>>;
@@ -71,8 +71,6 @@ namespace vm::compiler::validation
         static bool anyExits(const Statements& statements, bool continueExits);
 
         static bool ifAlwaysExits(ast::IfNode* ifNode, bool continueExits);
-
-        static const Statements* caseStatements(ast::ASTNode* arm);
 
         static bool switchAlwaysExits(ast::SwitchNode* switchNode, bool continueExits);
 

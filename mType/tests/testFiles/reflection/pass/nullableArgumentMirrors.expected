@@ -1,0 +1,8 @@
+Holder<Apple> declared Holder<Apple?>
+true
+true
+Apple[] declared Apple?[]
+true
+Holder<Holder<Apple>> declared Holder<Holder<Apple?>?>
+true
+Holder<Apple>

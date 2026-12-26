@@ -19,7 +19,7 @@ if (x > 0) {
 }
 ```
 
-A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+A condition is a `bool`, or a `Bool`, which is unboxed (a `T extends Bool` in generic code as well). The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
 
 ```mtype
 if (count != 0) { ... }          // not: if (count)
@@ -230,6 +230,8 @@ if (input == null) {
 }
 ```
 
+Only `Exception` and classes that inherit from it can be thrown. Another type, `null`, and a value that may be `null` are compile errors.
+
 Methods that throw checked exceptions should declare them with `@Throw`:
 
 ```mtype
@@ -249,6 +251,10 @@ function sign(int n): int {
     return n == 0 ? 0 : 1;   // without this line: a compile error
 }
 ```
+
+## Code that never runs
+
+Statements behind a `return`, `throw`, `break` or `continue`, and the branch or loop that the literal `true` or `false` rules out, are checked like all other code: a type error in them is a compile error. They are left out of the compiled program.
 
 ## See Also
 

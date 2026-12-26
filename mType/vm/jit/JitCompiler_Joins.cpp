@@ -221,8 +221,8 @@ namespace vm::jit
                    opcode == OpCode::RETURN_VALUE || opcode == OpCode::THROW || opcode == OpCode::RETHROW;
         }
 
-        // Which instructions of [startOffset, endOffset) a path from `entry`
-        // leads to; the emitters emit exactly these.
+        // Which instructions of [startOffset, endOffset) a path from one of
+        // `open` leads to; the emitters emit exactly these.
         std::vector<bool> reachableFrom(const bytecode::BytecodeProgram& program, std::vector<size_t> open,
                                         size_t startOffset, size_t endOffset)
         {

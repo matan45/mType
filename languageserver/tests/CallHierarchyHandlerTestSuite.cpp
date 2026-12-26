@@ -267,14 +267,14 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 "calls inside lambda must attribute to enclosing 'run'");
     });
 
-    harness.addTest("incomingCalls_topLevelCaller_dropped", []() {
+    harness.addTest("incomingCalls_topLevelCaller_isTheFile", []() {
         auto docMgr = makeDocManager("file:///t.mt",
             "function ping(): void {}\n"
             "ping();\n");
         CallHierarchyHandler h(docMgr.get());
         auto calls = h.handleIncoming(makeItem("function", "", "ping"));
-        require(calls.empty(),
-                "top-level call sites must not appear as incoming callers");
+        require(calls.size() == 1 && hasIncomingFrom(calls, "file", "", "t.mt"),
+                "expected 't.mt' as caller of 'ping'");
     });
 
     harness.addTest("incomingCalls_noCallers_returnsEmpty", []() {

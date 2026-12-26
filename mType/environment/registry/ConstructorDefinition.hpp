@@ -43,7 +43,7 @@ namespace runtimeTypes::klass
         std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
 
         // Phase 2b (allocation perf): where the compiled body was found, for
-        // the jit_new_object → VirtualMachine::createObject hot path. Without
+        // the jit_new_object → VirtualMachine::createObjectFromJit hot path. Without
         // it every allocation pays the name lookups + internFrameName. MYT-549:
         // the shared CallTargetCache, valid for the VM program tag it was
         // filled under (it used to be keyed by the main program's address,

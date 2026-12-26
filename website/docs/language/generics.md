@@ -124,6 +124,8 @@ class Label<T extends Named, T extends Sized> {
 Label<Box> label = new Label<Box>(box); // Box implements Named, Sized
 ```
 
+When several bounds have a method of the same name, a call chooses among all of them, as among the overloads of one class: with `T extends Reader, T extends Writer` and a `copy(File to)` in one and a `copy(Text to)` in the other, the argument decides.
+
 A repeated name without a further bound (`<T, T>`), or one that does not directly follow (`<T extends Named, U, T extends Sized>`), is a compile error.
 
 To call a method that only some type arguments have, test and cast first:
@@ -139,7 +141,17 @@ SortedList<Pear>? list = null;
 
 An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored. A bound that names no known type is a compile error.
 
-The type arguments of a *call* to a bounded generic function or method (`max<Pear>(a, b)`) are not checked yet.
+The type arguments of a call are checked as well, written or [inferred](#type-inference):
+
+```mtype
+function <T extends Comparable<T>> larger(T a, T b): T { return a.compareTo(b) > 0 ? a : b; }
+
+larger<Pear>(one, two);
+larger(one, two);
+// compile error: Type argument 'Pear' of function 'larger' does not satisfy 'T extends Comparable<T>'
+```
+
+When an argument inherits its `Comparable`, T is the class that declares it: for `class Person implements Comparable<Person>` and `class Employee extends Person`, `larger(employee, employee)` is a `larger<Person>`. `larger<Employee>` is an error.
 
 ## Nullable Type Arguments
 
@@ -161,7 +173,7 @@ The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are t
 
 ## Type Inference
 
-A call of a generic function or method may leave out its type arguments. The arguments say what they are:
+A call of a generic function or method, also of a method of an interface, may leave out its type arguments. The arguments say what they are:
 
 ```mtype
 function <T> boxOf(T value): Box<T> { return new Box<T>(value); }
@@ -174,7 +186,9 @@ later(new Dog(), new Cat());    // T is Animal, the nearest type that both are
 later(new Dog(), new Int(1));   // error: Type parameter 'T' cannot be both 'Dog' and 'Int'
 ```
 
-A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to:
+A literal takes the type that the parameter needs: `lead([1, 2])` for a `<T> lead(T[] items)` is a `lead<Int>` and passes an `Int[]`. There is no `int?`, so `orElse(null, 4)` for a `<T> orElse(T? a, T b)` is an `orElse<Int>`.
+
+A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to. An `await` passes it on: `Box<Int> box = await emptyLater();` asks for a `Promise<Box<Int>>`.
 
 ```mtype
 function <T> empty(): Box<T> { return new Box<T>(null); }
@@ -187,23 +201,8 @@ empty();                        // error: Cannot infer type parameter(s) 'T' for
 
 The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
 
-A lambda takes its types from the call, so its result names no type parameter, unlike a variable that holds the lambda:
-
-```mtype
-interface Mapper<X, R> { function map(X x): R; }
-class Box<T> {
-    // ...
-    public function <R> mapped(Mapper<T, R> mapper): Box<R> { return new Box<R>(mapper.map(this.value)); }
-}
-
-Box<Int> one = new Box<Int>(new Int(1));
-Box<String> text = one.mapped(x -> new String("one"));   // mapped<String>, from the variable
-one.mapped(x -> new String("one")).value;                // error: Cannot infer type parameter(s) 'R' for method 'mapped'
-one.mapped<String>(x -> new String("one")).value;        // right
-```
-
-- The type arguments of a method called on an interface are not inferred. Its type parameters stay unknown at run time (a `new Box<T>(...)` in it is no `Box<Int>`) unless the call writes them.
-- A method needs its type arguments written when its class has several methods of that name.
+- When a class or an interface has several methods of the name, the arguments choose the method first, and its type arguments are found after that. Written type arguments choose among the methods with that many type parameters.
+- What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`).
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
 
 ## Type Parameters Are Types
@@ -221,6 +220,8 @@ function <T, U> second(T a, U b): T {
 ```
 
 Use `T` where you mean it (`new Box<T>(value)`), or a concrete type in the declaration (`Box<Int>`). When the program knows more than the compiler, cast: `(T) value`, `(Box<T>) box`. The cast is checked at run time against what `T` stands for in that call.
+
+Inside `class Node<T>`, `this` is a `Node<T>`.
 
 Type arguments are invariant: a `Box<Dog>` is no `Box<Animal>`, also in an array, and a `T[]` is no `Object[]`.
 

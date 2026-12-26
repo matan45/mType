@@ -261,15 +261,22 @@ namespace types
             kind, name, typeArguments, constraints, true, location));
     }
 
-    UnifiedTypePtr UnifiedType::makeNonNullable() const
+    UnifiedTypePtr UnifiedType::withoutNullability() const
     {
-        if (!nullable)
+        bool changed = nullable;
+        std::vector<UnifiedTypePtr> arguments;
+        for (const auto& argument : typeArguments)
+        {
+            arguments.push_back(argument ? argument->withoutNullability() : nullptr);
+            changed = changed || arguments.back() != argument;
+        }
+        if (!changed)
         {
             return shared_from_this();
         }
 
         return std::shared_ptr<UnifiedType>(new UnifiedType(
-            kind, name, typeArguments, constraints, false, location));
+            kind, name, std::move(arguments), constraints, false, location));
     }
 
     UnifiedTypePtr UnifiedType::withLocation(const errors::SourceLocation& loc) const

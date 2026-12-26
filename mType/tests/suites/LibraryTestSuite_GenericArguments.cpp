@@ -88,6 +88,16 @@ namespace tests::testSuite
         add("MYT-744 Type arguments of a library function", "functionTypeArguments.mt",
             "expects LibHolder<Apple> but got LibHolder<Pear>");
 
+        add("MYT-43 Bounds of library functions and methods satisfied", "callBounds.mt", "");
+        add("MYT-43 Bound of a library function violated", "callBoundFunction.mt",
+            "Type argument 'Named' of function 'libDescribe' does not satisfy 'T extends LibSized'");
+        add("MYT-43 Bound of a library class's method violated", "callBoundMethod.mt",
+            "Type argument 'Named' of method 'join' does not satisfy 'U extends LibSized'");
+        add("MYT-43 Bound of a library interface's method violated", "callBoundInterface.mt",
+            "Type argument 'Apple' of method 'hold' does not satisfy 'T extends LibNamed'");
+        add("MYT-752 Result of a library interface's generic method", "interfaceCallResult.mt",
+            "Type parameter 'T' inferred as 'Named' from arguments but expected type suggests 'Both'");
+
         add("Constructors that call a library class's constructor", "superCalls.mt", "");
         add("Constructor without a call of a library class's constructor", "superMissing.mt",
             "The constructor of 'Sub' needs ': super(...)' after its parameters: 'LibHolder' has no constructor");

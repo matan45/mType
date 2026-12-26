@@ -26,6 +26,7 @@
 #include "analysis/InheritanceAnalyzer.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BoundAnalyzer.hpp"
+#include "analysis/CallAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "analysis/DuplicateCaseAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
@@ -152,7 +153,7 @@ void DocumentManager::setProjectConfig(std::shared_ptr<ProjectConfigProvider> co
 void DocumentManager::openDocument(const std::string& uri, const std::string& content, int version) {
     // From their next parse on, documents importing this file read this
     // text instead of the disk version (MYT-426).
-    importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    setOpenBuffer(uri, content);
     addDocument(uri, content, version, /*diskSnapshot*/ false);
 }
 
@@ -177,7 +178,7 @@ UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::
     if (it == documents_.end()) return UpdateResult::NotOpen;
     if (version <= it->second->version) return UpdateResult::Stale;
     if (!it->second->diskSnapshot) {
-        importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+        setOpenBuffer(uri, content);
     }
     it->second->content = content;
     it->second->version = version;
@@ -233,6 +234,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
     if (!doc) {
         return;
     }
+    doc->importsChanged = false;
 
     // Publish the in-memory editor buffer to the diagnostic source cache
     // BEFORE parsing, so any throw from the parser/lexer can resolve its
@@ -403,6 +405,11 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
             // MYT-756 — operands and case labels of a wrong type.
             for (auto& d : OperandAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-751, 752 — constructors that may not be called, this(...) in a
+            // circle, type arguments that nothing says.
+            for (auto& d : CallAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
             // MYT-742 — abstract methods left out, hierarchies too deep.

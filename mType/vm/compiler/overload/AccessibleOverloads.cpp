@@ -1,4 +1,6 @@
 #include "AccessibleOverloads.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../../../ast/AccessRule.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -26,12 +28,20 @@ namespace vm::compiler::overload
 
     bool AccessibleOverloads::allows(ast::AccessModifier access, const std::string& declaringClass) const
     {
-        if (access == ast::AccessModifier::PUBLIC || callerClass == declaringClass)
-        {
-            return true;
-        }
-        const auto caller = access == ast::AccessModifier::PROTECTED ? environment.findClass(callerClass) : nullptr;
-        return caller && caller->isSubclassOf(declaringClass);
+        // By the names of the parents: the language server does not link the
+        // definitions of classes to each other.
+        const bool isSubclass = access == ast::AccessModifier::PROTECTED && !callerClass.empty() &&
+                                types::SupertypeProjector(environment).farthest(callerClass, declaringClass);
+        return ast::isAccessAllowed(access, callerClass == declaringClass, isSubclass);
+    }
+
+    AccessibleOverloads::Constructors AccessibleOverloads::among(const Constructors& constructors,
+                                                                 const std::string& className) const
+    {
+        Constructors accessible;
+        std::copy_if(constructors.begin(), constructors.end(), std::back_inserter(accessible),
+                     [&](const auto* constructor) { return allows(constructor->getAccessModifier(), className); });
+        return accessible;
     }
 
     bool AccessibleOverloads::allows(const std::shared_ptr<MethodDefinition>& method,

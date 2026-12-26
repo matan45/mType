@@ -53,8 +53,8 @@ namespace mtype::lsp
         }
     }
 
-    MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out)
-        : reader_(std::make_shared<MessageReader>(in)), out_(out)
+    MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out, std::chrono::milliseconds patience)
+        : reader_(std::make_shared<MessageReader>(in)), patience_(patience), out_(out)
     {
         documentManager_ = std::make_unique<DocumentManager>();
         // workspace symbol index, populated lazily during
@@ -174,9 +174,14 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::handleMessages()
     {
-        MessageQueue messages(reader_);
+        MessageQueue messages(reader_, patience_);
         while (!shouldExit_)
         {
+            if (importerRefreshDue_ && !messages.waitUntil(*importerRefreshDue_))
+            {
+                refreshNextImporter();
+                continue;
+            }
             const auto message = messages.next();
             if (!message) return;
             try
@@ -236,7 +241,6 @@ namespace mtype::lsp
         Failure failure{0, "", false};
         try
         {
-            cancellation().throwIfCancelled();  // while it waited for an earlier one
             reply = JsonRpc::createResponse(id, callRequestHandler(method, params));
         }
         catch (...)
@@ -262,6 +266,7 @@ namespace mtype::lsp
         {
             throw RpcError(ErrorCode::ServerNotInitialized, "the server is not initialized");
         }
+        cancellation().throwIfCancelled();  // while it waited for an earlier one
         const auto handler = requestHandlers_.find(method);
         if (handler == requestHandlers_.end())
         {
@@ -288,9 +293,7 @@ namespace mtype::lsp
         }
         catch (...)
         {
-            const Failure failure = currentFailure();
-            logMessage(failure.code == ErrorCode::InternalError ? LogLevel::Error : LogLevel::Warning,
-                method + " failed: " + failure.message);
+            logCurrentFailure(method);
         }
     }
 
@@ -373,6 +376,13 @@ namespace mtype::lsp
             {"type", static_cast<int>(level)},
             {"message", "[mtype-lsp] " + message}
         }));
+    }
+
+    void MTypeLanguageServer::logCurrentFailure(const std::string& what)
+    {
+        const Failure failure = currentFailure();
+        logMessage(failure.code == ErrorCode::InternalError ? LogLevel::Error : LogLevel::Warning,
+            what + " failed: " + failure.message);
     }
 
     void MTypeLanguageServer::send(const std::string& message)

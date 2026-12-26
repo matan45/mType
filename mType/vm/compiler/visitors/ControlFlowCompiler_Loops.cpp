@@ -1,18 +1,43 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // A loop on the literal `false` is checked and leaves no code.
+        void leaveOutIfNeverRun(std::optional<UnreachableCode>& loop, CompilerContext& ctx, ast::ASTNode* condition)
+        {
+            if (ast::utils::decidedCondition(condition) == false)
+            {
+                loop.emplace(ctx);
+            }
+        }
+
+        // What the condition of a loop says about null; none is always true.
+        // The body is checked as one that runs, also behind a `false`.
+        types::NullConditionFacts loopFacts(ast::ASTNode* condition)
+        {
+            types::NullConditionFacts facts = types::analyzeNullCondition(condition);
+            facts.neverFalse = facts.neverFalse || !condition;
+            facts.neverTrue = false;
+            return facts;
+        }
+    }
+
     // A loop ends when its condition is false or by a break.
     void ControlFlowCompiler::leaveLoop(const types::NullFlowState& afterCondition,
                                         const types::NullConditionFacts& facts)
@@ -25,6 +50,8 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
     {
+        std::optional<UnreachableCode> neverRuns;
+        leaveOutIfNeverRun(neverRuns, ctx, node->getCondition());
         // MYT-608: what the loop assigns is unknown at its condition.
         ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getCondition(), node->getBody()}));
         // Emit LOOP_START marker for optimization passes
@@ -32,14 +59,14 @@ namespace vm::compiler::visitors
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'while'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "while");
 
         // Jump to end if condition is false
         size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
         ctx.loopManager.enterLoop(loopStart);
 
-        const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
+        const types::NullConditionFacts facts = loopFacts(node->getCondition());
         const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
         ctx.nullNarrowing.assumeTrue(facts);
         ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
@@ -85,7 +112,7 @@ namespace vm::compiler::visitors
         // no separate label, so record its offset here for the continue patch.
         size_t conditionStart = ctx.program.getCurrentOffset();
 
-        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'do ... while'");
+        ConditionCompiler::compile(ctx, node->getCondition(), "do ... while");
         ctx.nullNarrowing.assumeFalse(types::analyzeNullCondition(node->getCondition()));
         ctx.nullNarrowing.join(jump.breaks);
 
@@ -119,6 +146,18 @@ namespace vm::compiler::visitors
         if (node->getInitialization()) {
             statementCleanup::compileStatement(ctx, node->getInitialization());
         }
+        compileForLoop(node);
+
+        ctx.variableTracker.endScope();
+        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+
+        return std::monostate{};
+    }
+
+    void ControlFlowCompiler::compileForLoop(ast::ForNode* node)
+    {
+        std::optional<UnreachableCode> neverRuns;
+        leaveOutIfNeverRun(neverRuns, ctx, node->getCondition());
 
         // MYT-608: what the loop assigns is unknown at its condition.
         const std::vector<std::string> assignedInBody = types::NullAssignmentScan::keysAssignedIn({node->getBody()});
@@ -131,11 +170,9 @@ namespace vm::compiler::visitors
         size_t loopStart = ctx.program.getCurrentOffset();
 
         // Compile condition
-        types::NullConditionFacts facts;
-        facts.neverFalse = !node->getCondition();
+        const types::NullConditionFacts facts = loopFacts(node->getCondition());
         if (node->getCondition()) {
-            facts = types::analyzeNullCondition(node->getCondition());
-            ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
+            ConditionCompiler::compile(ctx, node->getCondition(), "for");
         } else {
             // No condition means infinite loop
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 1, node);
@@ -190,10 +227,5 @@ namespace vm::compiler::visitors
             ctx.program.patchJump(continueJump, static_cast<uint64_t>(incrementStart));
         }
         ctx.loopManager.exitLoop();
-
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-        return std::monostate{};
     }
 }

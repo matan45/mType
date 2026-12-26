@@ -450,5 +450,16 @@ namespace tests::testSuite
         addTestFromFile("MYT-753 Async Before Function", errorPath + "myt753AsyncBeforeFunction.mt",
                         TestType::ERROR_EXPECTED,
                         "'async' of a function comes after 'function': 'function async f()'");
+
+        // === MYT-753: 'async' of a member comes after 'function' ===
+        const std::pair<std::string, std::string> asyncFirst[] = {{"asyncBeforeFunctionInClass", "3:12"},
+                                                                  {"asyncBeforeAbstractFunction", "3:21"},
+                                                                  {"asyncBeforeFunctionInInterface", "2:5"}};
+        for (const auto& [file, place] : asyncFirst)
+        {
+            addTestFromFile("MYT-753 " + file, errorPath + file + ".mt", TestType::ERROR_EXPECTED,
+                            file + ".mt:" + place +
+                                ": 'async' of a function comes after 'function': 'function async f()'");
+        }
     }
 }

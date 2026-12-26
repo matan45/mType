@@ -4,6 +4,9 @@
 #pragma once
 
 #include "CallResolver.hpp"
+#include "../utils/PathText.hpp"
+#include "../utils/UriUtils.hpp"
+#include "../../../mType/ast/nodes/classes/FieldNode.hpp"
 
 #include <string>
 #include <utility>
@@ -14,6 +17,11 @@ namespace mtype::lsp::analysis { class WorkspaceSymbolIndex; }
 namespace mtype::lsp::callhier {
 
 inline constexpr const char* kConstructorKeyword = "constructor";
+
+// MYT-756 — callers that nothing calls: a field, for the calls in its initial
+// value, and a file, for those of its top-level code.
+inline constexpr const char* kKindField = "field";
+inline constexpr const char* kKindFile = "file";
 
 // Identity key for grouping by (kind, className, name): overloads together.
 inline std::string groupKey(const std::string& kind, const std::string& className,
@@ -75,6 +83,21 @@ inline CallHierarchyItem itemForConstructor(const Document& doc, const TypeNode&
     return makeItem(doc, SymbolKind::Constructor, {kKindConstructor, type.name(), ""},
                     nameTokenRange(&doc, location, kConstructorKeyword),
                     withOverloads(kConstructorKeyword, collectConstructors(type).size()));
+}
+
+inline CallHierarchyItem itemForField(const Document& doc, const TypeNode& type, const nc::FieldNode& field) {
+    return makeItem(doc, SymbolKind::Field, {kKindField, type.name(), field.getName()},
+                    nameTokenRange(&doc, field.getLocation(), field.getName()),
+                    type.name() + (field.getIsStatic() ? " · static" : ""));
+}
+
+inline std::string fileNameOf(const Document& doc) {
+    return PathText::toUtf8(PathText::toPath(UriUtils::uriToFilePath(doc.uri)).filename());
+}
+
+// At the start of the file.
+inline CallHierarchyItem itemForFile(const Document& doc) {
+    return makeItem(doc, SymbolKind::File, {kKindFile, "", fileNameOf(doc)}, Range{}, "");
 }
 
 // The items of what `calls` in `doc` mean, in their order, each with the ranges

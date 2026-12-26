@@ -448,6 +448,7 @@ struct InlayHint {
 // LSP SymbolKind subset used for textDocument/documentSymbol.
 // Integer values track the LSP 3.17 spec — do not renumber.
 enum class SymbolKind {
+    File = 1,
     Class = 5,
     Method = 6,
     Property = 7,

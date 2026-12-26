@@ -1,9 +1,8 @@
 #include "ArrayOperand.hpp"
-#include <cstddef>
 #include <string>
 #include "GenericScopeHelper.hpp"
 #include "../types/BoxOperatorPlan.hpp"
-#include "../types/DeclaredMethods.hpp"
+#include "../types/ElementAccess.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -24,22 +23,8 @@ namespace vm::compiler::visitors
                 return TypeConversionUtils::getTypeDisplayName(type);
             }
             const bool isArray = ctx.typeInference.staticArrayShape(operand) !=
-                                 types::TypeInferenceEngine::ArrayShape::NotArray;
+                                 types::ElementAccess::ArrayShape::NotArray;
             return isArray || isTypeParamInScope(ctx, className) ? "" : className;
-        }
-
-        // A list or a map was meant to be read and written by its methods.
-        std::string methodsInstead(const CompilerContext& ctx, const std::string& typeName)
-        {
-            using types::DeclaredMethods;
-            const std::string baseName = TypeConversionUtils::extractBaseTypeName(typeName);
-            const auto has = [&](const char* method, size_t argCount) {
-                return DeclaredMethods::byClass(*ctx.env, baseName, method, argCount) == DeclaredMethods::Result::Yes ||
-                       DeclaredMethods::byInterface(*ctx.env, baseName, method, argCount) == DeclaredMethods::Result::Yes;
-            };
-            if (!has("get", 1)) return "";
-            const char* store = has("set", 2) ? " and set(...)" : has("put", 2) ? " and put(...)" : "";
-            return std::string(". Use get(...)") + store;
         }
     }
 
@@ -48,9 +33,7 @@ namespace vm::compiler::visitors
         const std::string typeName = typeWithoutElements(ctx, operand);
         if (!typeName.empty())
         {
-            throw errors::TypeException("Cannot index a value of type '" + typeName +
-                                            "': only arrays have elements" + methodsInstead(ctx, typeName),
-                                        operand->getLocation());
+            throw errors::TypeException(types::ElementAccess::errorText(*ctx.env, typeName), operand->getLocation());
         }
         if (ctx.typeInference.inferExpressionNullable(operand))
         {

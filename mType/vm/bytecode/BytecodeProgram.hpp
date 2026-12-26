@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <list>
+#include <map>
 #include <memory>
 #include <vector>
 #include <optional>
@@ -17,6 +18,7 @@
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
 #include "LambdaInterfaceTable.hpp"
+#include "LambdaSites.hpp"
 #include "LibraryReference.hpp"
 #include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
@@ -607,7 +609,7 @@ namespace vm::bytecode
         //
         // `tag == PrimitiveTypeTag::NONE` after resolution means the class
         // is NOT a primitive wrapper (Int/Float/Bool/String with
-        // "value" at field 0); the helper falls through to createObject.
+        // "value" at field 0); the helper falls through to createObjectFromJit.
         struct PrimitiveWrapperResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -628,10 +630,9 @@ namespace vm::bytecode
         // helper now resolves that once and reuses it when the constructor
         // choice is unambiguous for the arity.
         //
-        // `resolved && !trivialConstructorFastPath && !defaultNoCtorFastPath`
-        // means "known unsafe for the direct path"; callers must fall back to
-        // VirtualMachine::createObject to preserve overload/access/error
-        // behavior.
+        // `resolved` without a `classDef` means "known unsafe for the direct
+        // path"; callers must fall back to VirtualMachine::createObjectFromJit to
+        // preserve overload/access/error behavior.
         struct ObjectConstructionResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -639,8 +640,6 @@ namespace vm::bytecode
             std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
             size_t argCount = 0;
             bool resolved = false;
-            bool trivialConstructorFastPath = false;
-            bool defaultNoCtorFastPath = false;
         };
         mutable std::unordered_map<uint64_t, ObjectConstructionResolution> objectConstructionCache;
 
@@ -825,6 +824,15 @@ namespace vm::bytecode
         // starts, in case function metadata was changed from outside this
         // class's own edit operations.
         void invalidateFunctionRanges() const;
+        // The innermost function whose code holds `offset`; null for the script's.
+        const FunctionMetadata* functionAround(size_t offset) const;
+        // The code, start and end, of the functions in [start, end) other than
+        // one that is all of it, by their start.
+        std::vector<std::pair<size_t, size_t>> functionsWithin(size_t start, size_t end) const;
+        // MYT-754: the lambdas that a function, or the script, with the code
+        // [start, end) creates. Found once: the JIT asks at every compile, and
+        // for every loop.
+        const CodeLambdas& lambdasOf(size_t start, size_t end) const;
         const FunctionMetadata* getFunction(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
         // The functions a call by `callName` can mean, in the order they were
@@ -843,6 +851,32 @@ namespace vm::bytecode
 
         ExceptionTable& getGlobalExceptionTable();
         const ExceptionTable& getGlobalExceptionTable() const;
+        // The handlers of the function `name`, those of top-level code for an
+        // empty name. Null when there is no such function.
+        ExceptionTable* exceptionTableOf(const std::string& name);
+
+        // How much the program holds at one point of its compilation
+        // (BytecodeProgram_Checkpoint.cpp).
+        struct Checkpoint
+        {
+            size_t instructions;
+            size_t integers;
+            size_t floats;
+            size_t strings;
+            size_t functions;
+            size_t frameNames;
+            size_t nextLambdaIndex;
+            size_t lambdaInterfaces;
+            size_t globalVariables;
+            size_t topLevelLocalCount;
+            std::vector<std::string> topLevelLocalNames;
+            std::string body;         // the function being compiled, empty for top-level code
+            ExceptionTable handlers;  // of `body`
+        };
+        Checkpoint checkpoint(const std::string& body) const;
+        // Takes back what was compiled since then, for code that is checked
+        // and never runs. Nothing that stays may refer to it.
+        void takeBack(Checkpoint since);
 
         void addSourceLocation(size_t instructionOffset, uint32_t line, uint32_t column, const std::string& filename);
         const SourceLocation* getSourceLocation(size_t instructionOffset) const;
@@ -905,6 +939,9 @@ namespace vm::bytecode
         void readAnnotationDeclarations(BytecodeReader& in);
         static void writeAnnotationList(std::ostream& out, const std::vector<AnnotationData>& list);
 
+        void takeBackConstants(const Checkpoint& since);
+        void takeBackFunctions(const Checkpoint& since);
+
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
         // Drops the recorded locations of [offset, offset + count).
         void clearSourceLocations(size_t offset, size_t count);
@@ -915,7 +952,10 @@ namespace vm::bytecode
         mutable std::vector<size_t> functionRangeReach;
         mutable const BytecodeProgram* functionRangeOwner = nullptr;
         mutable bool functionRangesStale = true;
+        // lambdasOf(), by the code; forgotten with the ranges.
+        mutable std::map<std::pair<size_t, size_t>, CodeLambdas> lambdasByCode;
         void refreshFunctionRanges() const;
+        void requireFunctionRanges() const;
         long long containingFunctionRange(size_t offset) const;
 
         // MYT-368: maintain the FunctionMetadata.instructionCount invariant

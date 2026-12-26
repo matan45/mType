@@ -69,6 +69,7 @@ namespace vm::bytecode
             reach = std::max(reach, functionRanges[i].second);
             functionRangeReach[i] = reach;
         }
+        lambdasByCode.clear();
         functionRangesStale = false;
     }
 
@@ -100,12 +101,49 @@ namespace vm::bytecode
         return -1;
     }
 
-    bool BytecodeProgram::inSameFunction(size_t offset1, size_t offset2) const
+    void BytecodeProgram::requireFunctionRanges() const
     {
         if (functionRangesStale || functionRangeOwner != this)
         {
             refreshFunctionRanges();
         }
+    }
+
+    const BytecodeProgram::FunctionMetadata* BytecodeProgram::functionAround(size_t offset) const
+    {
+        requireFunctionRanges();
+        const long long index = containingFunctionRange(offset);
+        return index < 0 ? nullptr : functionsByStart[static_cast<size_t>(index)];
+    }
+
+    std::vector<std::pair<size_t, size_t>> BytecodeProgram::functionsWithin(size_t start, size_t end) const
+    {
+        requireFunctionRanges();
+        std::vector<std::pair<size_t, size_t>> within;
+        for (auto it = std::ranges::lower_bound(functionRanges, std::make_pair(start, size_t{0}));
+             it != functionRanges.end() && it->first < end; ++it)
+        {
+            if (it->second <= end && *it != std::make_pair(start, end)) within.push_back(*it);
+        }
+        return within;
+    }
+
+    const CodeLambdas& BytecodeProgram::lambdasOf(size_t start, size_t end) const
+    {
+        requireFunctionRanges();
+        // The entry is there before its content: findLambdas asks for the bodies
+        // of the lambdas, and in a damaged .mtc one may hold its own LAMBDA.
+        const auto [entry, isNew] = lambdasByCode.try_emplace({start, end});
+        if (isNew)
+        {
+            entry->second = findLambdas(*this, start, end);
+        }
+        return entry->second;
+    }
+
+    bool BytecodeProgram::inSameFunction(size_t offset1, size_t offset2) const
+    {
+        requireFunctionRanges();
         // Both in global code (-1), or both in the same innermost function.
         return containingFunctionRange(offset1) == containingFunctionRange(offset2);
     }

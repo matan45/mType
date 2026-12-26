@@ -2,6 +2,7 @@
 #include "NullFactKey.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/utils/AstChildren.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 
 namespace vm::compiler::types
 {
@@ -25,6 +26,15 @@ namespace vm::compiler::types
         {
             keys.push_back(std::move(*key));
         }
-        ast::utils::AstChildren::forEach(node, [&](ast::ASTNode* child) { collect(child, keys); });
+        // What stands behind a jump never runs and assigns nothing.
+        const bool inSequence = ast::utils::statementsOf(node) != nullptr;
+        bool runs = true;
+        ast::utils::AstChildren::forEach(node, [&](ast::ASTNode* child) {
+            if (runs)
+            {
+                collect(child, keys);
+            }
+            runs = runs && !(inSequence && ast::utils::isJump(child));
+        });
     }
 }

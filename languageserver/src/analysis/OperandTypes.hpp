@@ -6,8 +6,12 @@
 #include "../../../mType/value/ParameterType.hpp"
 #include "../../../mType/vm/compiler/types/TypeValidator.hpp"
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace mtype::lsp { struct Document; }
 
@@ -44,16 +48,33 @@ namespace mtype::lsp::analysis
         // Whether the declared type of the variable, field or call has a `?`.
         bool isDeclaredNullable(const ast::ASTNode* expression) const;
 
+        // Whether the declared type is a type parameter in scope; `of` gives
+        // its bound for one that is bounded by a number, Bool or String.
+        bool isOfTypeParameter(const ast::ASTNode* expression) const;
+
+        // The types of the arguments of a call; nullopt when one is not certain
+        // or is a type parameter.
+        std::optional<std::vector<value::ParameterType>> ofArguments(
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+
+        // Whether `typeName`, read in a declaration that may stand in another
+        // file, names the same types here: that file may import one under
+        // another name.
+        bool isSameHere(const std::string& typeName, const std::unordered_set<std::string>& typeParameters) const;
+
         // The operation was reported; what is made of its result is not.
         void forget(const ast::ASTNode* operation);
 
         const vm::compiler::types::TypeValidator& validator() const { return validator_; }
+        const ReceiverTypeResolver& resolver() const { return resolver_; }
+        bool isCertain(const ast::ASTNode* expression) const { return certainty_.isCertain(expression); }
 
     private:
         value::ParameterType typeOf(const ast::ASTNode* expression);
         value::ParameterType named(value::ParameterType type) const;
         std::string nameOf(const std::string& written) const;
 
+        const TypeHierarchy& hierarchy_;
         const Names& importedNames_;
         const CompletionScope& scope_;
         const ReceiverTypeResolver resolver_;

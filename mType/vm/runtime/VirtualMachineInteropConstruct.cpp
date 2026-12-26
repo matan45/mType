@@ -157,7 +157,7 @@ namespace vm::runtime
 
         // Phase 2b (allocation perf) / MYT-549: the body is resolved once
         // per program set and cached on the ConstructorDefinition — hot
-        // for jit_new_object → createObject. It is looked up in every
+        // for jit_new_object → createObjectFromJit. It is looked up in every
         // loaded program (a library class's non-trivial constructor used
         // to say "has no bytecode").
         const auto target = resolveConstructorTarget(*constructor, className);
@@ -265,7 +265,7 @@ namespace vm::runtime
         // MYT-208: per-frame stackObjects cap — see ObjectInstanceHelper::
         // handleNewStack for rationale. JIT-emitted NEW_STACK in a top-level
         // hot loop hits this fallback after 32 promoted allocations and reverts
-        // to createObject (heap + SlotDeleter recycling) for the rest of the
+        // to createObjectFromJit (heap + SlotDeleter recycling) for the rest of the
         // loop, matching pre-MYT-208 throughput on workloads where the owning
         // frame can never release its stackObjects mid-loop.
         // Cap check runs BEFORE findClass so the fallback path does only one

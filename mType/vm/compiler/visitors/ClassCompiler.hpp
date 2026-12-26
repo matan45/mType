@@ -3,6 +3,7 @@
 #include "MethodCompilerHelper.hpp"
 #include "ParameterValidator.hpp"
 #include "../overload/OverloadResolutionHelper.hpp"
+#include "../types/ThisCallChain.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -92,23 +93,10 @@ namespace vm::compiler::visitors
             bytecode::OpCode opcode, ast::ASTNode* node,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType);
-        // `this(...)` calls that come back to the constructor they started in
-        // never end. The link name of each constructor that calls another one,
-        // and of the one it calls.
-        std::unordered_map<std::string, std::string> thisCallTargets;
-        void requireThisCallEnds(const runtimeTypes::klass::ConstructorDefinition& target,
-                                 const std::string& className, const ast::SourceLocation& location);
+        types::ThisCallChain thisCalls;
         void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
                                   const std::unordered_map<std::string, std::string>& genericTypeBindings);
-        // MYT-543: `new X(...)` must see the chosen constructor: a private
-        // one only from inside X, a protected one from X or a subclass. The
-        // same rule the runtime applies (ObjectInstanceHelper_New), checked
-        // at compile time so an inaccessible `new` fails even when it never
-        // runs. Throws AccessViolationException.
-        void validateConstructorAccess(const std::string& baseClassName,
-                                       const runtimeTypes::klass::ConstructorDefinition& constructor,
-                                       const ast::SourceLocation& location);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);

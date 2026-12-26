@@ -1,5 +1,6 @@
 // Test null assertion operator type narrowing
 // Validates that asserting non-null narrows the type correctly
+import * from "../../lib/exceptions/Exception.mt";
 
 class Account {
     string username;
@@ -37,7 +38,7 @@ class Bank {
     // MYT-608: `account` is declared `Account?`; the guard narrows it.
     public function getAccount(): Account {
         if (account == null) {
-            throw "No account";
+            throw new Exception("No account");
         }
         return account;
     }

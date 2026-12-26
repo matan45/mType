@@ -19,6 +19,7 @@
 #include "../../../types/TypeDescriptors.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "ArrayLiteralElementType.hpp"
+#include "ArrayLiteralRetype.hpp"
 #include "GenericScopeHelper.hpp"
 #include "BoxUnboxing.hpp"
 #include "ConditionalBranches.hpp"
@@ -331,7 +332,9 @@ namespace vm::compiler::visitors
         // any class.
         if (valueType != value::ValueType::VOID)
         {
-            std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
+            // `rows[1] = [1, 2]` in an Int[][] stores an Int[].
+            const std::string valueClassName = retypeArrayLiteralForTarget(
+                ctx, value, elementType, ctx.typeInference.inferExpressionClassName(value), location);
             bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
             // Use TypeValidator to check if value type is compatible with element type
             ctx.typeValidator.validateAssignment(

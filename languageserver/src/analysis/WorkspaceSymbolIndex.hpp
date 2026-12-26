@@ -107,6 +107,8 @@ namespace mtype::lsp::analysis
          * Refresh one file from disk — a file-system event for a document
          * the editor doesn't have open. Skipped for a file owned by an open
          * buffer: the buffer takes precedence, and closing it re-reads disk.
+         * Skipped too for a file that the workspace scan would not have
+         * indexed (outside the root or in a skipped folder, MYT-756).
          */
         void reindexFile(const std::string& fileUri);
 

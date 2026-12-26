@@ -131,6 +131,28 @@ void registerLookupTests(LspTestHarness& harness) {
         require(pathsWith("ws") == "libs shared ", "workspace above the project: " + pathsWith("ws"));
         require(pathsWith("ws/app/src") == "libs ", "workspace inside the project: " + pathsWith("ws/app/src"));
     });
+
+    harness.addTest("MYT-756 an import may be in a path that was left out", []() {
+        TempDir dir;
+        const auto rulesOf = [&dir](const std::string& imports, const std::string& folder) {
+            dir.createFile(folder + "/app.mtproj", project(imports));
+            return ProjectImports(dir.path() + "/" + folder + "/app.mtproj", "");
+        };
+        const auto alias = rulesOf("<Alias Name=\"@out\" Path=\"../out\" /><Alias Name=\"@in\" Path=\"in\" />", "a");
+        require(alias.mayBeOutside("@out/x.mt") && alias.mayBeOutside("@out"), "@out was left out");
+        for (const std::string path : {"@in/x.mt", "@other/x.mt", "@output/x.mt", "x.mt", "./x.mt", ""}) {
+            require(!alias.mayBeOutside(path), path + " has nothing to do with @out");
+        }
+        const auto search = rulesOf("<SearchPath>../out</SearchPath><Alias Name=\"@in\" Path=\"in\" />", "s");
+        require(search.mayBeOutside("x.mt") && search.mayBeOutside("@other/x.mt"), "looked for in ../out");
+        require(!search.mayBeOutside("@in/x.mt") && !search.mayBeOutside(dir.path() + "/x.mt"), "not looked for there");
+
+        // The .mtproj wins over a package of the same name.
+        dir.createFile("p/mt_modules/@lib/mtpkg.json", "{\"name\": \"lib\", \"version\": \"1.0.0\"}\n");
+        require(rulesOf("", "p").getAliases().count("@lib") == 1, "precondition: the package has an alias");
+        const auto both = rulesOf("<Alias Name=\"@lib\" Path=\"../out\" />", "p");
+        require(both.getAliases().empty() && both.mayBeOutside("@lib/x.mt"), "@lib is the one of the .mtproj");
+    });
 }
 
 void registerServerTests(LspTestHarness& harness) {
@@ -163,6 +185,18 @@ void registerServerTests(LspTestHarness& harness) {
             ws.start(root);
             ws.requireClean("app/src/main.mt", "Util");
         }
+    });
+
+    harness.addTest("MYT-756 no error for an import from a path that was left out", []() {
+        Projects ws;
+        ws.write("shared/Util.mt", "class Util {}\n");
+        ws.write("app/app.mtproj", project("<Alias Name=\"@shared\" Path=\"../shared\" />"));
+        ws.write("app/src/other.mt", "");
+        ws.start("app");
+        const std::string found = ws.problems("app/src/main.mt",
+            "import { Util } from \"@shared/Util.mt\";\nUtil util = new Util();\n");
+        require(found.empty(), "the compiler finds it: " + found);
+        ws.requireNotFound("app/src/more.mt", "Util");  // with no alias
     });
 
     // As the compiler: a program has the rules of the script it starts with.

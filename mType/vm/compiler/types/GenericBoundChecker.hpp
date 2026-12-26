@@ -16,7 +16,7 @@ namespace ast
 
 namespace vm::compiler::types
 {
-    // What is wrong with the type arguments of a written type, as reported.
+    // What is wrong with the type arguments of a written type or a call, as reported.
     struct TypeArgumentViolation
     {
         std::string message;
@@ -39,6 +39,8 @@ namespace vm::compiler::types
         // The type parameters in scope and their bounds.
         using Scope = std::unordered_map<std::string, std::vector<std::string>>;
 
+        using Bindings = std::unordered_map<std::string, std::string>;
+
         explicit GenericBoundChecker(const environment::Environment& environment);
 
         // The first violation in `type`, its nested type arguments included.
@@ -49,6 +51,14 @@ namespace vm::compiler::types
         // inherited member keeps a type parameter that nothing binds.
         [[nodiscard]] std::optional<TypeArgumentViolation> checkParent(const std::string& type,
                                                                        const Scope& scope) const;
+
+        // MYT-43: the same for a call that gives `bindings` to the type parameters
+        // of `callee` ("function 'f'"). Types and bounds are in the names of the
+        // caller; a primitive counts as its box class. A type parameter that
+        // is not in `bindings` is not known.
+        [[nodiscard]] std::optional<TypeArgumentViolation> checkCall(
+            const std::string& callee, const std::vector<ast::GenericTypeParameter>& parameters, Bindings bindings,
+            const Scope& scope) const;
 
         // The first name in `type` that is no class, interface, built-in type
         // or type parameter in `scope`.
@@ -65,6 +75,12 @@ namespace vm::compiler::types
 
         [[nodiscard]] std::optional<TypeArgumentViolation> checkArguments(
             const std::string& type, const std::vector<std::string>& arguments, const Scope& scope) const;
+
+        // "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends
+        // Named'", for the first bound of `parameter` that `argument` is not in.
+        [[nodiscard]] std::optional<TypeArgumentViolation> checkBounds(
+            const ast::GenericTypeParameter& parameter, const std::string& argument, const std::string& owner,
+            const Bindings& bindings, const Scope& scope) const;
 
         // "Class 'Box' expects 1 type argument(s) but 2 provided".
         [[nodiscard]] TypeArgumentViolation wrongCount(const std::string& baseName, size_t expected,

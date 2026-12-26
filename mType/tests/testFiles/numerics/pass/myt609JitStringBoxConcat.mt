@@ -6,7 +6,7 @@ import * from "../../lib/primitives/String.mt";
 import * from "../support/Held.mt";
 
 function <T> cat(T a): T {
-    return keep<T>(a).as(new Same<T>()).get() + 1;
+    return keep<T>(a).as(x -> x).get() + 1;
 }
 
 Object? last = null;

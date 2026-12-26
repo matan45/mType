@@ -9,7 +9,7 @@ namespace mtype::lsp::analysis { class TypeHierarchy; }
 
 namespace mtype::lsp::internal
 {
-    // Who is completing. Mirrors the runtime rule (AccessValidator.cpp):
+    // Who is completing. The run time's rule (ast::isAccessAllowed):
     // private members are visible only inside their declaring class,
     // protected ones inside that class and its subclasses; top-level code
     // (no enclosing class) sees public members only.

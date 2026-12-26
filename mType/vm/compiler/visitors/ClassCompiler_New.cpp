@@ -4,14 +4,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
-#include "../overload/AccessibleOverloads.hpp"
 #include "../overload/ConstructorSelector.hpp"
+#include "../types/ConstructorAccess.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AbstractClassException.hpp"
-#include "../../../errors/AccessViolationException.hpp"
-#include "../../runtime/validation/AccessValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -191,22 +189,6 @@ namespace vm::compiler::visitors
         }
     }
 
-    void ClassCompiler::validateConstructorAccess(const std::string& baseClassName,
-                                                  const runtimeTypes::klass::ConstructorDefinition& constructor,
-                                                  const ast::SourceLocation& location)
-    {
-        // Lambda bodies compile in their enclosing class (FunctionCompiler_Lambda),
-        // so the caller is the lexically enclosing class; empty at top level.
-        const std::string caller = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : std::string();
-        const ast::AccessModifier access = constructor.getAccessModifier();
-        if (overload::AccessibleOverloads(*ctx.env, caller).allows(access, baseClassName))
-        {
-            return;
-        }
-        const vm::runtime::validation::AccessContext refused(caller, baseClassName, false, false, false, location);
-        vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, refused);
-    }
-
     value::Value ClassCompiler::compileNew(ast::NewNode* node)
     {
         std::string fullClassName = node->getClassName();
@@ -249,7 +231,11 @@ namespace vm::compiler::visitors
 
             matchingConstructor = selectConstructor(*classDef, arguments, genericTypeBindings, node->getLocation());
             if (matchingConstructor) {
-                validateConstructorAccess(baseClassName, *matchingConstructor, node->getLocation());
+                // A lambda body compiles in the class it is written in
+                // (FunctionCompiler_Lambda), so that is the caller.
+                types::ConstructorAccess::require(*ctx.env, baseClassName, *matchingConstructor,
+                                                  ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "",
+                                                  node->getLocation());
             }
         }
 

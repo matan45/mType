@@ -79,6 +79,10 @@ namespace vm::compiler::visitors
     // that is a type parameter itself (`U extends T`) is replaced by its own.
     std::vector<std::string> typeParamBoundsInScope(const CompilerContext& ctx, const std::string& name);
 
+    // The type parameters of the class, method and function being compiled, with
+    // their bounds. An inner one hides an outer one of the same name.
+    std::unordered_map<std::string, std::vector<std::string>> typeParametersInScope(const CompilerContext& ctx);
+
     // MYT-603: true if any identifier of `typeText` ("T", "T[]", "Bx<T>",
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);

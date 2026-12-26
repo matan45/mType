@@ -1,5 +1,6 @@
 #include "BytecodeCompiler.hpp"
 #include "types/UnqualifiedCallTarget.hpp"
+#include "visitors/ExpectedTypeScope.hpp"
 #include "visitors/VoidValueCheck.hpp"
 #include "../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../ast/nodes/classes/NewNode.hpp"
@@ -283,7 +284,10 @@ namespace vm::compiler
     value::Value BytecodeCompiler::visitAwaitExpression(ast::AwaitExpression* node)
     {
         // Compile the expression being awaited (should evaluate to a Promise)
-        node->getExpressionPtr()->accept(*this);
+        {
+            visitors::ExpectedTypeScope scope(context, visitors::ExpectedTypeScope::forAwaited(context));
+            node->getExpressionPtr()->accept(*this);
+        }
 
         // Emit AWAIT to unwrap the Promise. In the Phase 2 synchronous model,
         // this immediately returns the Promise's value.
