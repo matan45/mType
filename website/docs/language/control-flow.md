@@ -230,6 +230,8 @@ if (input == null) {
 }
 ```
 
+Only `Exception` and classes that inherit from it can be thrown. Another type, `null`, and a value that may be `null` are compile errors.
+
 Methods that throw checked exceptions should declare them with `@Throw`:
 
 ```mtype

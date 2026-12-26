@@ -75,7 +75,7 @@ namespace vm::runtime::utils
     // resolved with tag=NONE so we don't retry.
     //
     // Mirrors the (tag, function) caching pattern of the
-    // ConstructorDefinition's CallTargetCache for jit_new_object -> createObject.
+    // ConstructorDefinition's CallTargetCache for jit_new_object -> createObjectFromJit.
     inline bool tryCreatePrimitiveValueObjectCached(
         const vm::bytecode::BytecodeProgram* program,
         uint32_t classIndex,

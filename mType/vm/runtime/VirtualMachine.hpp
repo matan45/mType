@@ -310,10 +310,10 @@ namespace vm::runtime
                                    const runtimeTypes::klass::ConstructorDefinition* constructor,
                                    std::span<const value::Value> args);
 
-        // MYT-208: JIT-side stack-promoted allocation. Mirrors createObject but
+        // MYT-208: JIT-side stack-promoted allocation. Mirrors createObjectFromJit but
         // calls ObjectInstancePool::acquireRaw, pushes the raw pointer onto
         // the current frame's stackObjects, and returns a STACK_OBJECT-tagged
-        // Value. Non-trivial ctors fall back to createObject (heap) to keep
+        // Value. Non-trivial ctors fall back to createObjectFromJit (heap) to keep
         // the v1 implementation small — the dominant `class { int F = a }`
         // pattern hits the trivial-ctor fast path here.
         value::Value createStackObject(const std::string& className, std::span<value::Value> args,

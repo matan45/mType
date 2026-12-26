@@ -50,6 +50,21 @@ namespace vm::runtime
             auto* instance = value::asObjectInstanceRaw(receiver);
             return instance && value::NativeStoreCall::tryInvoke(*instance, methodName, args, env, out);
         }
+
+        // The locals of a new frame: the receiver, the arguments (moved when
+        // their type is not const) and the callee's other ones.
+        template <typename Argument>
+        void pushLocals(StackManager& stack, const value::Value* receiver, std::span<Argument> args, size_t localCount)
+        {
+            const size_t frameBase = stack.size();
+            if (receiver) stack.push(*receiver);
+            for (auto& arg : args)
+            {
+                if constexpr (std::is_const_v<Argument>) stack.push(arg);
+                else stack.push(std::move(arg));
+            }
+            while (stack.size() < frameBase + localCount) stack.push(std::monostate{});
+        }
     }
 
     // A call from script code (a caller frame below, the frame run by the
@@ -72,22 +87,7 @@ namespace vm::runtime
                                               size_t returnAddress)
     {
         const size_t frameBase = stackManager->size();
-        size_t pushed = args.size();
-        if (receiver)
-        {
-            push(*receiver);
-            ++pushed;
-        }
-        for (auto& arg : args)
-        {
-            if constexpr (std::is_const_v<Argument>) push(arg);
-            else stackManager->push(std::move(arg));
-        }
-        // The callee's other locals, as every other call path pushes them.
-        for (size_t i = pushed; i < target.function->localCount; ++i)
-        {
-            push(std::monostate{});
-        }
+        pushLocals(*stackManager, receiver, args, target.function->localCount);
 
         CallFrame frame;
         // The nested loop ends when this frame returns, whatever the address

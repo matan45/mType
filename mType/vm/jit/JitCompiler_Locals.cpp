@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "JitHelpers.hpp"
+#include "LoopLocals.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../value/ValueType.hpp"
 #include <asmjit/x86.h>
@@ -64,6 +65,7 @@ namespace vm::jit
         // when emission is inside an inlined callee. inlineLocalsBase == 0 at
         // the top level — the computation is a no-op for non-inline paths.
         const size_t physSlot = slot + s.inlineLocalsBase;
+        if (isMissingLocal(s, slot)) s.compileFailed = true;
         const bool known = s.localTypes.count(physSlot) > 0;
         SlotType lt = known ? s.localTypes[physSlot] : SlotType::INT;
         // MYT-611: a type-quickened load (LOAD_LOCAL_INT, ...) is what the
@@ -158,6 +160,7 @@ namespace vm::jit
         SlotType storedType = hasForcedType ? forcedType : tt;
         // MYT-163: see emitLoadLocal — remap through inlineLocalsBase.
         const size_t physSlot = slot + s.inlineLocalsBase;
+        if (isMissingLocal(s, slot)) s.compileFailed = true;
 
         if (s.usesBoxedTypes && isBoxedSlotType(tt) && !hasForcedType)
         {

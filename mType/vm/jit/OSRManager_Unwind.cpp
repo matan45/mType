@@ -179,9 +179,9 @@ namespace vm::jit
         // store (speculative bookkeeping for potential lambda capture), and
         // handleLoadLocal reads from it *before* the stack — so skipping the
         // update here leaves post-OSR reads serving the captured pre-OSR
-        // values. captureState already rejects `originatingLambda` frames
-        // and frames with external sharedFrame owners, so any sharedFrame
-        // reaching this point is the ordinary per-function bookkeeping copy.
+        // values. A lambda that shares the frame only reads it (captureState
+        // rejects the others, and a lambda's own frame), and has to see the
+        // values of the loop here.
         if (!context.callStack.empty() &&
             !context.callStack.back().originatingLambda &&
             context.callStack.back().sharedFrame)

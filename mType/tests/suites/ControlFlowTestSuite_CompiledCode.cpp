@@ -11,6 +11,7 @@
 #include "../../vm/jit/JitProfiler.hpp"
 #include "../../vm/jit/LoopProfiler.hpp"
 #include "../../vm/jit/OSRManager.hpp"
+#include "../../vm/profiler/ProfilerContext.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
 // MYT-738: wrong results of compiled code, and the loop and function shapes the
@@ -68,6 +69,8 @@ namespace tests::testSuite
             {"Stack Traces Of Caught Exceptions", "jitTryStackTraces", {"traceOf/int", "rethrown/int"}, 0},
             {"Calls Inside A Try", "jitCallsInsideTry",
              {"inCallee/int", "inThird/int", "inNested/int", "inObjects/int"}, 3},
+            {"A Finally Of A Try That Raises Nothing", "jitFinallyNothingRaised",
+             {"plain/int", "withCatch/int", "returned/int", "returnedText/int", "nested/int", "endsInFinally/int", "loops/int"}, 3},
         };
 
         std::string repeated(const std::string& type, size_t count)
@@ -104,6 +107,7 @@ namespace tests::testSuite
             {"Static Fields In Inlined Callees", "controlFlow/pass/jitStaticFieldInInlinedCallee", {}, 1},
             {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes",
              {"filtered/ArrayList<Int>", "lastOnly/ArrayList<Int>", "distinct/ArrayList<Int>", "nested/ArrayList<Int>"}, 1},
+            {"Loops Of A Script With Many Variables", "controlFlow/pass/jitLoopOfManyVariables", {}, 8},
             {"Functions That Create Lambdas", "lambda/pass/jitLambdaCreation",
              {"plus/int", "assignedLater/int", "eachRound/int", "nested/int", "readInLoop/int", "recursive/int",
               "inHandlers/int", "ofEveryKind/int,float,bool,string", "Box::adder/int", "Holder::holds/Object"}, 5},
@@ -297,6 +301,69 @@ namespace tests::testSuite
         }
     }
 
+    namespace
+    {
+        // The machine code of a loop, in a function with `others` more variables.
+        size_t codeOfLoop(ScriptInterpreter& interp, TempProjects& projects, size_t others)
+        {
+            std::string declared;
+            std::string used = "0";
+            for (size_t i = 0; i < others; ++i)
+            {
+                const std::string name = "v" + std::to_string(i);
+                declared += "    int " + name + " = n + " + std::to_string(i) + ";\n";
+                used += " + " + name;
+            }
+            loadWithLibraries(interp, projects.program(
+                "class App {\n  public static function run(int n): int {\n    int t = 0;\n" + declared +
+                "    for (int i = 0; i < n; i++) { t = t + i % 3; }\n"
+                "    return n < 0 ? " + used + " : t;\n  }\n}\n"), {});
+            requireCall(interp, "App", 1999);
+            const auto vm = interp.getVM();
+            const size_t bytes = vm->isJitEnabled()
+                ? vm->getJitCodeCache()->getRuntime().allocator().statistics().used_size() : 0;
+            require(bytes > 0 || !vm->isJitEnabled(), "the loop should be compiled");
+            interp.resetForRebuild();
+            return bytes;
+        }
+
+        // The code of each loop used to load and store every variable of its
+        // frame: compiling the 800 loops of a script took ten seconds.
+        void checkLoopCodeSize(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jitloops");
+            const size_t alone = codeOfLoop(interp, projects, 0);
+            const size_t amongMany = codeOfLoop(interp, projects, 200);
+            require(amongMany <= alone + 1024, "a loop among 200 other variables needs " + std::to_string(amongMany) +
+                                               " bytes of code, alone " + std::to_string(alone));
+        }
+
+        // Every call is in the profile, whichever tier runs the caller and the
+        // function. (Inlined calls are not.)
+        void checkProfiledCalls(ScriptInterpreter& interp)
+        {
+            struct Profiling
+            {
+                Profiling() { vm::profiler::ProfilerContext::initialize(vm::profiler::ProfilerMode::LIGHT); }
+                ~Profiling() { vm::profiler::ProfilerContext::shutdown(); }
+            } profiling;
+            TempProjects projects("jitprofile");
+            loadWithLibraries(interp, projects.program(
+                "function inner(int i): int { try { return i % 3; } finally { int unused = i; } }\n"
+                "function outer(int i): int { try { return inner(i); } finally { int unused = i; } }\n"
+                "class App {\n  public static function run(int n): int {\n    int t = 0;\n"
+                "    for (int i = 0; i < n; i++) { t = t + outer(i); }\n    return t;\n  }\n}\n"), {});
+            requireCall(interp, "App", 1999);
+            const auto& profiles = vm::profiler::ProfilerContext::getInstance().getFunctionProfiles();
+            for (const std::string name : {"inner/int", "outer/int"})
+            {
+                const auto profile = profiles.find(name);
+                const uint64_t calls = profile == profiles.end() ? 0 : profile->second.callCount;
+                require(calls == 2000, name + ": expected 2000 profiled calls, got " + std::to_string(calls));
+            }
+        }
+    }
+
     void ControlFlowTestSuite::addCompiledCodeTests()
     {
         addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
@@ -327,6 +394,11 @@ namespace tests::testSuite
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
         }
         addInterpreterCallbackTest("MYT-754 More Than 16 Arguments (.mtcLib)", "", checkLibraryWithManyParameters);
+        addOutputVerificationTest("MYT-754 Compiled Loops Of A Script With Many Variables", passPath + "jitLoopOfManyVariables.mt");
+        addMtcRoundTripTest("MYT-754 Compiled Loops Of A Script With Many Variables (.mtc)",
+                            passPath + "jitLoopOfManyVariables.mt");
+        addInterpreterCallbackTest("MYT-754 A Loop Is Compiled For Its Own Variables", "", checkLoopCodeSize);
+        addInterpreterCallbackTest("MYT-754 Calls Of Compiled Functions Are Profiled", "", checkProfiledCalls);
         for (const std::string file : {"constantTextInBodies", "deadCodeInBodies"})
         {
             addOutputVerificationTest("MYT-754 " + file, passPath + file + ".mt");

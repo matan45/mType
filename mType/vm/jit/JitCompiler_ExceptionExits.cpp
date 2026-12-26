@@ -22,12 +22,12 @@ namespace vm::jit
     // the pending exception on return.
     asmjit::Label exceptionLeaveLabel(JitEmissionState& s)
     {
-        if (!s.hasAwaitDeoptExit)
+        if (!s.hasExceptionExit)
         {
-            s.functionDeoptExitLabel = s.cc.new_label();
-            s.hasAwaitDeoptExit = true;
+            s.exceptionExitLabel = s.cc.new_label();
+            s.hasExceptionExit = true;
         }
-        return s.functionDeoptExitLabel;
+        return s.exceptionExitLabel;
     }
 
     asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)
@@ -91,9 +91,25 @@ namespace vm::jit
         return true;
     }
 
+    // An exception that was stored on any way here makes the slot boxed. With
+    // another type nothing in the `try` can raise one in compiled code, and the
+    // test of the exit kind in front of this never leads here.
+    static void emitRethrowOfNothing(JitEmissionState& s)
+    {
+        s.cc.jmp(exceptionLeaveLabel(s));
+        popType(s);
+        s.stackDepth--;
+        s.unreachable = true;
+    }
+
     bool emitRethrowOp(JitEmissionState& s)
     {
-        if (!s.usesBoxedTypes || !isBoxedSlotType(topType(s)))
+        if (!isBoxedSlotType(topType(s)))
+        {
+            emitRethrowOfNothing(s);
+            return true;
+        }
+        if (!s.usesBoxedTypes)
         {
             s.compileFailed = true;
             return true;
