@@ -1,5 +1,6 @@
 #include "ClassParser.hpp"
 #include "../environment/registry/SignatureUtils.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 #include "ParserContextState.hpp"
@@ -932,8 +933,21 @@ namespace parser
 
     std::unique_ptr<ASTNode> ClassParser::parseArrayCreation(const std::string& className)
     {
+        std::string elementType = className;
         std::vector<std::unique_ptr<ASTNode>> sizeExpressions = parseArrayDimensions();
-        TypeInfo elementTypeInfo = createElementTypeInfo(className);
+        // `new Int[]?[2]`: the brackets before the `?` belong to the element type.
+        while (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET &&
+               std::none_of(sizeExpressions.begin(), sizeExpressions.end(), [](const auto& size) { return size != nullptr; }))
+        {
+            tokenStream.advance();
+            for (size_t i = 0; i < sizeExpressions.size(); ++i)
+            {
+                elementType += "[]";
+            }
+            elementType += "?";
+            sizeExpressions = parseArrayDimensions();
+        }
+        TypeInfo elementTypeInfo = createElementTypeInfo(elementType);
         auto newLocation = tokenStream.current().location;
 
         return std::make_unique<ArrayCreationNode>(elementTypeInfo, std::move(sizeExpressions), newLocation);

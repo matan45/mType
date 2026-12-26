@@ -773,5 +773,7 @@ namespace tests::testSuite
             addTestFromFile(fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
                             "Undefined type 'Missing'. Did you forget to import it?");
         }
+        addTestFromFile("A Type Pattern With Elements That May Be Null", errorPath + "caseNullableElements.mt",
+                        TestType::ERROR_EXPECTED, "Write 'case Int[]'");
     }
 }

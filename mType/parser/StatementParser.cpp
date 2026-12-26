@@ -453,11 +453,24 @@ namespace parser
     // The type of a type pattern: any type that `isClassOf` can test.
     std::string StatementParser::parsePatternType()
     {
-        const std::string typeName = TypeParser::parseNonNullType(tokenStream)->toString();
+        std::string typeName = TypeParser::parseNonNullType(tokenStream)->toString();
         if (tokenStream.check(TokenType::QUESTION))
         {
-            throw ParseException("A type pattern cannot be nullable: only 'case null' matches null. "
-                                 "Write 'case " + typeName + "'", tokenStream.current().location);
+            const auto location = tokenStream.current().location;
+            const bool hasNullableElements = tokenStream.peek().type == TokenType::LBRACKET;
+            while (tokenStream.check(TokenType::QUESTION) || tokenStream.check(TokenType::LBRACKET))
+            {
+                typeName += tokenStream.check(TokenType::LBRACKET) ? "[]" : "";
+                tokenStream.advance();
+                if (tokenStream.check(TokenType::RBRACKET))
+                {
+                    tokenStream.advance();
+                }
+            }
+            throw ParseException(std::string(hasNullableElements
+                                     ? "A type pattern does not tell whether the elements of an array may be null. "
+                                     : "A type pattern cannot be nullable: only 'case null' matches null. ") +
+                                     "Write 'case " + typeName + "'", location);
         }
         if (!tokenStream.check(TokenType::IDENTIFIER))
         {

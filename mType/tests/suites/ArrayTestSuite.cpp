@@ -880,6 +880,7 @@ namespace tests::testSuite
                  {"nullableElementFieldStore", "Cannot assign field 'x' on nullable receiver"},
                  {"nullableElementFieldStep", "Cannot assign field 'x' on nullable receiver"},
                  {"nullableRowLength", "Cannot access field 'length' on nullable receiver"},
+                 {"newArrayRowsUnchecked", "Cannot access field 'length' on nullable receiver"},
                  {"nullableArrayLength", "Cannot access field 'length' on nullable receiver"},
                  {"nullableArrayIndex", "Cannot index an array that may be null"},
                  {"nullableArrayStore", "Cannot index an array that may be null"},
