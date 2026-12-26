@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
@@ -26,8 +27,9 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kLibrary = "mType/tests/testFiles/library/projects/kind-clash-lib/KindLib.mtproj";
-        const std::string kConsumer = "mType/tests/testFiles/library/projects/kind-clash-consumer/";
+        // Built and run in the temporary folder.
+        std::string libraryProject() { return TempTestFiles::copyOf("library/projects") + "kind-clash-lib/KindLib.mtproj"; }
+        std::string consumers() { return TempTestFiles::copyOf("library/projects") + "kind-clash-consumer/"; }
 
         void require(bool condition, const std::string& message)
         {
@@ -51,7 +53,7 @@ namespace tests::testSuite
 
         vm::bytecode::BytecodeProgram compileProject(const std::string& name)
         {
-            auto config = project::ProjectConfigParser().parse(kConsumer + name + ".mtproj");
+            auto config = project::ProjectConfigParser().parse(consumers() + name + ".mtproj");
             require(config != nullptr, "cannot parse " + name + ".mtproj");
             return project::ProjectBuilder().compileToProgram(*config);
         }
@@ -59,7 +61,7 @@ namespace tests::testSuite
         void checkCompile(const std::string& project, const std::string& expected)
         {
             RemoveOnExit cleanup;
-            installLibrary(kLibrary, kConsumer, cleanup);
+            installLibrary(libraryProject(), consumers(), cleanup);
             requireError([&] { (void)compileProject(project); }, expected);
         }
 
@@ -69,7 +71,7 @@ namespace tests::testSuite
                                             const std::string& expected)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadFromProgram(compileProject(project), true);
             requireError([&] { interp.loadLibrariesWithDependencies({library.string()}); }, expected);
             require(interp.getEnvironment()->findClass("Extra") == nullptr,
@@ -81,7 +83,7 @@ namespace tests::testSuite
                                             const std::string& expected)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadLibrariesWithDependencies({library.string()});
             requireError([&] { interp.loadFromProgram(compileProject(project), true); }, expected);
         }
@@ -90,7 +92,7 @@ namespace tests::testSuite
         {
             using Provider = project::mtclib::LibrarySymbolProvider;
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadFromProgram(compileProject("ClassAlone"), true);
             std::ifstream in(library, std::ios::binary);
             const auto loaded = project::mtclib::MtcLibSerializer::deserialize(in);

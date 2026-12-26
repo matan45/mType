@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../project/ProjectBuilder.hpp"
@@ -25,10 +26,11 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
-        const std::string kLibrary = kProjects + "same-name-lib/SameNameLib.mtproj";
-        const std::string kSecondRoot = kProjects + "same-name-second-lib/";
-        const std::string kConsumer = kProjects + "same-name-consumer/";
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
+        std::string libraryProject() { return projects() + "same-name-lib/SameNameLib.mtproj"; }
+        std::string secondRoot() { return projects() + "same-name-second-lib/"; }
+        std::string consumers() { return projects() + "same-name-consumer/"; }
 
         void require(bool condition, const std::string& message)
         {
@@ -56,7 +58,7 @@ namespace tests::testSuite
 
         vm::bytecode::BytecodeProgram compileProject(const std::string& name)
         {
-            auto config = project::ProjectConfigParser().parse(kConsumer + name + ".mtproj");
+            auto config = project::ProjectConfigParser().parse(consumers() + name + ".mtproj");
             require(config != nullptr, "cannot parse " + name + ".mtproj");
             return project::ProjectBuilder().compileToProgram(*config);
         }
@@ -65,15 +67,15 @@ namespace tests::testSuite
         // the second one: loading it loads both.
         fs::path installLibraries(RemoveOnExit& cleanup)
         {
-            installLibrary(kLibrary, kSecondRoot, cleanup);
-            installLibrary(kLibrary, kConsumer, cleanup);
-            return installLibrary(kSecondRoot + "SameNameSecondLib.mtproj", kConsumer, cleanup);
+            installLibrary(libraryProject(), secondRoot(), cleanup);
+            installLibrary(libraryProject(), consumers(), cleanup);
+            return installLibrary(secondRoot() + "SameNameSecondLib.mtproj", consumers(), cleanup);
         }
 
         void checkCompile(const std::string& project, const std::vector<std::string>& expected)
         {
             RemoveOnExit cleanup;
-            installLibrary(kLibrary, kConsumer, cleanup);
+            installLibrary(libraryProject(), consumers(), cleanup);
             requireClash([&] { (void)compileProject(project); }, expected);
         }
 
@@ -82,7 +84,7 @@ namespace tests::testSuite
                                             const std::vector<std::string>& expected)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadFromProgram(compileProject(project), true);
             requireClash([&] { interp.loadLibrariesWithDependencies({library.string()}); }, expected);
             require(interp.getEnvironment()->findClass("LibUser") == nullptr,
@@ -94,7 +96,7 @@ namespace tests::testSuite
                                             const std::vector<std::string>& expected)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadLibrariesWithDependencies({library.string()});
             requireClash([&] { interp.loadFromProgram(compileProject(project), true); }, expected);
         }
@@ -104,7 +106,7 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             const fs::path library = installLibraries(cleanup);
             const std::string output =
-                runConsumerInProcess(interp, kConsumer + project + ".mtproj", library, "App", "main", {value::Value{}});
+                runConsumerInProcess(interp, consumers() + project + ".mtproj", library, "App", "main", {value::Value{}});
             require(output == expected, "expected:\n" + expected + "got:\n" + output);
         }
 
@@ -112,7 +114,7 @@ namespace tests::testSuite
         {
             RemoveOnExit cleanup;
             installLibraries(cleanup);
-            const std::string output = runConsumerExe(kConsumer + project + ".mtproj", cleanup);
+            const std::string output = runConsumerExe(consumers() + project + ".mtproj", cleanup);
             require(output.find(expected) != std::string::npos, "expected:\n" + expected + "got:\n" + output);
         }
     }
@@ -145,9 +147,9 @@ namespace tests::testSuite
             [](ScriptInterpreter& interp)
             {
                 RemoveOnExit cleanup;
-                const fs::path library = installLibrary(kProjects + "twin-loop-lib/TwinLoopLib.mtproj", kConsumer, cleanup);
+                const fs::path library = installLibrary(projects() + "twin-loop-lib/TwinLoopLib.mtproj", consumers(), cleanup);
                 const std::string output =
-                    runConsumerInProcess(interp, kConsumer + "TwinLoop.mtproj", library, "App", "main", {value::Value{}});
+                    runConsumerInProcess(interp, consumers() + "TwinLoop.mtproj", library, "App", "main", {value::Value{}});
                 require(output == "15000 5000 15000\n", "each loop should run its own code, got: " + output);
             });
     }

@@ -20,6 +20,11 @@ namespace tests::testFramework
     {
         fs::remove_all(folder);
         for (const auto& [file, text] : files) add(file, text);
+#ifdef _WIN32
+        start = "set \"MTCPATH=\" & set \"USERPROFILE=" + path(HOME).string() + "\" && ";
+#else
+        start = "unset MTCPATH; export HOME=\"" + path(HOME).string() + "\"; ";
+#endif
     }
 
     std::string CommandLineProject::mType(const std::string& options, const std::string& file,
@@ -68,9 +73,9 @@ namespace tests::testFramework
     void CommandLineProject::startIn(const std::string& subfolder)
     {
 #ifdef _WIN32
-        start = "cd /d \"" + path(subfolder).string() + "\" && ";
+        start += "cd /d \"" + path(subfolder).string() + "\" && ";
 #else
-        start = "cd \"" + path(subfolder).string() + "\" && ";
+        start += "cd \"" + path(subfolder).string() + "\" && ";
 #endif
     }
 

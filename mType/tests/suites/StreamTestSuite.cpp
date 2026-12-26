@@ -118,11 +118,10 @@ namespace tests::testSuite
         //   so is assigning it to a plain Int (MYT-624).
         // - MYT-615 (interface parameters record `?`, landed): a `Predicate<Int>?`
         //   argument for a parameter declared without `?` is a compile error.
-        //   The six null-function fixtures below are pinned to it; the
-        //   run-time IllegalArgumentException of MYT-572 is kept by the pass
-        //   fixture streamNullFunctionsAtRunTime.mt (nulls from unset array
-        //   elements). streamNullMapper still reaches run time: map<R>'s
-        //   parameter names the method's type parameter.
+        //   The seven null-function fixtures below are pinned to it, that of
+        //   map<R> since MYT-757; the run-time IllegalArgumentException of
+        //   MYT-572 is kept by the pass fixture
+        //   streamNullFunctionsAtRunTime.mt (nulls from unset fields).
 
         // MYT-567 verdict DOES NOT THROW for three fixtures; they were
         // registered as skipped canaries with their target pins. MYT-572 AC8

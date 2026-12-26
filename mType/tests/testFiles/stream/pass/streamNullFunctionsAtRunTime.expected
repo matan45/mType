@@ -4,3 +4,5 @@ Stream.anyMatch: predicate cannot be null
 Stream.allMatch: predicate cannot be null
 Stream.noneMatch: predicate cannot be null
 Stream.sorted: comparator cannot be null
+Stream.map: mapper cannot be null
+Stream.flatMap: mapper cannot be null

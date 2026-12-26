@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
@@ -25,11 +26,12 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
-        const std::string kConsumer = kProjects + "same-name-consumer/";
-        const std::string kLibrary = kProjects + "same-name-lib/SameNameLib.mtproj";
-        const std::string kTwin = kProjects + "same-name-twin-lib/SameNameTwinLib.mtproj";
-        const std::string kOther = kProjects + "same-name-other-lib/SameNameOtherLib.mtproj";
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
+        std::string consumers() { return projects() + "same-name-consumer/"; }
+        std::string libraryProject() { return projects() + "same-name-lib/SameNameLib.mtproj"; }
+        std::string twinProject() { return projects() + "same-name-twin-lib/SameNameTwinLib.mtproj"; }
+        std::string otherProject() { return projects() + "same-name-other-lib/SameNameOtherLib.mtproj"; }
 
         void require(bool condition, const std::string& message)
         {
@@ -38,7 +40,7 @@ namespace tests::testSuite
 
         void loadProgram(ScriptInterpreter& interp, const std::string& name)
         {
-            const auto config = project::ProjectConfigParser().parse(kConsumer + name + ".mtproj");
+            const auto config = project::ProjectConfigParser().parse(consumers() + name + ".mtproj");
             require(config != nullptr, "cannot parse " + name + ".mtproj");
             interp.loadFromProgram(project::ProjectBuilder().compileToProgram(*config), true);
         }
@@ -82,8 +84,8 @@ namespace tests::testSuite
         void checkOtherClassAtLoad(ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
-            const fs::path other = installLibrary(kOther, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
+            const fs::path other = installLibrary(otherProject(), consumers(), cleanup);
             loadProgram(interp, "Host");
             interp.loadLibraryWithDependencies(library.string());
             interp.runStaticInitializersForLoadedPrograms();
@@ -101,9 +103,9 @@ namespace tests::testSuite
         void checkOtherClassAtLink()
         {
             RemoveOnExit cleanup;
-            installLibrary(kLibrary, kConsumer, cleanup);
-            installLibrary(kOther, kConsumer, cleanup);
-            const auto config = project::ProjectConfigParser().parse(kConsumer + "TwoLibraries.mtproj");
+            installLibrary(libraryProject(), consumers(), cleanup);
+            installLibrary(otherProject(), consumers(), cleanup);
+            const auto config = project::ProjectConfigParser().parse(consumers() + "TwoLibraries.mtproj");
             require(config != nullptr, "cannot parse TwoLibraries.mtproj");
             requireCounterClash([&] { (void)project::ProjectBuilder().compileToProgram(*config); });
         }
@@ -121,8 +123,8 @@ namespace tests::testSuite
         void checkSharedClass(ScriptInterpreter& interp, bool unloadOwner)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
-            const fs::path twin = installLibrary(kTwin, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
+            const fs::path twin = installLibrary(twinProject(), consumers(), cleanup);
             loadProgram(interp, "Host");
             interp.loadLibraryWithDependencies((unloadOwner ? library : twin).string());
             interp.loadLibraryWithDependencies((unloadOwner ? twin : library).string());
@@ -154,7 +156,7 @@ namespace tests::testSuite
         void checkProgramKeepsShared(ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kLibrary, kConsumer, cleanup);
+            const fs::path library = installLibrary(libraryProject(), consumers(), cleanup);
             interp.loadLibraryWithDependencies(library.string());
             loadProgram(interp, "HostShared");
             interp.runStaticInitializersForLoadedPrograms();

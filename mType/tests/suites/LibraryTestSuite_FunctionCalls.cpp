@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
@@ -25,26 +26,27 @@ namespace tests::testSuite
         struct CallProject
         {
             std::string name;
-            std::string library;
+            std::string library;       // the project files, in projects()
             std::string consumerRoot;
             std::string consumer;
             std::string expected;
         };
 
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
 
         const CallProject kFunctions{
             "MYT-744 Calls of library functions",
-            kProjects + "function-lib/FunctionLib.mtproj",
-            kProjects + "function-consumer/",
+            "function-lib/FunctionLib.mtproj",
+            "function-consumer/",
             "FunctionCalls.mtproj",
             "1.5 100 0\n42 shows 5\ntrue false\none, two 5\ncrate, array of 2, grower 2\n"
             "true false crate 1.5 true\ntrue true 6 true false\n750\n1.5\n"};
 
         const CallProject kMethods{
             "MYT-744 Calls of overloaded library methods",
-            kProjects + "method-lib/MethodLib.mtproj",
-            kProjects + "method-consumer/",
+            "method-lib/MethodLib.mtproj",
+            "method-consumer/",
             "MethodCalls.mtproj",
             "float 1.5, string a, object\nnum 6, sup 8\nfloats 1.5, floats 1.5, strings 2\n21\n"
             "1.5float 2.5, null true\nfloat 1.5, string b, float 2.5\nfloat 1.5, string c, num 4, sup 9\n"
@@ -52,17 +54,27 @@ namespace tests::testSuite
 
         const CallProject kOverrides{
             "MYT-750 Overrides of library methods",
-            kProjects + "override-lib/OverrideLib.mtproj",
-            kProjects + "override-consumer/",
+            "override-lib/OverrideLib.mtproj",
+            "override-consumer/",
             "Overrides.mtproj",
             "leaf, A\nstring, string\nKeeper.f, Open.f\n3000\nan item, an int, a tag\n"};
 
         const CallProject kGenerics{
             "MYT-752 Type parameters of a library",
-            kProjects + "generic-lib/GenericLib.mtproj",
-            kProjects + "generic-consumer/",
+            "generic-lib/GenericLib.mtproj",
+            "generic-consumer/",
             "GenericCalls.mtproj",
             "true true\nfalse false true\nfalse true\ntrue\na b\ncd e\n"};
+
+        std::filesystem::path install(const CallProject& project, RemoveOnExit& cleanup)
+        {
+            return installLibrary(projects() + project.library, projects() + project.consumerRoot, cleanup);
+        }
+
+        std::string consumerOf(const CallProject& project)
+        {
+            return projects() + project.consumerRoot + project.consumer;
+        }
 
         void requireExpected(const CallProject& project, const std::string& output)
         {
@@ -77,10 +89,10 @@ namespace tests::testSuite
         void checkChangedLibrary(ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const std::filesystem::path library = installLibrary(kOverrides.library, kOverrides.consumerRoot, cleanup);
-            const auto config = project::ProjectConfigParser().parse(kOverrides.consumerRoot + kOverrides.consumer);
+            const std::filesystem::path library = install(kOverrides, cleanup);
+            const auto config = project::ProjectConfigParser().parse(consumerOf(kOverrides));
             auto program = project::ProjectBuilder().compileToProgram(*config);
-            installLibrary(kProjects + "override-lib-v2/OverrideLib.mtproj", kOverrides.consumerRoot, cleanup);
+            installLibrary(projects() + "override-lib-v2/OverrideLib.mtproj", projects() + kOverrides.consumerRoot, cleanup);
             interp.loadFromProgram(std::move(program), false);
             interp.loadLibrariesWithDependencies({library.string()});
             interp.runStaticInitializersForLoadedPrograms();
@@ -113,21 +125,21 @@ namespace tests::testSuite
         {
             addInterpreterCallbackTest(project.name, "", [project](ScriptInterpreter& interp) {
                 RemoveOnExit cleanup;
-                const std::filesystem::path library = installLibrary(project.library, project.consumerRoot, cleanup);
-                requireExpected(project, runConsumerInProcess(interp, project.consumerRoot + project.consumer, library,
+                const std::filesystem::path library = install(project, cleanup);
+                requireExpected(project, runConsumerInProcess(interp, consumerOf(project), library,
                                                               "App", "main", {value::Value{}}));
             });
             addCallbackTest(project.name + " (exe)", "", [project](ScriptAPI&) {
                 RemoveOnExit cleanup;
-                installLibrary(project.library, project.consumerRoot, cleanup);
-                requireExpected(project, runConsumerExe(project.consumerRoot + project.consumer, cleanup));
+                install(project, cleanup);
+                requireExpected(project, runConsumerExe(consumerOf(project), cleanup));
             });
         }
         addInterpreterCallbackTest("MYT-744 A lambda keeps its interface when its library is unloaded", "",
                                    [](ScriptInterpreter& interp) {
             RemoveOnExit cleanup;
-            const std::filesystem::path library = installLibrary(kFunctions.library, kFunctions.consumerRoot, cleanup);
-            runConsumerInProcess(interp, kFunctions.consumerRoot + kFunctions.consumer, library, "App", "main",
+            const std::filesystem::path library = install(kFunctions, cleanup);
+            runConsumerInProcess(interp, consumerOf(kFunctions), library, "App", "main",
                                  {value::Value{}});
             const value::Value lambda = interp.callStaticMethod("App", "theirs");
             interp.unloadLibrary("FunctionLib");

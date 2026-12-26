@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
@@ -25,7 +26,8 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
 
         // App's cases in main's order, with what each prints.
         const std::vector<std::pair<std::string, std::string>> kCases = {
@@ -67,10 +69,10 @@ namespace tests::testSuite
         // Returns ExtendLib's copy.
         fs::path installExtendLibraries(RemoveOnExit& cleanup)
         {
-            const std::string base = kProjects + "extend-lib-base/ExtendBase.mtproj";
-            installLibrary(base, kProjects + "extend-lib", cleanup);
-            installLibrary(base, kProjects + "extend-consumer", cleanup);
-            return installLibrary(kProjects + "extend-lib/ExtendLib.mtproj", kProjects + "extend-consumer", cleanup);
+            const std::string base = projects() + "extend-lib-base/ExtendBase.mtproj";
+            installLibrary(base, projects() + "extend-lib", cleanup);
+            installLibrary(base, projects() + "extend-consumer", cleanup);
+            return installLibrary(projects() + "extend-lib/ExtendLib.mtproj", projects() + "extend-consumer", cleanup);
         }
 
         // completeFirst: the program is completed before the library loads, as
@@ -81,7 +83,7 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             const fs::path library = installExtendLibraries(cleanup);
             const std::string output = withoutCarriageReturns(runConsumerInProcess(
-                interp, kProjects + "extend-consumer/ExtendConsumer.mtproj", library, "App", method, {}, completeFirst));
+                interp, projects() + "extend-consumer/ExtendConsumer.mtproj", library, "App", method, {}, completeFirst));
             require(output == expected, "App." + method + " should print:\n" + expected + "printed:\n" + output);
         }
 
@@ -113,7 +115,7 @@ namespace tests::testSuite
             std::string expected;
             for (const auto& [method, output] : kCases) expected += output;
             const std::string output = withoutCarriageReturns(
-                runConsumerExe(kProjects + "extend-consumer/ExtendConsumer.mtproj", cleanup));
+                runConsumerExe(projects() + "extend-consumer/ExtendConsumer.mtproj", cleanup));
             require(output == expected, "the exe should print:\n" + expected + "printed:\n" + output);
         }
 
@@ -121,9 +123,9 @@ namespace tests::testSuite
         // library load itself links the main program's classes.
         void checkLibraryLoadedAfterCompleteProgram(ScriptInterpreter& interp)
         {
-            const fs::path consumerRoot = kProjects + "reflect-consumer";
+            const fs::path consumerRoot = projects() + "reflect-consumer";
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kProjects + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            const fs::path library = installLibrary(projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
             interp.loadFromProgram(compileProject((consumerRoot / "ReflectConsumer.mtproj").string()), true);
             interp.loadLibrariesWithDependencies({library.string()});
             interp.runStaticInitializersForLoadedPrograms();
@@ -134,7 +136,7 @@ namespace tests::testSuite
         {
             RemoveOnExit cleanup;
             installExtendLibraries(cleanup);
-            interp.loadFromProgram(compileProject(kProjects + "extend-consumer/ExtendConsumer.mtproj"), false);
+            interp.loadFromProgram(compileProject(projects() + "extend-consumer/ExtendConsumer.mtproj"), false);
             requireContains(errorOf([&] { interp.runStaticInitializersForLoadedPrograms(); }),
                             "but no loaded program or library defines");
         }
@@ -146,8 +148,8 @@ namespace tests::testSuite
         {
             RemoveOnExit cleanup;
             const fs::path library = installExtendLibraries(cleanup);
-            auto program = compileProject(kProjects + "extend-consumer/ExtendConsumer.mtproj");
-            installLibrary(kProjects + "extend-lib-base-v2/ExtendBase.mtproj", kProjects + "extend-consumer", cleanup);
+            auto program = compileProject(projects() + "extend-consumer/ExtendConsumer.mtproj");
+            installLibrary(projects() + "extend-lib-base-v2/ExtendBase.mtproj", projects() + "extend-consumer", cleanup);
             interp.loadFromProgram(std::move(program), false);
             interp.addLibrarySearchPath(library.parent_path().string());
             interp.loadLibrariesWithDependencies({library.string()});
@@ -162,7 +164,7 @@ namespace tests::testSuite
         {
             RemoveOnExit cleanup;
             installExtendLibraries(cleanup);
-            auto config = project::ProjectConfigParser().parse(kProjects + "extend-consumer/ExtendConsumer.mtproj");
+            auto config = project::ProjectConfigParser().parse(projects() + "extend-consumer/ExtendConsumer.mtproj");
             require(config != nullptr, "cannot parse ExtendConsumer.mtproj");
             cleanup.paths.push_back(fs::path(config->projectRoot) / config->output.directory);
             const auto result = project::ProjectBuilder().build(*config);
@@ -171,9 +173,9 @@ namespace tests::testSuite
 
         void checkUnloadIsRefused(ScriptInterpreter& interp)
         {
-            const fs::path consumerRoot = kProjects + "reflect-consumer";
+            const fs::path consumerRoot = projects() + "reflect-consumer";
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kProjects + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            const fs::path library = installLibrary(projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
             const std::string project = (consumerRoot / "ReflectConsumer.mtproj").string();
             (void)runConsumerInProcess(interp, project, library, "App", "mainSubclassOfLib", {});
             requireContains(errorOf([&] { interp.unloadLibrary("ReflectLib"); }),

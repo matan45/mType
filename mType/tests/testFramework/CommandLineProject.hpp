@@ -8,11 +8,14 @@ namespace tests::testFramework
 {
     // Files in a temporary folder given to an mType process of its own: for
     // what only the command line shows, and for errors that would end the
-    // test's process.
+    // test's process. The user's libraries are not seen: the home folder of the
+    // process is HOME, below the temporary folder.
     class CommandLineProject
     {
     public:
         using Files = std::map<std::string, std::string>;
+        inline static const std::string HOME = "home";
+        inline static const std::string REGISTRY = HOME + "/.mtype/registry";
 
         CommandLineProject(const std::string& name, const Files& files);
 

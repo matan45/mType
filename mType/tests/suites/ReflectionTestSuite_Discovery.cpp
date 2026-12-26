@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/ParityRun.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -36,7 +37,8 @@ namespace tests::testSuite
         // The library projects: "shapes/src/Shapes.mt" (DiscoveryShapes, no
         // imports) and "bundle/src/Bundle.mt" (DiscoveryBundle, bundles
         // lib/reflect); the consumer "consumer/src/Main.mt".
-        const std::string kDiscovery = "mType/tests/testFiles/reflection/discovery/";
+        // Built and run in the temporary folder.
+        std::string discovery() { return TempTestFiles::copyOf("reflection/discovery"); }
         const std::string kHost = "mType/tests/testFiles/reflection/host/";
 
         void check(bool ok, const std::string& message)
@@ -92,9 +94,9 @@ namespace tests::testSuite
         void checkWithoutSources(services::ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const fs::path consumerRoot = kDiscovery + "consumer";
+            const fs::path consumerRoot = discovery() + "consumer";
             const fs::path library =
-                installLibraryWithoutSources(kDiscovery + "shapes/DiscoveryShapes.mtproj", consumerRoot, cleanup);
+                installLibraryWithoutSources(discovery() + "shapes/DiscoveryShapes.mtproj", consumerRoot, cleanup);
             auto args = std::make_shared<value::NativeArray>(1, value::ValueType::STRING);
             args->set(0, value::Value(library.string()));
             const std::string output = runConsumerInProcess(
@@ -117,18 +119,29 @@ namespace tests::testSuite
                   "MYT-556: Circle's source file should be recorded and gone, got [" + file + "]");
         }
 
-        const std::string kBundle = kDiscovery + "bundle/DiscoveryBundle.mtproj";
+        // Built, and installed beside the project.
+        fs::path installBundle(RemoveOnExit& cleanup)
+        {
+            return installLibrary(discovery() + "bundle/DiscoveryBundle.mtproj", discovery() + "bundle", cleanup);
+        }
+
         const std::string kWithout = "libraries: <main>\nProbe: not loaded\n";
         const std::string kWith = "libraries: <main> DiscoveryBundle\nProbe: DiscoveryBundle\n";
 
         // Unloading a library that bundles lib/reflect leaves the program's
         // own reflection classes, registered first (the script loads the
-        // library from where this installs it).
+        // library from the path written in for LIBRARY).
         void checkUnloadKeepsBundled(services::ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            installLibrary(kBundle, kDiscovery + "bundle", cleanup);
-            const std::string output = captured([&] { interp.runScript(kHost + "discoveryUnloadBundled.mt"); });
+            const fs::path library = installBundle(cleanup);
+            std::stringstream script;
+            script << std::ifstream(kHost + "discoveryUnloadBundled.mt").rdbuf();
+            std::string text = script.str();
+            text.replace(text.find("LIBRARY"), std::string("LIBRARY").size(), library.generic_string());
+            const std::string file = TempTestFiles::copyOf("reflection/host") + "unload.mt";
+            std::ofstream(file) << text;
+            const std::string output = captured([&] { interp.runScript(file); });
             requireIdentical("The bundled unload", "loaded: DiscoveryBundle classes=1\n"
                                                   "Class: Class, Method: Method\n"
                                                   "Probe: Class not found: Probe\n"
@@ -142,7 +155,7 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             const fs::path root = tests::testFramework::TestTempDir::path() / "mtype_myt663_unload";
             cleanup.paths.push_back(root);
-            const fs::path library = installLibrary(kDiscovery + "shapes/DiscoveryShapes.mtproj", root, cleanup);
+            const fs::path library = installLibrary(discovery() + "shapes/DiscoveryShapes.mtproj", root, cleanup);
             interp.loadLibraryWithDependencies(library.string());
             auto env = interp.getEnvironment();
             env->registerClass("Disc", env->findClass("Circle"));
@@ -182,7 +195,7 @@ namespace tests::testSuite
         void checkRebuild(services::ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const fs::path library = installLibrary(kBundle, kDiscovery + "bundle", cleanup);
+            const fs::path library = installBundle(cleanup);
             const std::string script = kHost + "discoveryRebuild.mt";
             auto rebuild = [&](bool loadLibrary) {
                 vm::bytecode::BytecodeProgram program = compiledAfresh(script);
