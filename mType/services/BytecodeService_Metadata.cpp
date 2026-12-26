@@ -141,7 +141,7 @@ namespace services
                 ifaceMeta.extendsInterfaces);
 
             interfaceDef->setFinal(ifaceMeta.isFinal);
-            // MYT-556: the main program's (a .mtc's); no code records its file.
+            // MYT-556: the main program's (a .mtc's).
             interfaceDef->setOrigin(LoadedOrigins::ofInterface({}, ifaceMeta));
 
             for (const auto& methodMeta : ifaceMeta.methods) {

@@ -459,6 +459,9 @@ namespace vm::bytecode
             // strings of each generic parameter (parallel to genericParameters).
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<std::string>> genericParameterBounds;
+            // MYT-757 (.mtc v23): the file that declares it, which no code of
+            // its own tells, as a class's does.
+            std::string sourceFile;
         };
 
     private:

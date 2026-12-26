@@ -19,7 +19,8 @@ namespace environment::registry
      *
      * The same declaration in both is no clash: a library repeats the types of
      * the standard library it was built with. Taken for the same are types of
-     * one shape, declared in files of one name (as far as the files are known).
+     * one shape; classes only when declared in files of one name (as far as
+     * the files are known).
      */
     class TypeDeclarationClash
     {

@@ -79,7 +79,7 @@ namespace tests::testSuite
             "with Shape: Circle Square\n"
             "program-wide Shape: Circle Square\n"
             "Circle: same Library=true file=true\n"
-            "Measured file: []\n"
+            "Measured: file=true\n"
             "Class is the main program's: true\n"
             "unloaded: <main>\n"
             "Class still there: Class\n"
