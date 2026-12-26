@@ -101,10 +101,12 @@ std::vector<ResolvedTarget> CallResolver::superCall(const Document& doc, const A
         const TypeHierarchy hierarchy(*doc.environment);
         const auto hits = hierarchy.methodsNamed(hierarchy.superTypeOf(cls->getClassName()), name,
                                                  analysis::MemberScope::Instance);
-        if (!hits.empty()) return {{kKindMethod, hits.front().owner, name, false}};
+        if (!hits.empty()) return {{kKindMethod, hits.front().owner, name, false, true}};
     }
-    return nearestMethod(TypeHierarchy::baseName(cls->getParentClassName()),
+    auto inherited = nearestMethod(TypeHierarchy::baseName(cls->getParentClassName()),
         [&](const std::string&, const MethodDecl& method) { return method.name == name; });
+    for (auto& target : inherited) target.isExact = true;
+    return inherited;
 }
 
 std::vector<ResolvedTarget> CallResolver::instanceCall(const Document& doc, const AstPath& path,

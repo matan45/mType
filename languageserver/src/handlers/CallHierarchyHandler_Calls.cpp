@@ -64,7 +64,8 @@ CallHierarchyItem callerItem(const Document& doc, const ItemId& caller, const As
 bool canRun(const ResolvedTarget& target, const ItemId& item, const CallResolver& resolver) {
     if (target.kind != item.kind || target.name != item.name) return false;
     if (target.className == item.className) return true;
-    return target.kind == kKindMethod && !target.isStatic && resolver.isBelow(item.className, target.className);
+    const bool isDispatched = target.kind == kKindMethod && !target.isStatic && !target.isExact;
+    return isDispatched && resolver.isBelow(item.className, target.className);
 }
 
 // The item of what a call means; nullopt when no document of `candidates`

@@ -109,6 +109,30 @@ void registerMyt756CallHierarchyHandlerTests(LspTestHarness& harness) {
         require(second.selectionRange.start.line == 1 && second.selectionRange.start.character == 26, "b.go() is B's");
         requireSameSet(callersOf(handler, second), {"main.mt:2 f x1"}, "callers of B.go");
     });
+
+    harness.addTest("MYT-756 super.get() is no call of the method that overrides get()", []() {
+        NavigationFixture f;
+        f.write("base.mt", "class Base {\n    public function get(): int { return 1; }\n}\n");
+        f.write("main.mt",
+            "import * from \"./base.mt\";\n"                                                  // 0
+            "class Sub extends Base {\n"                                                       // 1
+            "    @Override\n"                                                                  // 2
+            "    public function get(): int { return super.get() + 1; }\n"                     // 3
+            "    public function both(): int { return this.get() + super.get(); }\n"           // 4
+            "}\n");                                                                            // 5
+        const std::string uri = f.open("main.mt");
+        CallHierarchyHandler handler(&f.docMgr, f.index);
+        requireSameSet(callersOf(handler, preparedAt(handler, uri, {3, 21})), {"main.mt:4 both x1"}, "callers of Sub.get");
+        const auto inherited = preparedAt(handler, uri, {3, 48});  // on super.get()
+        require(described(inherited, 0) == "base.mt:1 get x0", "got " + described(inherited, 0));
+        requireSameSet(callersOf(handler, inherited), {"main.mt:3 get x1", "main.mt:4 both x1"}, "callers of Base.get");
+
+        // Without the import only the names in the workspace tell what `super` is.
+        f.docMgr.updateDocument(uri, f.files.at("main.mt").substr(f.files.at("main.mt").find('\n')), 2);
+        f.docMgr.openDocument(f.uriOf("base.mt"), f.files.at("base.mt"), 1);
+        requireSameSet(callersOf(handler, preparedAt(handler, uri, {3, 21})), {"main.mt:4 both x1"},
+                       "callers of Sub.get without the import");
+    });
 }
 
 } // namespace mtype::lsp::test
