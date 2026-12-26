@@ -49,9 +49,9 @@ private:
         std::unordered_set<std::string> parameterSymbols;
     };
 
-    std::vector<std::string> collectKnownClasses(const std::string& uri) const;
+    std::unordered_set<std::string> collectKnownClasses(const std::string& uri) const;
     void processSourceLine(const std::string& rawLine, int lineIndex,
-                           const std::vector<std::string>& knownClasses,
+                           const std::unordered_set<std::string>& knownClasses,
                            TokenizationState& state,
                            std::vector<RawToken>& tokens);
     static void updateScopeDepth(const std::string& semanticLine,
@@ -92,7 +92,7 @@ private:
                               std::vector<RawToken>& tokens) const;
     void tokenizeKeywords(const std::string& line, int lineIndex, std::vector<RawToken>& tokens) const;
     void tokenizeTypes(const std::string& line, int lineIndex,
-                       const std::vector<std::string>& knownClasses,
+                       const std::unordered_set<std::string>& knownClasses,
                        std::vector<RawToken>& tokens) const;
     void tokenizeModifiers(const std::string& line, int lineIndex, std::vector<RawToken>& tokens) const;
     void tokenizeFunctionCalls(const std::string& line, int lineIndex, std::vector<RawToken>& tokens) const;

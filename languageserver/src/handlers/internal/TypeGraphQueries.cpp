@@ -1,7 +1,7 @@
 #include "TypeGraphQueries.hpp"
 
+#include "ImportAliases.hpp"
 #include "../../analysis/ImportProximity.hpp"
-#include "../../imports/ImportStatements.hpp"
 #include "../../utils/PathText.hpp"
 #include "../../utils/UriUtils.hpp"
 
@@ -38,12 +38,7 @@ namespace mtype::lsp::internal
 
     std::string unaliasedTypeName(const Document& doc, const std::string& name)
     {
-        for (const auto& st : imports::scanImports(doc.tokens, doc.content)) {
-            for (const auto& imported : st.names) {
-                if (!imported.alias.empty() && imported.alias == name) return imported.name;
-            }
-        }
-        return name;
+        return ImportAliases(doc).declaredName(name);
     }
 
     void orderForReference(std::vector<analysis::TypeDecl>& decls, const std::string& fromUri)

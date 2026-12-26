@@ -90,6 +90,18 @@ namespace mtype::lsp::utils
             return p;
         }
 
+        int lineCount() const { return static_cast<int>(lineStarts_.size()); }
+
+        // A 0-based line without its line feed; empty when there is none.
+        std::string_view lineText(int line) const
+        {
+            if (line < 0 || static_cast<std::size_t>(line) >= lineStarts_.size()) return {};
+            const std::size_t next = static_cast<std::size_t>(line) + 1;
+            const std::size_t begin = lineStarts_[next - 1];
+            const std::size_t end = next < lineStarts_.size() ? lineStarts_[next] - 1 : text_.size();
+            return std::string_view(text_).substr(begin, end - begin);
+        }
+
         // Behind the last character of a 0-based line; column 0 when there is none.
         Position endOfLine(int line) const
         {
@@ -135,16 +147,6 @@ namespace mtype::lsp::utils
             const auto value = static_cast<unsigned char>(byte);
             if ((value & 0xC0) == 0x80) return 0;
             return value >= 0xF0 ? 2 : 1;
-        }
-
-        // A 0-based line without its line feed; empty when there is none.
-        std::string_view lineText(int line) const
-        {
-            if (line < 0 || static_cast<std::size_t>(line) >= lineStarts_.size()) return {};
-            const std::size_t next = static_cast<std::size_t>(line) + 1;
-            const std::size_t begin = lineStarts_[next - 1];
-            const std::size_t end = next < lineStarts_.size() ? lineStarts_[next] - 1 : text_.size();
-            return std::string_view(text_).substr(begin, end - begin);
         }
 
         const std::string& text_;

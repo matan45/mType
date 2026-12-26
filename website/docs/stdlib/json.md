@@ -147,5 +147,5 @@ Json::writeToFileWithOptions("/path/out-pretty.json", u, /*includeStatic=*/true,
 
 ## See Also
 
-- [Networking / JsonApi](net.md#jsonapi-class) — JSON-over-HTTP convenience wrapper.
+- [Networking / JsonApi](net.md#json-over-http--jsonapi-instance-class) — JSON-over-HTTP convenience wrapper.
 - [Reflection](reflect.md) — `Json` finds a class's fields with the same lookup as `Class`, but reads and writes every instance field the class declares or inherits, whatever its access modifier. Deserializing does not run a constructor, and annotations are ignored.

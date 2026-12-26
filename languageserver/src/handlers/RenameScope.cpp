@@ -193,9 +193,10 @@ bool RenameScope::collectIn(const Document& doc, std::vector<std::size_t>& token
         error = refusal(path + " has a syntax error that hides what the name means there; fix it first");
         return false;
     }
-    const std::string file = canonicalPath(doc.uri);
-    const bool importsVariable = target_.kind == Kind::ScriptVariable && file != target_.file
-        && names_.imports().importsOf(file).count(target_.file) > 0;
+    seen_ = Seen{};
+    seen_.file = canonicalPath(doc.uri);
+    const bool importsVariable = target_.kind == Kind::ScriptVariable && seen_.file != target_.file
+        && names_.imports().importsOf(seen_.file).count(target_.file) > 0;
     for (const auto& meaning : callhier::meaningsOf(doc, target_.name, importsVariable)) {
         reason_.clear();
         Answer means = answer(doc, meaning);
@@ -211,24 +212,32 @@ bool RenameScope::collectIn(const Document& doc, std::vector<std::size_t>& token
 
 // ---- what a place means ----
 
+// The places of a document ask the same question thousands of times.
+template <typename Decide>
+RenameScope::Answer RenameScope::remembered(const std::string& question, Decide decide) {
+    const auto [it, isNew] = seen_.answers.try_emplace(question);
+    auto& known = it->second;
+    if (isNew) {
+        std::string before = std::exchange(reason_, "");
+        known.answer = decide();
+        known.reason = std::exchange(reason_, std::move(before));
+    }
+    if (!known.reason.empty()) reason_ = known.reason;
+    return known.answer;
+}
+
 RenameScope::Answer RenameScope::answer(const Document& doc, const NameMeaning& meaning) {
-    const std::string file = canonicalPath(doc.uri);
-    const bool isVariable = target_.kind == Kind::ScriptVariable;
-    const bool isTopLevel = target_.kind == Kind::TopLevel;
     switch (meaning.kind) {
         case NameMeaning::Kind::Local: return answerOfLocal(doc, meaning);
-        case NameMeaning::Kind::ScriptVariable: return isVariable && file == target_.file ? Answer::Yes : Answer::No;
+        case NameMeaning::Kind::ScriptVariable:
+            return target_.kind == Kind::ScriptVariable && seen_.file == target_.file ? Answer::Yes : Answer::No;
         case NameMeaning::Kind::Imported:
-            return isVariable ? answerOfFiles(names_.variableFiles(target_.name, file)) : Answer::No;
         case NameMeaning::Kind::Field:
         case NameMeaning::Kind::Method:
-            if (!target_.isMember()) return Answer::No;
-            return answerOfMember({meaning.type, file, doc, meaning.kind == NameMeaning::Kind::Method});
         case NameMeaning::Kind::TopLevel:
-            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
         case NameMeaning::Kind::Listed:
-            if (isVariable) return answerOfFiles(names_.variableFiles(target_.name, file));
-            return isTopLevel ? answerOfFiles(names_.topLevelFiles(target_.name, file)) : Answer::No;
+            return remembered(std::to_string(static_cast<int>(meaning.kind)) + meaning.type,
+                              [&] { return answerOfDeclared(doc, meaning); });
         case NameMeaning::Kind::Alias: return target_.kind == Kind::Alias ? Answer::Yes : Answer::No;
         case NameMeaning::Kind::TypeParameter:
             return target_.kind == Kind::TypeParameter && meaning.scope == target_.scope ? Answer::Yes : Answer::No;
@@ -240,6 +249,21 @@ RenameScope::Answer RenameScope::answer(const Document& doc, const NameMeaning& 
     return !target_.isMember() && isBehindReceiver(doc, meaning.token) ? Answer::No : Answer::Unknown;
 }
 
+// Of a member of a type, or a name that a file declares.
+RenameScope::Answer RenameScope::answerOfDeclared(const Document& doc, const NameMeaning& meaning) {
+    const bool isMethod = meaning.kind == NameMeaning::Kind::Method;
+    if (isMethod || meaning.kind == NameMeaning::Kind::Field) {
+        return target_.isMember() ? answerOfMember({meaning.type, seen_.file, doc, isMethod}) : Answer::No;
+    }
+    if (target_.kind == Kind::ScriptVariable && meaning.kind != NameMeaning::Kind::TopLevel) {
+        return answerOfFiles(names_.variableFiles(target_.name, seen_.file));
+    }
+    if (target_.kind == Kind::TopLevel && meaning.kind != NameMeaning::Kind::Imported) {
+        return answerOfFiles(names_.topLevelFiles(target_.name, seen_.file));
+    }
+    return Answer::No;
+}
+
 RenameScope::Answer RenameScope::answerOfFiles(const ProgramNames::Files& files) {
     if (std::find(files.begin(), files.end(), target_.file) == files.end()) return Answer::No;
     if (files.size() == 1) return Answer::Yes;
@@ -249,13 +273,13 @@ RenameScope::Answer RenameScope::answerOfFiles(const ProgramNames::Files& files)
     return Answer::Unknown;
 }
 
-RenameScope::Answer RenameScope::answerOfLocal(const Document& doc, const NameMeaning& meaning) const {
+RenameScope::Answer RenameScope::answerOfLocal(const Document& doc, const NameMeaning& meaning) {
     if (target_.kind == Kind::Local) return meansTheSame(meaning.use, target_.use) ? Answer::Yes : Answer::No;
     if (target_.kind == Kind::Field) {
         // A parameter that fills the field goes with it.
-        const bool isFilling = canonicalPath(doc.uri) == target_.file
-            && callhier::classFilledByName(doc, meaning.use, target_.name) == target_.type;
-        return isFilling ? Answer::Yes : Answer::No;
+        if (seen_.file != target_.file) return Answer::No;
+        if (!filling_) filling_ = callhier::constructorsFilling(doc, target_.type, target_.name);
+        return filling_->count(meaning.use.declaration) > 0 ? Answer::Yes : Answer::No;
     }
     // `x = 1;` in a function declares a variable, or writes the one that the
     // program declares if that comes first: the order of the imports decides.
@@ -292,29 +316,33 @@ RenameScope::Answer RenameScope::answerOfMember(const Receiver& receiver) {
 }
 
 RenameScope::Answer RenameScope::answerInPrograms(const Document& doc, const NameMeaning& meaning) {
-    if (seenDocument_ != &doc) {
-        seenDocument_ = &doc;
-        seenByPrograms_.clear();
+    if (!seen_.byPrograms) {
+        seen_.byPrograms.emplace();
         for (const auto& environment : names_.environmentsOf(doc)) {
-            seenByPrograms_.push_back(callhier::meaningsOf(doc, target_.name, false, environment));
+            seen_.byPrograms->push_back(callhier::meaningsOf(doc, target_.name, false, environment));
         }
     }
     Answer all = Answer::Unknown;
-    for (const auto& seen : seenByPrograms_) {
-        const auto same = std::find_if(seen.begin(), seen.end(),
-                                       [&](const NameMeaning& other) { return other.token == meaning.token; });
-        const Answer one = same != seen.end() ? answer(doc, *same) : Answer::Unknown;
+    for (const auto& seen : *seen_.byPrograms) {
+        const auto same = std::lower_bound(seen.begin(), seen.end(), meaning.token,
+                                           [](const NameMeaning& other, std::size_t token) { return other.token < token; });
+        const bool isKnown = same != seen.end() && same->token == meaning.token;
+        const Answer one = isKnown ? answer(doc, *same) : Answer::Unknown;
         if (one == Answer::Unknown || (all != Answer::Unknown && one != all)) return answerByName(doc, meaning.token);
         all = one;
     }
     return all != Answer::Unknown ? all : answerByName(doc, meaning.token);
 }
 
-// For a receiver whose type nothing tells: whether the programs have members
-// of that name, and whether all of them are the target.
 RenameScope::Answer RenameScope::answerByName(const Document& doc, std::size_t token) {
     if (!target_.isMember() || !isBehindReceiver(doc, token)) return Answer::Unknown;
     const bool call = isCall(doc, token);
+    return remembered(call ? "call" : "access", [&] { return answerOfAnyType(call); });
+}
+
+// For a receiver whose type nothing tells: whether the programs have members
+// of that name, and whether all of them are the target.
+RenameScope::Answer RenameScope::answerOfAnyType(bool call) {
     if (call != (target_.kind == Kind::Method)) {
         // `Dog::builder().name("Rex")`: a field gives its builder a method.
         const auto below = names_.types().below(*owner_);
@@ -324,7 +352,7 @@ RenameScope::Answer RenameScope::answerByName(const Document& doc, std::size_t t
         return hasBuilder ? Answer::Unknown : Answer::No;
     }
     const auto kind = call ? TypeMemberKind::Method : TypeMemberKind::Field;
-    const auto declaring = names_.types().withMember(canonicalPath(doc.uri), target_.name, kind);
+    const auto declaring = names_.types().withMember(seen_.file, target_.name, kind);
     const auto meant = std::count_if(declaring.begin(), declaring.end(),
                                      [this](const ProgramType* type) { return family_.count(type) > 0; });
     if (meant == 0) return Answer::No;

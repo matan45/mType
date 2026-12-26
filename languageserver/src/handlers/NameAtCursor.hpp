@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 // Like DeclarationNodes.hpp only for src/handlers.
@@ -20,6 +21,10 @@ std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string
 // its name: `constructor(int k) {}` sets `this.k`. "" for any other `use`,
 // and when the body says so itself, with `this.k = k;`.
 std::string classFilledByName(const Document& doc, const NameUse& use, const std::string& name);
+
+// The constructors of `type` in `doc` that classFilledByName means, for many uses.
+std::unordered_set<const ::ast::ASTNode*> constructorsFilling(const Document& doc, const std::string& type,
+                                                              const std::string& name);
 
 // MYT-756 — the variable or field at the cursor, for Find References.
 struct NameAtCursor {

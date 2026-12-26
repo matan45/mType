@@ -4,8 +4,9 @@
 #include "NameMeanings.hpp"
 #include "ProgramNames.hpp"
 #include "RenameTarget.hpp"
-#include "internal/TypeGraphQueries.hpp"
+#include "internal/ImportAliases.hpp"
 #include "../analysis/DeclarationAtCursor.hpp"
+#include "../analysis/ScopeResolver.hpp"
 #include "../imports/ImportStatements.hpp"
 #include "../utils/LSPUtils.hpp"
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
@@ -17,6 +18,7 @@
 #include <regex>
 #include <sstream>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -63,15 +65,9 @@ SymbolAtCursor symbolAt(const Document& doc, const std::string& word, const Posi
 
 // The type or function that an import names at the cursor, "" when it does not:
 // `Foo` for both names of `import { Foo as Bar }` and for a use of `Bar`.
-std::string importedAt(const Document& doc, const std::string& word, const Position& pos) {
-    if (!doc.lastParseSucceeded) return "";
-    const std::size_t token = analysis::identifierTokenAt(doc.tokens, pos.line, pos.character);
-    for (const auto& meaning : meaningsOf(doc, word)) {
-        if (meaning.token != token) continue;
-        if (meaning.kind == NameMeaning::Kind::Listed) return word;
-        return meaning.kind == NameMeaning::Kind::Alias ? internal::unaliasedTypeName(doc, word) : "";
-    }
-    return "";
+std::string importedName(const Document& doc, const std::string& word, NameMeaning::Kind meaning) {
+    if (meaning == NameMeaning::Kind::Listed) return word;
+    return meaning == NameMeaning::Kind::Alias ? internal::ImportAliases(doc).declaredName(word) : "";
 }
 
 SymbolAtCursor importedSymbol(const Document& doc, const std::string& name) {
@@ -82,13 +78,26 @@ SymbolAtCursor importedSymbol(const Document& doc, const std::string& name) {
     return symbol;
 }
 
-// Calls resolve in the types that their document knows, where a class can have
-// the name that an import gives it.
-std::vector<ResolvedTarget> resolvedIn(const Document& doc, const AstPath& call, const CallResolver& resolver) {
-    auto targets = resolver.resolve(doc, call);
-    for (auto& target : targets) target.className = internal::unaliasedTypeName(doc, target.className);
-    return targets;
-}
+// What the calls of one document mean: one object for all of them.
+class CallsOf {
+public:
+    CallsOf(const Document& doc, const CallResolver& resolver)
+        : doc_(doc), resolver_(resolver), aliases_(doc), scopes_(doc.environment) {}
+
+    // Calls resolve in the types that their document knows, where a class can
+    // have the name that an import gives it.
+    std::vector<ResolvedTarget> resolve(const AstPath& call) {
+        auto targets = resolver_.resolve(doc_, call, scopes_);
+        for (auto& target : targets) target.className = aliases_.declaredName(target.className);
+        return targets;
+    }
+
+private:
+    const Document& doc_;
+    const CallResolver& resolver_;
+    const internal::ImportAliases aliases_;
+    analysis::ScopeResolver scopes_;
+};
 
 std::string keyOf(const ResolvedTarget& target) {
     const std::string kind = target.isStatic ? "static" : target.kind;
@@ -110,7 +119,7 @@ Targets targetsOf(const SymbolAtCursor& symbol, const Document& doc, const CallR
     std::vector<ResolvedTarget> meant;
     if (symbol.declared) meant.push_back(*symbol.declared);
     if (symbol.isType) meant.push_back({kKindConstructor, symbol.name, "", false});
-    if (!symbol.call.empty()) meant = resolvedIn(doc, symbol.call, resolver);
+    if (!symbol.call.empty()) meant = CallsOf(doc, resolver).resolve(symbol.call);
 
     Targets targets;
     for (const auto& target : meant) {
@@ -134,10 +143,11 @@ Location locationOf(const std::string& uri, const Range& range) {
 
 void appendCalls(const std::string& uri, const Document& doc, const std::string& name, const Targets& targets,
                  const CallResolver& resolver, std::vector<Location>& results) {
+    CallsOf calls(doc, resolver);
     forEachCall(doc, [&](const AstPath& call) {
         // The name first: resolving a call is what takes the time.
         if (calledName(call) != name) return;
-        for (const auto& target : resolvedIn(doc, call, resolver)) {
+        for (const auto& target : calls.resolve(call)) {
             if (!targets.keys.count(keyOf(target))) continue;
             results.push_back(locationOf(uri, callNameRange(doc, *call.back())));
             return;
@@ -148,19 +158,22 @@ void appendCalls(const std::string& uri, const Document& doc, const std::string&
 // The name of every declaration that is a target.
 void appendDeclarations(const std::string& uri, const Document& doc, const Targets& targets,
                         std::vector<Location>& results) {
-    const auto types = collectTypes(&doc);
+    std::unordered_map<std::string, std::vector<const ResolvedTarget*>> methodsOf;  // by class
     for (const auto& target : targets.declarations) {
-        if (target.kind == kKindFunction) {
-            for (const auto* fn : collectFunctionsByName(&doc, target.name)) {
-                results.push_back(locationOf(uri, nameTokenRange(&doc, fn->getLocation(), target.name)));
-            }
+        if (target.kind == kKindMethod) methodsOf[target.className].push_back(&target);
+        if (target.kind != kKindFunction) continue;
+        for (const auto* fn : collectFunctionsByName(&doc, target.name)) {
+            results.push_back(locationOf(uri, nameTokenRange(&doc, fn->getLocation(), target.name)));
         }
-        if (target.kind != kKindMethod) continue;
-        for (const auto& type : types) {
-            if (type.name() != target.className) continue;
-            for (const auto& method : collectMethodsByName(type, target.name)) {
-                if (method.isStatic != target.isStatic) continue;
-                results.push_back(locationOf(uri, nameTokenRange(&doc, method.location, target.name)));
+    }
+    if (methodsOf.empty()) return;
+    for (const auto& type : collectTypes(&doc)) {
+        const auto methods = methodsOf.find(type.name());
+        if (methods == methodsOf.end()) continue;
+        for (const auto* target : methods->second) {
+            for (const auto& method : collectMethodsByName(type, target->name)) {
+                if (method.isStatic != target->isStatic) continue;
+                results.push_back(locationOf(uri, nameTokenRange(&doc, method.location, target->name)));
             }
         }
     }
@@ -221,9 +234,22 @@ void appendImported(const std::string& uri, const Document& doc, const std::stri
     }
 }
 
+// The places of the type parameter that the token `declaration` declares:
+// another class or function has a `T` of its own.
+std::vector<Location> typeParameterReferences(const Document& doc, const std::vector<NameMeaning>& meanings,
+                                              std::size_t declaration, bool includeDeclaration) {
+    std::vector<Location> refs;
+    for (const auto& meaning : meanings) {
+        if (meaning.kind != NameMeaning::Kind::TypeParameter || meaning.scope != declaration) continue;
+        if (meaning.token == declaration && !includeDeclaration) continue;
+        const auto& token = doc.tokens[meaning.token];
+        refs.push_back(locationOf(doc.uri, tokenRange(token.location, token.length)));
+    }
+    return refs;
+}
+
 // Every whole word `name` in the text, for a name whose meaning is not known:
-// the document does not parse, or it is a type parameter or a method that no
-// class declares.
+// the document does not parse, or it is a method that no class declares.
 std::vector<Location> textualReferences(const std::string& uri, const Document& doc, const std::string& name,
                                          bool includeDeclaration) {
     std::vector<Location> refs;
@@ -262,8 +288,8 @@ ProgramNames::Files declaringFiles(ProgramNames& names, const Document& doc, con
     return target ? ProgramNames::Files{target->file} : ProgramNames::Files{};
 }
 
-NameUse withoutAlias(const Document& doc, NameUse use) {
-    use.owner = internal::unaliasedTypeName(doc, use.owner);
+NameUse withoutAlias(const internal::ImportAliases& aliases, NameUse use) {
+    use.owner = aliases.declaredName(use.owner);
     return use;
 }
 
@@ -272,11 +298,12 @@ NameUse withoutAlias(const Document& doc, NameUse use) {
 std::vector<Location> nameReferences(ProgramNames& names, const Document& doc, const NameAtCursor& target,
                                      bool includeDeclaration, const CancellationToken& cancellation) {
     const std::string& name = target.name;
-    const NameUse meant = withoutAlias(doc, target.use);
+    const NameUse meant = withoutAlias(internal::ImportAliases(doc), target.use);
     std::vector<Location> refs;
     const auto append = [&](const Document& in, const std::vector<NameUse>& uses, bool isMeant) {
+        const internal::ImportAliases aliases(in);
         for (const auto& use : uses) {
-            if (!isMeant && !meansTheSame(withoutAlias(in, use), meant)) continue;
+            if (!isMeant && !meansTheSame(withoutAlias(aliases, use), meant)) continue;
             if (use.isDeclaration && !includeDeclaration) continue;
             refs.push_back(locationOf(in.uri, tokenRange(in.tokens[use.token].location, name.size())));
         }
@@ -369,8 +396,16 @@ std::vector<Location> ReferencesHandler::handleReferences(
     const std::string word = documentManager_->getWordAtPosition(uri, position.line, position.character);
     if (word.empty()) return {};
 
+    // Nothing while the text does not parse.
+    const auto meanings = doc->lastParseSucceeded ? meaningsOf(*doc, word) : std::vector<NameMeaning>{};
+    const std::size_t token = analysis::identifierTokenAt(doc->tokens, position.line, position.character);
+    const auto here = std::find_if(meanings.begin(), meanings.end(),
+                                   [token](const NameMeaning& meaning) { return meaning.token == token; });
+    if (here != meanings.end() && here->kind == NameMeaning::Kind::TypeParameter) {
+        return typeParameterReferences(*doc, meanings, here->scope, includeDeclaration);
+    }
+    const std::string imported = here != meanings.end() ? importedName(*doc, word, here->kind) : "";
     ProgramNames names(*documentManager_, workspaceIndex_.get(), cancellation);
-    const std::string imported = importedAt(*doc, word, position);
     ProgramNames::Files declaring;
     if (!imported.empty()) {
         names.loadAllWith(imported);

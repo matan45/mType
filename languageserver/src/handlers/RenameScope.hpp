@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -63,12 +64,17 @@ private:
 
     // Whether a place means the target.
     Answer answer(const Document& doc, const callhier::NameMeaning& meaning);
+    Answer answerOfDeclared(const Document& doc, const callhier::NameMeaning& meaning);
     Answer answerOfFiles(const ProgramNames::Files& files);
     Answer answerOfMember(const Receiver& receiver);
-    Answer answerOfLocal(const Document& doc, const callhier::NameMeaning& meaning) const;
+    Answer answerOfLocal(const Document& doc, const callhier::NameMeaning& meaning);
     // The same with what the programs know, and at last by the name alone.
     Answer answerInPrograms(const Document& doc, const callhier::NameMeaning& meaning);
     Answer answerByName(const Document& doc, std::size_t token);
+    Answer answerOfAnyType(bool call);
+    // What `decide` gives for the first place that asks.
+    template <typename Decide>
+    Answer remembered(const std::string& question, Decide decide);
 
     std::string refusal(const std::string& reason) const;
 
@@ -79,9 +85,21 @@ private:
     std::unordered_set<const ProgramType*> family_;  // the types whose member is the target
     analysis::ImportGraph::Files connected_;         // the files of the programs with the target
     std::string reason_;                             // for the last Unknown, "" when there is no better one
-    // What the programs with the document at hand say.
-    std::vector<std::vector<callhier::NameMeaning>> seenByPrograms_;
-    const Document* seenDocument_ = nullptr;
+    // The constructors with a parameter that fills the target, a field.
+    std::optional<std::unordered_set<const ::ast::ASTNode*>> filling_;
+
+    // What is known about the document at hand.
+    struct Known {
+        Answer answer = Answer::Unknown;
+        std::string reason;
+    };
+    struct Seen {
+        std::string file;  // canonical path
+        std::unordered_map<std::string, Known> answers;  // by question
+        // What its places mean in each program with it, once that is asked.
+        std::optional<std::vector<std::vector<callhier::NameMeaning>>> byPrograms;
+    };
+    Seen seen_;
 };
 
 } // namespace mtype::lsp

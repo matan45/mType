@@ -23,6 +23,7 @@
 #include <cctype>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -48,38 +49,23 @@ inline Range tokenRange(const ::errors::SourceLocation& loc, std::size_t length)
     return Range{start, Position{start.line, start.character + static_cast<int>(length)}};
 }
 
-// Source-text scan that locates an identifier token on a specific line.
+// Source-text scan that locates an identifier token in a line of the text.
 // mType AST SourceLocations are inconsistent — FunctionNode/ClassNode/
 // MethodCallNode point at the name token, but MethodNode points at the
 // pre-modifier start. Rather than special-case each, we look up the actual
 // name in the source text. Returns -1 if not found.
-inline int findTokenColumn(const std::string& content, int line0Based,
-                            const std::string& name, int startCol0Based) {
+inline int findTokenColumn(std::string_view line, const std::string& name, int startCol0Based) {
     if (name.empty()) return -1;
-    int curLine = 0;
-    std::size_t lineStart = 0;
-    while (curLine < line0Based && lineStart < content.size()) {
-        std::size_t nl = content.find('\n', lineStart);
-        if (nl == std::string::npos) return -1;
-        lineStart = nl + 1;
-        ++curLine;
-    }
-    std::size_t lineEnd = content.find('\n', lineStart);
-    if (lineEnd == std::string::npos) lineEnd = content.size();
-    std::size_t search = lineStart;
-    if (startCol0Based > 0) {
-        search = lineStart + static_cast<std::size_t>(startCol0Based);
-        if (search > lineEnd) return -1;
-    }
-    while (search < lineEnd) {
-        std::size_t pos = content.find(name, search);
-        if (pos == std::string::npos || pos >= lineEnd) return -1;
-        char prev = pos > lineStart ? content[pos - 1] : ' ';
-        char next = pos + name.size() < lineEnd ? content[pos + name.size()] : ' ';
+    std::size_t search = static_cast<std::size_t>(std::max(0, startCol0Based));
+    while (search < line.size()) {
+        std::size_t pos = line.find(name, search);
+        if (pos == std::string_view::npos) return -1;
+        char prev = pos > 0 ? line[pos - 1] : ' ';
+        char next = pos + name.size() < line.size() ? line[pos + name.size()] : ' ';
         bool wordBoundaryPrev = !(std::isalnum(static_cast<unsigned char>(prev)) || prev == '_');
         bool wordBoundaryNext = !(std::isalnum(static_cast<unsigned char>(next)) || next == '_');
         if (wordBoundaryPrev && wordBoundaryNext) {
-            return static_cast<int>(pos - lineStart);
+            return static_cast<int>(pos);
         }
         search = pos + 1;
     }
@@ -90,13 +76,14 @@ inline int findTokenColumn(const std::string& content, int line0Based,
 // Falls back to tokenRange(loc, name.size()) if the source scan misses.
 inline Range nameTokenRange(const Document* doc, const ::errors::SourceLocation& loc,
                              const std::string& name) {
-    if (doc) {
+    if (doc && doc->tokenOffsets) {
         int line = std::max(0, loc.getLine() - 1);
         int startCol = std::max(0, loc.getColumn() - 1);
+        const std::string_view text = doc->tokenOffsets->lineText(line);
         // Search from the location's column first; if not found, retry from
         // the line start: the location may be on a later token.
-        int col = findTokenColumn(doc->content, line, name, startCol);
-        if (col < 0) col = findTokenColumn(doc->content, line, name, 0);
+        int col = findTokenColumn(text, name, startCol);
+        if (col < 0) col = findTokenColumn(text, name, 0);
         if (col >= 0) {
             return Range{Position{line, col},
                          Position{line, col + static_cast<int>(name.size())}};
@@ -150,18 +137,21 @@ struct TypeNode {
     explicit operator bool() const { return cls || iface; }
     const std::string& name() const { return cls ? cls->getClassName() : iface->getName(); }
     const ::errors::SourceLocation& location() const { return cls ? cls->getLocation() : iface->getLocation(); }
-    std::vector<MethodDecl> methods() const;
+    // All, or those named `only`.
+    std::vector<MethodDecl> methods(const std::string* only = nullptr) const;
     // As written, type arguments included.
     std::vector<std::string> supertypes() const;
 };
 
-inline std::vector<MethodDecl> TypeNode::methods() const {
+inline std::vector<MethodDecl> TypeNode::methods(const std::string* only) const {
     std::vector<MethodDecl> out;
     for (const auto& node : cls ? cls->getMethods() : iface->getMethods()) {
         if (auto* m = dynamic_cast<const nc::MethodNode*>(node.get())) {
+            if (only && m->getName() != *only) continue;
             out.push_back({m->getName(), m->getLocation(), m->getIsStatic(), m->getParameterCount(),
                            m->getAccessModifier()});
         } else if (auto* signature = dynamic_cast<const nf::FunctionNode*>(node.get())) {
+            if (only && signature->getName() != *only) continue;
             out.push_back({signature->getName(), signature->getLocation(), false,
                            signature->getParameterCount(), ::ast::AccessModifier::PUBLIC});
         }
@@ -190,11 +180,7 @@ inline std::vector<TypeNode> collectTypes(const Document* doc) {
 }
 
 inline std::vector<MethodDecl> collectMethodsByName(const TypeNode& type, const std::string& name) {
-    std::vector<MethodDecl> out = type.methods();
-    out.erase(std::remove_if(out.begin(), out.end(),
-                             [&name](const MethodDecl& m) { return m.name != name; }),
-              out.end());
-    return out;
+    return type.methods(&name);
 }
 
 inline std::vector<const nc::ConstructorNode*> collectConstructors(const TypeNode& type) {

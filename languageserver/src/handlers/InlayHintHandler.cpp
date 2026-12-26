@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
@@ -648,49 +649,53 @@ std::vector<std::string> parseParamNamesFromTokenList(
     return names;
 }
 
-// Resolve a constructor's parameter names by walking the token stream
-// to the matching `class <className> { ... constructor(...) ... }`.
+// The token of `class` by the name of the class, the first one of a name. One
+// pass for all lookups: a long file constructs as many classes as it declares.
+std::unordered_map<std::string, std::size_t> classTokens(const Document* doc)
+{
+    std::unordered_map<std::string, std::size_t> out;
+    if (!doc) return out;
+    const auto& toks = doc->tokens;
+    for (std::size_t i = 0; i + 2 < toks.size(); ++i) {
+        if (toks[i].type != TT::CLASS || toks[i + 1].type != TT::IDENTIFIER) continue;
+        out.try_emplace(tokenText(doc, toks[i + 1]), i);
+    }
+    return out;
+}
+
+// Resolve a constructor's parameter names from the tokens of its class,
+// `class <className> { ... constructor(...) ... }`; classToken is `class`.
 // SymbolRegistrationVisitor (the LSP-side AST walker) does not register
 // constructors into ClassDefinition, so `findConstructor` would always
 // return null here — fall back to the textual scan, picking the first
 // constructor whose param count matches `argCount`. Multiple overloads
 // are uncommon in mType source; v1 prefers any matching overload.
 std::vector<std::string> lookupConstructorParams(
-    const Document* doc, const std::string& className, std::size_t argCount)
+    const Document* doc, std::size_t classToken, std::size_t argCount)
 {
-    std::vector<std::string> out;
-    if (!doc) return out;
     const auto& toks = doc->tokens;
 
-    for (std::size_t i = 0; i + 2 < toks.size(); ++i) {
-        if (toks[i].type != TT::CLASS) continue;
-        if (toks[i + 1].type != TT::IDENTIFIER) continue;
-        if (tokenText(doc, toks[i + 1]) != className) continue;
+    // Find the class body opening brace.
+    std::size_t j = classToken + 2;
+    while (j < toks.size() && toks[j].type != TT::LBRACE) j++;
 
-        // Find the class body opening brace.
-        std::size_t j = i + 2;
-        while (j < toks.size() && toks[j].type != TT::LBRACE) j++;
-        if (j == toks.size()) return out;
-
-        // Walk the class body, looking for `constructor(` at depth 1
-        // (immediate body, not inside a nested method body).
-        int braceDepth = 1;
-        for (std::size_t k = j + 1; k < toks.size() && braceDepth > 0; ++k) {
-            if (toks[k].type == TT::LBRACE) braceDepth++;
-            else if (toks[k].type == TT::RBRACE) braceDepth--;
-            else if (toks[k].type == TT::CONSTRUCTOR && braceDepth == 1
-                     && k + 1 < toks.size()
-                     && toks[k + 1].type == TT::LPAREN) {
-                auto names = parseParamNamesFromTokenList(doc, toks, k + 1);
-                if (names.size() == argCount) {
-                    return names;
-                }
-                // Wrong overload — keep looking.
+    // Walk the class body, looking for `constructor(` at depth 1
+    // (immediate body, not inside a nested method body).
+    int braceDepth = 1;
+    for (std::size_t k = j + 1; k < toks.size() && braceDepth > 0; ++k) {
+        if (toks[k].type == TT::LBRACE) braceDepth++;
+        else if (toks[k].type == TT::RBRACE) braceDepth--;
+        else if (toks[k].type == TT::CONSTRUCTOR && braceDepth == 1
+                 && k + 1 < toks.size()
+                 && toks[k + 1].type == TT::LPAREN) {
+            auto names = parseParamNamesFromTokenList(doc, toks, k + 1);
+            if (names.size() == argCount) {
+                return names;
             }
+            // Wrong overload — keep looking.
         }
-        return out;  // class found but no matching constructor
     }
-    return out;
+    return {};  // no matching constructor
 }
 
 } // namespace
@@ -701,7 +706,8 @@ void InlayHintHandler::emitParameterHints(
     analysis::CallReceiverTypes& receivers,
     std::vector<InlayHint>& out) const
 {
-    // By class and number of arguments: each lookup reads the tokens up to the class.
+    const auto classes = classTokens(doc);
+    // By class and number of arguments: each lookup reads the tokens of the class.
     std::map<std::pair<std::string, std::size_t>, std::vector<std::string>> constructors;
     for (const auto& call : calls) {
         if (call.args.empty()) continue;
@@ -714,7 +720,10 @@ void InlayHintHandler::emitParameterHints(
                 break;
             case CalleeKind::Constructor: {
                 const auto [known, isNew] = constructors.try_emplace({call.calleeName, call.args.size()});
-                if (isNew) known->second = lookupConstructorParams(doc, call.calleeName, call.args.size());
+                const auto declared = classes.find(call.calleeName);
+                if (isNew && declared != classes.end()) {
+                    known->second = lookupConstructorParams(doc, declared->second, call.args.size());
+                }
                 paramNames = known->second;
                 break;
             }

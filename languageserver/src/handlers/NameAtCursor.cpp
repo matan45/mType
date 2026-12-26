@@ -36,6 +36,15 @@ bool storesParameter(const nc::ConstructorNode& constructor, const std::string& 
     });
 }
 
+// Whether a parameter `name` of the constructor of `type` fills the field of
+// that name.
+bool fillsField(const TypeNode& type, const nc::ConstructorNode& constructor, const std::string& name) {
+    if (storesParameter(constructor, name)) return false;
+    const auto bound = vm::compiler::visitors::ConstructorAutoBind::boundFields(*type.cls,
+                                                                                constructor.getParametersWithTypes());
+    return std::any_of(bound.begin(), bound.end(), [&name](const auto& field) { return field.fieldName == name; });
+}
+
 } // namespace
 
 bool declaresScriptVariable(const Document& doc, const std::string& name) {
@@ -61,17 +70,25 @@ std::vector<NameUse> usesOfScriptVariable(const Document& doc, const std::string
 
 std::string classFilledByName(const Document& doc, const NameUse& use, const std::string& name) {
     const auto* constructor = dynamic_cast<const nc::ConstructorNode*>(use.declaration);
-    if (!constructor || storesParameter(*constructor, name)) return "";
+    if (!constructor) return "";
     for (const auto& type : collectTypes(&doc)) {
         const auto constructors = collectConstructors(type);
         if (std::find(constructors.begin(), constructors.end(), constructor) == constructors.end()) continue;
-        const auto bound = vm::compiler::visitors::ConstructorAutoBind::boundFields(
-            *type.cls, constructor->getParametersWithTypes());
-        const bool isFilled = std::any_of(bound.begin(), bound.end(),
-                                          [&name](const auto& field) { return field.fieldName == name; });
-        return isFilled ? type.name() : "";
+        return fillsField(type, *constructor, name) ? type.name() : "";
     }
     return "";
+}
+
+std::unordered_set<const ::ast::ASTNode*> constructorsFilling(const Document& doc, const std::string& type,
+                                                              const std::string& name) {
+    std::unordered_set<const ::ast::ASTNode*> found;
+    for (const auto& declared : collectTypes(&doc)) {
+        if (declared.name() != type) continue;
+        for (const auto* constructor : collectConstructors(declared)) {
+            if (fillsField(declared, *constructor, name)) found.insert(constructor);
+        }
+    }
+    return found;
 }
 
 namespace {

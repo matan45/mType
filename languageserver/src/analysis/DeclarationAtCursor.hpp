@@ -25,12 +25,6 @@ namespace mtype::lsp::analysis
     // kNoToken when the name isn't being declared by `function`.
     std::size_t functionKeywordBefore(const std::vector<token::Token>& tokens, std::size_t nameIdx);
 
-    // The innermost class or interface whose body holds token `index`; "" at
-    // top level (or inside a function's body outside any type). `offsets` are
-    // those of the text the tokens were lexed from.
-    std::string enclosingTypeName(const std::vector<token::Token>& tokens, const utils::TokenOffsets& offsets,
-                                  std::size_t index);
-
     // `[modifiers] function name(params)` declared in a class or interface
     // body, with the cursor on `name`.
     struct MethodDeclaration
@@ -42,6 +36,7 @@ namespace mtype::lsp::analysis
         int line = 0;           // 0-based line of the name
     };
 
+    // `offsets` are those of the text the tokens were lexed from.
     std::optional<MethodDeclaration> methodDeclarationAt(const std::vector<token::Token>& tokens,
                                                          const utils::TokenOffsets& offsets, int line, int character);
 }
