@@ -285,6 +285,12 @@ namespace services
             if (transitiveDependencyLoader) transitiveDependencyLoader->releaseAll(*vm, *environment);
             if (libraryLoader) libraryLoader->releaseAll(*vm, *environment);
         }
+        // The VM first: its caches point at the classes and the program that
+        // go next, and look at them once more as they are dropped.
+        if (vm)
+        {
+            vm->reset();
+        }
         if (environment)
         {
             // MYT-540: resetting the Environment resets its ReflectionContext
@@ -294,11 +300,6 @@ namespace services
 
         cachedBytecodeProgram.reset();
         definitionsPending = false;
-
-        if (vm)
-        {
-            vm->reset();
-        }
 
         if (scriptAPI)
         {
