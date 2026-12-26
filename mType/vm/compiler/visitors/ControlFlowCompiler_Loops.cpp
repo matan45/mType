@@ -4,10 +4,7 @@
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
-#include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../../../ast/nodes/expressions/VariableNode.hpp"
-#include "../../../token/TokenType.hpp"
+#include "../types/LoopGuardFacts.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include "../types/NullConditionFacts.hpp"
 
@@ -21,6 +18,18 @@ namespace vm::compiler::visitors
         ctx.nullNarrowing.setState(afterCondition);
         ctx.nullNarrowing.assumeFalse(facts);
         ctx.nullNarrowing.join(jump.breaks);
+    }
+
+    void ControlFlowCompiler::endLoop(ast::ASTNode* loop, size_t continueTarget)
+    {
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, loop);
+        for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
+            ctx.emitter.patchJump(breakJump);
+        }
+        for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
+            ctx.program.patchJump(continueJump, static_cast<uint64_t>(continueTarget));
+        }
+        ctx.loopManager.exitLoop();
     }
 
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
@@ -48,18 +57,8 @@ namespace vm::compiler::visitors
 
         // Jump back to start
         ctx.emitter.emitLoop(loopStart);
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
-
-        // Exit loop and patch jumps
+        endLoop(node, loopStart);
         ctx.emitter.patchJump(exitJump);
-        for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
-            ctx.emitter.patchJump(breakJump);
-        }
-        for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
-            ctx.program.patchJump(continueJump, static_cast<uint64_t>(loopStart));
-        }
-        ctx.loopManager.exitLoop();
 
         return std::monostate{};
     }
@@ -93,16 +92,7 @@ namespace vm::compiler::visitors
         size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
         ctx.program.patchJump(continueJump, static_cast<uint64_t>(loopStart));
 
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
-
-        // Exit loop and patch jumps
-        for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
-            ctx.emitter.patchJump(breakJump);
-        }
-        for (size_t contJump : ctx.loopManager.getContinueJumps()) {
-            ctx.program.patchJump(contJump, static_cast<uint64_t>(conditionStart));
-        }
-        ctx.loopManager.exitLoop();
+        endLoop(node, conditionStart);
 
         return std::monostate{};
     }
@@ -121,26 +111,14 @@ namespace vm::compiler::visitors
         }
 
         // MYT-608: what the loop assigns is unknown at its condition.
-        const std::vector<std::string> assignedInBody = types::NullAssignmentScan::keysAssignedIn({node->getBody()});
-        ctx.nullNarrowing.invalidate(assignedInBody);
-        ctx.nullNarrowing.invalidate(
-            types::NullAssignmentScan::keysAssignedIn({node->getCondition(), node->getUpdate()}));
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn(
+            {node->getBody(), node->getCondition(), node->getUpdate()}));
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
-        // Compile condition
-        types::NullConditionFacts facts;
-        facts.neverFalse = !node->getCondition();
-        if (node->getCondition()) {
-            facts = types::analyzeNullCondition(node->getCondition());
-            ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
-        } else {
-            // No condition means infinite loop
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 1, node);
-        }
-
+        const types::NullConditionFacts facts = compileForCondition(node);
         size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
         // Jump over increment to body
@@ -148,16 +126,10 @@ namespace vm::compiler::visitors
 
         // Increment location (continue jumps here)
         size_t incrementStart = ctx.program.getCurrentOffset();
-        // MYT-749: the update runs after the body, which had the condition true.
         const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
         ctx.nullNarrowing.assumeTrue(facts);
         const types::NullFlowState beforeBody = ctx.nullNarrowing.state();
-        ctx.nullNarrowing.invalidate(assignedInBody);
-        // MYT-633: nothing reads the update's value, so it is compiled as a
-        // statement: `i++` in its short form, which the loop-header fusions
-        // match, and a store into an array or a static field, which leaves
-        // nothing, without a POP.
-        statementCleanup::compileStatement(ctx, node->getUpdate());
+        compileForUpdate(node);
 
         // Jump back to condition
         ctx.emitter.emitLoop(loopStart);
@@ -178,22 +150,40 @@ namespace vm::compiler::visitors
 
         // Jump to increment
         ctx.emitter.emitLoop(incrementStart);
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
-
-        // Exit loop and patch jumps
+        endLoop(node, incrementStart);
         ctx.emitter.patchJump(exitJump);
-        for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
-            ctx.emitter.patchJump(breakJump);
-        }
-        for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
-            ctx.program.patchJump(continueJump, static_cast<uint64_t>(incrementStart));
-        }
-        ctx.loopManager.exitLoop();
 
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
 
         return std::monostate{};
+    }
+
+    types::NullConditionFacts ControlFlowCompiler::compileForCondition(ast::ForNode* node)
+    {
+        if (!node->getCondition()) {
+            // No condition means infinite loop
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 1, node);
+            types::NullConditionFacts endless;
+            endless.neverFalse = true;
+            return endless;
+        }
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
+        return types::analyzeNullCondition(node->getCondition());
+    }
+
+    void ControlFlowCompiler::compileForUpdate(ast::ForNode* node)
+    {
+        // MYT-749: the update runs after the body, which had the condition true
+        // and may have assigned or tested what the update reads.
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getBody()}));
+        for (const auto& key : types::LoopGuardFacts::nonNullAtUpdate(node->getBody())) {
+            ctx.nullNarrowing.narrowToNonNull(key);
+        }
+        // MYT-633: nothing reads the update's value, so it is compiled as a
+        // statement: `i++` in its short form, which the loop-header fusions
+        // match, and a store into an array or a static field, which leaves
+        // nothing, without a POP.
+        statementCleanup::compileStatement(ctx, node->getUpdate());
     }
 }

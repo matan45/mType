@@ -407,8 +407,8 @@ namespace tests::testSuite
     void NullSafetyTestSuite::setupEvaluationOrderTests()
     {
         for (const std::string fixture : {"orderOfParts", "orderOfLabels", "overloadByNullState",
-                                          "safeCallProvesReceiver", "storedValueIsNotNull", "staticFieldFacts",
-                                          "nestedCallsUnderChecks"})
+                                          "safeCallProvesReceiver", "storedValueIsNotNull", "forUpdateAfterGuard",
+                                          "staticFieldFacts", "nestedCallsUnderChecks"})
         {
             addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Null Flow: " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -431,6 +431,8 @@ namespace tests::testSuite
                  {"matchLabelSetsSubject", field},
                  {"safeCallSetsReceiver", field},
                  {"typeParameterMayBeNull", "Cannot call method 'toString' on nullable receiver"},
+                 {"forUpdateContinue", "Cannot access field 'next' on nullable receiver"},
+                 {"forUpdateAssigned", "Cannot access field 'next' on nullable receiver"},
                  {"staticFieldLost", field},
                  {"staticFieldLostInSubclass", field},
                  {"staticFieldUnchecked", field},

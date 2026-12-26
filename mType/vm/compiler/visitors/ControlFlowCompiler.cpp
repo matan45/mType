@@ -6,9 +6,6 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
-#include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../../../ast/nodes/expressions/VariableNode.hpp"
-#include "../../../token/TokenType.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors

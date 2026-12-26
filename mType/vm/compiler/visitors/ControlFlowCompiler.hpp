@@ -63,6 +63,11 @@ namespace vm::compiler::visitors
         void compileForEachBody(ast::ForEachNode* node);
         // What is known about null after a `while` or `for` (MYT-749).
         void leaveLoop(const types::NullFlowState& afterCondition, const types::NullConditionFacts& facts);
+        // The end of a loop in the bytecode: where its breaks and its
+        // continues go.
+        void endLoop(ast::ASTNode* loop, size_t continueTarget);
+        types::NullConditionFacts compileForCondition(ast::ForNode* node);
+        void compileForUpdate(ast::ForNode* node);
 
         // Compile the statement body of a case/default node, emitting per-statement
         // cleanup after each. Shared by the string- and int-switch lowering so the
