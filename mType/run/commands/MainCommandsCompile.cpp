@@ -96,6 +96,7 @@ namespace runMain::commands
             std::cout << "(Parsing and registering classes for analysis)\n\n";
 
             services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
+            interpreter.tryLoadAmbientProject(scriptFile);  // MYT-757: its packages, as for a run
 
             // Parse and register classes without executing the script
             interpreter.parseAndRegisterClasses(scriptFile);

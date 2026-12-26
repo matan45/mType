@@ -111,6 +111,12 @@ namespace services
 
     bool ScriptInterpreter::tryLoadAmbientProject(const std::string& scriptPath)
     {
+        if (ambientProject)
+        {
+            // The project of the script before this one.
+            ambientProject.reset();
+            applyImportConfig({}, {}, {});
+        }
         // The imports of a compiled program are resolved.
         if (scriptFileKindOf(scriptPath) != ScriptFileKind::Source) return false;
 

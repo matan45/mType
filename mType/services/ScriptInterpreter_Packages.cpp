@@ -149,7 +149,7 @@ namespace services
     {
         std::function<void()> load;
         if (!libraries.empty()) load = [&] { loadLibraries(std::move(libraries)); };
-        cachedBytecodeProgram = bytecodeService->runFromProgram(std::move(program), load);
+        bytecodeService->runFromProgram(std::move(program), cachedBytecodeProgram, load);
         definitionsPending = false;
     }
 

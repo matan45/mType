@@ -51,6 +51,7 @@ namespace tests::testSuite
         void setupLargeDeclarationTests();  // MYT-742 (LibraryTestSuite_LargeDeclarations.cpp)
         void setupBuildParsingTests();  // MYT-742 (LibraryTestSuite_BuildParsing.cpp)
         void setupPackageTests();  // MYT-757 (LibraryTestSuite_Packages.cpp)
+        void setupProjectRunTests();  // MYT-757 (LibraryTestSuite_ProjectRuns.cpp)
         void setupTypeSignatureTests();
         void setupDependencyResolverTests();
         void setupMtcLibBuilderTests();
