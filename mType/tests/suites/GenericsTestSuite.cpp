@@ -1819,6 +1819,7 @@ namespace tests::testSuite
                  {"myt43CallBoundWritten", "Type argument 'String' of function 'count' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundInferred", "Type argument 'String' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundPrimitive", "Type argument 'Int' of function 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundPrimitiveAlone", "Type argument 'String' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundInScope", "Type argument 'U' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundSelfBound", "Type argument 'Dog' of function 'larger' does not satisfy 'T extends Comparable<T>'"},
                  {"myt43CallBoundInherited", "Type argument 'Employee' of function 'larger' does not satisfy 'T extends Comparable<T>'"},

@@ -5,7 +5,6 @@
 #include "ValuePath.hpp"
 #include "ValueThisMutation.hpp"
 #include "../../../ast/utils/AstChildren.hpp"
-#include "../types/BoxOperatorPlan.hpp"
 #include "../types/TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
@@ -21,6 +20,7 @@
 #include "../../../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../../../token/TokenType.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::analysis
 {
@@ -125,7 +125,7 @@ namespace vm::compiler::analysis
         }
         const auto isObject = [&](ASTNode* operand) {
             return typeInference.inferExpressionType(operand) == value::ValueType::OBJECT &&
-                   !types::isBoxClass(typeInference.inferExpressionClassName(operand));
+                   !::types::TypeConversionUtils::isBoxClass(typeInference.inferExpressionClassName(operand));
         };
         return isObject(operation->getLeft()) || isObject(operation->getRight());
     }
