@@ -1,4 +1,5 @@
 // Interface used as type test
+import * from "../../lib/exceptions/Exception.mt";
 interface Drawable {
     function draw(): void;
     function getArea(): float;
@@ -42,7 +43,7 @@ class ShapeProcessor {
     // MYT-608: `currentShape` is declared `Drawable?`; the guard narrows it.
     public function getCurrentShape(): Drawable {
         if (this.currentShape == null) {
-            throw "No current shape";
+            throw new Exception("No current shape");
         }
         return this.currentShape;
     }

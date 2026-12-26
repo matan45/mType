@@ -1,5 +1,6 @@
 // MYT-749: every case ends with a value, a `break` in a case ends the switch,
 // and a case the one above falls into starts with what both know.
+import * from "../../lib/exceptions/Exception.mt";
 class Node {
     public int v;
     public Node? next = null;
@@ -32,7 +33,7 @@ function others(string name): int {
             k = new Node(2);
             break;
         default:
-            throw "no such name: " + name;
+            throw new Exception("no such name: " + name);
     }
     return k.v;
 }

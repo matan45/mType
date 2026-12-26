@@ -377,6 +377,19 @@ namespace tests::testSuite
         addTestFromFile("Error Throw Null",
                         errorPath + "errorThrowNull_error.mt",
                         TestType::ERROR_EXPECTED);
+        // MYT-754: refused by the compiler, with the place of the value.
+        const std::string thrownTypes = "Only Exception and classes that inherit from it can be thrown";
+        addTestFromFile("MYT-754 Throw A Text", errorPath + "throwText.mt", TestType::ERROR_EXPECTED,
+                        "Cannot throw a value of type 'string'. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw Another Object", errorPath + "throwOtherObject.mt", TestType::ERROR_EXPECTED,
+                        "Cannot throw a value of type 'Shape'. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw A Type Parameter Without A Bound", errorPath + "throwOpenTypeParameter.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw a value of type 'T' (T is a type parameter of 'fail'");
+        addTestFromFile("MYT-754 Throw A Conditional With A Null Branch", errorPath + "throwBranchOfConditional.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw null. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw A Value That May Be Null", errorPath + "throwMaybeNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw a value that may be null");
+        addOutputVerificationTest("MYT-754 Throw Every Type Of Exception", passPath + "throwEveryExceptionType.mt");
         addTestFromFile("Error Throw Mismatch",
                         errorPath + "errorThrowMismatch_error.mt",
                         TestType::ERROR_EXPECTED);

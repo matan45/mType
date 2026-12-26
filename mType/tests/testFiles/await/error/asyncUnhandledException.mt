@@ -1,14 +1,8 @@
 // Error: Unhandled exception in async function
+import * from "../../lib/exceptions/Exception.mt";
 
-class UnhandledException {
-    string message;
-
-    public constructor(string msg) {
-        this.message = msg;
-    }
-
-    public function getMessage(): string {
-        return this.message;
+class UnhandledException extends Exception {
+    public constructor(string msg) : super(msg) {
     }
 }
 
@@ -44,4 +38,4 @@ function async main(): Promise<Result> {
     return r;
 }
 
-main();
+await main();

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
+#include "ThrownValueCheck.hpp"
 #include "UnreachableCode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
@@ -124,8 +125,8 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileThrow(ast::ThrowNode* node)
     {
-        // Compile the exception expression (should evaluate to an object)
         node->getException()->accept(ctx.visitor);
+        ThrownValueCheck::require(ctx, node->getException());
 
         // Emit THROW instruction with source location
         ctx.emitter.emitWithLocation(bytecode::OpCode::THROW, node);

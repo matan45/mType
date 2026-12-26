@@ -1,6 +1,7 @@
 // A case without a break runs into the next one. When the last case returns and
 // no break leaves the switch, every path returns: labels in a group and a case
 // that falls into the next were refused.
+import * from "../../lib/exceptions/Exception.mt";
 function grouped(int n): string {
     switch (n) {
         case 1:
@@ -26,7 +27,7 @@ function defaultFirst(int n): string {
 function afterReturn(int n): string {
     switch (n) {
         case 1: return "one"; break;
-        case 2: { if (n > 1) { return "two"; } else { throw "never"; } break; }
+        case 2: { if (n > 1) { return "two"; } else { throw new Exception("never"); } break; }
         default: return "other"; break;
     }
 }
