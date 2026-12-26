@@ -93,7 +93,7 @@ namespace vm::compiler::visitors
         size_t defaultCaseIndex = SIZE_MAX;
         const size_t switchOffset = emitStringSwitchTable(node, stringCaseCount, targetOperandByCase,
                                                           defaultCaseIndex);
-        const types::NullFlowState selected = enterCases();
+        const types::NullFlowState selected = enterCases();  // no label but a literal
 
         for (size_t i = 0; i < cases.size(); ++i)
         {
@@ -172,23 +172,20 @@ namespace vm::compiler::visitors
 
         CaseSubject subject(ctx, node);
         subject.store(labelsOf(*node));
-        const std::vector<size_t> caseBodyStarts = emitCaseComparisons(node, subject, defaultCaseIndex);
+        const std::vector<CaseEntry> entries = emitCaseComparisons(node, subject, defaultCaseIndex);
 
         size_t jumpToDefaultOrEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-        const types::NullFlowState selected = enterCases();
+        const types::NullFlowState noLabelFits = enterCases();
 
         // Second pass: compile case bodies
         for (size_t i = 0; i < cases.size(); ++i) {
-            if (caseBodyStarts[i] != SIZE_MAX) {
-                ctx.emitter.patchJump(caseBodyStarts[i]);
-            }
-
             if (i == defaultCaseIndex) {
                 defaultBodyStart = ctx.program.getCurrentOffset();
+                compileCaseBody(cases[i].get(), noLabelFits);
+            } else {
+                ctx.emitter.patchJump(entries[i].jump);
+                compileCaseBody(cases[i].get(), entries[i].state);
             }
-
-            // Compile case statements
-            compileCaseBody(cases[i].get(), selected);
         }
 
         size_t implicitEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
@@ -199,7 +196,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, static_cast<uint64_t>(defaultBodyStart), node);
         }
         else {
-            ctx.nullNarrowing.join(selected);
+            ctx.nullNarrowing.join(noLabelFits);
         }
 
         // Patch all break jumps
@@ -211,27 +208,25 @@ namespace vm::compiler::visitors
         ctx.switchManager.exitSwitch();
     }
 
-    // First pass: one comparison and conditional jump per case. Returns the
-    // jump of each case (SIZE_MAX for the default case).
-    std::vector<size_t> ControlFlowCompiler::emitCaseComparisons(ast::SwitchNode* node, const CaseSubject& subject,
-                                                                 size_t& defaultCaseIndex)
+    // First pass: one comparison and conditional jump per case. The default
+    // case has none.
+    std::vector<ControlFlowCompiler::CaseEntry> ControlFlowCompiler::emitCaseComparisons(
+        ast::SwitchNode* node, const CaseSubject& subject, size_t& defaultCaseIndex)
     {
         const auto& cases = node->getCases();
-        std::vector<size_t> caseBodyStarts;
+        std::vector<CaseEntry> entries(cases.size());
         for (size_t i = 0; i < cases.size(); ++i) {
             if (dynamic_cast<ast::DefaultCaseNode*>(cases[i].get())) {
                 defaultCaseIndex = i;
-                caseBodyStarts.push_back(SIZE_MAX);
             } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(cases[i].get())) {
                 subject.emitComparison(regularCase->getValue(), regularCase);
-                size_t jumpToCaseBody = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
-                caseBodyStarts.push_back(jumpToCaseBody);
+                entries[i] = {ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE), ctx.nullNarrowing.state()};
             }
         }
-        return caseBodyStarts;
+        return entries;
     }
 
-    // The state each case is entered with; the first one has none above it.
+    // The state after every label; the first case has none above it.
     types::NullFlowState ControlFlowCompiler::enterCases()
     {
         types::NullFlowState selected = ctx.nullNarrowing.state();

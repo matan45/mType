@@ -112,7 +112,7 @@ for (int i = 0; i < 1500; i++)
         Base::table[1] = i;
     }
 }
-print(Base::ratio + " " + Base::on + " " + Base::last.id + " " + Base::table[1]);
+print(Base::ratio + " " + Base::on + " " + Base::last?.id + " " + Base::table[1]);
 
 // A store through reflection is seen by compiled code.
 class Settings

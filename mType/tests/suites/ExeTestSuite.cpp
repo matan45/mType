@@ -1,6 +1,7 @@
 #include "ExeTestSuite.hpp"
 
 #include "../testFramework/LibraryConsumerExe.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../../util/ExecutablePath.hpp"
 
 #include <stdexcept>
@@ -10,6 +11,9 @@ namespace tests::testSuite
 {
     void ExeTestSuite::setupTests()
     {
+        // Built in the temporary folder.
+        const std::string basePath = testFramework::TempTestFiles::copyOf("exe");
+
         // Existing basic exe test
         addExeTest("Exe - Basic Hello World",
                    basePath + "ExeTest.mtproj");

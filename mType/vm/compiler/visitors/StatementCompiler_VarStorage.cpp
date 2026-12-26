@@ -254,6 +254,7 @@ namespace vm::compiler::visitors
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
         emitSetStatic(overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name), node);
+        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
     }
 
     void StatementCompiler::emitSetStatic(const std::string& qualifiedName, ast::AssignmentNode* node)

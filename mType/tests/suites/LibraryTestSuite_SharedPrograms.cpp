@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/TempProjects.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ValueShim.hpp"
@@ -31,7 +32,8 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
 
         // App's cases of twin-consumer, with what each prints.
         const std::vector<std::pair<std::string, std::string>> kTwinCases = {
@@ -391,9 +393,9 @@ namespace tests::testSuite
         {
             RemoveOnExit cleanup;
             const fs::path library =
-                installLibrary(kProjects + "twin-lib/TwinLib.mtproj", kProjects + "twin-consumer", cleanup);
+                installLibrary(projects() + "twin-lib/TwinLib.mtproj", projects() + "twin-consumer", cleanup);
             std::string output = runConsumerInProcess(
-                interp, kProjects + "twin-consumer/TwinConsumer.mtproj", library, "App", method, {});
+                interp, projects() + "twin-consumer/TwinConsumer.mtproj", library, "App", method, {});
             std::erase(output, '\r');
             require(output == expected, "App." + method + " should print:\n" + expected + "printed:\n" + output);
         }

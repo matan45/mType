@@ -342,5 +342,16 @@ namespace tests::testSuite
                             passPath + "forEachClosesOnThrow.mt");
         addInterpreterCallbackTest("MYT-754 An Exception Closes The Iterator Of A For-Each (.mtcLib)", "",
                                    checkLibraryForEach);
+
+        // A source typed Object or by a type parameter that is no array and no
+        // Iterable, and an iterator() that returns null (MYT-748 follow-up).
+        addOutputVerificationTest("MYT-748 ForEach Over An Untyped Source Raises Exceptions",
+                                  passPath + "forEachUntypedSourceErrors.mt");
+        addMtcRoundTripTest("MYT-748 ForEach Over An Untyped Source Raises Exceptions (.mtc)",
+                            passPath + "forEachUntypedSourceErrors.mt");
+        addTestFromFile("MYT-748 ForEach Over An Untyped Element That Is No Iterable",
+                        errorPath + "forEachUntypedElementNotIterable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot iterate over Int: it is neither an array nor an Iterable");
     }
 }

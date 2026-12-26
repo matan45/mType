@@ -35,15 +35,15 @@ namespace vm::jit
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         Gp ip = cc.new_gp64();
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
-        Gp onlyOverridden = cc.new_gp64();
-        cc.mov(onlyOverridden, static_cast<int64_t>(instr.inlineOperands[0]));
+        Gp sourceKind = cc.new_gp64();
+        cc.mov(sourceKind, static_cast<int64_t>(instr.inlineOperands[0]));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_iterator_get),
                   FuncSignature::build<void, value::Value*, JitContext*, uint64_t, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
         inv->set_arg(2, ip);
-        inv->set_arg(3, onlyOverridden);
+        inv->set_arg(3, sourceKind);
 
         emitPendingExceptionExit(s);
 
@@ -62,11 +62,14 @@ namespace vm::jit
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_iterator_has_next),
-                  FuncSignature::build<void, value::Value*, JitContext*>());
+                  FuncSignature::build<void, value::Value*, JitContext*, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
+        inv->set_arg(2, ip);
         emitPendingExceptionExit(s);
 
         // Unbox the bool into stackBase so JUMP_IF_FALSE / JUMP_IF_TRUE can

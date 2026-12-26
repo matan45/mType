@@ -25,7 +25,8 @@ namespace tests::testFramework
 
     // Builds the library project `libraryProject` (an .mtproj) as
     // <Name>.mtcLib and copies it into `consumerRoot`/libs. The build output
-    // and libs/ are added to `cleanup`. Returns the copy.
+    // and libs/ are added to `cleanup`. Returns the copy. Both projects belong
+    // in the temporary folder (TempTestFiles).
     std::filesystem::path installLibrary(const std::string& libraryProject,
                                          const std::filesystem::path& consumerRoot,
                                          RemoveOnExit& cleanup);

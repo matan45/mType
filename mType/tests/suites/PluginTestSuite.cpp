@@ -28,6 +28,7 @@
 #include "../../project/mtclib/MtcLibSerializer.hpp"
 #include "../../reflection/core/ProgramCatalog.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -627,6 +628,31 @@ namespace tests::testSuite
                 require(msg.find("TestError") != std::string::npos
                         && msg.find("intentional failure") != std::string::npos,
                         "exception should include type and message, got: " + msg);
+            });
+
+        /* MYT-748 follow-up: a script's catch sees what a plugin raises, as the
+         * class it names when the program has that exception class. */
+        addInterpreterCallbackTest("raiseError and refused files are exceptions of the script", "",
+            [](services::ScriptInterpreter& interp) {
+                auto raise = +[](void*, ::MTypeContext* ctx,
+                                 const ::MTypeValue* const* args, int) -> ::MTypeValue* {
+                    const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                    size_t length = 0;
+                    host->raiseError(ctx, host->getString(args[0], &length), host->getString(args[1], &length));
+                    return host->makeNull(ctx);
+                };
+                auto binding = installSyntheticPlugin(interp.getEnvironment(), "__native__raise", raise);
+                interp.runScript("mType/tests/testFiles/plugin/pluginErrors.mt");
+
+                const std::string raised =
+                    stringOf(interp.callStaticMethod("App", "raised", {::value::Value(int64_t{2000})}));
+                require(raised == "ShaderError(line 3) IllegalArgumentException(line 3) "
+                                  "RuntimeException(NoError: line 3) RuntimeException(TestError: line 3) "
+                                  "Function not found: __native__missing 8000",
+                        "wrong exceptions: " + raised);
+                const std::string refused = stringOf(interp.callStaticMethod("App", "refusedFiles", {}));
+                requireContains(refused, "PluginError: file not found: no_such_plugin.dll|"
+                                         "PluginError: cannot resolve plugin path for unload: ");
             });
     }
 
@@ -1440,7 +1466,7 @@ namespace tests::testSuite
                 const auto root = tests::testFramework::TestTempDir::path() / "mtype_myt663_plugin";
                 cleanup.paths.push_back(root);
                 const auto path = installLibrary(
-                    "mType/tests/testFiles/reflection/discovery/shapes/DiscoveryShapes.mtproj", root, cleanup);
+                    TempTestFiles::copyOf("reflection/discovery") + "shapes/DiscoveryShapes.mtproj", root, cleanup);
                 std::ifstream in(path, std::ios::binary);
                 const auto library = ::project::mtclib::MtcLibSerializer::deserialize(in);
                 in.close();

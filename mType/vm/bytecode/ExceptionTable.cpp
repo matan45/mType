@@ -101,6 +101,16 @@ namespace vm::bytecode
         return nullptr;
     }
 
+    bool ExceptionTable::hasCatch(size_t ip, const std::string& exceptionTypeName,
+                                  const value::Value& exceptionValue) const
+    {
+        return std::any_of(entries.begin(), entries.end(), [&](const ExceptionTableEntry& entry)
+        {
+            return entry.covers(ip) && entry.hasCatchHandler() &&
+                   isTypeCompatible(exceptionTypeName, entry.exceptionType, exceptionValue);
+        });
+    }
+
     bool ExceptionTable::isTypeCompatible(
         const std::string& exceptionType,
         const std::string& catchType,

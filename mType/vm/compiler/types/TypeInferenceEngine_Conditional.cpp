@@ -1,5 +1,5 @@
 #include "TypeInferenceEngine.hpp"
-#include "NullConditionFacts.hpp"
+#include "NullFlowPreview.hpp"
 #include "TypeValidator.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
@@ -16,9 +16,8 @@ namespace vm::compiler::types
     ConditionalType::Result TypeInferenceEngine::conditionalType(
         ast::nodes::expressions::TernaryExpNode* ternary) const
     {
-        const NullConditionFacts facts = analyzeNullCondition(ternary->getCondition());
-        const ConditionalType::Branch left = conditionalBranch(ternary->getTrueExpression(), facts.whenTrueNonNull);
-        const ConditionalType::Branch right = conditionalBranch(ternary->getFalseExpression(), facts.whenFalseNonNull);
+        const ConditionalType::Branch left = conditionalBranch(ternary, true);
+        const ConditionalType::Branch right = conditionalBranch(ternary, false);
         // Compiled already: the type is what its branches left, whatever has
         // become known about null since.
         if (resolvedTypes)
@@ -37,14 +36,12 @@ namespace vm::compiler::types
         return ConditionalType(*environment, *typeValidator).of(left, right);
     }
 
-    ConditionalType::Branch TypeInferenceEngine::conditionalBranch(ast::ASTNode* branch,
-                                                                   const std::vector<std::string>& nonNull) const
+    ConditionalType::Branch TypeInferenceEngine::conditionalBranch(ast::nodes::expressions::TernaryExpNode* ternary,
+                                                                   bool holds) const
     {
-        std::optional<ScopedNullNarrowing> narrowing;
-        if (nullNarrowingTracker)
-        {
-            narrowing.emplace(*nullNarrowingTracker, nonNull);
-        }
+        ast::ASTNode* branch = holds ? ternary->getTrueExpression() : ternary->getFalseExpression();
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        flow.enterBranch(ternary->getCondition(), holds);
         if (auto* nested = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(branch))
         {
             const ConditionalType::Result result = conditionalType(nested);

@@ -1,5 +1,5 @@
 #include "DependencyResolver.hpp"
-#include "SemVer.hpp"
+#include "SemVerRange.hpp"
 #include <cstddef>
 #include <exception>
 #include <set>
@@ -215,9 +215,10 @@ namespace project::mtclib
 
     bool DependencyResolver::satisfies(const std::string& version, const std::string& constraint)
     {
-        if (constraint.empty() || constraint == "*" || constraint == version) return true;
+        if (constraint.empty() || constraint == version) return true;
         try {
-            return packagemanager::SemVerRange::parse(constraint).satisfiedBy(packagemanager::SemVer::parse(version));
+            const auto range = packagemanager::SemVerRange::parse(constraint);
+            return range.isAny() || range.satisfiedBy(packagemanager::SemVer::parse(version));
         }
         catch (const std::exception&) {
             return false;  // one is no version number: only the same text will do

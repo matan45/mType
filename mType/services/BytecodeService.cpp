@@ -129,42 +129,45 @@ namespace services
         return readProgram(bytecodeFile, &readProgramOrLibrary);
     }
 
-    std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runFromProgram(
-        vm::bytecode::BytecodeProgram program, const std::function<void()>& loadLibraries)
+    void BytecodeService::runFromProgram(
+        vm::bytecode::BytecodeProgram program, std::unique_ptr<vm::bytecode::BytecodeProgram>& owner,
+        const std::function<void()>& loadLibraries)
     {
-        auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
+        auto next = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
         // In the order of a built executable: the program is loadedPrograms[0],
         // a class both have is the program's, a parent may be a library's.
-        registerDefinitions(*result);
+        registerDefinitions(*next);
         if (vm)
         {
-            vm->setProgram(result.get());
+            vm->setProgram(next.get());
         }
-        if (loadLibraries) loadLibraries();
-        completeDefinitions(*result, MissingParent::ACCEPT);
-        if (scriptAPI)
-        {
-            scriptAPI->setBytecodeProgram(result.get());
-        }
-
-        // Execute the bytecode (registers functions and runs top-level code).
         try
         {
+            if (loadLibraries) loadLibraries();
+            completeDefinitions(*next, MissingParent::ACCEPT);
+            if (scriptAPI)
+            {
+                scriptAPI->setBytecodeProgram(next.get());
+            }
+
+            // Execute the bytecode (registers functions and runs top-level code).
             if (loadLibraries && vm) vm->runStaticInitializersOfLibraries();
-            BytecodeExecutor::executeProgram(vm, *result);
+            BytecodeExecutor::executeProgram(vm, *next);
         }
         catch (...)
         {
-            // The program ends here: the ScriptAPI must not keep a pointer to it.
+            // MYT-757: the VM still points to a program that did not start.
+            // The ScriptAPI must point neither to it nor to the former one,
+            // which ends here.
             if (scriptAPI)
             {
                 scriptAPI->setBytecodeProgram(nullptr);
             }
+            owner = std::move(next);
             throw;
         }
-
-        return result;
+        owner = std::move(next);
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadFromProgram(

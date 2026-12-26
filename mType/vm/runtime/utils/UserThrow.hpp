@@ -14,8 +14,9 @@ namespace vm::runtime::utils
      * (ExceptionExecutor::handleThrow) and function JIT (jit_throw_value,
      * MYT-625): checks that `exceptionValue` is an object whose class is or
      * extends Exception, writes its `stackTrace` field and throws
-     * errors::UserException located at the instruction that runs. An invalid
-     * value raises the same RuntimeException the interpreter always raised.
+     * errors::UserException located at the instruction that runs. A null (an
+     * unassigned field, say) raises a NullPointerException instead, any other
+     * value a RuntimeException, which no script can catch.
      */
     [[noreturn]] void throwUserValue(const VirtualMachine& vm, const value::Value& exceptionValue);
 

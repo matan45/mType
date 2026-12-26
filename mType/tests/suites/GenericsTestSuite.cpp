@@ -1,6 +1,7 @@
 #include "GenericsTestSuite.hpp"
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 #include "../../services/ScriptAPI.hpp"
 #include "../../vm/runtime/utils/TypeArgResolution.hpp"
@@ -1751,6 +1752,12 @@ namespace tests::testSuite
                         passPath + "myt749InferFromNullableElements.mt");
         addMtcRoundTripTest("MYT-749 Type Arguments From Elements That May Be Null (.mtc)",
                         passPath + "myt749InferFromNullableElements.mt");
+        addOutputVerificationTest("MYT-749 A Type Argument That May Be Null",
+                        passPath + "myt749NullableBindingKept.mt");
+        addMtcRoundTripTest("MYT-749 A Type Argument That May Be Null (.mtc)",
+                        passPath + "myt749NullableBindingKept.mt");
+        addOutputVerificationTest("MYT-749 An Array As A Type Argument Without The Mark Of Its Elements",
+                        passPath + "myt749ArrayArgumentWithoutMark.mt");
         addOutputVerificationTest("MYT-752 The Bindings Of A Nested Call",
                         passPath + "myt752NestedCallBindings.mt");
         addOutputVerificationTest("MYT-752 An Object Of An Unknown Type Argument",
@@ -1770,6 +1777,12 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-752 A Generic Method Calls Itself (.mtc)",
                         passPath + "myt752RecursiveMethod.mt");
         for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt749NullableElementResult", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"myt749NullableElementArgument", "Cannot pass nullable value to non-nullable parameter 1 of 'take'"},
+                 {"myt749NullableBoxResult", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"myt749NullableElementReturn", "Cannot return nullable value from function"},
+                 {"myt749NullableElementMethod", "Cannot return nullable value from function"},
+                 {"myt749NullableElementSuper", "Cannot return nullable value from function"},
                  {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
                  {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
                  {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
@@ -1819,6 +1832,7 @@ namespace tests::testSuite
                  {"myt43CallBoundWritten", "Type argument 'String' of function 'count' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundInferred", "Type argument 'String' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundPrimitive", "Type argument 'Int' of function 'keep' does not satisfy 'T extends Animal'"},
+                 {"myt43CallBoundPrimitiveAlone", "Type argument 'String' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundInScope", "Type argument 'U' of function 'keep' does not satisfy 'T extends Animal'"},
                  {"myt43CallBoundSelfBound", "Type argument 'Dog' of function 'larger' does not satisfy 'T extends Comparable<T>'"},
                  {"myt43CallBoundInherited", "Type argument 'Employee' of function 'larger' does not satisfy 'T extends Comparable<T>'"},

@@ -168,8 +168,9 @@ namespace vm::jit
     int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-749: the ARRAY_GET at `ip` read an element that was never set.
     int64_t jit_raise_unset_element(JitContext* ctx, uint64_t ip, int64_t index);
-    // MYT-611: the same for the interpreter's TypeException(message).
-    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // The ClassCastException of an access whose receiver or value is of a
+    // class the static type did not rule out (ArrayErrorMessages).
+    int64_t jit_raise_class_cast(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
     // boxed operand, as the interpreter's typed handler does it: the op's type
     // or its box, else the generic op's error. Status; payload into *out.
@@ -387,8 +388,8 @@ namespace vm::jit
 
     // MYT-147: iterator protocol helpers. The receiver is in *dest, and the
     // result, also the null of close(), replaces it there.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden);
-    void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t sourceKind);
+    void jit_iterator_has_next(value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (value::Value* dest, JitContext* ctx);
 

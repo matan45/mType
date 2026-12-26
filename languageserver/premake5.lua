@@ -1,3 +1,7 @@
+-- LEGACY, out of date: this file lists engine sources that no longer exist, so
+-- what it generates does not build. The language server is built by the root
+-- premake5.lua, which is the one to change.
+--
 -- mType Language Server Build Configuration
 workspace "mType-LanguageServer"
     architecture "x64"

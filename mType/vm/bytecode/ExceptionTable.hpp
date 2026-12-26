@@ -131,6 +131,12 @@ namespace vm::bytecode
         ) const;
 
         /**
+         * Whether a catch handler, of any nesting level, takes an exception
+         * thrown at `ip`. A finally block only passes it on.
+         */
+        bool hasCatch(size_t ip, const std::string& exceptionTypeName, const value::Value& exceptionValue) const;
+
+        /**
          * Get all exception table entries
          */
         const std::vector<ExceptionTableEntry>& getEntries() const

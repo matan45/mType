@@ -3,6 +3,7 @@
 #include "TypeParameterFacts.hpp"
 #include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
+#include "../../../environment/registry/DefinitionOrigin.hpp"
 #include "../../../types/RecordedType.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 
@@ -71,6 +72,7 @@ namespace vm::compiler::registration
 
         // MYT-545 (.mtc v19): retained annotations, SOURCE retention dropped.
         meta.annotations = retainedAnnotationData(interfaceNode.getAnnotations(), environment);
+        meta.sourceFile = runtimeTypes::klass::DefinitionOrigin::normalizePath(interfaceNode.getLocation().getFilename());
         return meta;
     }
 }

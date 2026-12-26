@@ -3,7 +3,9 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <exception>
 #include <string_view>
+#include "SemVerRange.hpp"
 
 namespace project
 {
@@ -66,10 +68,16 @@ namespace project
 
     std::string ProjectNames::problemWithVersionRange(const std::string& range)
     {
-        const auto isAllowed = [](char c) {
-            return std::isalnum(static_cast<unsigned char>(c)) ||
-                   std::string_view(" .,-+_^~<>=*|").find(c) != std::string_view::npos;
-        };
-        return std::all_of(range.begin(), range.end(), isAllowed) ? "" : "is no version and no range of versions";
+        try
+        {
+            (void)packagemanager::SemVerRange::parse(range);
+            return {};
+        }
+        catch (const std::exception&)
+        {
+            // Another text is the version of a library that has the same one.
+            if (range.find_first_of("^~<>=*|") == std::string::npos && problemWithVersion(range).empty()) return {};
+        }
+        return std::string("is no version and no range of versions: accepted are ") + packagemanager::SemVerRange::FORMS;
     }
 }

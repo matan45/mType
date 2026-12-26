@@ -38,6 +38,22 @@ namespace vm::jit
             const value::ValueType elemType = types::TypeConversionUtils::stringToValueType(elementTypeName);
             return std::make_shared<value::NativeArray>(static_cast<size_t>(size), elemType, elementTypeName);
         }
+
+        // Compiled code cannot be unwound, so the error of an array too large
+        // for the memory waits, as every other.
+        int64_t storeArray(JitContext* ctx, const auto& create)
+        {
+            try
+            {
+                create();
+                return kJitOk;
+            }
+            catch (...)
+            {
+                keepPendingException(ctx);
+                return kJitFault;
+            }
+        }
     }
 
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
@@ -45,8 +61,9 @@ namespace vm::jit
     {
         if (size < 0)
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
-        *dest = createArray(size, ctx->program->getConstantPool().getString(typeIndex));
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            *dest = createArray(size, ctx->program->getConstantPool().getString(typeIndex));
+        });
     }
 
     // `new T[n]`: an array of what T stands for in the running call.
@@ -57,10 +74,11 @@ namespace vm::jit
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
         const std::string& writtenType = ctx->program->getConstantPool().getString(typeIndex);
         std::string storage;
-        *dest = createArray(size, ctx->vm ? vm::runtime::utils::createdElementType(
-                                                writtenType, ctx->vm->getCallStack(), storage)
-                                          : writtenType);
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            *dest = createArray(size, ctx->vm ? vm::runtime::utils::createdElementType(
+                                                    writtenType, ctx->vm->getCallStack(), storage)
+                                              : writtenType);
+        });
     }
 
     // MYT-146: multi-dim array construction. The sizes are the arguments of the
@@ -97,9 +115,10 @@ namespace vm::jit
             dimensions.push_back(size);
         }
 
-        sizes.replaceWith(dest, ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
-                                                                 static_cast<size_t>(totalDims), ctx->program));
-        return kJitOk;
+        return storeArray(ctx, [&] {
+            sizes.replaceWith(dest, ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
+                                                                     static_cast<size_t>(totalDims), ctx->program));
+        });
     }
 
     namespace
@@ -172,7 +191,7 @@ namespace vm::jit
             std::string mismatch;
             if (!NativeArrayAccess::checkStore(*arr, static_cast<size_t>(index), *newValue,
                                                ctx->environment, mismatch))
-                return jit_raise_type_message(ctx, ip, mismatch);
+                return jit_raise_class_cast(ctx, ip, mismatch);
             try
             {
                 arr->setUnchecked(static_cast<size_t>(index), *newValue);
@@ -264,12 +283,13 @@ namespace vm::jit
     }
 
     // The element is null, or holds something without fields.
-    static int64_t raiseNoElementField(const value::Value& element, const std::string& fieldName, bool isSet,
-                                       JitContext* ctx, uint64_t ip)
+    static int64_t raiseNoElementField(const value::NativeArray& array, size_t index, const std::string& fieldName,
+                                       bool isSet, JitContext* ctx, uint64_t ip)
     {
-        if (vm::runtime::utils::isNullValue(element))
-            return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::field(
-                ctx->program->getInstructions()[ip], fieldName, isSet));
+        if (vm::runtime::utils::isNullValue(array.getUnchecked(index)))
+            return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::elementField(
+                ctx->program->getInstructions()[ip], static_cast<int64_t>(index), array.getElementTypeName(),
+                fieldName, isSet));
         return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(isSet, fieldName));
     }
 
@@ -286,7 +306,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::getElementField(arr, index, fieldName, declaringClass, check, field))
-                return raiseNoElementField(arr.getUnchecked(index), fieldName, false, ctx, ip);
+                return raiseNoElementField(arr, index, fieldName, false, ctx, ip);
             *dest = std::move(field);
             return kJitOk;
         }
@@ -308,7 +328,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::setElementField(arr, index, fieldName, declaringClass, check, newValue))
-                return raiseNoElementField(arr.getUnchecked(index), fieldName, true, ctx, ip);
+                return raiseNoElementField(arr, index, fieldName, true, ctx, ip);
             return kJitOk;
         }
         catch (...)

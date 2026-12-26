@@ -181,6 +181,10 @@ namespace types {
         }
     }
 
+    bool TypeConversionUtils::isBoxClass(const std::string& className) {
+        return className == "Int" || className == "Float" || className == "Bool" || className == "String";
+    }
+
     std::vector<std::string> TypeConversionUtils::getTypeSuggestions(
         const std::string& unknownType,
         environment::registry::TypeCatalog& catalog) {

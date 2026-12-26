@@ -185,7 +185,7 @@ namespace services
     {
         // Load + execute an already-deserialized bytecode program; the
         // cached unique_ptr keeps it alive past the call.
-        cachedBytecodeProgram = bytecodeService->runFromProgram(std::move(program));
+        bytecodeService->runFromProgram(std::move(program), cachedBytecodeProgram);
         definitionsPending = false;
     }
 

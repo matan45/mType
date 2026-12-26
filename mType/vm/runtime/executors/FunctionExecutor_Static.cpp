@@ -1,6 +1,5 @@
 #include "FunctionExecutor.hpp"
 #include <cstddef>
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/ClassRegistry.hpp"
 #include "../../../errors/SourceLocation.hpp"
@@ -126,30 +125,6 @@ namespace vm::runtime
             context.stats.functionCalls++;
 
             vm::profiler::ProfilerHookHelper::onFunctionEntry(qualifiedName);
-
-            if (debugger::DebugHookHelper::isDebuggingEnabled())
-            {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc)
-                {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                }
-                else
-                {
-                    auto funcStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (funcStartLoc)
-                    {
-                        errors::SourceLocation errorsLoc(funcStartLoc->filename, funcStartLoc->line,
-                                                         funcStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                    }
-                    else
-                    {
-                        debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errors::SourceLocation());
-                    }
-                }
-            }
 
             for (size_t i = 0; i < argCount; ++i)
             {

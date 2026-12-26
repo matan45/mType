@@ -1,4 +1,5 @@
 #include "ArrayExecutor.hpp"
+#include "../utils/ArrayErrorMessages.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "ObjectExecutor.hpp"
 #include "../utils/NullAccessMessages.hpp"
@@ -20,22 +21,29 @@ namespace vm::runtime
         objectExecutor->requireFieldAccess(field, fieldName);
     }
 
-    void ArrayExecutor::throwNotAnArray(const value::Value& receiver, const std::string& opName) const {
+    void ArrayExecutor::throwNotAnArray(const value::Value& receiver) const {
+        const auto& instr = context.program->getInstructions()[context.instructionPointer];
         if (utils::isNullValue(receiver)) {
-            utils::ErrorLocationHelper::throwUserException(
-                context, environment, "NullPointerException",
-                utils::NullAccessMessages::array(context.program->getInstructions()[context.instructionPointer]));
+            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
+                                                           utils::NullAccessMessages::array(instr));
         }
-        utils::ErrorLocationHelper::throwError<errors::RuntimeException>(context, opName + ": Invalid array type");
+        utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException",
+                                                       utils::ArrayErrorMessages::notAnArray(instr, receiver));
     }
 
-    void ArrayExecutor::throwNoElementField(const value::Value& element, const std::string& fieldName,
-                                            bool isSet) const {
-        if (utils::isNullValue(element)) {
+    void ArrayExecutor::throwRowStore() const {
+        utils::ErrorLocationHelper::throwUserException(context, environment, "UnsupportedOperationException",
+                                                       utils::ArrayErrorMessages::rowStore());
+    }
+
+    void ArrayExecutor::throwNoElementField(const value::NativeArray& array, int64_t index,
+                                            const std::string& fieldName, bool isSet) const {
+        if (utils::isNullValue(array.getUnchecked(static_cast<size_t>(index)))) {
             utils::ErrorLocationHelper::throwUserException(
                 context, environment, "NullPointerException",
-                utils::NullAccessMessages::field(context.program->getInstructions()[context.instructionPointer],
-                                                 fieldName, isSet));
+                utils::NullAccessMessages::elementField(
+                    context.program->getInstructions()[context.instructionPointer], index,
+                    array.getElementTypeName(), fieldName, isSet));
         }
         utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
             context, utils::NativeArrayAccess::elementFieldError(isSet, fieldName));
@@ -65,10 +73,8 @@ namespace vm::runtime
         int64_t size = value::asInt(sizeVal);
 
         if (size < 0) {
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context,
-                "Array size cannot be negative: " + std::to_string(size)
-            );
+            utils::ErrorLocationHelper::throwUserException(context, environment, "IllegalArgumentException",
+                                                           utils::ArrayErrorMessages::negativeSize(size, false));
         }
 
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
@@ -92,17 +98,15 @@ namespace vm::runtime
         std::vector<int64_t> dimensions;
         dimensions.reserve(specifiedDimensions);
         for (size_t i = 0; i < specifiedDimensions; ++i) {
-            value::Value sizeVal = context.stackManager->pop();
-            int64_t size = value::asInt(sizeVal);
-            if (size < 0) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Array dimension size cannot be negative: " + std::to_string(size)
-                );
-            }
-            dimensions.push_back(size);
+            dimensions.push_back(value::asInt(context.stackManager->pop()));
         }
         std::reverse(dimensions.begin(), dimensions.end());
+        for (const int64_t size : dimensions) {
+            if (size < 0) {
+                utils::ErrorLocationHelper::throwUserException(context, environment, "IllegalArgumentException",
+                                                               utils::ArrayErrorMessages::negativeSize(size, true));
+            }
+        }
 
         value::Value result = buildMultiArray(elementTypeName, dimensions, totalDimensions);
         context.stackManager->push(result);
@@ -178,7 +182,7 @@ namespace vm::runtime
         std::string mismatch;
         if (!utils::NativeArrayAccess::checkStore(*array, static_cast<size_t>(index), valueToSet,
                                                   environment.get(), mismatch)) {
-            utils::ErrorLocationHelper::throwError<errors::TypeException>(context, mismatch);
+            utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException", mismatch);
         }
 
         // Set element using unchecked access (bounds already verified).

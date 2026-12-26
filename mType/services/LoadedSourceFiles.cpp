@@ -74,9 +74,4 @@ namespace services
         if (file.empty()) file = ofMethods(program, metadata.staticMethods);
         return file.empty() ? ofAnnotations(metadata.annotations) : file;
     }
-
-    std::string LoadedSourceFiles::ofInterface(const Program::InterfaceMetadata& metadata)
-    {
-        return ofAnnotations(metadata.annotations);
-    }
 }

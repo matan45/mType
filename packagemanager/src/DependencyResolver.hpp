@@ -1,5 +1,5 @@
 #pragma once
-#include "SemVer.hpp"
+#include "SemVerRange.hpp"
 #include "PackageRegistry.hpp"
 #include <string>
 #include <unordered_map>

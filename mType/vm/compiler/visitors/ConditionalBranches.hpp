@@ -1,7 +1,5 @@
 #pragma once
 #include <functional>
-#include <string>
-#include <vector>
 #include "CompilerContext.hpp"
 #include "../../../ast/ASTNode.hpp"
 
@@ -25,9 +23,5 @@ namespace vm::compiler::visitors
         // says about null.
         static void forEach(CompilerContext& ctx, ast::ASTNode* value, const ast::SourceLocation& location,
                             const Check& check);
-
-    private:
-        static void visitBranch(CompilerContext& ctx, ast::ASTNode* branch, const std::vector<std::string>& nonNull,
-                                const Check& check);
     };
 }

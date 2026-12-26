@@ -19,7 +19,7 @@ if (x > 0) {
 }
 ```
 
-A condition is a `bool`, or a `Bool`, which is unboxed (a `T extends Bool` in generic code as well). The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+A condition is a `bool`, or a `Bool`, which is unboxed (a `T extends Bool` in generic code as well). The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object, a promise or `null` is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
 
 ```mtype
 if (count != 0) { ... }          // not: if (count)
@@ -30,7 +30,7 @@ if (flag == true) { ... }        // Bool? flag: false and null both go on
 
 ### Null checks
 
-After a check, a variable or a field that may be `null` is used like one that may not. The compiler follows every way that leads to a line: a check counts where it was made on all of them, and an assignment of a value that cannot be `null` counts like a check.
+After a check, a variable or a field that may be `null` is used like one that may not. The compiler follows every way that leads to a line: a check counts where it was made on all of them, and an assignment of a value that cannot be `null` counts like a check. The parts of a statement are checked in the order in which they run: in `add(node.v, count(node = null), node.v)` only the last `node` may be `null`.
 
 ```mtype
 function area(Shape? shape): float {
@@ -52,6 +52,20 @@ function depth(Node start): int {
 ```
 
 A check inside a branch does not count after it, unless the other branch leaves with `return`, `throw`, `break` or `continue`. Only variables and fields are followed, not calls or array elements: copy `map.get(key)` or `items[i]` to a variable and check that.
+
+The compiler does not look into the methods that you call, and it does not know every reference to an object. A field that was checked or set counts as set until the code after it assigns the field itself:
+
+```mtype
+function first(): int {
+    if (this.head == null) {
+        return -1;
+    }
+    this.clear();              // sets this.head to null
+    return this.head.v;        // compiles, and throws a NullPointerException
+}
+```
+
+Copy the field to a local variable when a call in between may change it.
 
 ## Conditional expression
 
@@ -115,6 +129,8 @@ for (String word : list) {
 ```
 
 The source must not be `null`: one that may be needs a check before the loop (compile error).
+
+An element of an `Object[]` or a `T[]` can be a source too. The loop then finds out when it starts what the element is: an array and an `Iterable` are iterated, anything else is a `ClassCastException`.
 
 When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
 
@@ -210,7 +226,7 @@ function test(): int {
 }
 ```
 
-A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
+A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. Only an error that [ends the program](../stdlib/exceptions.md#errors-of-the-run-time), such as a division by zero, passes it. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
 
 A `finally` that is itself left by `return`, `break`, `continue` or an exception overrides what was under way: the earlier return is dropped, and so is an exception that no `catch` took.
 

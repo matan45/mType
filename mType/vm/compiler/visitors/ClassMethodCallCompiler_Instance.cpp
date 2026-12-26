@@ -13,6 +13,8 @@
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
+#include "../types/NullFactKey.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "../types/ReflectForwarderIntrinsic.hpp"
 #include "../types/ObjectEqualsFallback.hpp"
 #include "../types/ObjectMethodFallback.hpp"
@@ -71,13 +73,36 @@ namespace vm::compiler::visitors
             kept.load();
         }
 
-        // The result of `x?.f()` where `receiverIsNull` jumps to.
-        void emitNullInsteadOfCall(CompilerContext& ctx, ast::MethodCallNode* node, size_t receiverIsNull)
+        // MYT-749: the arguments of `k?.m(k)` run when k is not null.
+        void noteSafeReceiver(CompilerContext& ctx, const ast::MethodCallNode& node)
         {
-            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
+            const auto key = node.getIsSafe() ? types::NullFactKey::throughSafe(node.getObject()) : std::nullopt;
+            if (key)
+            {
+                ctx.nullNarrowing.narrowToNonNull(*key);
+            }
+        }
+
+        // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
+        // null receiver is popped and null pushed (emitSkippedCall), any other
+        // makes the call. Returns the jump of the null, 0 for a plain `.`.
+        size_t emitReceiverTest(CompilerContext& ctx, ast::MethodCallNode& node)
+        {
+            if (!node.getIsSafe())
+            {
+                return 0;
+            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, &node);
+            return ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, &node);
+        }
+
+        // Where a null receiver of `?.` goes: null is the result.
+        void emitSkippedCall(CompilerContext& ctx, ast::MethodCallNode& node, size_t receiverIsNull)
+        {
+            const size_t end = ctx.emitter.emitJump(bytecode::OpCode::JUMP, &node);
             ctx.emitter.patchJump(receiverIsNull);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, &node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, &node);
             ctx.emitter.patchJump(end);
         }
     }
@@ -103,13 +128,16 @@ namespace vm::compiler::visitors
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
         // Nothing is compiled until the callee is known: what is inferred about
-        // the receiver and the arguments is kept, for nested calls.
+        // the receiver and the arguments is kept, for nested calls. The
+        // arguments are checked in the state that the receiver leaves.
         std::optional<types::TypeInferenceEngine::InferenceScope> findingCallee(std::in_place, ctx.typeInference);
+        std::optional<types::NullFlowPreview> flow(std::in_place, &ctx.nullNarrowing, ctx.typeInference);
+        flow->evaluate(node->getObject());
+        noteSafeReceiver(ctx, *node);
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
         const InstanceCallee callee(ctx, *node, receiverType, callName);
-        findingCallee.reset();
         if (!callee.inferredResult().empty())
         {
             ctx.resolvedTypes[node] = callee.inferredResult();
@@ -119,6 +147,8 @@ namespace vm::compiler::visitors
         ctx.pushGenericTypeBindings(callee.bindings());
         const std::string runName = receiverType.empty() ? primitiveCallName(node) : callName;
         validateInstanceCall(node, receiverType, callee);
+        flow.reset();
+        findingCallee.reset();
         ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
 
         // `?.` needs the receiver first in any case: null skips the arguments.
@@ -127,26 +157,23 @@ namespace vm::compiler::visitors
             compileReceiver(ctx, *node, valueReceiver);
         }
 
-        // MYT-374: `obj?.method()` is a DUP + JUMP_IF_NULL short-circuit: a
-        // null receiver is popped and null pushed, any other makes the call.
-        size_t receiverIsNull = 0;
-        if (node->getIsSafe())
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-            receiverIsNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
-        }
+        const size_t receiverIsNull = emitReceiverTest(ctx, *node);
+        // MYT-749: a null receiver skips the arguments and what they assign.
+        const types::NullFlowState skipped = ctx.nullNarrowing.state();
+        noteSafeReceiver(ctx, *node);
 
         TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();
         if (lateReceiver)
         {
+            requireNonNullCallReceiver(*node);
             readReceiverBelowArguments(ctx, *node, *valueReceiver);
         }
         emitInstanceCall(node, callee, runName, lateReceiver);
-
         if (node->getIsSafe())
         {
-            emitNullInsteadOfCall(ctx, node, receiverIsNull);
+            emitSkippedCall(ctx, *node, receiverIsNull);
+            ctx.nullNarrowing.join(skipped);
         }
     }
 
@@ -171,12 +198,20 @@ namespace vm::compiler::visitors
         }
 
         // `obj?.method()` permits a nullable receiver.
-        if (!isReceiverNonNullable(node->getObject()) && !node->getIsSafe())
+        if (!node->getIsSafe())
+        {
+            requireNonNullCallReceiver(*node);
+        }
+    }
+
+    void ClassCompiler::requireNonNullCallReceiver(const ast::MethodCallNode& node)
+    {
+        if (!isReceiverNonNullable(node.getObject()))
         {
             throw errors::TypeException(
-                "Cannot call method '" + methodName + "' on nullable receiver. "
+                "Cannot call method '" + node.getMethodName() + "' on nullable receiver. "
                 "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                node->getLocation()
+                node.getLocation()
             );
         }
     }

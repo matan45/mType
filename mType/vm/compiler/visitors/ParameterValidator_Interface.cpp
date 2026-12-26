@@ -1,4 +1,5 @@
 #include "ParameterValidator.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "ElementRead.hpp"
 #include <cstddef>
 #include "../../../errors/EnvironmentException.hpp"
@@ -54,16 +55,21 @@ namespace vm::compiler::visitors
         const std::vector<bool> takesNull =
             ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size(),
                                                                 typeArguments);
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size() && i < expectedTypes->size(); ++i)
         {
             const std::string& expectedType = (*expectedTypes)[i];
             if (expectedType.empty())
             {
+                // Still names a type parameter: nothing is provable.
                 ElementRead::setTakesNull(arguments[i].get(), true);
-                continue; // still names a type parameter: nothing is provable
             }
-            const bool nullable = i >= takesNull.size() || takesNull[i];
-            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, nullable);
+            else
+            {
+                const bool nullable = i >= takesNull.size() || takesNull[i];
+                validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, nullable);
+            }
+            flow.evaluate(arguments[i].get());
         }
     }
 }

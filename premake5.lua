@@ -747,7 +747,6 @@ project "mtype-language-server-lib"
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",
-      "mType/project/mtclib/MtcPathResolver.cpp",
 
       -- Lombok synthesis pass + its minimal optimizer scaffolding. The LSP
       -- runs this single pass on the parsed AST (DocumentManager) so the

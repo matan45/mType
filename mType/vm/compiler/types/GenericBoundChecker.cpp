@@ -223,7 +223,10 @@ namespace vm::compiler::types
         }
         if (!parametersOf(baseName))
         {
-            return Reach::Unknown;
+            // A box class extends nothing. When it is not imported, only its
+            // interfaces are unknown.
+            const bool isNoParent = TypeConversionUtils::isBoxClass(baseName) && environment.findClass(targetBase);
+            return isNoParent ? Reach::No : Reach::Unknown;
         }
         Reach result = Reach::No;
         if (!visited.insert(baseName).second)

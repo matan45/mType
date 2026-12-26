@@ -4,14 +4,8 @@
 #include "ConditionCompiler.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../../../ast/nodes/expressions/IntegerNode.hpp"
-#include "../../../ast/nodes/expressions/FloatNode.hpp"
-#include "../../../ast/nodes/expressions/BoolNode.hpp"
-#include "../../../ast/nodes/expressions/StringNode.hpp"
-#include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
-#include "../../../ast/nodes/classes/MemberAccessNode.hpp"
-#include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
@@ -141,17 +135,12 @@ namespace vm::compiler::visitors
     {
         auto op = node->getOperator();
         auto leftFacts = types::analyzeNullCondition(node->getLeft());
-        const auto& rightNarrowingFacts =
-            op == token::TokenType::AND
-                ? leftFacts.whenTrueNonNull
-                : leftFacts.whenFalseNonNull;
 
         value::ValueType rightType;
         std::string rightClassName;
         {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
-                                                 rightNarrowingFacts);
-            TypeInferenceEngine::SeparateInferenceScope separate(ctx.typeInference);
+            types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
+            flow.enterBranch(node->getLeft(), op == token::TokenType::AND);
             rightType = ctx.typeInference.inferExpressionType(node->getRight());
             rightClassName =
                 ctx.typeInference.inferExpressionClassName(node->getRight());

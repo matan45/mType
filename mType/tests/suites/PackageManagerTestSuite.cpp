@@ -1,6 +1,6 @@
 #include "PackageManagerTestSuite.hpp"
 #include "../testFramework/TestTempDir.hpp"
-#include "SemVer.hpp"
+#include "SemVerRange.hpp"
 #include "PackageManifest.hpp"
 #include "Lockfile.hpp"
 #include "PackageRegistry.hpp"
@@ -13,13 +13,92 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
     using namespace testFramework;
     namespace fs = std::filesystem;
+
+    namespace
+    {
+        // MYT-757: a project folder whose packages come from the fixture registry.
+        class InstallProject
+        {
+        public:
+            explicit InstallProject(const std::string& name)
+                : root(TestTempDir::path() / ("_mtype_pkg_test_" + name)),
+                  installer(root.string(), fs::canonical("mType/tests/testFiles/packagemanager/registry").string())
+            {
+                fs::remove_all(root);
+                fs::create_directories(root);
+            }
+            ~InstallProject()
+            {
+                std::error_code ignored;
+                fs::remove_all(root, ignored);
+            }
+
+            void install(std::vector<packagemanager::PackageDependency> wanted)
+            {
+                declared = std::move(wanted);
+                requireSuccess(installer.install(declared));
+            }
+
+            void remove(const std::string& name) { requireSuccess(installer.removePackage(name, declared)); }
+            void add(const packagemanager::PackageDependency& package) { requireSuccess(installer.addPackage(package, declared)); }
+
+            // In mt_modules, and in the lock file: "name@version ", sorted.
+            void requirePackages(const std::string& expected) const
+            {
+                const packagemanager::MtModulesManager modules(root.string());
+                std::map<std::string, std::string> installed;
+                for (const auto& name : modules.getInstalledPackages())
+                {
+                    installed[name] = modules.getInstalledManifest(name)->version;
+                }
+                requireEqual("mt_modules", expected, listOf(installed));
+
+                if (!fs::exists(root / "mtproj.lock")) return;
+                std::map<std::string, std::string> locked;
+                const auto lockfile = packagemanager::Lockfile::loadFromFile((root / "mtproj.lock").string());
+                for (const auto& [name, package] : lockfile.packages) locked[name] = package.version;
+                requireEqual("mtproj.lock", expected, listOf(locked));
+            }
+
+            const fs::path root;
+
+        private:
+            static std::string listOf(const std::map<std::string, std::string>& packages)
+            {
+                std::string list;
+                for (const auto& [name, version] : packages) list += name + "@" + version + " ";
+                return list;
+            }
+
+            static void requireEqual(const std::string& where, const std::string& expected, const std::string& actual)
+            {
+                if (actual != expected)
+                {
+                    throw std::runtime_error(where + ": expected '" + expected + "', got '" + actual + "'");
+                }
+            }
+
+            static void requireSuccess(const packagemanager::InstallResult& result)
+            {
+                if (!result.success) throw std::runtime_error("the installer failed: " + result.errors.front());
+            }
+
+            packagemanager::PackageInstaller installer;
+            std::vector<packagemanager::PackageDependency> declared;
+        };
+    }
 
     void PackageManagerTestSuite::setupTests()
     {
@@ -1012,8 +1091,70 @@ namespace tests::testSuite
                     ", got " + it->second.integrity);
             }
 
+            const fs::path installed = tempDir / "mt_modules" / "@mathlib";
+            const std::string installedHash = "sha256-" + packagemanager::Sha256::hashDirectory(installed.string());
             cleanup();
+            if (installedHash != newHash) throw std::runtime_error("--force-resolve kept the files of before");
         });
+
+        // =============================================
+        // Removal And The Lock File (MYT-757)
+        // =============================================
+
+        // The lock file has the removed package too, and was taken as it is.
+        addCallbackTest("Remove: a package goes with the ones only it needed", "", [](services::ScriptAPI&) {
+            InstallProject project("remove_transitive");
+            project.install({{"conflict-mid-a", "1.0.0"}, {"mathlib", "1.0.0"}});
+            project.requirePackages("conflict-mid-a@1.0.0 mathlib@1.0.0 utils@2.1.0 ");
+            project.remove("conflict-mid-a");
+            project.requirePackages("mathlib@1.0.0 ");
+            project.remove("mathlib");
+            project.requirePackages("");
+        });
+
+        addCallbackTest("Remove: a package another one needs stays as it is locked", "", [](services::ScriptAPI&) {
+            InstallProject project("remove_needed");
+            // utils alone would be 2.1.0.
+            project.install({{"conflict-mid-b", "1.0.0"}, {"mathlib", "^1.2.0"}, {"utils", "^2.0.0"}});
+            project.requirePackages("conflict-mid-b@1.0.0 mathlib@1.2.0 utils@2.0.0 ");
+            project.remove("conflict-mid-b");
+            project.requirePackages("mathlib@1.2.0 utils@2.0.0 ");
+            project.remove("utils");
+            project.requirePackages("mathlib@1.2.0 utils@2.0.0 ");
+        });
+
+        addCallbackTest("Remove: without a lock file only the package itself goes", "", [](services::ScriptAPI&) {
+            InstallProject project("remove_without_lock");
+            project.install({{"mathlib", "1.2.0"}});
+            fs::remove(project.root / "mtproj.lock");
+            project.remove("mathlib");
+            project.requirePackages("utils@2.1.0 ");
+            project.install({});
+            project.requirePackages("utils@2.1.0 ");
+        });
+
+        addCallbackTest("Install: a locked version must be in the range asked for", "", [](services::ScriptAPI&) {
+            InstallProject project("changed_range");
+            project.install({{"utils", "2.0.0"}});
+            project.install({{"utils", "^2.0.0"}});
+            project.requirePackages("utils@2.0.0 ");
+            project.install({{"utils", "2.1.0"}});
+            project.requirePackages("utils@2.1.0 ");
+        });
+
+        addCallbackTest("Add: a listed package gets the version asked for", "", [](services::ScriptAPI&) {
+            InstallProject project("add_twice");
+            project.install({{"utils", "2.0.0"}, {"mathlib", "^1"}, {"utils", "~2.0"}});
+            project.requirePackages("mathlib@1.2.0 utils@2.0.0 ");
+            project.add({"utils", "latest"});
+            project.requirePackages("mathlib@1.2.0 utils@2.1.0 ");
+            project.add({"mathlib", "1.0"});
+            project.requirePackages("mathlib@1.0.0 utils@2.1.0 ");
+            project.remove("mathlib");
+            project.requirePackages("utils@2.1.0 ");
+        });
+
+        setupProjectFileTests();
 
         // =============================================
         // Malformed Manifest / Registry Robustness

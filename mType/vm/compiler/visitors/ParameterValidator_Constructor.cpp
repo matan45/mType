@@ -5,6 +5,7 @@
 #include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -36,12 +37,14 @@ namespace vm::compiler::visitors
             return; // No validation if constructor not found
         }
         const auto& params = constructor->getParametersWithTypes();
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             const ConstructorParameter parameter{i + 1, params[i].second, genericTypeBindings, classTypeParameters};
             ConditionalBranches::forEach(ctx, arguments[i].get(), location, [&](ast::ASTNode* value, const auto& place) {
                 validateConstructorArgument(parameter, value, place);
             });
+            flow.evaluate(arguments[i].get());
         }
     }
 

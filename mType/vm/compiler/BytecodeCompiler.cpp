@@ -143,6 +143,7 @@ namespace vm::compiler
         typeDeclarations.forgetNodes();
         classRegistrar.beginProgram();
         context.resolvedTypes.clear();
+        typeInference.forgetKeptNullness();
 
         program.setSourceFilePath(root->getLocation().getFilename());
 

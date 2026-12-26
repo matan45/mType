@@ -48,7 +48,7 @@ namespace vm::compiler::types
         const std::string field = path.substr(0, path.find('.'));
         const auto current = currentClassNode && environment ? environment->findClass(currentClassNode->getClassName())
                                                              : nullptr;
-        return current && !current->getField(field) ? "this." + path : key;
+        return current && !current->getField(field) ? fieldNullKey(path) : key;
     }
 
     // The type of `super` in `super.m()`, as the call is compiled: Object

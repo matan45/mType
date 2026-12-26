@@ -15,8 +15,13 @@ namespace tests::testFramework
 
     RemoveOnExit::~RemoveOnExit()
     {
-        std::error_code ignored;
-        for (const auto& path : paths) fs::remove_all(path, ignored);
+        for (const auto& path : paths)
+        {
+            std::error_code error;
+            fs::remove_all(path, error);
+            // The next test may find what is left.
+            if (error) std::cerr << "cannot remove " << path.string() << ": " << error.message() << "\n";
+        }
     }
 
     fs::path installLibrary(const std::string& libraryProject, const fs::path& consumerRoot, RemoveOnExit& cleanup)

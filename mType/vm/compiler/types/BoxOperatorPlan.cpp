@@ -20,11 +20,6 @@ namespace vm::compiler::types
         return ::types::TypeConversionUtils::boxClassOf(type);
     }
 
-    bool isBoxClass(const std::string& className)
-    {
-        return className == "Int" || className == "Float" || className == "Bool" || className == "String";
-    }
-
     namespace
     {
         using Op = token::TokenType;
@@ -102,7 +97,7 @@ namespace vm::compiler::types
             plan.boxClass = boxOfLeftLiteral(left);
             plan.boxLeft = true;
         }
-        if (!isBoxClass(plan.boxClass) || !isSimpleRightOperand(right, rightType))
+        if (!::types::TypeConversionUtils::isBoxClass(plan.boxClass) || !isSimpleRightOperand(right, rightType))
         {
             return std::nullopt;
         }

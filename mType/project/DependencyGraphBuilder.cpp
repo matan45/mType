@@ -38,9 +38,7 @@ namespace project
                                workspaceAliases, additionalRoots);
         importManager.setCurrentFilePath(tempFile.string());
         importManager.keepCircularImports();
-
-        // Allow imports from temp dir
-        importManager.addAllowedRoot(tempFile.parent_path().string());
+        if (!staysInProject) importManager.setProjectRoot({});
 
         // Parse and resolve ALL imports recursively (proven code path)
         lexer::Lexer lex(tempFile.string());

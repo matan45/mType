@@ -1,4 +1,5 @@
 #include "ControlFlowCompiler.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -6,6 +7,7 @@
 #include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
+#include "../types/NullAssignmentScan.hpp"
 #include "../types/NullFactKey.hpp"
 #include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -34,6 +36,17 @@ namespace vm::compiler::visitors
             }
             return labels;
         }
+
+        // Whether the test of an arm assigns the variable or field that the
+        // match is on: the arms go on with the stored value, which is no
+        // longer what the variable holds.
+        bool assignsSubject(const MatchCaseNode& matchCase, const std::string& subjectKey)
+        {
+            const auto assigned = types::NullAssignmentScan::keysAssignedIn({matchCase.getValueExpression()});
+            return std::any_of(assigned.begin(), assigned.end(), [&](const std::string& key) {
+                return types::NullFactKey::mayBeBelow(subjectKey, key);
+            });
+        }
     }
 
     value::Value ControlFlowCompiler::compileMatch(ast::MatchNode* node)
@@ -55,7 +68,7 @@ namespace vm::compiler::visitors
         subject.store(labels);
 
         // MYT-749: an arm runs after the ones above it did not fit.
-        const auto subjectKey = types::NullFactKey::ofValue(node->getExpression());
+        auto subjectKey = types::NullFactKey::ofValue(node->getExpression());
         types::NullFlowState unmatched = ctx.nullNarrowing.state();
         types::NullFlowState ends = types::NullFlowState::unreachable();
 
@@ -68,16 +81,11 @@ namespace vm::compiler::visitors
             {
                 emitPatternTest(matchCase, subject);
                 const size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-                if (subjectKey && matchCase->getPatternKind() == PatternKind::NULL_PATTERN)
+                if (subjectKey && assignsSubject(*matchCase, *subjectKey))
                 {
-                    ctx.nullNarrowing.narrowToNonNull(*subjectKey);
-                    unmatched = ctx.nullNarrowing.state();
-                    ctx.nullNarrowing.invalidate(*subjectKey);
+                    subjectKey.reset();
                 }
-                else if (subjectKey && matchCase->getPatternKind() == PatternKind::TYPE)
-                {
-                    ctx.nullNarrowing.narrowToNonNull(*subjectKey);
-                }
+                unmatched = enterMatchArm(*matchCase, subjectKey);
                 compileMatchBody(matchCase, subject);
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
                 ctx.emitter.patchJump(jumpToNext);
@@ -97,6 +105,25 @@ namespace vm::compiler::visitors
         {
             ctx.emitter.patchJump(jump);
         }
+    }
+
+    // What is known about null in the arm, after its test; returns what is known
+    // when the pattern does not fit.
+    types::NullFlowState ControlFlowCompiler::enterMatchArm(const MatchCaseNode& matchCase,
+                                                            const std::optional<std::string>& subjectKey)
+    {
+        types::NullFlowState unmatched = ctx.nullNarrowing.state();
+        if (subjectKey && matchCase.getPatternKind() == PatternKind::NULL_PATTERN)
+        {
+            ctx.nullNarrowing.narrowToNonNull(*subjectKey);
+            unmatched = ctx.nullNarrowing.state();
+            ctx.nullNarrowing.invalidate(*subjectKey);
+        }
+        else if (subjectKey && matchCase.getPatternKind() == PatternKind::TYPE)
+        {
+            ctx.nullNarrowing.narrowToNonNull(*subjectKey);
+        }
+        return unmatched;
     }
 
     // Pushes whether the pattern fits.

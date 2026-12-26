@@ -1,0 +1,7 @@
+NullPointerException: Cannot throw null 1500
+Exception: mine
+Cannot throw null
+  at mType/tests/testFiles/error/pass/throwNullCaught.mt:29:7
+  at __script_main__ (mType/tests/testFiles/error/pass/throwNullCaught.mt)
+
+done

@@ -5,6 +5,7 @@
 #include "ElementTarget.hpp"
 #include "NullableValueCheck.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/NullFlowPreview.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -118,6 +119,7 @@ namespace vm::compiler::visitors
     {
         const bool takesNull = ::types::TypeConversionUtils::isNullableType(elementType) ||
             typeParamInScopeMayBeNullable(ctx, elementType);
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (const auto& element : node->getElements())
         {
             ElementRead::setTakesNull(element.get(), takesNull);
@@ -128,6 +130,7 @@ namespace vm::compiler::visitors
                                                 "[]'. Declare the array as '" + elementType + "?[]'.",
                                             element->getLocation());
             }
+            flow.evaluate(element.get());
         }
     }
 
@@ -194,6 +197,7 @@ namespace vm::compiler::visitors
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(i))), node);
             {
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(ctx, elements[i].get(), elementType));
+                ctx.typeInference.keepNullness(elements[i].get());
                 elements[i]->accept(ctx.visitor);
             }
             // An `Int[]` holds boxes, also when it is written `[1, 2]`.
@@ -252,6 +256,7 @@ namespace vm::compiler::visitors
             {
                 // MYT-606: a literal row takes the row type (`grid[0] = [1, 2]`).
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, node->getValue(), elementType));
+                ctx.typeInference.keepNullness(node->getValue());
                 node->getValue()->accept(ctx.visitor);
             }
             // MYT-649: `a[i] = boxed` on a string[] stores the string.

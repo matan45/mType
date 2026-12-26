@@ -6,9 +6,7 @@
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../utils/EqualsOverload.hpp"
@@ -152,23 +150,8 @@ namespace vm::runtime
         context.stats.functionCalls++;
         context.program = body.program;
 
-        reportSuperEntry(body.qualifiedName, body.function->startOffset);
+        profiler::ProfilerHookHelper::onFunctionEntry(body.qualifiedName);
         context.instructionPointer = body.function->startOffset - 1;
-    }
-
-    void ObjectInstanceHelper::reportSuperEntry(const std::string& qualifiedName, size_t startOffset) const {
-        profiler::ProfilerHookHelper::onFunctionEntry(qualifiedName);
-        if (!debugger::DebugHookHelper::isDebuggingEnabled()) {
-            return;
-        }
-        // The call's own location, else the first instruction's.
-        auto location = context.program->getSourceLocation(context.instructionPointer);
-        if (!location) {
-            location = context.program->getSourceLocation(startOffset);
-        }
-        debugger::DebugHookHelper::enterFunctionHook(
-            qualifiedName, location ? errors::SourceLocation(location->filename, location->line, location->column)
-                                    : errors::SourceLocation());
     }
 
     // MYT-212: the slot that `super.name` means, the nearest ancestor's own one.

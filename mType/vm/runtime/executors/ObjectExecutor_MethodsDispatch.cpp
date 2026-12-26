@@ -10,9 +10,7 @@
 #include "../utils/UnloadedClass.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 
 using vm::runtime::utils::autoBoxPrimitive;
@@ -167,22 +165,6 @@ namespace vm::runtime
         }
 
         vm::profiler::ProfilerHookHelper::onFunctionEntry(qualifiedName);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-            } else {
-                auto methodStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (methodStartLoc) {
-                    errors::SourceLocation errorsLoc(methodStartLoc->filename, methodStartLoc->line, methodStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errors::SourceLocation());
-                }
-            }
-        }
 
         // Reserve and initialize local variable slots beyond 'this' + parameters.
         // localCount for instance methods = 'this' (slot 0) + parameters + locals.

@@ -13,8 +13,10 @@ namespace project
     class OutputFolder
     {
     public:
-        // Nothing when there is no such folder. Throws when it is not below the
-        // project folder, also by a link, or has files that no build writes.
+        // Nothing when there is no such folder. Throws when it is a file, is not
+        // below the project folder, also by a link, has the project's
+        // libraries (libs), or has source or project files. Other files in it
+        // are not looked at.
         static std::optional<std::filesystem::path> toRemove(const ProjectConfig& config);
     };
 }

@@ -272,10 +272,7 @@ namespace vm::compiler::types
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
             // MYT-749: `[new Dog(), null]` is a Dog?[].
-            const bool mayHoldNull = std::any_of(elements.begin(), elements.end(), [this](const auto& element) {
-                return inferExpressionNullable(element.get());
-            });
-            const std::string suffix = mayHoldNull ? "?[]" : "[]";
+            const std::string suffix = mayHoldNull(elements) ? "?[]" : "[]";
             if (elementType == value::ValueType::OBJECT) {
                 // MYT-612: elements of more than one class build an Object[]
                 // (ArrayLiteralElementType::fromElements), so that is the

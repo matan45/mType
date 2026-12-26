@@ -1,4 +1,5 @@
 #include "ErrorLocationHelper.hpp"
+#include <string_view>
 #include "../../../errors/UserException.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -119,5 +120,18 @@ namespace vm::runtime::utils
             throw errors::RuntimeException(message);
         }
         throwAsUserException(classDef, message, errors::SourceLocation{});
+    }
+
+    void ErrorLocationHelper::rethrowForScript(const std::shared_ptr<environment::Environment>& env,
+                                               const errors::RuntimeException& error)
+    {
+        throwUserException(env, "RuntimeException", plainMessage(error));
+    }
+
+    std::string ErrorLocationHelper::plainMessage(const errors::ScriptException& error)
+    {
+        constexpr std::string_view PREFIX = "Runtime error: ";
+        const std::string& message = error.getMessage();
+        return message.starts_with(PREFIX) ? message.substr(PREFIX.size()) : message;
     }
 }

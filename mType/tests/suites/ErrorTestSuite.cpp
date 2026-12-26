@@ -376,7 +376,8 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Error Throw Null",
                         errorPath + "errorThrowNull_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot throw null");
         // MYT-754: refused by the compiler, with the place of the value.
         const std::string thrownTypes = "Only Exception and classes that inherit from it can be thrown";
         addTestFromFile("MYT-754 Throw A Text", errorPath + "throwText.mt", TestType::ERROR_EXPECTED,
@@ -672,6 +673,16 @@ namespace tests::testSuite
         {
             addOutputVerificationTest(std::string("MYT-738 ") + name, passPath + file);
             addMtcRoundTripTest(std::string("MYT-738 ") + name + " (.mtc)", passPath + file);
+        }
+
+        // === MYT-748 follow-up: errors of a running program are exceptions ===
+        for (const auto& [name, file] : {
+                 std::pair<const char*, const char*>{"Array Errors Are Caught", "arrayErrorsCaught.mt"},
+                 {"A Throw Of Null Is Caught", "throwNullCaught.mt"},
+                 {"Arguments A Native Refuses Are Caught", "nativeErrorsCaught.mt"}})
+        {
+            addOutputVerificationTest(std::string("MYT-748 ") + name, passPath + file);
+            addMtcRoundTripTest(std::string("MYT-748 ") + name + " (.mtc)", passPath + file);
         }
 
         setupTraceTests();

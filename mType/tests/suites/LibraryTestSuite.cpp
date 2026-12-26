@@ -2,6 +2,7 @@
 #include "../testFramework/TestTempDir.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../services/ScriptInterpreter.hpp"
@@ -47,16 +48,19 @@ namespace tests::testSuite
     {
         void require(bool cond, const std::string& msg);
 
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
+
         // MYT-538: library/projects/reflect-lib built as ReflectLib.mtcLib and
         // reflect-consumer run in this process against it; App.`method` must
         // print `expected`.
         void requireReflectConsumerPrints(ScriptInterpreter& interp, const std::string& method,
                                           const std::string& expected)
         {
-            const std::filesystem::path consumerRoot = "mType/tests/testFiles/library/projects/reflect-consumer";
+            const std::filesystem::path consumerRoot = projects() + "reflect-consumer";
             RemoveOnExit cleanup;
             const std::filesystem::path library = installLibrary(
-                "mType/tests/testFiles/library/projects/reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+                projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
             const std::string output = runConsumerInProcess(
                 interp, (consumerRoot / "ReflectConsumer.mtproj").string(), library, "App", method, {});
             require(output.find(expected) != std::string::npos,
@@ -101,10 +105,10 @@ namespace tests::testSuite
         // resolution and the name-based entry must find program 1.
         void checkResolvedTargetAfterIndexShift(ScriptInterpreter& interp)
         {
-            const std::filesystem::path consumerRoot = "mType/tests/testFiles/library/projects/reflect-consumer";
+            const std::filesystem::path consumerRoot = projects() + "reflect-consumer";
             RemoveOnExit cleanup;
             const std::filesystem::path library = installLibrary(
-                "mType/tests/testFiles/library/projects/reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+                projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
             auto config = project::ProjectConfigParser().parse((consumerRoot / "ReflectConsumer.mtproj").string());
             require(config != nullptr, "cannot parse ReflectConsumer.mtproj");
             interp.loadFromProgram(project::ProjectBuilder().compileToProgram(*config), false);
@@ -186,6 +190,8 @@ namespace tests::testSuite
         setupLargeDeclarationTests();
         setupBuildParsingTests();
         setupPackageTests();
+        setupPackageVersionTests();
+        setupProjectRunTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();
@@ -1313,7 +1319,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(mtprojPath), "MathLib.mtproj not found at: " + mtprojPath);
 
                 // Parse project config
@@ -1713,7 +1719,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(mtprojPath), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser parser;
@@ -1762,7 +1768,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1806,7 +1812,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1851,7 +1857,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1899,7 +1905,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib twice (simulating two different libs with same class names)
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1954,7 +1960,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
                 require(libConfig != nullptr, "Failed to parse MathLib.mtproj");
@@ -1991,7 +1997,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
                 require(libConfig != nullptr, "Failed to parse MathLib.mtproj");
@@ -2029,7 +2035,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build MathLib to .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2095,7 +2101,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Step 1: Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2109,14 +2115,14 @@ namespace tests::testSuite
                     (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
 
                 // Step 2: Copy to consumer/libs/
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
 
                 // Step 3: Build consumer as library (tests compile-time linking via buildLibrary)
                 // buildLibrary internally calls compileToProgram which resolves <Dependencies>
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -2151,7 +2157,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build MathLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2167,7 +2173,7 @@ namespace tests::testSuite
                     (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
 
                 // === Step 2: Copy .mtcLib to consumer/libs/ ===
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2193,7 +2199,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -2238,7 +2244,7 @@ namespace tests::testSuite
 #endif
 
                 // === Step 6: Verify output ===
-                std::string expectedPath = "mType/tests/testFiles/library/projects/consumer/Consumer.expected";
+                std::string expectedPath = projects() + "consumer/Consumer.expected";
                 require(fs::exists(expectedPath), "Consumer.expected not found");
 
                 std::ifstream expectedFile(expectedPath);
@@ -2289,7 +2295,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build StaticFinalLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/staticfinal-lib/StaticFinalLib.mtproj";
+                std::string libMtproj = projects() + "staticfinal-lib/StaticFinalLib.mtproj";
                 require(fs::exists(libMtproj), "StaticFinalLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2307,7 +2313,7 @@ namespace tests::testSuite
 
                 // === Step 2: Copy .mtcLib to consumer's MtcPathResolver search path ===
                 // Place it where dependency resolution will find it (mirrors mathlib test).
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/staticfinal-consumer/libs";
+                std::string consumerLibsDir = projects() + "staticfinal-consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/StaticFinalLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2332,7 +2338,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/staticfinal-consumer/StaticFinalConsumer.mtproj";
+                std::string consumerMtproj = projects() + "staticfinal-consumer/StaticFinalConsumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse StaticFinalConsumer.mtproj");
 
@@ -2418,7 +2424,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build StaticFinalLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/staticfinal-lib/StaticFinalLib.mtproj";
+                std::string libMtproj = projects() + "staticfinal-lib/StaticFinalLib.mtproj";
                 require(fs::exists(libMtproj), "StaticFinalLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2438,7 +2444,7 @@ namespace tests::testSuite
                 // Use a tiny non-DLL file with .dll extension — ProjectBuilder
                 // selects by extension and copies bytes verbatim, so a real PE
                 // binary isn't needed for the copy test (we're not loading it).
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/staticfinal-consumer/libs";
+                std::string consumerLibsDir = projects() + "staticfinal-consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/StaticFinalLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2468,7 +2474,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/staticfinal-consumer/StaticFinalConsumer.mtproj";
+                std::string consumerMtproj = projects() + "staticfinal-consumer/StaticFinalConsumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse StaticFinalConsumer.mtproj");
 
@@ -2537,7 +2543,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2579,7 +2585,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2620,7 +2626,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2863,7 +2869,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2923,7 +2929,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2990,7 +2996,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -3074,7 +3080,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Step 1: Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -3087,12 +3093,12 @@ namespace tests::testSuite
                 require(libResult.success, "MathLib build failed");
 
                 // Step 2: Copy MathLib to consumer/libs/ and build Consumer
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
 
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -3156,7 +3162,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
                 using namespace project::mtclib;
 
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
                 fs::path libOutputDir = fs::path(libConfig->projectRoot) / libConfig->output.directory;
@@ -3216,7 +3222,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 

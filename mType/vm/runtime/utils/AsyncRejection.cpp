@@ -3,7 +3,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include "ErrorLocationHelper.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueShim.hpp"
@@ -31,13 +30,6 @@ namespace vm::runtime::utils
                 return false;  // the class has no such field
             }
         }
-
-        // errors::RuntimeException puts it before its message.
-        std::string withoutPrefix(const std::string& message)
-        {
-            constexpr std::string_view PREFIX = "Runtime error: ";
-            return message.rfind(PREFIX, 0) == 0 ? message.substr(PREFIX.size()) : message;
-        }
     }
 
     value::Value rejectedPromiseFor(const errors::UserException& e)
@@ -61,7 +53,7 @@ namespace vm::runtime::utils
         const auto* raised = dynamic_cast<const errors::ScriptException*>(&error);
         const auto instance = raised
             ? ErrorLocationHelper::makeUserExceptionInstance(environment, "RuntimeException",
-                                                             withoutPrefix(raised->getMessage()))
+                                                             ErrorLocationHelper::plainMessage(*raised))
             : std::nullopt;
         if (!instance)
         {

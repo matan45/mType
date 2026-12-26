@@ -129,6 +129,17 @@ namespace vm::runtime::utils
             const std::string& message);
 
         /**
+         * The same bridge for a C++ error of a native's own work: a
+         * RuntimeException of the script with the error's message.
+         */
+        [[noreturn]] static void rethrowForScript(
+            const std::shared_ptr<environment::Environment>& env,
+            const errors::RuntimeException& error);
+
+        /** The message without the "Runtime error: " errors::RuntimeException puts before it. */
+        static std::string plainMessage(const errors::ScriptException& error);
+
+        /**
          * MYT-644: the instance throwUserException would throw, without
          * throwing it: an instance of `typeName` (or of the RuntimeException
          * -> Exception fallback) with `message` set and an empty

@@ -130,11 +130,13 @@ namespace services
             return pendingAnnotationChecks;
         }
 
-        // Load and execute an already-deserialized bytecode program. The caller
-        // keeps the returned program alive: the VM and the ScriptAPI call into
-        // it after the run. `loadLibraries` loads what the program was
-        // compiled with, once its own definitions are registered.
-        std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(
-            vm::bytecode::BytecodeProgram program, const std::function<void()>& loadLibraries = {});
+        // Load and execute an already-deserialized bytecode program. `owner`
+        // takes it when the run is over, also a failed one, and keeps it alive:
+        // the VM and the ScriptAPI call into it afterwards. `loadLibraries`
+        // loads what the program was compiled with, once its own definitions
+        // are registered.
+        void runFromProgram(vm::bytecode::BytecodeProgram program,
+                            std::unique_ptr<vm::bytecode::BytecodeProgram>& owner,
+                            const std::function<void()>& loadLibraries = {});
     };
 }

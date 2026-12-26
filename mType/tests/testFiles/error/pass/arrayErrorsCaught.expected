@@ -1,0 +1,26 @@
+element 1500 ClassCastException: Cannot access an element of Int: it is not an array
+element of a list 1500 ClassCastException: Cannot access an element of Box<Int>: it is not an array
+element of a value 1500 ClassCastException: Cannot access an element of Point: it is not an array
+element of a lambda 1500 ClassCastException: Cannot access an element of a lambda for Task: it is not an array
+element of a promise 1500 ClassCastException: Cannot access an element of a Promise: it is not an array
+element of an array 1500 0
+element of T 1500 ClassCastException: Cannot access an element of Int: it is not an array
+element of T, an array 1500 0
+element out of bounds 1500 IndexOutOfBoundsException: Array index out of bounds: 1 for array of size 1
+element of an element 1500 ClassCastException: Cannot access an element of int: it is not an array
+store 1500 ClassCastException: Cannot set an element of Int: it is not an array
+store into T 1500 ClassCastException: Cannot set an element of String: it is not an array
+step 1500 ClassCastException: Cannot access an element of Int: it is not an array
+length 1500 ClassCastException: Cannot get the length of Int: it is not an array
+length of an array 1500 2
+length of T 1500 ClassCastException: Cannot get the length of Point: it is not an array
+size 1500 IllegalArgumentException: Array size cannot be negative: -1
+size of a T[] 1500 IllegalArgumentException: Array size cannot be negative: -2
+size of a grid 1500 IllegalArgumentException: Array dimension size cannot be negative: -3
+size of its rows 1500 IllegalArgumentException: Array dimension size cannot be negative: -4
+row 1500 UnsupportedOperationException: Cannot replace a row of a multi-dimensional array: set its elements one by one
+row of an Object 1500 UnsupportedOperationException: Cannot replace a row of a multi-dimensional array: set its elements one by one
+row of an array of rows 1500 replaced
+box of another type 1500 ClassCastException: Array element type mismatch: cannot assign Box<String> to array of type Box<Int>[]
+box of its type 1500 put
+cleanups 37525

@@ -5,10 +5,10 @@
 // stdlibContractNames test in CollectionsTestSuite fails.
 //   class: ArrayIteratorHelper   fields: array, index   one-argument constructor
 //   methods: hasNext/0, next/0, close/0
-//   Used by GET_ITERATOR on a runtime array (ObjectExecutor_Iteration.cpp,
-//   JitHelpers_Iterators.cpp); source-level array for-each compiles to an index
-//   loop and never needs it. lib/stream/StreamImpl.mt imports this file, so every
-//   script that imports a collection or a stream registers the class.
+//   Used by GET_ITERATOR on a runtime array (vm/runtime/utils/LoopSource.cpp);
+//   source-level array for-each compiles to an index loop and never needs it.
+//   lib/stream/StreamImpl.mt imports this file, so every script that imports a
+//   collection or a stream registers the class.
 //   Moved out of StreamImpl.mt by MYT-572; the names did not change.
 
 import * from "../Iterator.mt";

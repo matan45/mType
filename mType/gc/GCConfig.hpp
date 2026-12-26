@@ -16,9 +16,9 @@ namespace gc
         constexpr size_t MAX_BACKOFF_EXPONENT = 5;              // Caps backoff multiplier at 2^5 = 32x
 
         // Collection limits
-        constexpr size_t MAX_CYCLE_DETECTION_TIME_MS = 50;   // Abort if taking too long
-        constexpr size_t MAX_OBJECTS_PER_CYCLE = 10000;     // Limit objects processed per cycle
-        constexpr size_t MAX_TRAVERSAL_DEPTH = 10000;       // Max depth for iterative traversal stack
+        // A collection takes suspects for this long. To examine what was found
+        // from them takes about as long again.
+        constexpr size_t SUSPECT_MARKING_TIME_MS = 25;
 
         // Suspect buffer configuration
         constexpr size_t SUSPECT_BUFFER_INITIAL_SIZE = 256;

@@ -1,4 +1,5 @@
 #include "ProgramLibraries.hpp"
+#include <exception>
 #include <optional>
 #include <utility>
 #include "MtcLibSerializer.hpp"
@@ -33,7 +34,7 @@ namespace project::mtclib
             throw errors::FileException(
                 "Library '" + library.name + "' " + library.version + ", which the program was compiled with, " +
                 "was not found.\n" + (others.empty() ? "" : "  Found instead:" + others + "\n") +
-                "  Searched: " + places.describePlaces() + "\n  Put " + library.name +
+                "  Searched: " + places.describePlaces(library.name) + "\n  Put " + library.name +
                 ".mtcLib into a 'libs' folder beside the program, or build the program again.");
         }
 
@@ -44,15 +45,18 @@ namespace project::mtclib
             std::string others;
             for (const auto& path : places.candidates(library.name, library.version))
             {
-                MtcLibProgram found = MtcLibSerializer::readFile(path);
-                const std::string other = mismatch(library, found.metadata);
-                if (!other.empty())
+                try
                 {
-                    others += "\n    " + path + ": " + other;
-                    continue;
+                    MtcLibProgram found = MtcLibSerializer::readFile(path);
+                    const std::string other = mismatch(library, found.metadata);
+                    if (!other.empty()) others += "\n    " + path + ": " + other;
+                    else if (found.metadata.sourceHash == library.sourceHash) return found;
+                    else if (!sameVersion) sameVersion = std::move(found);
                 }
-                if (found.metadata.sourceHash == library.sourceHash) return found;
-                if (!sameVersion) sameVersion = std::move(found);
+                catch (const std::exception& e)
+                {
+                    others += std::string("\n    ") + e.what();  // damaged: another place may have it
+                }
             }
             if (!sameVersion) reportMissing(library, others, places);
             return std::move(*sameVersion);

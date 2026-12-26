@@ -38,9 +38,9 @@ print(a[2]);            // 99
 
 Out-of-range access throws `IndexOutOfBoundsException`.
 
-An index is an `int`, or an `Int`, which is unboxed. The same holds for the size in `new int[n]`. Any other type is a compile error (`Array index must be an int, got string`), and so is an `Int?` that is not checked for `null`.
+An index is an `int`, or an `Int`, which is unboxed. The same holds for the size in `new int[n]`, where a negative one throws an `IllegalArgumentException`. Any other type is a compile error (`Array index must be an int, got string`), and so is an `Int?` that is not checked for `null`.
 
-Only an array has elements. Indexing anything else is a compile error (`Cannot index a value of type 'ArrayList<Int>': only arrays have elements. Use get(...) and set(...)`), a `string` included. An `Object` or a type parameter can hold an array, so there the check happens when the program runs.
+Only an array has elements. Indexing anything else is a compile error (`Cannot index a value of type 'ArrayList<Int>': only arrays have elements. Use get(...) and set(...)`), a `string` included. An `Object` or a type parameter can hold an array, so there the check happens when the program runs: without an array, `o[0]` and `o.length` throw a `ClassCastException`.
 
 ## `length`
 
@@ -99,7 +99,7 @@ for (int i = 0; i < grid.length; i++) {
 ```
 
 :::note
-The rows of a rectangular primitive array (`new int[3][3]`) are views, not standalone arrays you can swap. Assigning a whole row (`grid[i] = newRow`) raises a runtime error: replace elements individually, or create the array as `new int[3][]`.
+An array of `int`, `float`, `bool` or `string` that is created with all its sizes (`new int[3][3]`) is one block, and its rows are views of it. Assigning a whole row (`grid[i] = newRow`) throws an `UnsupportedOperationException`: set the elements one by one, or create the array as `new int[3][]`, whose rows can be replaced.
 :::
 
 In any other array of arrays a row can be replaced, also by a literal, which is built as the row's type:
@@ -151,7 +151,7 @@ if (first != null) {
 }
 ```
 
-A `?` after the brackets is about the array itself: `Int[]?` is an array of `Int`, or `null`; `Int?[]?` may be `null` and hold `null`. An array that may be `null` needs a check before it is indexed, measured (`.length`) or walked with a `for`-each. A primitive is never `null`, so `int?[]` is a compile error. An `Int[]` can be used where an `Int?[]` is expected, not the other way round.
+A `?` after the brackets is about the array itself: `Int[]?` is an array of `Int`, or `null`; `Int?[]?` may be `null` and hold `null`. `new Int[]?[2]` makes an array for two such rows. An array that may be `null` needs a check before it is indexed, measured (`.length`) or walked with a `for`-each. A primitive is never `null`, so `int?[]` is a compile error. An `Int[]` can be used where an `Int?[]` is expected, not the other way round.
 
 A new `Shape[]` starts without elements. To read one that was never set throws a `NullPointerException` at the read:
 

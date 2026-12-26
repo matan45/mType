@@ -1,4 +1,5 @@
 #include "FunctionOwner.hpp"
+#include "ErrorLocationHelper.hpp"
 
 namespace vm::runtime::utils
 {
@@ -34,5 +35,10 @@ namespace vm::runtime::utils
             }
         }
         return {};
+    }
+
+    void throwFunctionNotFound(const std::string& name, const std::shared_ptr<environment::Environment>& env)
+    {
+        ErrorLocationHelper::throwUserException(env, "IllegalStateException", "Function not found: " + name);
     }
 }

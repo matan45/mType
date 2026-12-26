@@ -4,7 +4,7 @@
 // and leaves them (it used to remove every name the library exported).
 import * from "../../lib/reflect/Class.mt";
 
-Library::load("mType/tests/testFiles/reflection/discovery/bundle/libs/DiscoveryBundle.mtcLib");
+Library::load("LIBRARY");
 Library[] loaded = Library::getLoaded();
 print("loaded: " + loaded[loaded.length - 1].getName() + " classes=" + loaded[loaded.length - 1].getClasses().length);
 Library::unload("DiscoveryBundle");

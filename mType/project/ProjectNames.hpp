@@ -21,7 +21,8 @@ namespace project
         // It may be empty.
         static std::string problemWithVersion(const std::string& version);
 
-        // The versions a <Package> asks for: a version or a range of them.
+        // The versions a <Package> asks for: a range of them, or a version of
+        // any form that a file name can have.
         static std::string problemWithVersionRange(const std::string& range);
     };
 }

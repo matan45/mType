@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/ParityRun.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/NativeArray.hpp"
@@ -34,9 +35,10 @@ namespace tests::testSuite
         {
             const std::string source = runScriptCaptured(kDump, interp.getVM()->isJitEnabled());
             RemoveOnExit cleanup;
-            const fs::path consumerRoot = kParity + "consumer";
+            const std::string projects = TempTestFiles::copyOf("reflection/parity");
+            const fs::path consumerRoot = projects + "consumer";
             const fs::path library =
-                installLibraryWithoutSources(kParity + "corpus/ReflectionCorpus.mtproj", consumerRoot, cleanup);
+                installLibraryWithoutSources(projects + "corpus/ReflectionCorpus.mtproj", consumerRoot, cleanup);
             value::Value args = std::make_shared<value::NativeArray>(0, value::ValueType::STRING);
             const std::string fromLibrary = runConsumerInProcess(
                 interp, (consumerRoot / "ReflectionParityConsumer.mtproj").string(), library, "App", "main", {args});

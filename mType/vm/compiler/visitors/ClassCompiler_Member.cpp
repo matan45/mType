@@ -334,6 +334,7 @@ namespace vm::compiler::visitors
         const FieldStoreCheck store(ctx);
         ElementRead::setTakesNull(value, store.takesNull(receiverType, fieldName));
         ExpectedTypeScope scope(ctx, store.valueContext(receiverType, fieldName, value));
+        ctx.typeInference.keepNullness(value);
         value->accept(ctx.visitor);
     }
 
@@ -346,13 +347,6 @@ namespace vm::compiler::visitors
         else if (types::GetClassIntrinsic::isGetClassCall(*node))
         {
             compileGetClassCall(node);
-        }
-        else if (node->getIsSafe())
-        {
-            // MYT-749: a null receiver skips the arguments and what they assign.
-            const types::NullFlowState skipped = ctx.nullNarrowing.state();
-            compileInstanceCallWithWriteBack(node);
-            ctx.nullNarrowing.join(skipped);
         }
         else
         {

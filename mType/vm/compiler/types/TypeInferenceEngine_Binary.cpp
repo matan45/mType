@@ -112,22 +112,11 @@ namespace vm::compiler::types
             }
         }
 
-        auto arith = inferArithmeticBinaryType(op, leftType, rightType);
-        if (arith != value::ValueType::VOID) {
-            return arith;
-        }
-
-        auto bitwise = inferBitwiseBinaryType(op, leftType, rightType);
-        if (bitwise != value::ValueType::VOID) {
-            return bitwise;
-        }
-
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS ||
-            op == token::TokenType::LESS || op == token::TokenType::GREATER ||
-            op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS) {
+        if (OperatorTable::isEquality(op) || OperatorTable::isOrdering(op))
+        {
             return value::ValueType::BOOL;
         }
-
-        return value::ValueType::VOID;
+        const auto arithmetic = inferArithmeticBinaryType(op, leftType, rightType);
+        return arithmetic != value::ValueType::VOID ? arithmetic : inferBitwiseBinaryType(op, leftType, rightType);
     }
 }

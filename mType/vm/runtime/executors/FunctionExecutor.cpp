@@ -1,11 +1,9 @@
 #include "FunctionExecutor.hpp"
 #include <cstddef>
 #include "../../../constants/LambdaConstants.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../../environment/NativeContext.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -164,30 +162,6 @@ namespace vm::runtime
 
             vm::profiler::ProfilerHookHelper::onFunctionEntry(functionName);
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled())
-            {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc)
-                {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(functionName, errorsLoc);
-                }
-                else
-                {
-                    auto funcStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (funcStartLoc)
-                    {
-                        errors::SourceLocation errorsLoc(funcStartLoc->filename, funcStartLoc->line,
-                                                         funcStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(functionName, errorsLoc);
-                    }
-                    else
-                    {
-                        debugger::DebugHookHelper::enterFunctionHook(functionName, errors::SourceLocation());
-                    }
-                }
-            }
-
             for (size_t i = 0; i < argCount; ++i)
             {
                 context.stackManager->push(args[i]);
@@ -204,7 +178,7 @@ namespace vm::runtime
             return;
         }
 
-        throw errors::RuntimeException("Function not found: " + functionName);
+        utils::throwFunctionNotFound(functionName, environment);
     }
 
     void FunctionExecutor::handleCallFast(const bytecode::BytecodeProgram::Instruction& instr)
@@ -249,30 +223,6 @@ namespace vm::runtime
         // reports the frame's interned name on exit.
         vm::profiler::ProfilerHookHelper::onFunctionEntry(
             funcMetadata->mangledName.empty() ? funcMetadata->name : funcMetadata->mangledName);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled())
-        {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc)
-            {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errorsLoc);
-            }
-            else
-            {
-                auto funcStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (funcStartLoc)
-                {
-                    errors::SourceLocation errorsLoc(funcStartLoc->filename, funcStartLoc->line,
-                                                     funcStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errorsLoc);
-                }
-                else
-                {
-                    debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errors::SourceLocation());
-                }
-            }
-        }
 
         for (size_t i = 0; i < argCount; ++i)
         {

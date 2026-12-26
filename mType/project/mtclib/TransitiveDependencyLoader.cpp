@@ -416,13 +416,11 @@ namespace project::mtclib
         }
 
         // Resolve path via MtcPathResolver
-        auto libPath = versionConstraint.empty()
-            ? places.resolve(libraryName)
-            : places.resolve(libraryName, versionConstraint);
+        auto libPath = places.resolve(libraryName, versionConstraint);
 
         if (!libPath) {
             throw std::runtime_error(
-                "Transitive dependency '" + libraryName + "' not found. Searched: " + places.describePlaces());
+                "Transitive dependency '" + libraryName + "' not found. Searched: " + places.describePlaces(libraryName));
         }
 
         MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);

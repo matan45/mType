@@ -1,4 +1,5 @@
 #include "TypeInferenceEngine.hpp"
+#include "NullFlowPreview.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
@@ -6,6 +7,7 @@
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 
 // An assignment that is read (`y = (a[i] = 5)`) has the type of its target, as
 // in Java and C#: the value was converted to that type when it was stored.
@@ -82,21 +84,44 @@ namespace vm::compiler::types
 
     bool TypeInferenceEngine::inferAssignmentNullable(ast::ASTNode* node) const
     {
+        const auto* member = dynamic_cast<const ast::MemberAssignmentNode*>(node);
+        // `a?.f = v` stores nothing and gives null when a is null.
+        if (member && member->getIsSafe() && inferExpressionNullable(member->getObject()))
+        {
+            return true;
+        }
+        auto* value = storedValue(node);
+        return value && askStoredValue(node, value, &TypeInferenceEngine::inferExpressionNullable);
+    }
+
+    ast::ASTNode* TypeInferenceEngine::storedValue(ast::ASTNode* node)
+    {
         if (const auto* variable = dynamic_cast<const ast::AssignmentNode*>(node))
         {
-            return inferExpressionNullable(variable->getValue());
+            return variable->getValue();
         }
         if (const auto* element = dynamic_cast<const ast::IndexAssignmentNode*>(node))
         {
-            return inferExpressionNullable(element->getValue());
+            return element->getValue();
         }
         if (const auto* superField = dynamic_cast<const ast::SuperMemberAssignmentNode*>(node))
         {
-            return inferExpressionNullable(superField->getValue());
+            return superField->getValue();
         }
         const auto* member = dynamic_cast<const ast::MemberAssignmentNode*>(node);
-        // `a?.f = v` stores nothing and gives null when a is null.
-        return member && ((member->getIsSafe() && inferExpressionNullable(member->getObject())) ||
-                          inferExpressionNullable(member->getValue()));
+        return member ? member->getValue() : nullptr;
+    }
+
+    bool TypeInferenceEngine::askStoredValue(ast::ASTNode* store, ast::ASTNode* value,
+                                             bool (TypeInferenceEngine::*question)(ast::ASTNode*) const) const
+    {
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        ast::utils::AstChildren::forEach(store, [&](ast::ASTNode* part) {
+            if (part != value)
+            {
+                flow.evaluate(part);
+            }
+        });
+        return (this->*question)(value);
     }
 }
