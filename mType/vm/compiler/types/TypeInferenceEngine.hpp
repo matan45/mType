@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -56,6 +57,7 @@ namespace vm::compiler::types
             // The inferred type arguments of a call; none when they are not known.
             std::optional<std::vector<std::string>> typeArguments;
             std::optional<std::string> openType;
+            std::optional<std::string> created;  // the type of a `new K<>(...)`
         };
         struct Inferences
         {
@@ -100,8 +102,11 @@ namespace vm::compiler::types
         // is an Int[] where the parameter is an array of a type parameter: it
         // is built as the parameter's type. With a `?` for one that may be null
         // where the parameter is a type parameter.
+        // With `mayStayOpen`, for `new K<>([dog, cat])`, a literal that is only an
+        // Object[] says nothing: what it is an array of, the target knows better.
         std::vector<std::string> argumentTypeNames(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-                                                   const bytecode::BytecodeProgram::FunctionMetadata& callee) const;
+                                                   const bytecode::BytecodeProgram::FunctionMetadata& callee,
+                                                   bool mayStayOpen = false) const;
 
         // Keeps what is inferred while the compiler goes down a chain: from
         // `a + b + c` to its left operands, from `f(g(h(x)))` to the call that
@@ -572,6 +577,11 @@ namespace vm::compiler::types
         std::vector<std::string> inferredTypeArguments(
             const ast::ASTNode* call, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+        // The same by name, without the ones they say nothing about; nullopt when they disagree.
+        std::optional<std::unordered_map<std::string, std::string>> saidByArguments(
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location,
+            bool mayStayOpen = false) const;
         // How `<T> box(T value): Box<T>` takes the int of `box(1)`.
         enum class Primitives { ONLY_AS_RESULT, AS_BOXES };
         // The type arguments of a call, written or inferred; none when one is
@@ -641,6 +651,15 @@ namespace vm::compiler::types
 
         // Helper methods for inferExpressionClassName
         std::string inferCastClassName(ast::CastExpression* castExpr) const;
+        // MYT-752: "K<Dog>" for `new K<>(dog)`, by its arguments alone while it is
+        // not compiled; "K<>" while they do not say it.
+        std::string inferNewClassName(ast::NewNode* created) const;
+        // What the constructors make that fit the arguments best; several when they tie.
+        std::vector<std::string> typesMadeByBest(const ast::NewNode& created,
+                                                 const runtimeTypes::klass::ClassDefinition& classDef) const;
+        static std::unordered_set<std::string> openTypeParametersOf(
+            const runtimeTypes::klass::ClassDefinition& classDef,
+            const std::unordered_map<std::string, std::string>& typeArguments);
         std::string inferVariableClassName(ast::VariableNode* varNode) const;
         std::string inferFunctionCallClassName(ast::FunctionCallNode* funcCall) const;
         std::string inferIndexAccessClassName(ast::nodes::expressions::IndexAccessNode* indexAccess) const;

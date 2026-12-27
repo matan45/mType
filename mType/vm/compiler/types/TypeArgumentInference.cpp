@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <unordered_set>
 #include "ConditionalType.hpp"
+#include "DiamondSpelling.hpp"
 #include "GenericPatternAnalyzer.hpp"
 #include "SupertypeProjector.hpp"
 #include "TypeParameterRename.hpp"
@@ -146,8 +147,15 @@ namespace vm::compiler::types
             {
                 continue;
             }
-            // MYT-602: `Box::create(true)` for a `Box<Bool>`.
-            if (isBoxOf(binding.concreteType, bound->second))
+            // MYT-602: `Box::create(true)` for a `Box<Bool>`, or for a `Box<Bool?>`.
+            const std::string concrete = TypeConversionUtils::stripNullable(binding.concreteType);
+            if (isBoxOf(concrete, bound->second))
+            {
+                bound->second = concrete;
+                continue;
+            }
+            // `Box<List<Int>> b = box(new ArrayList<>());`
+            if (DiamondSpelling::isIn(bound->second) && fits(binding.concreteType, bound->second))
             {
                 bound->second = binding.concreteType;
                 continue;
@@ -177,6 +185,17 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata& function, const std::vector<std::string>& argumentTypes,
         const Bindings& expected, Bindings& bindings) const
     {
+        // `Box<Dog?> b = box(dog);` makes a Box<Dog?>.
+        for (const auto& [typeParameter, wanted] : expected)
+        {
+            const auto bound = bindings.find(typeParameter);
+            if (bound != bindings.end() && bound->second + "?" == wanted &&
+                canBeNullable(function, argumentTypes, expected, typeParameter))
+            {
+                bound->second = wanted;
+            }
+        }
+
         std::optional<size_t> refused;
         for (size_t i = 0; i < function.parameterTypes.size() && i < argumentTypes.size(); ++i)
         {
@@ -289,11 +308,12 @@ namespace vm::compiler::types
 
     std::string TypeArgumentInference::commonType(const std::string& left, const std::string& right) const
     {
-        if (left == right || isBoxOf(left, right))
+        // A `new Box<>()` becomes the `Box<Dog>` beside it.
+        if (left == right || isBoxOf(left, right) || (DiamondSpelling::isIn(right) && fits(left, right)))
         {
             return left;
         }
-        if (isBoxOf(right, left))
+        if (isBoxOf(right, left) || (DiamondSpelling::isIn(left) && fits(right, left)))
         {
             return right;
         }

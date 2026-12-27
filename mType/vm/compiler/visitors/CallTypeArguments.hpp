@@ -17,7 +17,7 @@ namespace vm::compiler::visitors
     public:
         struct Call
         {
-            std::string kind; // "function" or "method", for messages
+            std::string kind; // "function", "method" or "constructor", for messages
             std::string name; // as it is written
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments;
             const ast::SourceLocation& location;
@@ -25,13 +25,15 @@ namespace vm::compiler::visitors
             // an argument of unknown type could bind it: the `R` of
             // `stream.map(x -> x * 2)`.
             bool mayStayOpen = false;
+            // The same whatever could bind it: `new K<>()` makes a K of anything.
+            bool mayBeUnknown = false;
         };
         using Bindings = types::TypeArgumentInference::Bindings;
         using FunctionMetadata = bytecode::BytecodeProgram::FunctionMetadata;
 
         // One for every type parameter of `callee`, whose types are in the names
-        // of the caller. Throws a TypeException when one is not known, or when the
-        // arguments and the use disagree.
+        // of the caller. Throws a TypeException when one is not known, unless the
+        // call allows that, or when the arguments and the use disagree.
         static Bindings infer(const CompilerContext& ctx, const Call& call, const FunctionMetadata& callee);
 
         // MYT-43: throws a TypeException when a type argument, written or

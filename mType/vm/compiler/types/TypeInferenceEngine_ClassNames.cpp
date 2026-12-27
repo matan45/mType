@@ -385,7 +385,7 @@ namespace vm::compiler::types
         }
 
         if (auto* newNode = dynamic_cast<ast::NewNode*>(node)) {
-            return newNode->getClassName();
+            return inferNewClassName(newNode);
         }
 
         if (auto* arrCreate = dynamic_cast<ast::nodes::expressions::ArrayCreationNode*>(node)) {

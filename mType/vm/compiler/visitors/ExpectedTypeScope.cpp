@@ -1,10 +1,12 @@
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../types/BoxOperatorPlan.hpp"
+#include "../types/DiamondSpelling.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../types/TypeParameterRename.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/AwaitExpression.hpp"
@@ -38,7 +40,8 @@ namespace vm::compiler::visitors
             return dynamic_cast<LambdaNode*>(literalIn(value)) != nullptr;
         }
 
-        // A call, awaited or not, or a conditional expression with one in a branch.
+        // A call or a `new K<>(...)`, awaited or not, or a conditional expression
+        // with one in a branch.
         bool isCall(ast::ASTNode* value)
         {
             if (auto* awaited = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(value))
@@ -49,7 +52,9 @@ namespace vm::compiler::visitors
             {
                 return isCall(conditional->getTrueExpression()) || isCall(conditional->getFalseExpression());
             }
-            return dynamic_cast<ast::nodes::functions::FunctionCallNode*>(value) ||
+            const auto* created = dynamic_cast<ast::nodes::classes::NewNode*>(value);
+            return (created && types::DiamondSpelling::isDiamond(created->getClassName())) ||
+                   dynamic_cast<ast::nodes::functions::FunctionCallNode*>(value) ||
                    ast::nodes::classes::methodCallOf(value);
         }
     }

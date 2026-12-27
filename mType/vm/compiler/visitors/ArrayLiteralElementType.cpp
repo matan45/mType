@@ -3,6 +3,7 @@
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
 #include "OpenValueCheck.hpp"
+#include "../types/DiamondSpelling.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -171,7 +172,9 @@ namespace vm::compiler::visitors
         if (allNumeric) return "float";
         if (allBool) return "bool";
         if (allString) return "string";
-        if (sameClass && isUsable(common, literal) && nestedLiteralsFit(common, literal)) return common;
+        // An array of `K<>` would take no object: that names no type.
+        const bool isNamed = sameClass && !types::DiamondSpelling::isIn(common);
+        if (isNamed && isUsable(common, literal) && nestedLiteralsFit(common, literal)) return common;
         return "Object";
     }
 

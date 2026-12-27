@@ -31,7 +31,8 @@ namespace vm::compiler::visitors
         // MYT-744: the same for a target declared in the code being compiled,
         // whose type parameters are its own: `return v -> v;` as an `Fn<T>`.
         // In an argument they may be the callee's. MYT-752: also for a function
-        // call, whose type parameters it can bind: `this.names = empty();`.
+        // call, whose type parameters it can bind: `this.names = empty();`, and
+        // for `new Box<>()`.
         static types::ExpectedTypeContext forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
                                                        const std::string& targetType);
 

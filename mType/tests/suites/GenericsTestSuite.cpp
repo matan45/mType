@@ -1826,7 +1826,8 @@ namespace tests::testSuite
                                           "myt752NullableArgument", "myt752ObjectOfCall", "myt752ForEachOfCall",
                                           "myt752OpenLambdaResult", "myt752OpenValueStores",
                                           "myt752OpenValueOperands", "myt752OpenValueChains",
-                                          "myt752OpenValueOfOther", "myt752OpenValueHot"})
+                                          "myt752OpenValueOfOther", "myt752OpenValueHot",
+                                          "myt752Diamond"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -1859,6 +1860,14 @@ namespace tests::testSuite
                  {"myt752LambdaWrongArgument", "Function 'bark' parameter 1 expects Dog but got Int"},
                  {"myt752ForEachElement", "For-each loop variable type 'Cat' is incompatible with iterator element type 'Dog'"},
                  {"myt752OpenValueUncaught", "Cannot cast Dog to int"},
+                 {"myt752DiamondArgument", "Type parameter 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'"},
+                 {"myt752DiamondSupertype", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752DiamondAsArgument", "Function 'take' parameter 1 expects K<Dog> but got K<Animal>"},
+                 {"myt752DiamondResult", "Type mismatch: cannot assign K<Rock> to K<Dog>"},
+                 {"myt752DiamondElement", "Array literal type mismatch: expected 'K<Dog>' but got 'K<Rock>' at index 1"},
+                 {"myt752DiamondNull", "Cannot pass nullable value to non-nullable parameter 1 of 'new K'. 'T' is 'Dog' in this call: add a null check, or write 'new K<Dog?>(...)' where null is meant."},
+                 {"myt752DiamondBound", "Type argument 'Rock' of 'Pet<Rock>' does not satisfy 'T extends Animal'"},
+                 {"myt752DiamondTargetBound", "Type argument 'Rock' of 'Pets<Rock>' does not satisfy 'T extends Animal'"},
                  {"myt752CastOfOther", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})

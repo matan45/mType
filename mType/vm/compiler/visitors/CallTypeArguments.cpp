@@ -170,7 +170,7 @@ namespace vm::compiler::visitors
                                                          const FunctionMetadata& callee)
     {
         const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
-        const auto argumentTypes = ctx.typeInference.argumentTypeNames(call.arguments, callee);
+        const auto argumentTypes = ctx.typeInference.argumentTypeNames(call.arguments, callee, call.mayBeUnknown);
         auto bindings = inference.fromArguments(callee, argumentTypes, call.location);
         auto left = leftToArguments(ctx, callee, argumentTypes, bindings);
         const auto expected = ctx.getCurrentExpectedTypeContext();
@@ -199,7 +199,7 @@ namespace vm::compiler::visitors
 
         auto open = types::TypeArgumentInference::openIn(callee, bindings);
         std::erase_if(open, [&](const std::string& name) { return call.mayStayOpen && contains(left, name); });
-        if (!open.empty())
+        if (!open.empty() && !call.mayBeUnknown)
         {
             throw types::TypeArgumentInference::notInferred(open, call.kind, call.name, call.location);
         }

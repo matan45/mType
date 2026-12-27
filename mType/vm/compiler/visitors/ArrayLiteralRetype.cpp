@@ -78,8 +78,7 @@ namespace vm::compiler::visitors
         std::string declaredElementType = ::types::TypeConversionUtils::peelArrayDimension(targetClassName);
         for (size_t i = 0; i < elements.size(); ++i)
         {
-            auto* newNode = dynamic_cast<ast::NewNode*>(elements[i].get());
-            std::string elementClass = newNode->getClassName();
+            const std::string elementClass = ctx.typeInference.inferExpressionClassName(elements[i].get());
             // MYT-600: the shared rule, so `Bx<Num>[] a = [new Bx<Tag>(...)]`
             // compares type arguments too (base names only, before).
             if (elementClass != declaredElementType &&

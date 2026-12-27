@@ -316,7 +316,7 @@ namespace tests::testSuite
                                           "overloadsTakingTheOwnClass", "nestedNullableOverloads",
                                           "typeParameterForNullableOne", "staticHidesNullableTwin",
                                           "staticOverloadsAlongChain", "boundsChooseOverload",
-                                          "boundsChooseConstructor"})
+                                          "boundsChooseConstructor", "diamondChoosesConstructor"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -352,6 +352,8 @@ namespace tests::testSuite
                      "Type argument 'Int' of 'm(T,int)' does not satisfy 'T extends Animal'"},
                  {"boundsLeaveNoConstructor", "no matching overload for call to 'Pair' with arguments (Rock, int): "
                      "Type argument 'Rock' of 'Pair(T,int)' does not satisfy 'T extends Animal'"},
+                 {"diamondFitsNoConstructor", "no matching overload for call to 'K' with arguments (Rock, int): "
+                     "Type parameter 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'."},
                  {"boundOfOnlyOverload", "Type argument 'Int' of method 'm' does not satisfy 'T extends Animal'"},
                  {"boundOfStaticTypeArgument",
                      "Type argument 'Rock' of function 'K::s' does not satisfy 'T extends Animal'"},

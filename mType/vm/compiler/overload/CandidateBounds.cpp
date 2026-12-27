@@ -40,27 +40,6 @@ namespace vm::compiler::overload
             const std::string box = boxOf(element, environment);
             return box.empty() ? name : box + name.substr(element.size());
         }
-
-        // The same for each element of an array literal alone: `[dog, cat]` as
-        // `Dog[]` and as `Cat[]`.
-        std::vector<std::string> partsOf(const value::ParameterType& argument,
-                                         const environment::Environment& environment)
-        {
-            if (!argument.literalElements)
-            {
-                return {nameOf(argument, environment)};
-            }
-            std::vector<std::string> parts;
-            for (const auto& element : *argument.literalElements)
-            {
-                for (const std::string& part : partsOf(element, environment))
-                {
-                    const std::string box = boxOf(part, environment);
-                    parts.push_back(part.empty() ? "" : (box.empty() ? part : box) + "[]");
-                }
-            }
-            return parts;
-        }
     }
 
     CandidateBounds::CandidateBounds(const environment::Environment& environment,
@@ -96,18 +75,6 @@ namespace vm::compiler::overload
             written[names[i]] = typeArguments[i];
         }
         return brokenBy({written}, callee, candidate.name);
-    }
-
-    std::optional<std::string> CandidateBounds::violationOfAny(
-        const Candidate& candidate, const std::vector<value::ParameterType>& argumentTypes) const
-    {
-        std::vector<std::vector<std::string>> types;
-        for (const auto& argument : argumentTypes)
-        {
-            types.push_back(partsOf(argument, environment));
-        }
-        const Callee callee = seenByCaller(candidate);
-        return brokenBy(saidAlone(callee, types), callee, candidate.name);
     }
 
     std::optional<std::string> CandidateBounds::brokenBy(const std::vector<Bindings>& given, const Callee& callee,
@@ -164,30 +131,25 @@ namespace vm::compiler::overload
         const Callee& callee, const std::vector<value::ParameterType>& argumentTypes) const
     {
         std::vector<std::string> types;
-        std::vector<std::vector<std::string>> alone;
         for (const auto& argument : argumentTypes)
         {
             types.push_back(nameOf(argument, environment));
-            alone.push_back({types.back()});
         }
         const auto together = saidBy(callee, types);
-        return together ? std::vector<Bindings>{*together} : saidAlone(callee, alone);
+        return together ? std::vector<Bindings>{*together} : saidAlone(callee, types);
     }
 
     std::vector<CandidateBounds::Bindings> CandidateBounds::saidAlone(
-        const Callee& callee, const std::vector<std::vector<std::string>>& argumentTypes) const
+        const Callee& callee, const std::vector<std::string>& argumentTypes) const
     {
         std::vector<Bindings> alone;
         for (size_t i = 0; i < argumentTypes.size(); ++i)
         {
-            for (const std::string& type : argumentTypes[i])
+            std::vector<std::string> only(argumentTypes.size());
+            only[i] = argumentTypes[i];
+            if (const auto bindings = saidBy(callee, only))
             {
-                std::vector<std::string> only(argumentTypes.size());
-                only[i] = type;
-                if (const auto bindings = saidBy(callee, only))
-                {
-                    alone.push_back(*bindings);
-                }
+                alone.push_back(*bindings);
             }
         }
         return alone;

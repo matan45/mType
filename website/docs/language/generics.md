@@ -211,7 +211,25 @@ The arguments come first, and type arguments are [invariant](#type-parameters-ar
 
 - When a class or an interface has several methods of the name, the arguments choose the method first, and its type arguments are found after that. Written type arguments choose among the methods with that many type parameters.
 - What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`). A result of an unknown type is checked when the program runs, where a primitive is needed: `int first = stream.map(x -> x).findFirst();` takes an `int` or an `Int`, and anything else is a `ClassCastException`.
-- Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
+- Instantiation needs type arguments, written out or as a [diamond](#diamonds). A bare `new ArrayList()` is not accepted.
+
+### Diamonds
+
+`new Box<>(...)` finds its type arguments as the call of a generic function does: from the arguments first, then from the place it is used in. The object is the one that the written type arguments make.
+
+```mtype
+Box<Int> empty = new Box<>(null);          // new Box<Int>(null), of a constructor Box(T? value)
+List<Int> list = new ArrayList<>();        // new ArrayList<Int>()
+Object box = new Box<>(new Dog());         // new Box<Dog>(...)
+box isClassOf Box<Dog>;                    // true
+
+Box<Dog> wrong = new Box<>(new Rock());    // error: 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'
+Box<Animal> wide = new Box<>(new Dog());   // error as well: write new Box<Animal>(new Dog())
+```
+
+- When the class has several constructors, each of them finds its own type arguments, and the one that fits best with them runs: `Box<Dog> b = new Box<>(dog, 2);` runs what `new Box<Dog>(dog, 2)` runs.
+- A number, text or boolean makes its class the type argument: `new Box<>(5)` is a `Box<Int>` where `Int` is imported.
+- Where neither an argument nor the target says what `T` is (`Object o = new ArrayList<>();`), it stays unknown: the object is an `ArrayList`, but no `ArrayList<Int>`. Write the type argument if the program asks for it later.
 
 ## Type Parameters Are Types
 

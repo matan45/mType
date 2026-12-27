@@ -393,6 +393,24 @@ void registerTypeArgumentTests(LspTestHarness& harness) {
             "");
     });
 
+    harness.addTest("MYT-752 a new with <> is silent where its use or its arguments say the type arguments", [GENERIC]() {
+        requireOperandErrors(BOXES + GENERIC +
+            "class Two<T> { public constructor(T a, int n) { } public constructor(Object a, float n) { } }\n"
+            "function take(Bag<Door> bag): void { }\n"
+            "function make(): Bag<Door> { return new Bag<>(new Door()); }\n"
+            "Bag<Door> b = new Bag<>(new Door());\n"
+            "b = new Bag<>(new Door());\n"
+            "take(new Bag<>(new Door()));\n"
+            "Bag<Int> i = new Bag<>(5);\n"
+            "Bag<Int?> n = new Bag<>(null);\n"
+            "Bag<Door>[] row = [new Bag<>(new Door())];\n"
+            "Two<Door> two = new Two<>(new Door(), 2);\n"
+            "Object o = new Bag<>(null);\n"
+            "pick(new Bag<>(new Door()), b);\n"
+            "print(new Bag<>(5).item + 1);\n",
+            "");
+    });
+
     harness.addTest("MYT-752 this of a generic class and an array literal say the type arguments", [GENERIC]() {
         requireOperandErrors(BOXES + GENERIC +
             "function <U> show(Node<U> node, U value): void { }\n"

@@ -72,6 +72,18 @@ namespace vm::compiler::visitors
         // Helper methods for compileNew
         std::vector<std::string> parseAndValidateGenericTypeArguments(const std::string& fullClassName,
                                                                        const ast::SourceLocation& location);
+        // What `new` makes: "Box<Int>", {T: Int}, and the constructor it runs,
+        // null when the class declares none.
+        struct NewObject
+        {
+            std::string type;
+            const runtimeTypes::klass::ConstructorDefinition* constructor = nullptr;
+            std::unordered_map<std::string, std::string> bindings;
+        };
+        NewObject newObject(const ast::NewNode& node, const runtimeTypes::klass::ClassDefinition& classDef,
+                            const std::vector<std::string>& typeArguments);
+        // The same for `new Box<>(...)`.
+        NewObject newDiamond(const ast::NewNode& node, const runtimeTypes::klass::ClassDefinition& classDef);
         // The constructor of `classDef` that a call with these arguments runs,
         // checked against them; `bindings` are the class's type arguments.
         const runtimeTypes::klass::ConstructorDefinition* selectConstructor(
@@ -94,9 +106,7 @@ namespace vm::compiler::visitors
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType);
         types::ThisCallChain thisCalls;
-        void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
-                                  const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                  const std::unordered_map<std::string, std::string>& genericTypeBindings);
+        void emitNewObjectBytecode(ast::NewNode* node, const NewObject& created);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);

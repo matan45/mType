@@ -86,7 +86,7 @@ namespace vm::compiler::types
 
     std::vector<std::string> TypeInferenceEngine::argumentTypeNames(
         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-        const bytecode::BytecodeProgram::FunctionMetadata& callee) const
+        const bytecode::BytecodeProgram::FunctionMetadata& callee, bool mayStayOpen) const
     {
         using ::types::TypeConversionUtils;
         NullFlowPreview flow(nullNarrowingTracker, *this);
@@ -98,7 +98,9 @@ namespace vm::compiler::types
                 mentionsAny(parameter, callee.genericTypeParameters);
             const auto literals = isOpenArray ? arrayLiteralsOf(arguments[i].get()) : std::vector<ArrayLiteralNode*>{};
             const std::string type = argumentTypeName(arguments[i].get());
-            if (type.empty()) {
+            if (mayStayOpen && !literals.empty() && TypeConversionUtils::arrayElementTypeName(type) == "Object") {
+                types.push_back("");
+            } else if (type.empty()) {
                 types.push_back(isEffectivelyNullLiteral(arguments[i].get()) ? "null" : "");
             } else {
                 types.push_back(withNull(literals.empty() ? type : typeAsBoxes(literals, type),
@@ -227,20 +229,28 @@ namespace vm::compiler::types
         }
         return answerOnce(call, &Answers::typeArguments, [&]() -> std::vector<std::string> {
             std::vector<std::string> typeArguments;
-            try {
-                const TypeArgumentInference inference(*environment, *typeValidator);
-                const auto types = argumentTypeNames(arguments, function);
-                auto bindings = inference.fromArguments(function, types, call->getLocation());
-                if (!inference.admitNull(function, types, {}, bindings)) {
-                    for (const std::string& typeParameter : function.genericTypeParameters) {
-                        typeArguments.push_back(bindings[typeParameter]);
-                    }
+            if (auto said = saidByArguments(arguments, function, call->getLocation())) {
+                for (const std::string& typeParameter : function.genericTypeParameters) {
+                    typeArguments.push_back((*said)[typeParameter]);
                 }
-            } catch (const errors::TypeException&) {
-                return {};  // Reported when the call itself is compiled.
             }
             return typeArguments;
         });
+    }
+
+    std::optional<std::unordered_map<std::string, std::string>> TypeInferenceEngine::saidByArguments(
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location,
+        bool mayStayOpen) const
+    {
+        try {
+            const TypeArgumentInference inference(*environment, *typeValidator);
+            const auto types = argumentTypeNames(arguments, function, mayStayOpen);
+            auto bindings = inference.fromArguments(function, types, location);
+            return inference.admitNull(function, types, {}, bindings) ? std::nullopt : std::make_optional(bindings);
+        } catch (const errors::TypeException&) {
+            return std::nullopt;  // Reported when the call itself is compiled.
+        }
     }
 
     std::vector<std::string> TypeInferenceEngine::usableTypeArguments(
