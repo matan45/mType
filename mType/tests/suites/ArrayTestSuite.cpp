@@ -886,8 +886,13 @@ namespace tests::testSuite
             addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");
         }
         for (const auto& [name, message] : std::vector<std::pair<std::string, std::string>>{
-                 {"nullIntoElement", "Cannot assign null to non-nullable type 'Int'"},
-                 {"nullableIntoElement", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullIntoElement", "Cannot assign null to non-nullable type 'Int'. Declare the array as 'Int?[]'"},
+                 {"nullableIntoElement", "Cannot assign nullable value to non-nullable type 'Int'. "
+                                         "Add a null check, or declare the array as 'Int?[]'"},
+                 {"nullIntoIntElement", "Cannot assign null to primitive type 'int'. "
+                                        "Use the box type and declare the array as 'Int?[]'"},
+                 {"nullableRowIntoElement", "Cannot assign nullable value to non-nullable type 'Int[]'. "
+                                            "Add a null check, or declare the array as 'Int[]?[]'"},
                  {"nullInLiteral", "Cannot store a value that may be null in an element of 'Int[]'. Declare the array as 'Int?[]'"},
                  {"nullableElementOperand", "Cannot apply '+' to a nullable operand"},
                  {"nullableElementReceiver", "on nullable receiver"},

@@ -232,6 +232,7 @@ namespace vm::compiler::visitors
             return false;
         }
 
+        ctx.typeInference.goDownTo(valueNode);
         valueNode->accept(ctx.visitor);
 
         size_t classNameIndex = ctx.program.getConstantPool().addString(targetClassName);

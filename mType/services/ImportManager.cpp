@@ -122,9 +122,13 @@ namespace services
         // The compiler has the library's types already: project::PackageLinker.
         if (import.isLibraryImport())
         {
-            if (!libraryImports || libraryImports->names.count(import.getLibraryName())) return std::nullopt;
+            const std::string& library = import.getLibraryName();
+            if (!libraryImports || libraryImports->names.count(library)) return std::nullopt;
+            const auto problem = libraryImports->problems.find(library);
+            const bool isKnown = problem != libraryImports->problems.end();
             throw errors::FileException(
-                util::libraryImportMessage(import.getLibraryName(), libraryImports->otherwise), import.getLocation());
+                util::libraryImportMessage(library, isKnown ? problem->second : libraryImports->otherwise),
+                import.getLocation());
         }
 
         // A resolved import had the imports of its file resolved with it.

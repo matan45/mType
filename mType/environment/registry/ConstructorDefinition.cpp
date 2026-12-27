@@ -1,6 +1,6 @@
 #include "ConstructorDefinition.hpp"
 #include <cstddef>
-#include "../../types/TypeConversionUtils.hpp"
+#include "SignatureUtils.hpp"
 
 namespace runtimeTypes::klass
 {
@@ -21,17 +21,7 @@ namespace runtimeTypes::klass
     std::string ConstructorDefinition::buildTypeSignature(
         const std::vector<std::pair<std::string, ParameterType>>& params)
     {
-        std::string signature;
-        for (size_t i = 0; i < params.size(); ++i) {
-            if (i > 0) signature += ",";
-
-            const auto& paramType = params[i].second;
-
-            // MYT-282: ParameterType overload — same precise-array story as
-            // MethodDefinition::generateSignature.
-            signature += ::types::TypeConversionUtils::getTypeDisplayName(paramType);
-        }
-        return signature;
+        return SignatureUtils::generateTypeSignature(params);
     }
 
     bool ConstructorDefinition::matchesArgCount(size_t argCount) const

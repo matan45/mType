@@ -118,24 +118,4 @@ namespace runtimeTypes::klass
         }
         return {};
     }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodByTypeSignature(
-        const std::string& methodName,
-        const std::string& typeSignature) const
-    {
-        auto it = staticMethods.find(methodName);
-        if (it == staticMethods.end()) {
-            return nullptr;
-        }
-
-        for (const auto& method : it->second) {
-            if (!method) continue;
-
-            if (method->getTypeSignature() == typeSignature) {
-                return method;
-            }
-        }
-
-        return nullptr;
-    }
 }

@@ -25,7 +25,8 @@ namespace mtype::lsp::internal
 
     // The type an import alias stands for: `Shape` for `Sh` when the document
     // has `import { Shape as Sh } ...`. Any other name comes back unchanged.
-    // The graph knows types by their declared names only.
+    // The graph knows types by their declared names only. For a single name:
+    // ImportAliases answers for all those of a document.
     std::string unaliasedTypeName(const Document& doc, const std::string& name);
 
     // Same-named declarations ordered best first for a reference from the

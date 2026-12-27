@@ -52,9 +52,6 @@ namespace tests::testSuite
                 requireText(files.mType(options, project), "Build succeeded", "mType " + options);
             }
 
-            CommandLineProject files;
-
-        private:
             static std::string projectText(const std::string& name, const std::string& packages)
             {
                 const std::string library = fs::absolute("mType/tests/testFiles/lib").generic_string();
@@ -63,7 +60,32 @@ namespace tests::testSuite
                        "  <Imports><SearchPath>" + library + "</SearchPath></Imports>\n"
                        "  <Dependencies>" + packages + "</Dependencies>\n</Project>\n";
             }
+
+            CommandLineProject files;
         };
+
+        // A script needs only the packages that it imports; a build, and a .mtc
+        // of the project, all of them.
+        void checkMissingPackage()
+        {
+            const ShapesApp app("project_missing", kUse);
+            app.files.add("app/App.mtproj", ShapesApp::projectText("App", "<Package Name=\"Gone\" Version=\"1.0.0\" />"
+                                                                          "<Package Name=\"Shapes\" Version=\"1.0.0\" />"));
+            const std::string run = app.files.mType("", "app/src/Main.mt");
+            requireText(run, "area 9\n", "mType Main.mt");
+            requireText(run, "going on without package 'Gone' of project 'App': Library 'Gone' not found", "mType Main.mt");
+            requireText(app.files.mType("--compile", "app/src/Main.mt"), "Successfully compiled", "mType --compile");
+            requireText(app.files.mType("", "app/src/Main.mtc"), "area 9\n", "mType Main.mtc");
+
+            const std::string built = app.files.mType("--build", "app/App.mtproj");
+            requireText(built, "Library 'Gone' not found", "mType --build");
+            requireNoText(built, "'Shapes'", "mType --build");
+
+            app.files.add("app/src/Main.mt", "import lib \"Shapes\";\nimport lib \"Gone\";\n");
+            const std::string imported = app.files.mType("", "app/src/Main.mt");
+            requireText(imported, "Cannot import library 'Gone': Library 'Gone' not found", "mType Main.mt");
+            requireText(imported, "Main.mt:2:", "mType Main.mt");
+        }
 
         void checkInterfaceFiles()
         {
@@ -174,6 +196,7 @@ namespace tests::testSuite
         add("The source file of an interface is known", checkInterfaceFiles);
         add("The script class commands have the packages of the project", checkScriptClasses);
         add("--build of a project that imports a file outside it", checkOutsideImport);
+        add("A script runs with the packages that are there", checkMissingPackage);
         add("A script without a project after one with a project", checkNextScript);
         add("The program of a run that fails before it starts stays readable", checkFailedStart);
     }

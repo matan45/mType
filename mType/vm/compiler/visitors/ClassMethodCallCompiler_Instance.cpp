@@ -54,6 +54,7 @@ namespace vm::compiler::visitors
         {
             if (valueReceiver)
             {
+                ctx.typeInference.endChain();
                 valueReceiver->emit();
                 return;
             }
@@ -61,6 +62,7 @@ namespace vm::compiler::visitors
             // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
             // hide it so return-context inference doesn't see it.
             ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
+            ctx.typeInference.goDownTo(node.getObject());
             node.getObject()->accept(ctx.visitor);
             ctx.popExpectedTypeContext();
         }
@@ -82,12 +84,28 @@ namespace vm::compiler::visitors
         }
 
         // MYT-749: the arguments of `k?.m(k)` run when k is not null.
-        void noteSafeReceiver(CompilerContext& ctx, const ast::MethodCallNode& node)
+        std::optional<std::string> notNullInArguments(const ast::MethodCallNode& node)
         {
-            const auto key = node.getIsSafe() ? types::NullFactKey::throughSafe(node.getObject()) : std::nullopt;
-            if (key)
+            return node.getIsSafe() ? types::NullFactKey::throughSafe(node.getObject()) : std::nullopt;
+        }
+
+        // The arguments are checked in the state that the receiver leaves.
+        void previewReceiver(types::NullFlowPreview& flow, const ast::MethodCallNode& node,
+                             const std::optional<std::string>& notNull)
+        {
+            flow.evaluate(node.getObject());
+            if (notNull)
             {
-                ctx.nullNarrowing.narrowToNonNull(*key);
+                flow.narrow(*notNull);
+            }
+        }
+
+        void narrowReceiver(CompilerContext& ctx, const std::optional<std::string>& notNull)
+        {
+            if (notNull)
+            {
+                ctx.typeInference.endChain();
+                ctx.nullNarrowing.narrowToNonNull(*notNull);
             }
         }
 
@@ -136,12 +154,11 @@ namespace vm::compiler::visitors
         const bool lateReceiver = valueReceiver && valueReceiver->afterArguments;
 
         // Nothing is compiled until the callee is known: what is inferred about
-        // the receiver and the arguments is kept, for nested calls. The
-        // arguments are checked in the state that the receiver leaves.
-        std::optional<types::TypeInferenceEngine::InferenceScope> findingCallee(std::in_place, ctx.typeInference);
+        // the receiver and the arguments is kept, for nested calls.
+        const types::TypeInferenceEngine::ChainScope chain(ctx.typeInference);
         std::optional<types::NullFlowPreview> flow(std::in_place, &ctx.nullNarrowing, ctx.typeInference);
-        flow->evaluate(node->getObject());
-        noteSafeReceiver(ctx, *node);
+        const auto notNull = notNullInArguments(*node);
+        previewReceiver(*flow, *node, notNull);
         const std::string receiverType = instanceReceiverType(*node);
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
@@ -156,7 +173,6 @@ namespace vm::compiler::visitors
         const std::string runName = receiverType.empty() ? primitiveCallName(node) : callName;
         validateInstanceCall(node, receiverType, callee);
         flow.reset();
-        findingCallee.reset();
         ElementRead::setTakesNull(node->getObject(), node->getIsSafe());
 
         // `?.` needs the receiver first in any case: null skips the arguments.
@@ -168,7 +184,7 @@ namespace vm::compiler::visitors
         const size_t receiverIsNull = emitReceiverTest(ctx, *node);
         // MYT-749: a null receiver skips the arguments and what they assign.
         const types::NullFlowState skipped = ctx.nullNarrowing.state();
-        noteSafeReceiver(ctx, *node);
+        narrowReceiver(ctx, notNull);
 
         TypedArgumentCompiler::compile(ctx, node->getArguments(), callee.parameters(), !callee.isNative());
         ctx.popGenericTypeBindings();

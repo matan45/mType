@@ -389,7 +389,7 @@ namespace runtimeTypes::klass
             return flags;
         }
 
-        // Get type signature for bytecode function lookup (e.g., "float" for onUpdate(float deltaTime))
+        // The parameter types as the name of a call spells them, without `this`: "float" for onUpdate(float deltaTime).
         std::string getTypeSignature() const;
     };
 }

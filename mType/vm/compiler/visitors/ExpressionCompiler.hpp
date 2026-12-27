@@ -55,8 +55,6 @@ namespace vm::compiler::visitors
 
         // Boxes the primitive literal just compiled into `boxClass`.
         void emitBoxLiteral(const std::string& boxClass, ast::ASTNode* literal);
-        value::Value compileShortCircuit(ast::BinaryOpNode* node, value::ValueType leftType,
-                                         const std::string& leftClassName);
         value::Value compilePrimitiveBinaryOp(ast::BinaryOpNode* node, value::ValueType leftType,
                                               const std::string& leftClassName, value::ValueType rightType,
                                               const std::string& rightClassName);
@@ -72,8 +70,7 @@ namespace vm::compiler::visitors
         bool tryEmitStringBuild(ast::BinaryOpNode* node);
         void flattenStringConcat(ast::ASTNode* node, std::vector<ast::ASTNode*>& segments);
 
-        // Compiles a left operand. Ends the chain's kept inferences unless the
-        // operand is the next operation of the chain.
-        void compileLeftOperand(ast::ASTNode* left);
+        // Keeps what is inferred when the operand is the next of a chain.
+        void compileOperand(ast::ASTNode* operand);
     };
 }

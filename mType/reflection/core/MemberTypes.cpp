@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <utility>
 #include "ReflectionContext.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -261,7 +262,9 @@ namespace reflection
         if (!type) return "Object";
         if (type->isArray())
         {
-            return mentionsParameter(context, type, scope) ? std::string("Object") : nameOf(type);
+            // An `Animal?[]` is an `Animal[]` at run time.
+            return mentionsParameter(context, type, scope)
+                ? std::string("Object") : runtimeTypes::klass::SignatureUtils::signatureType(nameOf(type));
         }
         const TypePtr erased = mentionsParameter(context, type, scope) ? erase(context, type, scope, 0) : type;
         if (erased->isParameterized())

@@ -9,7 +9,7 @@
 #include <vector>
 
 namespace environment { class Environment; }
-namespace mtype::lsp::analysis { class WorkspaceTypeGraph; }
+namespace mtype::lsp::analysis { class ScopeResolver; class WorkspaceTypeGraph; }
 
 namespace mtype::lsp::callhier {
 
@@ -46,7 +46,9 @@ public:
     DeclaredType findType(const std::string& name) const;
 
     // Several only when the receiver's type is unknown: each class with such a method.
-    std::vector<ResolvedTarget> resolve(const Document& doc, const AstPath& call) const;
+    // `scopes` is a walk over `doc` with its environment: one for all its calls.
+    std::vector<ResolvedTarget> resolve(const Document& doc, const AstPath& call,
+                                        analysis::ScopeResolver& scopes) const;
 
     // The types below `owner` that declare `method`: a call of it can end there.
     std::vector<std::string> overridesOf(const std::string& owner, const std::string& method) const;
@@ -59,15 +61,16 @@ private:
     static std::string ownerOf(const Document& doc, const std::string& type, const std::string& name);
 
     std::vector<ResolvedTarget> functionCall(const Document& doc, const AstPath& path,
-                                             const nf::FunctionCallNode& call) const;
+                                             const nf::FunctionCallNode& call, analysis::ScopeResolver& scopes) const;
     std::vector<ResolvedTarget> superCall(const Document& doc, const AstPath& path,
                                           const nc::SuperMethodCallNode& call) const;
     std::vector<ResolvedTarget> instanceCall(const Document& doc, const AstPath& path,
-                                             const nc::MethodCallNode& call) const;
+                                             const nc::MethodCallNode& call, analysis::ScopeResolver& scopes) const;
 
-    // The nearest type with a method that `fits`, from `start` upwards by name.
+    // The nearest type with a method `name` that `fits`, from `start` upwards.
     using MethodTest = std::function<bool(const std::string& owner, const MethodDecl& method)>;
-    std::vector<ResolvedTarget> nearestMethod(const std::string& start, const MethodTest& fits) const;
+    std::vector<ResolvedTarget> nearestMethod(const std::string& start, const std::string& name,
+                                              const MethodTest& fits) const;
 
     bool isBelow(const DeclaredType& type, const std::string& ancestor) const;
     std::vector<std::string> supertypesOf(const std::string& type, const Document* seenFrom) const;

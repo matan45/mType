@@ -3,7 +3,7 @@
 #include "Sha256.hpp"
 #include <algorithm>
 #include <filesystem>
-#include <iostream>
+#include <stdexcept>
 #include <utility>
 
 namespace packagemanager
@@ -12,31 +12,45 @@ namespace packagemanager
 
     namespace
     {
-        // The part of `lockfile` that answers for `dependencies`: them, and
-        // what they need. Nothing when it lacks one of them, or has a version
-        // that is not in the range asked for.
-        std::optional<Lockfile> partNeededBy(const std::vector<PackageDependency>& dependencies,
-                                             const Lockfile& lockfile)
+        // What the registry has for the packages now.
+        Lockfile lockfileOf(const ResolvedPackages& resolved)
         {
-            std::vector<std::pair<std::string, std::string>> asked;
-            for (const auto& dep : dependencies) asked.emplace_back(dep.name, dep.versionRange);
-
-            Lockfile needed;
-            needed.version = lockfile.version;
-            while (!asked.empty())
+            Lockfile lockfile;
+            for (const auto& [name, pkg] : resolved)
             {
-                const auto [name, range] = asked.back();
-                asked.pop_back();
-                const auto locked = lockfile.packages.find(name);
-                if (locked == lockfile.packages.end() ||
-                    !SemVerRange::parse(range).satisfiedBy(SemVer::parse(locked->second.version)))
-                {
-                    return std::nullopt;
-                }
-                if (!needed.packages.insert(*locked).second) continue;
-                asked.insert(asked.end(), locked->second.dependencies.begin(), locked->second.dependencies.end());
+                LockedPackage locked;
+                locked.name = name;
+                locked.version = pkg.version;
+                locked.resolved = "file://" + pkg.registryPath;
+                locked.integrity = "sha256-" + Sha256::hashDirectory(pkg.registryPath);
+                locked.dependencies = pkg.dependencies;
+                lockfile.packages[name] = locked;
             }
-            return needed;
+            return lockfile;
+        }
+
+        // The entry of `previous` for the version of `locked`, when it has other files.
+        const LockedPackage* changedSince(const Lockfile& previous, const LockedPackage& locked)
+        {
+            const auto before = previous.packages.find(locked.name);
+            if (before == previous.packages.end() || before->second.version != locked.version) return nullptr;
+            // Older lockfiles may pre-date integrity recording.
+            const std::string& integrity = before->second.integrity;
+            return integrity.empty() || integrity == locked.integrity ? nullptr : &before->second;
+        }
+
+        void requireSameFiles(const Lockfile& kept, const Lockfile& now)
+        {
+            for (const auto& [name, locked] : now.packages)
+            {
+                const LockedPackage* before = changedSince(kept, locked);
+                if (!before) continue;
+                throw std::runtime_error(
+                    "Integrity mismatch for " + name + "@" + locked.version + "\n"
+                    "  expected: " + before->integrity + "\n"
+                    "  actual:   " + locked.integrity + "\n"
+                    "Pass --force-resolve to re-resolve and rewrite the lockfile.");
+            }
         }
     }
 
@@ -71,80 +85,38 @@ namespace packagemanager
         return (fs::path(projectRoot) / "mtproj.lock").string();
     }
 
-    std::optional<Lockfile> PackageInstaller::usableLockfile(const std::vector<PackageDependency>& dependencies)
+    Lockfile PackageInstaller::previousLockfile()
     {
         const std::string path = getLockfilePath();
-        if (!fs::exists(path)) return std::nullopt;
+        if (!fs::exists(path)) return {};
         if (forceResolve)
         {
             reportProgress("Ignoring lockfile (--force-resolve)");
-            return std::nullopt;
+            return {};
         }
         try
         {
-            return partNeededBy(dependencies, Lockfile::loadFromFile(path));
+            return Lockfile::loadFromFile(path);
         }
         catch (const std::exception&)
         {
-            return std::nullopt;
+            return {};
         }
     }
 
-    ResolvedPackages PackageInstaller::resolveFrom(const Lockfile& lockfile)
-    {
-        reportProgress("Using lockfile for version resolution");
-        ResolvedPackages resolved;
-        for (const auto& [name, locked] : lockfile.packages)
-        {
-            // Ensure locked version is cached (fetches from git if needed)
-            registry.ensureCached(name, locked.version);
-
-            ResolvedPackage pkg;
-            pkg.name = name;
-            pkg.version = locked.version;
-            pkg.registryPath = registry.getPackagePath(name, locked.version);
-            pkg.dependencies = locked.dependencies;
-            resolved[name] = pkg;
-        }
-
-        // Verify the on-disk registry contents still match the
-        // integrity hashes recorded in the lockfile.
-        for (const auto& [name, pkg] : resolved)
-        {
-            const auto& locked = lockfile.packages.at(name);
-            if (locked.integrity.empty())
-            {
-                continue;  // Older lockfiles may pre-date integrity recording.
-            }
-            std::string actual = "sha256-" + Sha256::hashDirectory(pkg.registryPath);
-            if (actual != locked.integrity)
-            {
-                throw std::runtime_error(
-                    "Integrity mismatch for " + name + "@" + pkg.version + "\n"
-                    "  expected: " + locked.integrity + "\n"
-                    "  actual:   " + actual + "\n"
-                    "Pass --force-resolve to re-resolve and rewrite the lockfile.");
-            }
-        }
-        return resolved;
-    }
-
-    ResolvedPackages PackageInstaller::resolveAnew(const std::vector<PackageDependency>& dependencies)
-    {
-        reportProgress("Resolving dependencies...");
-        return DependencyResolver(registry).resolve(dependencies);
-    }
-
-    void PackageInstaller::installPackages(const ResolvedPackages& resolved, InstallResult& result)
+    void PackageInstaller::installPackages(const ResolvedPackages& resolved, const Lockfile& previous,
+                                           const Lockfile& now, InstallResult& result)
     {
         for (const auto& [name, pkg] : resolved)
         {
             bool hasInstalledPackage = modulesManager.isInstalled(name);
             auto installedManifest = modulesManager.getInstalledManifest(name);
-            // The same version may have other files now: that is what forces.
+            // The same version may have other files now: they are copied when
+            // that is known from the lock file, or by force.
             bool isCurrent = !forceResolve && installedManifest
                 && installedManifest->name == name
-                && installedManifest->version == pkg.version;
+                && installedManifest->version == pkg.version
+                && !changedSince(previous, now.packages.at(name));
 
             if (isCurrent)
             {
@@ -174,30 +146,13 @@ namespace packagemanager
         }
     }
 
-    void PackageInstaller::writeLockfile(const ResolvedPackages& resolved)
-    {
-        Lockfile newLockfile;
-        for (const auto& [name, pkg] : resolved)
-        {
-            LockedPackage locked;
-            locked.name = name;
-            locked.version = pkg.version;
-            locked.resolved = "file://" + pkg.registryPath;
-            locked.integrity = "sha256-" + Sha256::hashDirectory(pkg.registryPath);
-            locked.dependencies = pkg.dependencies;
-            newLockfile.packages[name] = locked;
-        }
-        newLockfile.saveToFile(getLockfilePath());
-        reportProgress("Lockfile written: mtproj.lock");
-    }
-
     InstallResult PackageInstaller::install(const std::vector<PackageDependency>& dependencies)
     {
-        return installFrom(usableLockfile(dependencies), dependencies);
+        return installAll(dependencies, "");
     }
 
-    InstallResult PackageInstaller::installFrom(const std::optional<Lockfile>& lockfile,
-                                                const std::vector<PackageDependency>& dependencies)
+    InstallResult PackageInstaller::installAll(const std::vector<PackageDependency>& dependencies,
+                                               const std::string& lookedUp)
     {
         InstallResult result;
 
@@ -211,21 +166,20 @@ namespace packagemanager
 
         try
         {
-            // Register git sources so ensureCached can fetch if needed
-            for (const auto& dep : dependencies)
-            {
-                if (!dep.source.empty())
-                {
-                    registry.registerGitSource(dep.name, dep.source);
-                }
-            }
+            const Lockfile previous = previousLockfile();
+            Lockfile kept = previous;
+            kept.packages.erase(lookedUp);
+            reportProgress(kept.packages.empty() ? "Resolving dependencies..." : "Using lockfile for version resolution");
 
-            const ResolvedPackages resolved = lockfile ? resolveFrom(*lockfile) : resolveAnew(dependencies);
+            const ResolvedPackages resolved = DependencyResolver(registry).resolve(dependencies, kept);
+            const Lockfile lockfile = lockfileOf(resolved);
+            requireSameFiles(kept, lockfile);
 
             fs::create_directories(fs::path(projectRoot) / "mt_modules");
-            installPackages(resolved, result);
+            installPackages(resolved, previous, lockfile, result);
             removeOthers(resolved, result);
-            writeLockfile(resolved);
+            lockfile.saveToFile(getLockfilePath());
+            reportProgress("Lockfile written: mtproj.lock");
 
             // Note: bytecode (.mtcLib) compilation is intentionally NOT run
             // here. mType's build path treats packages with mt_modules source
@@ -256,7 +210,7 @@ namespace packagemanager
             if (!package.source.empty()) listed->source = package.source;
             dependencies.erase(std::remove_if(listed + 1, dependencies.end(), isPackage), dependencies.end());
         }
-        return installFrom(std::nullopt, dependencies);
+        return installAll(dependencies, package.name);
     }
 
     InstallResult PackageInstaller::removePackage(const std::string& name,

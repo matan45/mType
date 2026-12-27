@@ -11,6 +11,7 @@
 #include "../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../environment/registry/TypeKindClash.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
+#include "../../environment/registry/StaticFieldDefault.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
@@ -187,11 +188,11 @@ namespace project::mtclib
                 for (const auto& fieldMeta : fields) {
                     // MYT-612: the recorded type (every field was an OBJECT
                     // of a class named by the record, "int" included).
+                    const auto fieldType = ::types::RecordedType::valueType(fieldMeta.type);
                     auto fieldDef = std::make_shared<FieldDefinition>(
-                        fieldMeta.name,
-                        ::types::RecordedType::valueType(fieldMeta.type),
+                        fieldMeta.name, fieldType,
                         ::types::RecordedType::unifiedType(fieldMeta.type),
-                        std::monostate{},
+                        isStatic ? staticFieldDefault(fieldType) : ::value::Value(std::monostate{}),
                         isStatic,
                         fieldMeta.isFinal,
                         fieldMeta.isPrivate ? ast::AccessModifier::PRIVATE

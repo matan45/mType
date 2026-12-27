@@ -91,6 +91,11 @@ namespace vm::compiler::types
 
     std::string TypeInferenceEngine::freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const
     {
+        return answerOnce(funcCall, &Answers::function, [&] { return resolveFreeFunction(funcCall); });
+    }
+
+    std::string TypeInferenceEngine::resolveFreeFunction(ast::FunctionCallNode* funcCall) const
+    {
         using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
         const std::string& name = funcCall->getImportedName();
         const auto registry = environment->getFunctionRegistry();
@@ -313,11 +318,13 @@ namespace vm::compiler::types
     std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::resolveEnvironmentMethodCall(
         ast::MethodCallNode* methodCall) const
     {
-        if (!methodCall || !environment)
-        {
-            return nullptr;
-        }
+        return !methodCall || !environment
+            ? nullptr
+            : answerOnce(methodCall, &Answers::method, [&] { return chooseMethod(methodCall); });
+    }
 
+    std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethod(ast::MethodCallNode* methodCall) const
+    {
         const std::string receiverType = resolveMethodCallReceiverClassName(methodCall);
         std::string className = stripGenericArguments(receiverType);
         if (className.empty())

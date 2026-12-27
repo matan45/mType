@@ -31,6 +31,7 @@ namespace tests::testSuite
         void setupWaitTests();            // LibraryTestSuite_Waits.cpp
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupFunctionCallTests();  // MYT-744 (LibraryTestSuite_FunctionCalls.cpp)
+        void setupNullableParameterTests();  // MYT-750 (LibraryTestSuite_NullableParameters.cpp)
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
         void setupCachedSiteTests();  // MYT-745 (LibraryTestSuite_CachedSites.cpp)
         void setupFieldAccessTests();  // MYT-745 (LibraryTestSuite_FieldAccess.cpp)
@@ -53,6 +54,7 @@ namespace tests::testSuite
         void setupPackageTests();  // MYT-757 (LibraryTestSuite_Packages.cpp)
         void setupPackageVersionTests();  // MYT-757 (LibraryTestSuite_PackageVersions.cpp)
         void setupProjectRunTests();  // MYT-757 (LibraryTestSuite_ProjectRuns.cpp)
+        void setupSameCodeTests();  // MYT-757 (LibraryTestSuite_SameCode.cpp)
         void setupTypeSignatureTests();
         void setupDependencyResolverTests();
         void setupMtcLibBuilderTests();

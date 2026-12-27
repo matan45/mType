@@ -28,7 +28,6 @@
 #include "../../../mType/ast/nodes/statements/SwitchNode.hpp"
 
 #include <algorithm>
-#include <iterator>
 #include <utility>
 
 namespace mtype::lsp::analysis
@@ -98,7 +97,7 @@ namespace mtype::lsp::analysis
         {
             const ast::ASTNode* node = nullptr;
             const ast::ASTNode* child = nullptr;
-            std::size_t statementsRead = 0;   // of a list of statements
+            std::size_t statementsRead = 0;   // of a list of statements or cases
             std::size_t bindingsKept = 0;     // the scope before the node, but for `hidden`
             std::vector<ScopeBinding> hidden; // locals around a class or callable
             const ast::nodes::classes::ClassNode* enclosingClass = nullptr;
@@ -111,7 +110,7 @@ namespace mtype::lsp::analysis
             Step step;
             step.node = node;
             step.child = child;
-            step.bindingsKept = scope_.bindings.size();
+            step.bindingsKept = scope_.bindings().size();
             step.enclosingClass = scope_.enclosingClass;
             step.enclosingCallable = scope_.enclosingCallable;
             step.insideLambda = insideLambda_;
@@ -123,9 +122,8 @@ namespace mtype::lsp::analysis
         {
             while (steps_.size() > count) {
                 Step& step = steps_.back();
-                auto& bindings = scope_.bindings;
-                bindings.erase(bindings.begin() + static_cast<std::ptrdiff_t>(step.bindingsKept), bindings.end());
-                std::move(step.hidden.begin(), step.hidden.end(), std::back_inserter(bindings));
+                scope_.removeFrom(step.bindingsKept);
+                for (auto& binding : step.hidden) scope_.add(std::move(binding));
                 scope_.enclosingClass = step.enclosingClass;
                 scope_.enclosingCallable = step.enclosingCallable;
                 insideLambda_ = step.insideLambda;
@@ -133,14 +131,16 @@ namespace mtype::lsp::analysis
             }
         }
 
-        // Declares what stands between the statement the step was at and
-        // `child`; false when `child` is no later statement of the same list.
+        // Declares what stands between the statement or case the step was at
+        // and `child`; false when `child` is no later one of the same list.
         bool goOn(Step& step, const ast::ASTNode* child)
         {
-            const Statements* statements = statementsOf(step.node, child);
-            if (!statements || !contains(*statements, child, step.statementsRead)) return false;
+            const auto* cases = casesOf(step.node);
+            const Statements* list = cases ? cases : statementsOf(step.node, child);
+            if (!list || !contains(*list, child, step.statementsRead)) return false;
             step.child = child;
-            step.statementsRead = statementsBefore(*statements, child, isProgram(step.node), step.statementsRead);
+            step.statementsRead = cases ? casesBefore(*cases, child, step.statementsRead)
+                                        : statementsBefore(*list, child, isProgram(step.node), step.statementsRead);
             return true;
         }
 
@@ -173,16 +173,22 @@ namespace mtype::lsp::analysis
             return c && c->getValue() != child ? &c->getStatements() : nullptr;
         }
 
+        static const Statements* casesOf(const ast::ASTNode* node)
+        {
+            auto* s = dynamic_cast<const ast::nodes::statements::SwitchNode*>(node);
+            return s ? &s->getCases() : nullptr;
+        }
+
         // Program, Block, Switch, Case / Default: declarations before the child.
         bool enterContainer(const ast::ASTNode* node, const ast::ASTNode* child)
         {
-            namespace st = ast::nodes::statements;
             if (const Statements* statements = statementsOf(node, child)) {
                 steps_.back().statementsRead = statementsBefore(*statements, child, isProgram(node), 0);
-            } else if (auto* s = dynamic_cast<const st::SwitchNode*>(node)) {
-                casesBefore(s->getCases(), child);
+            } else if (const Statements* cases = casesOf(node)) {
+                // The child may be the switch expression itself, before all cases.
+                if (contains(*cases, child, 0)) steps_.back().statementsRead = casesBefore(*cases, child, 0);
             } else {
-                return dynamic_cast<const st::CaseNode*>(node) != nullptr;
+                return dynamic_cast<const ast::nodes::statements::CaseNode*>(node) != nullptr;
             }
             return true;
         }
@@ -236,20 +242,19 @@ namespace mtype::lsp::analysis
         }
 
         // All switch cases share one scope (ControlFlowCompiler::compileSwitch):
-        // inside case k, every statement of cases 0..k-1 is visible. Nothing
-        // when the child is the switch expression itself.
-        void casesBefore(const Statements& cases, const ast::ASTNode* child)
+        // inside case k, every statement of cases 0..k-1 is visible. Declares
+        // those of the cases from `from` up to `child` and returns where that is.
+        std::size_t casesBefore(const Statements& cases, const ast::ASTNode* child, std::size_t from)
         {
             namespace st = ast::nodes::statements;
-            const auto at = std::find_if(cases.begin(), cases.end(),
-                                         [child](const auto& c) { return c.get() == child; });
-            for (auto it = cases.begin(); it != at && at != cases.end(); ++it) {
-                if (auto* c = dynamic_cast<const st::CaseNode*>(it->get())) {
+            for (; from < cases.size() && cases[from].get() != child; ++from) {
+                if (auto* c = dynamic_cast<const st::CaseNode*>(cases[from].get())) {
                     statementsBefore(c->getStatements(), nullptr, false, 0);
-                } else if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(it->get())) {
+                } else if (auto* d = dynamic_cast<const st::DefaultCaseNode*>(cases[from].get())) {
                     statementsBefore(d->getStatements(), nullptr, false, 0);
                 }
             }
+            return from;
         }
 
         // Declares the statements from `from` up to `child` and returns where
@@ -296,20 +301,19 @@ namespace mtype::lsp::analysis
 
         void add(ScopeBinding binding)
         {
-            if (!binding.name.empty()) scope_.bindings.push_back(std::move(binding));
+            if (!binding.name.empty()) scope_.add(std::move(binding));
         }
 
         // Until the path leaves the node. The globals are the program's, so
         // they come before every local.
         void hideLocals()
         {
-            auto& bindings = scope_.bindings;
-            const auto locals = std::find_if(bindings.begin(), bindings.end(),
-                                             [](const ScopeBinding& b) { return !b.global; });
+            const auto& bindings = scope_.bindings();
+            const auto locals = std::partition_point(bindings.begin(), bindings.end(),
+                                                     [](const ScopeBinding& b) { return b.global; });
             Step& step = steps_.back();
             step.bindingsKept = static_cast<std::size_t>(locals - bindings.begin());
-            step.hidden.assign(std::make_move_iterator(locals), std::make_move_iterator(bindings.end()));
-            bindings.erase(locals, bindings.end());
+            step.hidden = scope_.removeFrom(step.bindingsKept);
         }
 
         ::types::UnifiedTypePtr typeOfInitializer(const ast::ASTNode* value) const

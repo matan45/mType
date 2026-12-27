@@ -172,6 +172,7 @@ namespace tests::testSuite
         setupWaitTests();
         setupGenericArgumentTests();
         setupFunctionCallTests();
+        setupNullableParameterTests();
         setupSharedProgramTests();
         setupCachedSiteTests();
         setupFieldAccessTests();
@@ -192,6 +193,7 @@ namespace tests::testSuite
         setupPackageTests();
         setupPackageVersionTests();
         setupProjectRunTests();
+        setupSameCodeTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

@@ -13,6 +13,8 @@ namespace vm::compiler::types
     public:
         static bool isPrimitive(const std::string& typeName);
         static std::string of(const std::string& typeName);
+        // The array whose elements may be null: "'Apple?[]'", "'Int?[]'" for `int`.
+        static std::string ofArray(const std::string& elementTypeName);
         // MYT-749: an `Int[]` is an `Int?[]` that holds no null, not the other
         // way round, at any depth: whether an array of type `source`, taken
         // for a `target`, may hold null where a `target` does not.

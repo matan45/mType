@@ -837,6 +837,10 @@ namespace vm::bytecode
         // for every loop.
         const CodeLambdas& lambdasOf(size_t start, size_t end) const;
         const FunctionMetadata* getFunction(const std::string& name) const;
+        // The function a call by `name` means when the program has none of that
+        // very name: "f/Box<A?>" for "f/Box<A>", as a library may have changed
+        // the `?` since the call was compiled. Frames of either name are its.
+        const FunctionMetadata* findFunctionIgnoringNullability(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
         // The functions a call by `callName` can mean, in the order they were
         // registered: those named "callName" or "callName/<signature>".

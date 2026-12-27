@@ -276,13 +276,25 @@ namespace tests::testSuite
                 {"src/Runs.mt", "import * from \"./Shared.mt\";\nprint(\"runs \" + Shared::n());\n"},
                 {"src/Alone.mt", "class Alone { public constructor() {} }\n"}});
             project.add("build/src/Shared.mtc", "from an older build");
-            requireText(project.mType("--build", "app.mtproj"), "Compiled: 4 files\n  Written:  3 .mtc", "mType --build");
+            const std::string built = project.mType("--build", "app.mtproj");
+            requireText(built, "Compiled: 4 files\n  Written:  3 .mtc", "mType --build");
+            requireText(built, "No .mtc for " + fs::canonical(project.path("src/Shared.mt")).string() +
+                                   ": the files that import it have it\n", "mType --build");
+            requireNoText(built, "Shared.mtc", "mType --build");
+            requireText(built, "Written: " + fs::canonical(project.path("build/src/Main.mtc")).string() + " (", "mType --build");
             for (const std::string name : {"Main", "Runs", "Alone"})
             {
                 if (!project.has("build/src/" + name + ".mtc")) throw std::runtime_error("no " + name + ".mtc");
             }
             if (project.has("build/src/Shared.mtc")) throw std::runtime_error("Shared.mtc was written, or is still there");
             requireText(project.mType("", "build/src/Main.mtc"), "runs 1\n1\n", "mType Main.mtc");
+
+            project.add("all.mtworkspace", "<Workspace Name=\"all\" Version=\"1.0.0\">\n"
+                                           "  <Members><Member Path=\".\" /></Members>\n</Workspace>\n");
+            const std::string all = project.mType("--build", "all.mtworkspace");
+            requireText(all, "Workspace build succeeded", "mType --build all.mtworkspace");
+            requireText(all, "Shared.mt: the files that import it have it\n", "mType --build all.mtworkspace");
+            requireNoText(all, "Shared.mtc", "mType --build all.mtworkspace");
         }
 
         // As a game that loads its scripts again: the packages stay loaded, and

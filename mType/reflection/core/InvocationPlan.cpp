@@ -5,6 +5,7 @@
 #include "ReflectionContext.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/FunctionalMethod.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 
 namespace reflection
 {
@@ -84,7 +85,8 @@ namespace reflection
 
     ParameterCheck InvocationPlan::forArrayElement(const std::string& elementName, const EnvPtr& env)
     {
-        std::string name = elementName.empty() ? std::string("Object") : elementName;
+        std::string name = elementName.empty()
+            ? std::string("Object") : runtimeTypes::klass::SignatureUtils::signatureType(elementName);
         const bool isArrayName = name.size() > 2 && name.ends_with("[]");
         if (const size_t open = name.find('<'); !isArrayName && open != std::string::npos)
         {

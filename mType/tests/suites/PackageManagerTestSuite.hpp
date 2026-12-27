@@ -14,5 +14,6 @@ namespace tests::testSuite
 
     private:
         void setupProjectFileTests();  // MYT-757 (PackageManagerTestSuite_ProjectFile.cpp)
+        void setupLockedVersionTests();  // MYT-757 (PackageManagerTestSuite_LockedVersions.cpp)
     };
 }

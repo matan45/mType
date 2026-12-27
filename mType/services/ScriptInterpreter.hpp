@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <functional>
+#include <map>
 #include <vector>
 #include <unordered_map>
 #include "../value/ValueType.hpp"
@@ -13,6 +14,7 @@
 #include "../vm/runtime/LibraryLoader.hpp"
 #include "../project/mtclib/TransitiveDependencyLoader.hpp"
 #include "../diagnostics/Diagnostic.hpp"
+#include "CompiledFile.hpp"
 
 #include "../environment/registry/NativeRegistry.hpp"
 
@@ -87,12 +89,12 @@ namespace services
         std::string pendingProjectRoot_;
 
         // MYT-757 (ScriptInterpreter_Packages.cpp): the project that
-        // tryLoadAmbientProject found, and why its packages cannot be used.
+        // tryLoadAmbientProject found, and why a package of it cannot be used.
         std::unique_ptr<project::ProjectConfig> ambientProject;
-        std::string packagesProblem;
+        std::map<std::string, std::string> packageProblems;
 
         using Libraries = std::vector<project::mtclib::MtcLibProgram>;
-        // The compiled packages of the ambient project.
+        // The compiled packages of the ambient project that can be used.
         Libraries findPackages();
         // What the program in the file was compiled with: beside the file, in
         // the project above it, and where libraries are installed.
@@ -134,8 +136,9 @@ namespace services
 
         // Bytecode compilation and execution. The first form also resolves
         // imports through the project tryLoadAmbientProject() found, if any.
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile, const ImportConfig& config);
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile);
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                   const ImportConfig& config);
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,

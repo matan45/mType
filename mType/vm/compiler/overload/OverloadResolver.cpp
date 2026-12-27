@@ -303,6 +303,26 @@ namespace vm::compiler::overload
             ? ParameterConversion(ConversionType::EXACT_MATCH) : ParameterConversion();
     }
 
+    // An argument of a type parameter is what its bounds are, one step on.
+    static ParameterConversion boundsConversion(
+        const std::vector<std::string>& bounds,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const OverloadResolver::TypeParameterNames* typeParameters)
+    {
+        ParameterConversion best;
+        for (const auto& bound : bounds) {
+            auto conversion = OverloadResolver::analyzeParameterConversion(
+                value::ParameterType::forClass(bound), parameterType, environment, typeParameters);
+            if (conversion.conversionType == ConversionType::EXACT_MATCH ||
+                conversion.conversionType == ConversionType::INHERITANCE) {
+                conversion = {ConversionType::INHERITANCE, conversion.inheritanceDistance + 2};
+                best = conversion.isBetterThan(best) ? conversion : best;
+            }
+        }
+        return best;
+    }
+
     ParameterConversion OverloadResolver::supertypeConversion(
         const value::ParameterType& argumentType,
         const value::ParameterType& parameterType,
@@ -324,23 +344,15 @@ namespace vm::compiler::overload
         if (isArray) {
             return {};
         }
-        if (argumentType.bounds) {
-            // An argument of a type parameter is what its bounds are, one step on.
-            ParameterConversion best;
-            for (const auto& bound : *argumentType.bounds) {
-                auto conversion = analyzeParameterConversion(
-                    value::ParameterType::forClass(bound), parameterType, environment, typeParameters);
-                if (conversion.conversionType == ConversionType::EXACT_MATCH ||
-                    conversion.conversionType == ConversionType::INHERITANCE) {
-                    conversion = {ConversionType::INHERITANCE, conversion.inheritanceDistance + 2};
-                    best = conversion.isBetterThan(best) ? conversion : best;
-                }
-            }
-            return best;
-        }
         const std::string source = plainObjectName(argumentType);
+        if (argumentType.bounds && source != target) {
+            return boundsConversion(*argumentType.bounds, parameterType, environment, typeParameters);
+        }
         if (source.empty() || target.empty()) {
             return {};
+        }
+        if (source == target) {
+            return {ConversionType::INHERITANCE, 0};  // `T` for a `T?`, which has its `?` in the name
         }
 
         const std::string targetBase = ::types::TypeConversionUtils::extractBaseTypeName(target);

@@ -49,7 +49,10 @@ namespace runMain::commands
             services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
             // The .mtproj a direct run of the file would use (MYT-718).
             interpreter.tryLoadAmbientProject(sourceFile);
-            interpreter.compileToFile(sourceFile, outputFile);
+            const auto compiled = interpreter.compileToFile(sourceFile, outputFile);
+            std::cout << "Successfully compiled to " << outputFile << "\n"
+                      << "  Instructions: " << compiled.instructions << "\n"
+                      << "  Classes: " << compiled.classes << "\n";
             runMain::reportWarnings(interpreter.getCompilerWarnings());
             return 0;
         }

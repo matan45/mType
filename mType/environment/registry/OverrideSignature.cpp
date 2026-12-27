@@ -12,10 +12,32 @@ namespace runtimeTypes::klass
 {
     std::string OverrideSignature::of(const MethodDefinition& method, const Bindings& bindings)
     {
+        return canonical(exact(method, bindings));
+    }
+
+    std::string OverrideSignature::exact(const MethodDefinition& method, const Bindings& bindings)
+    {
         // The method's own parameters hide a class parameter of the same name.
         Bindings all = positions(method);
         all.insert(bindings.begin(), bindings.end());
-        return canonical(bind(declared(method), all));
+        return ::types::TypeConversionUtils::canonicalTypeName(bind(declared(method), all));
+    }
+
+    std::shared_ptr<MethodDefinition> OverrideSignature::overriddenOf(
+        const std::vector<std::shared_ptr<MethodDefinition>>& methods, const Bindings& bindings,
+        const MethodDefinition& method, const Bindings& ownBindings)
+    {
+        std::shared_ptr<MethodDefinition> found;
+        for (const auto& inherited : methods)
+        {
+            if (!inherited || !isInherited(*inherited) || !overrides(method, ownBindings, *inherited, bindings))
+            {
+                continue;
+            }
+            if (exact(method, ownBindings) == exact(*inherited, bindings)) return inherited;
+            if (!found) found = inherited;
+        }
+        return found;
     }
 
     std::string OverrideSignature::declared(const MethodDefinition& method)

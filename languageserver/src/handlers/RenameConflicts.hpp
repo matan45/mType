@@ -2,11 +2,13 @@
 
 #include "ProgramNames.hpp"
 #include "RenameScope.hpp"
+#include "../analysis/EnclosingTypes.hpp"
 #include "../analysis/TokenScopes.hpp"
 #include "../protocol/CancellationToken.hpp"
 
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -28,16 +30,20 @@ public:
 private:
     // A document that has the new name, or places to edit.
     struct View {
+        explicit View(const Document& document);
+
         const Document& doc;
-        std::string file;                           // canonical path
-        std::vector<std::size_t> edits;             // tokens, those behind a receiver left out
+        std::string file;  // canonical path
+        analysis::EnclosingTypes types;
+        analysis::TokenScopes scopes;
+        std::vector<std::size_t> edits;             // tokens in their order, those behind a receiver left out
         std::vector<analysis::TokenRange> regions;  // where a local that is renamed is visible
     };
 
     void findFiles();
     std::vector<const Document*> documents() const;
     View viewOf(const Document& doc, const std::vector<std::size_t>& edits) const;
-    std::vector<analysis::TokenRange> regionsOf(const Document& doc, const std::vector<std::size_t>& edits) const;
+    std::vector<analysis::TokenRange> regionsOf(const View& view, const std::vector<std::size_t>& edits) const;
 
     // Each gives the reason, "" for none.
     std::string ofSpelling() const;
@@ -73,6 +79,7 @@ private:
     bool isDeclared_ = false;                        // the programs have a function of the new name
     std::unordered_set<std::size_t> counts_;         // of parameters, of the renamed method or function
     std::unordered_set<const ProgramType*> below_;   // the types that have the renamed member
+    std::unordered_map<std::string, std::unordered_set<std::string>> belowIn_;  // their names, by file
     analysis::ImportGraph::Files files_;             // those where the new name counts
 };
 

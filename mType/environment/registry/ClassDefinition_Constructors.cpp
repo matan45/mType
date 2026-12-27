@@ -2,6 +2,7 @@
 #include <climits>
 #include <cstddef>
 #include <vector>
+#include "CalledMethod.hpp"
 #include "SignatureUtils.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -134,21 +135,18 @@ namespace runtimeTypes::klass
         return count;
     }
 
-    ConstructorDefinition* ClassDefinition::findConstructorBySignature(const std::string& signature,
-                                                                       size_t argCount) const
+    ConstructorDefinition* ClassDefinition::findConstructorBySignature(const std::string& signature) const
     {
-        for (const auto& constructor : constructors) {
-            if (constructor->getParameterCount() == argCount && constructor->getTypeSignature() == signature) {
-                return constructor.get();
-            }
-        }
-        return nullptr;
+        const auto* found = CalledMethod::find(
+            constructors, signature,
+            [](const auto& constructor) -> const std::string& { return constructor->getTypeSignature(); });
+        return found ? found->get() : nullptr;
     }
 
     ConstructorDefinition* ClassDefinition::selectConstructor(std::span<const value::Value> args,
                                                               const std::string* signature) const
     {
-        return signature ? findConstructorBySignature(*signature, args.size()) : findConstructorByTypes(args);
+        return signature ? findConstructorBySignature(*signature) : findConstructorByTypes(args);
     }
 
     ConstructorDefinition* ClassDefinition::findConstructorByTypes(std::span<const value::Value> args) const
@@ -165,16 +163,8 @@ namespace runtimeTypes::klass
     {
         if (!types.empty())
         {
-            const std::string wanted = SignatureUtils::withoutNullability(types);
-            for (const auto& constructor : constructors)
-            {
-                if (constructor->getParameterCount() == args.size() &&
-                    SignatureUtils::withoutNullability(constructor->getTypeSignature()) == wanted)
-                {
-                    return constructor.get();
-                }
-            }
-            return nullptr;
+            auto* named = findConstructorBySignature(types);
+            return named && named->getParameterCount() == args.size() ? named : nullptr;
         }
         const auto best = bestFitting(constructors, args);
         if (best.size() < 2)

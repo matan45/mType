@@ -1,5 +1,6 @@
 #include "ProjectBuilder.hpp"
 #include "../analysis/LibraryCodeDifferences.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include "EntryFiles.hpp"
@@ -65,9 +66,10 @@ namespace project
         const std::string outputPath = getOutputPath(sourceFile, config);
         try
         {
-            if (compileFile(sourceFile, outputPath, config, result.warnings))
+            if (const auto compiled = compileFile(sourceFile, outputPath, config, result.warnings))
             {
                 ++result.filesCompiled;
+                result.files.push_back({sourceFile, outputPath, *compiled});
                 return;
             }
         }
@@ -81,11 +83,12 @@ namespace project
 
     void ProjectBuilder::removeRepeated(const ProjectConfig& config, BuildResult& result)
     {
-        result.filesWritten = result.filesCompiled;
-        for (const auto& source : EntryFiles::others(config, workspaceAliases, workspaceAdditionalRoots, *parsedFiles))
+        const auto others = EntryFiles::others(config, workspaceAliases, workspaceAdditionalRoots, *parsedFiles);
+        for (auto& file : result.files)
         {
-            std::filesystem::remove(getOutputPath(source, config));
-            --result.filesWritten;
+            if (std::find(others.begin(), others.end(), file.source) == others.end()) continue;
+            std::filesystem::remove(file.output);
+            file.output.clear();
         }
     }
 

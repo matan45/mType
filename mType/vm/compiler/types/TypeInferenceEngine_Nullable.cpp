@@ -272,17 +272,12 @@ namespace vm::compiler::types
 
     bool TypeInferenceEngine::inferCallNullable(ast::ASTNode* call) const
     {
-        // Once per outermost inference: finding an overload asks for the
-        // arguments again.
-        if (const auto known = callNullableMemo.find(call); known != callNullableMemo.end())
-        {
-            return known->second;
-        }
-        auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(call);
-        const bool nullable = funcCall ? inferFunctionCallNullable(funcCall)
-                                       : inferMethodCallNullable(ast::nodes::classes::methodCallOf(call));
-        callNullableMemo.emplace(call, nullable);
-        return nullable;
+        // Finding an overload asks for the arguments again.
+        return answerOnce(call, &Answers::mayBeNull, [&] {
+            auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(call);
+            return funcCall ? inferFunctionCallNullable(funcCall)
+                            : inferMethodCallNullable(ast::nodes::classes::methodCallOf(call));
+        });
     }
 
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const

@@ -2,6 +2,7 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -14,7 +15,6 @@
 #include "../analysis/UnusedVariableAnalyzer.hpp"
 #include "../diagnostics/DiagnosticList.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
-#include "../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 #include "../project/PackageLinker.hpp"
 #include "../project/ProjectConfigParser.hpp"
 #include "../project/mtclib/ProgramLibraries.hpp"
@@ -81,26 +81,30 @@ namespace services
 
     ScriptInterpreter::Libraries ScriptInterpreter::findPackages()
     {
-        packagesProblem.clear();
+        packageProblems.clear();
         if (!ambientProject) return {};
-        try
+        Libraries packages = project::PackageLinker::findUsable(*ambientProject, packageProblems);
+
+        // As a broken .mtproj: no error for a script that uses none of these.
+        // An `import lib` gives the whole text, with the places.
+        std::map<std::string, std::string> namesOf;  // of one problem
+        for (const auto& [name, problem] : packageProblems)
         {
-            return project::PackageLinker::find(*ambientProject);
+            std::string& names = namesOf[problem.substr(0, problem.find('\n'))];
+            names += (names.empty() ? "'" : ", '") + name + "'";
         }
-        catch (const std::exception& e)
+        for (const auto& [problem, names] : namesOf)
         {
-            // As a broken .mtproj: no error for a script that uses no package.
-            // An `import lib` gives the whole text, with the places.
-            packagesProblem = e.what();
-            std::cerr << "[mType] Warning: going on without the packages of project '" << ambientProject->name
-                      << "': " << packagesProblem.substr(0, packagesProblem.find('\n')) << "\n";
-            return {};
+            const bool several = names.find("', '") != std::string::npos;
+            std::cerr << "[mType] Warning: going on without package" << (several ? "s " : " ") << names << " of project '"
+                      << ambientProject->name << "': " << problem << "\n";
         }
+        return packages;
     }
 
     LibraryImports ScriptInterpreter::libraryImports() const
     {
-        return project::PackageLinker::imports(*ambientProject, packagesProblem);
+        return project::PackageLinker::imports(*ambientProject, packageProblems);
     }
 
     ScriptInterpreter::Libraries ScriptInterpreter::librariesOf(const vm::bytecode::BytecodeProgram& program,
@@ -130,7 +134,6 @@ namespace services
         ImportResolver(compileEnvironment).resolveImports(ast.get());
         ImplicitReflectionImport::apply(ast.get(), *importManager, *compileEnvironment);
         diagnostics::addNew(warnings, analysis::UnusedVariableAnalyzer::analyze(ast.get()));
-        optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
         ast = optimizationService->applyOptimizations(std::move(ast), compileEnvironment);
 
         vm::compiler::BytecodeCompiler packageCompiler(compileEnvironment, true);

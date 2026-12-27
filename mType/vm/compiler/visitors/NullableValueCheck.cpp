@@ -30,6 +30,36 @@ namespace vm::compiler::visitors
         }
     }
 
+    void NullableValueCheck::requireNonNullElement(CompilerContext& ctx, ast::ASTNode* value,
+                                                   const std::string& elementTypeName,
+                                                   const ast::SourceLocation& location)
+    {
+        const bool isNull = types::TypeInferenceEngine::isEffectivelyNullLiteral(value);
+        if (typeParamInScopeMayBeNullable(ctx, elementTypeName) ||
+            (!isNull && !ctx.typeInference.inferExpressionNullable(value)))
+        {
+            return;
+        }
+        const bool primitive = types::NullableSpelling::isPrimitive(elementTypeName);
+        if (!isNull && primitive)
+        {
+            reject(elementTypeName, location);
+        }
+        const std::string array = types::NullableSpelling::ofArray(elementTypeName);
+        if (!isNull)
+        {
+            throw errors::TypeException("Cannot assign nullable value to non-nullable type '" + elementTypeName +
+                                            "'. Add a null check, or declare the array as " + array + ".",
+                                        location);
+        }
+        throw errors::TypeException(
+            primitive ? "Cannot assign null to primitive type '" + elementTypeName +
+                            "'. Use the box type and declare the array as " + array + "."
+                      : "Cannot assign null to non-nullable type '" + elementTypeName + "'. Declare the array as " +
+                            array + " to allow null.",
+            location);
+    }
+
     void NullableValueCheck::requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, token::TokenType op)
     {
         requireNonNullOperand(ctx, operand, types::TypeValidator::binaryOperatorText(op));

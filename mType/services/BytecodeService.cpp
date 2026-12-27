@@ -3,7 +3,6 @@
 #include <cstring>
 #include <fstream>
 #include <filesystem>
-#include <iostream>
 #include "BytecodeExecutor.hpp"
 #include "ImplicitReflectionImport.hpp"
 #include "ImportManager.hpp"
@@ -64,8 +63,9 @@ namespace services
 
     BytecodeService::~BytecodeService() = default;
 
-    std::vector<diagnostics::Diagnostic> BytecodeService::compileToFile(
-        const std::string& sourceFile, const std::string& outputFile, const ImportConfig& importConfig)
+    CompiledFile BytecodeService::compileToFile(
+        const std::string& sourceFile, const std::string& outputFile, const ImportConfig& importConfig,
+        std::vector<diagnostics::Diagnostic>& warnings)
     {
         using namespace lexer;
         using namespace parser;
@@ -95,7 +95,7 @@ namespace services
         environment->setImportManager(importMgrPtr);
         importMgrPtr->resolveAllImports(ast.get());
         ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
-        auto warnings = ::analysis::UnusedVariableAnalyzer::analyze(ast.get());
+        warnings = ::analysis::UnusedVariableAnalyzer::analyze(ast.get());
 
         ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
@@ -112,11 +112,8 @@ namespace services
         program.serialize(outFile);
         outFile.close();
 
-        std::cout << "Successfully compiled to " << outputFile << "\n";
-        std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
-        std::cout << "  Classes: " << program.getClasses().size() << "\n";
         diagnostics::addNew(warnings, bytecodeCompiler.takeWarnings());
-        return warnings;
+        return {program.getInstructionCount(), program.getClasses().size()};
     }
 
     BytecodeProgram BytecodeService::readCompiled(const std::string& bytecodeFile)

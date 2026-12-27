@@ -20,10 +20,9 @@
 
 namespace project
 {
-    bool ProjectBuilder::compileFile(const std::string& sourcePath,
-                                      const std::string& outputPath,
-                                      const ProjectConfig& config,
-                                      std::vector<diagnostics::Diagnostic>& warnings)
+    std::optional<services::CompiledFile> ProjectBuilder::compileFile(
+        const std::string& sourcePath, const std::string& outputPath, const ProjectConfig& config,
+        std::vector<diagnostics::Diagnostic>& warnings)
     {
         try
         {
@@ -38,14 +37,14 @@ namespace project
             imports.parsedFiles = parsedFiles;
             imports.libraryImports = PackageLinker::imports(config);
             imports.libraries = PackageLinker::references(packages);
-            interpreter.compileToFile(sourcePath, outputPath, imports);
+            const auto compiled = interpreter.compileToFile(sourcePath, outputPath, imports);
             diagnostics::addNew(warnings, interpreter.getCompilerWarnings());
-            return true;
+            return compiled;
         }
         catch (const std::exception& e)
         {
             std::cerr << "Error compiling " << sourcePath << ": " << e.what() << std::endl;
-            return false;
+            return std::nullopt;
         }
     }
 

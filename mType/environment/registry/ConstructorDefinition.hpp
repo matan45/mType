@@ -134,7 +134,7 @@ namespace runtimeTypes::klass
         const std::vector<std::pair<std::string, ParameterType>>& getParametersWithTypes() const { return parametersWithTypes; }
         bool hasParametersWithTypes() const { return !parametersWithTypes.empty(); }
 
-        // Get type signature for constructor overload resolution
+        // The parameter types as the name of a call spells them.
         const std::string& getTypeSignature() const { return typeSignature; }
 
         ASTNode* getBody() const { return body.get(); }

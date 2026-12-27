@@ -403,6 +403,32 @@ namespace project::mtclib
         }
     }
 
+    namespace
+    {
+        MtcLibProgram readDependency(const MtcPathResolver& places, const std::string& libraryName,
+                                     const std::string& versionConstraint)
+        {
+            std::string others;
+            for (const auto& path : places.filesFor(libraryName, versionConstraint)) {
+                try {
+                    MtcLibProgram library = MtcLibSerializer::readFile(path);
+                    const auto& found = library.metadata;
+                    // The best file counts as it is. One that stands in for a
+                    // damaged one has to be what was asked for.
+                    if (others.empty() || (found.name == libraryName &&
+                                           DependencyResolver::satisfies(found.version, versionConstraint))) return library;
+                    others += "\n  Library file " + path + " has '" + found.name + "' " + found.version;
+                }
+                catch (const std::exception& e) {
+                    others += std::string("\n  ") + e.what();
+                }
+            }
+            throw std::runtime_error(
+                "Transitive dependency '" + libraryName + "' not found. Searched: " + places.describePlaces(libraryName) +
+                others);
+        }
+    }
+
     void TransitiveDependencyLoader::collectDependencies(
         const MtcPathResolver& places,
         const std::string& libraryName,
@@ -415,18 +441,8 @@ namespace project::mtclib
             return;
         }
 
-        // Resolve path via MtcPathResolver
-        auto libPath = places.resolve(libraryName, versionConstraint);
-
-        if (!libPath) {
-            throw std::runtime_error(
-                "Transitive dependency '" + libraryName + "' not found. Searched: " + places.describePlaces(libraryName));
-        }
-
-        MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);
-
         // Store before recursing (prevents cycles, mirrors LibraryLinker pattern)
-        collected[libraryName] = std::move(lib);
+        collected[libraryName] = readDependency(places, libraryName, versionConstraint);
 
         // Recurse into transitive dependencies
         for (const auto& dep : collected[libraryName].dependencies) {

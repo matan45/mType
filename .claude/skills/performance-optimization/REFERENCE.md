@@ -13,10 +13,9 @@ Registration order (`OptimizationPassManager.cpp`) — order matters and is comm
 | 1 | `LombokSynthesisPass` | `optimizer/passes/LombokSynthesisPass.hpp` | `setLombokSynthesis(bool)` |
 | 2 | `StructuralEqualitySynthesisPass` (MYT-274) | `optimizer/passes/StructuralEqualitySynthesisPass.hpp` | `setStructuralEqualitySynthesis(bool)` |
 | 3 | `ConstantFoldingPass` | `optimizer/passes/ConstantFoldingPass.hpp` | `setConstantFolding(bool)` |
-| 4 | `DeadCodeEliminationPass` | `optimizer/passes/DeadCodeEliminationPass.hpp` | `setDeadCodeElimination(bool)` |
-| 5 | `EscapeAnalysisPass` (MYT-134) | `optimizer/passes/EscapeAnalysisPass.hpp` | `setEscapeAnalysis(bool)` |
+| 4 | `EscapeAnalysisPass` (MYT-134) | `optimizer/passes/EscapeAnalysisPass.hpp` | `setEscapeAnalysis(bool)` |
 
-Ordering rationale: synthesis passes inject members first; folding exposes dead branches before DCE removes them; escape analysis runs last so earlier passes have already pruned fake-escape branches. Factory methods: `OptimizationConfig::forRelease()` (all on) and `OptimizationConfig::noOptimization()` (all off). DCE respects `@Script`/`@Throw` annotations — do not strip annotated declarations.
+Ordering rationale: synthesis passes inject members first; escape analysis runs last, on the folded tree. Factory methods: `OptimizationConfig::forRelease()` (all on) and `OptimizationConfig::noOptimization()` (all off). No AST pass removes code that never runs: the compiler checks it and leaves it out of the bytecode (`vm/compiler/visitors/UnreachableCode`).
 
 ## Bytecode optimizer passes
 

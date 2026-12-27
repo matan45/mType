@@ -225,25 +225,22 @@ namespace vm::compiler::types
         if (!typeValidator) {
             return {};
         }
-        InferenceScope scope(*this);
-        if (const auto known = typeArgumentMemo.find(call); known != typeArgumentMemo.end()) {
-            return known->second;
-        }
-        std::vector<std::string> typeArguments;
-        try {
-            const TypeArgumentInference inference(*environment, *typeValidator);
-            const auto types = argumentTypeNames(arguments, function);
-            auto bindings = inference.fromArguments(function, types, call->getLocation());
-            if (!inference.admitNull(function, types, {}, bindings)) {
-                for (const std::string& typeParameter : function.genericTypeParameters) {
-                    typeArguments.push_back(bindings[typeParameter]);
+        return answerOnce(call, &Answers::typeArguments, [&]() -> std::vector<std::string> {
+            std::vector<std::string> typeArguments;
+            try {
+                const TypeArgumentInference inference(*environment, *typeValidator);
+                const auto types = argumentTypeNames(arguments, function);
+                auto bindings = inference.fromArguments(function, types, call->getLocation());
+                if (!inference.admitNull(function, types, {}, bindings)) {
+                    for (const std::string& typeParameter : function.genericTypeParameters) {
+                        typeArguments.push_back(bindings[typeParameter]);
+                    }
                 }
+            } catch (const errors::TypeException&) {
+                return {};  // Reported when the call itself is compiled.
             }
-        } catch (const errors::TypeException&) {
-            typeArguments.clear();  // Reported when the call itself is compiled.
-        }
-        typeArgumentMemo.emplace(call, typeArguments);
-        return typeArguments;
+            return typeArguments;
+        });
     }
 
     std::vector<std::string> TypeInferenceEngine::usableTypeArguments(

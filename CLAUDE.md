@@ -38,7 +38,6 @@ mtype/
 │   │       ├── LombokSynthesisPass.cpp/.hpp
 │   │       ├── StructuralEqualitySynthesisPass.cpp/.hpp
 │   │       ├── ConstantFoldingPass.cpp/.hpp
-│   │       ├── DeadCodeEliminationPass.cpp/.hpp
 │   │       └── EscapeAnalysisPass.cpp/.hpp
 │   ├── vm/                      # Virtual Machine components
 │   │   ├── bytecode/            # Bytecode definitions and serialization
@@ -157,7 +156,7 @@ mtype/
 
 mType has undergone a significant architectural transformation, moving from a tree-walking interpreter to a **bytecode compilation + VM execution** model. This change provides:
 - **Better Performance**: Stack-based VM execution is faster than recursive tree-walking
-- **Optimizations**: AST optimizations before bytecode generation (constant folding, dead code elimination)
+- **Optimizations**: AST optimizations before bytecode generation (constant folding, escape analysis)
 - **Portability**: Compiled bytecode can be distributed and executed independently
 - **Future Capabilities**: Foundation for JIT compilation and advanced optimizations
 
@@ -174,7 +173,6 @@ AST Optimizer (Optional - based on optimization level)
     ├─ Lombok Synthesis Pass
     ├─ Structural Equality Synthesis Pass
     ├─ Constant Folding Pass
-    ├─ Dead Code Elimination Pass
     └─ Escape Analysis Pass
     ↓
 Bytecode Compiler
@@ -222,7 +220,7 @@ Result
 - Configurable optimization levels (Debug, Release)
 - AST-level optimizations before bytecode generation
 - Preserves annotations through optimization passes
-- Dead code elimination respects `@Script` and `@Throw` annotations
+- Code that never runs is no pass's work: the compiler checks it and leaves it out of the bytecode (`vm/compiler/visitors/UnreachableCode`)
 
 ### Removed Components (v0.2.0)
 

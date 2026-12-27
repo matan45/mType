@@ -79,7 +79,15 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
     // MYT-750: what a class overrides and implements, by the compiler's checks.
     // "" where the compiler accepts the source.
     struct Rule { std::string name, source, error; };
+    const std::string pair =
+        "class K { }\nclass Box<T> { }\nabstract class Meter { public abstract function read(Box<K> b): string;\n"
+        "public abstract function read(Box<K?> b): int; }\n"
+        "class Own extends Meter { @Override public function read(Box<K?> b): int { return 1; }";
     const std::vector<Rule> rules{
+        {"one of two methods that differ in a `?` inside a type argument",
+         pair + " }\n", "must implement all abstract methods: read(Box<K>)"},
+        {"both of them, each with its return type",
+         pair + "\n@Override public function read(Box<K> b): string { return \"b\"; } }\n", ""},
         {"@Override of an interface method with other types",
          "interface F { function f(string x): string; }\n"
          "class C implements F { public function f(string x): string { return x; }\n"

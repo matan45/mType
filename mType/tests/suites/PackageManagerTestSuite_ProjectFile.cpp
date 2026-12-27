@@ -58,10 +58,52 @@ namespace tests::testSuite
             if (SemVerRange::parse(">=1").isAny()) throw std::runtime_error("'>=1' should not be any version");
         }
 
+        // The whole text of one version. With a suffix it comes before the
+        // version without, which every range but its own text prefers.
+        void checkTexts()
+        {
+            const auto version = [](const std::string& text) { return SemVer::parse(text); };
+            requireVersions("1.2.3-beta", {version("1.2.3-beta")}, {{1, 2, 3}, version("1.2.3-beta.1"), version("1.2.4-beta")});
+            for (const std::string range : {"^1.2.0", "1.2.3", ">=1.0.0", "<2", "abc", "1.2.3.4", "1..2"})
+            {
+                requireVersions(range, {}, {version("1.2.3-beta")});
+            }
+            for (const std::string range : {"*", "latest"}) requireVersions(range, {version("1.2.3-beta")}, {});
+
+            const std::vector<std::string> ascending = {"1.0.0-2", "1.0.0-10", "1.0.0-alpha", "1.0.0-alpha.9", "1.0.0-alpha.10",
+                                                        "1.0.0-alpha.b", "1.0.0-beta", "1.0.0", "1.0.1-0", "1.0.1"};
+            for (size_t i = 1; i < ascending.size(); ++i)
+            {
+                if (version(ascending[i - 1]) < version(ascending[i]) && version(ascending[i]) > version(ascending[i - 1])) continue;
+                throw std::runtime_error(ascending[i - 1] + " should be before " + ascending[i]);
+            }
+            const auto any = SemVerRange::parse("*");
+            const auto best = findBestMatch({{1, 0, 0}, version("2.0.0-rc.2"), {1, 1, 0}}, any).toString();
+            const auto only = findBestMatch({version("2.0.0-rc.10"), version("2.0.0-rc.2")}, any).toString();
+            if (best != "1.1.0" || only != "2.0.0-rc.10") throw std::runtime_error("'*' should not give " + best + ", " + only);
+        }
+
+        void checkRefusedVersions()
+        {
+            for (const std::string text : {"", "1.2", "1.2.3.4", "1.2.x", "v1.2.3", "-1.0.0", "1.2.3-", "1.2.3-a..b", "1.2.3-a b",
+                                           "1.2.3+4", "1.2.3-../x", "1234567890.0.0", " 1.2.3"})
+            {
+                try
+                {
+                    SemVer::parse(text);
+                }
+                catch (const std::exception&)
+                {
+                    continue;
+                }
+                throw std::runtime_error("'" + text + "' should be no version");
+            }
+        }
+
         void checkRefusedRanges()
         {
-            for (const std::string range : {"", " ", "^", "abc", "1..2", "1.", "1.2.3.4", "1.x.3", "1.2.3-beta", "=>1.0.0",
-                                            "^^1", "1.0.0 ||", "|| 1.0.0", "^latest", "1234567890"})
+            for (const std::string range : {"", " ", "^", "=>1.0.0", "^^1", "1.0.0 ||", "|| 1.0.0", "^latest", "=1..2",
+                                            "~1.", "=1.2.3.4", "^1.x.3", "=1234567890", "=1.2.3-beta", ">=1.2.3-beta", " abc"})
             {
                 try
                 {
@@ -150,6 +192,8 @@ namespace tests::testSuite
         };
         add("The forms of a version range", checkRanges);
         add("A text that is no version range", checkRefusedRanges);
+        add("Versions with a suffix, and other texts", checkTexts);
+        add("A text that is no version", checkRefusedVersions);
         add("A package is added to the project file", checkAddedEntries);
         add("A listed package is changed in the project file", checkChangedEntries);
         add("A package is removed from the project file", checkRemovedEntries);

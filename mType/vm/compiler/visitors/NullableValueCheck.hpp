@@ -28,6 +28,11 @@ namespace vm::compiler::visitors
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
 
+        // The same for `array[i] = value`, a literal null too. What takes null
+        // is then the element of the array: the array is an `Apple?[]`.
+        static void requireNonNullElement(CompilerContext& ctx, ast::ASTNode* value,
+                                          const std::string& elementTypeName, const ast::SourceLocation& location);
+
         // Throws a TypeException when `operand` may be null: for the operators
         // that read its value, every binary one but `==`, `!=` and the `+` of a
         // string.

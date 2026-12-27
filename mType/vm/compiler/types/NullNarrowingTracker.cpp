@@ -41,8 +41,8 @@ namespace vm::compiler::types
 
     bool NullNarrowingTracker::isNarrowedNonNull(const std::string& key) const
     {
-        const auto fact = current.facts().find(resolve(key));
-        return fact != current.facts().end() && !(checksOnly && fact->second == NullFlowState::Origin::Assignment);
+        const auto origin = current.find(resolve(key));
+        return origin && !(checksOnly && *origin == NullFlowState::Origin::Assignment);
     }
 
     void NullNarrowingTracker::invalidate(const std::string& key)

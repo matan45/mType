@@ -72,12 +72,16 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitAssignmentNode(ast::AssignmentNode* node)
     {
-        return statementCompiler.compileAssignment(node);
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
+        value::Value result = statementCompiler.compileAssignment(node);
+        context.typeInference.forgetNestedConditionals();
+        return result;
     }
 
     value::Value BytecodeCompiler::visitBinaryOpNode(ast::BinaryOpNode* node)
     {
         const PartsScope scope(context);
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         return expressionCompiler.compileBinaryOp(node);
     }
 
@@ -89,6 +93,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitTernaryOpNode(ast::TernaryOpNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Conditional);
         return expressionCompiler.compileTernaryOp(node);
     }
 
@@ -166,6 +172,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitFunctionCallNode(ast::FunctionCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         // MYT-612: an argument that is a void call has no value.
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         visitors::VoidValueCheck::requireStatement(context, node);
@@ -185,6 +192,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitLambdaNode(ast::LambdaNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Lambda);
         return functionCompiler.compileLambda(node);
     }
 
@@ -210,6 +219,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitNewNode(ast::NewNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileNew(node);
     }
@@ -228,6 +238,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitMethodCallNode(ast::MethodCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileMethodCall(node);
@@ -247,6 +258,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitSuperMethodCallNode(ast::SuperMethodCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileSuperMethodCall(node);

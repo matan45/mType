@@ -1,6 +1,7 @@
 #include "CallHierarchyHandler.hpp"
 #include "CallHierarchyHandlerInternal.hpp"
 #include "../analysis/ReferenceCandidates.hpp"
+#include "../analysis/ScopeResolver.hpp"
 
 #include <optional>
 #include <unordered_map>
@@ -124,8 +125,9 @@ std::vector<CallHierarchyOutgoingCall> callhier::calledItems(
     analysis::ReferenceCandidates candidates(documents, index);
     const CallResolver resolver(documents, candidates.uris(), typeGraphOf(index));
     CallGroups<ResolvedTarget> called;
+    analysis::ScopeResolver scopes(doc.environment);
     for (const auto& call : calls) {
-        for (const auto& target : resolver.resolve(doc, call)) {
+        for (const auto& target : resolver.resolve(doc, call, scopes)) {
             called.add(groupKey(target.kind, target.className, target.name), callNameRange(doc, *call.back()),
                        [&] { return target; });
         }
@@ -163,10 +165,11 @@ std::vector<CallHierarchyIncomingCall> CallHierarchyHandler::handleIncoming(
         cancellation.throwIfCancelled();
         const Document* doc = documentManager_->getDocument(uri);
         if (!doc) continue;
+        analysis::ScopeResolver scopes(doc->environment);
         forEachCall(*doc, [&](const AstPath& call) {
             if (calledName(call) != name) return;
             const ItemId caller = callerOf(*doc, call);
-            for (const auto& target : resolver.resolve(*doc, call)) {
+            for (const auto& target : resolver.resolve(*doc, call, scopes)) {
                 if (!canRun(target, id, resolver)) continue;
                 // By file too: every program has its own `main`.
                 callers.add(uri + "\x1f" + groupKey(caller.kind, caller.className, caller.name),

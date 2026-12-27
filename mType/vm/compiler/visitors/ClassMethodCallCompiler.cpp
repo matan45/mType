@@ -314,10 +314,12 @@ namespace vm::compiler::visitors
         const auto compileCall = [this, node] { compileInstanceMethodCall(node); };
         if (writeBack.appliesToCall(node))
         {
+            ctx.typeInference.endChain();
             writeBack.emitCall(node, compileCall);
         }
         else if (writeBack.readsReceiverLate(node))
         {
+            ctx.typeInference.endChain();
             writeBack.emitCallOnLateReceiver(node, compileCall);
         }
         else

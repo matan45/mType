@@ -36,6 +36,7 @@ namespace vm::compiler::visitors
 
         ElementRead::setTakesNull(node->getObject(), safe);
         ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
+        ctx.typeInference.goDownTo(node->getObject());
         node->getObject()->accept(ctx.visitor);
         ctx.popExpectedTypeContext();
 

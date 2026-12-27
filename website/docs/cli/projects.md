@@ -70,11 +70,15 @@ mType --build --exe MyApp.mtproj
 mType --build --exe --gui MyApp.mtproj
 ```
 
-`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The last lines say how many were written:
+`--build` compiles every source file and reports its errors. A `.mtc` holds the file and all it imports, so a file gets none when nothing would start with it: another source file imports it, and it only declares classes, interfaces, functions or annotations. The output says where each file is, and how many were written:
 
 ```text
-Compiled: 26 files
-Written:  1 .mtc
+Written: /app/build/src/Main.mtc (2114 instructions, 31 classes)
+No .mtc for /app/src/Shapes.mt: the files that import it have it
+
+Build succeeded
+  Compiled: 2 files
+  Written:  1 .mtc
 ```
 
 `mType --compile <file>` writes the `.mtc` of any file.
@@ -104,7 +108,9 @@ A `<Package>` of a project is there as source or as a compiled library.
 4. the folders in the environment variable `MTCPATH` (separated by `;` on Windows, by `:` elsewhere)
 5. the project's `<SearchPath>`s
 
-The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions.
+The first place that has a version the project asks for gives the highest one it has. In a folder, `<name>-<version>.mtcLib` comes before `<name>.mtcLib`. A version in `mtproj.lock` comes before the one in the project file. When no place has a fitting version, the error names the files that were found and their versions, and the damaged ones.
+
+A build needs every package. A script runs with those that are there: `mType` warns of the others, and an `import lib` of one of them is the error that says why.
 
 ### Versions
 
@@ -120,9 +126,10 @@ The `Version` of a `<Package>` has one of these forms, for `mType` and for `mtpm
 | `>=1.2.3`, `>1.2.3`, `<=1.2.3`, `<1.2.3` | as compared |
 | `>=1.2.3 <2.0.0` | both; a comma may stand between them |
 | `^1.2.3 \|\| ^2.0.0` | either |
+| `1.2.3-beta` | this one |
 | `*`, `latest` | any |
 
-The numbers after `^`, `~` and a comparison may be short too: `^1` is `^1.0.0`. Write `<` as `&lt;` in the project file. A compiled library may have a version of another form, such as `1.0.0-beta`; only the same text asks for it. A text with one of the signs `^ ~ < > = * |` that has none of the forms is an error at its place in the project file.
+The numbers after `^`, `~` and a comparison may be short too: `^1` is `^1.0.0`. Write `<` as `&lt;` in the project file. A version with a suffix, such as `1.2.3-beta`, comes before `1.2.3` and is in no range of numbers: its own text asks for it, and `*` and `latest` take it when there is no version without a suffix. A compiled library may also have a version of another form, such as `2024a`; its own text asks for it. An empty text, and one with a sign `^ ~ < > = * |` that has none of the forms, is an error at its place in the project file.
 
 ### Running with packages
 

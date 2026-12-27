@@ -15,6 +15,29 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // An argument whose parameter is not known here: a native's.
+        void compileUntypedArgument(CompilerContext& ctx, ast::ASTNode* argument)
+        {
+            const bool isObject = ctx.typeInference.inferExpressionType(argument) == value::ValueType::OBJECT;
+            const std::string className = isObject ? ctx.typeInference.inferExpressionClassName(argument) : "";
+            const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
+            ctx.typeInference.goDownTo(argument);
+            argument->accept(ctx.visitor);
+
+            // Auto-unbox Box types for native functions (EXCEPT String):
+            // 1. String concatenation with mixed types may return primitive strings.
+            // 2. Native functions like print() handle both primitive and Box strings.
+            // null stays null: `print(map.get("none"))`.
+            if ((className == "Int" || className == "Float" || className == "Bool") &&
+                BoxUnboxing::isLoaded(ctx, className))
+            {
+                BoxUnboxing::emitGetValueOrNull(ctx, argument);
+            }
+        }
+    }
+
     void FunctionCallHelper::emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                                   const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
     {
@@ -169,28 +192,7 @@ namespace vm::compiler::visitors
             }
             else
             {
-                value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
-                const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
-
-                if (argType == value::ValueType::OBJECT)
-                {
-                    std::string argClassName = ctx.typeInference.inferExpressionClassName(arguments[i].get());
-
-                    // Auto-unbox Box types for native functions (EXCEPT String):
-                    // 1. String concatenation with mixed types may return primitive strings.
-                    // 2. Native functions like print() handle both primitive and Box strings.
-                    // null stays null: `print(map.get("none"))`.
-                    arguments[i]->accept(ctx.visitor);
-                    if ((argClassName == "Int" || argClassName == "Float" || argClassName == "Bool") &&
-                        BoxUnboxing::isLoaded(ctx, argClassName))
-                    {
-                        BoxUnboxing::emitGetValueOrNull(ctx, arguments[i].get());
-                    }
-                }
-                else
-                {
-                    arguments[i]->accept(ctx.visitor);
-                }
+                compileUntypedArgument(ctx, arguments[i].get());
             }
         }
 
