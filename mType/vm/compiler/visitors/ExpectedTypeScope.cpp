@@ -1,6 +1,8 @@
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/BoxOperatorPlan.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/TypeParameterRename.hpp"
 #include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
@@ -9,6 +11,7 @@
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../constants/StdlibContract.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -79,7 +82,7 @@ namespace vm::compiler::visitors
         if (!literalIn(value) ||
             !::types::TypeConversionUtils::hasArraySuffix(::types::TypeConversionUtils::stripNullable(targetType)))
         {
-            return types::ExpectedTypeContext::none();
+            return types::ExpectedTypeContext::unknown();
         }
         return types::ExpectedTypeContext(value::ValueType::ARRAY, targetType);
     }
@@ -88,7 +91,7 @@ namespace vm::compiler::visitors
                                                             const std::string& targetType)
     {
         const std::string type = ::types::TypeConversionUtils::stripNullable(targetType);
-        if (types::TypeParameterSpelling::isIn(*context.env, type) ||
+        if (types::TypeParameterSpelling::isIn(*context.env, type) || types::TypeParameterRename::isIn(type) ||
             ::types::TypeConversionUtils::hasArraySuffix(type))
         {
             return types::ExpectedTypeContext::openType(type);
@@ -102,9 +105,41 @@ namespace vm::compiler::visitors
                                                           const std::string& targetType)
     {
         const std::string type = ::types::TypeConversionUtils::stripNullable(targetType);
-        return type.empty() || types::NullableSpelling::isPrimitive(type) || !namesKnownTypes(context, type)
-            ? types::ExpectedTypeContext::unknown()
-            : types::ExpectedTypeContext(value::ValueType::OBJECT, type);
+        if (type.empty() || types::NullableSpelling::isPrimitive(type) || !namesKnownTypes(context, type))
+        {
+            return types::ExpectedTypeContext::unknown();
+        }
+        types::ExpectedTypeContext expected(value::ValueType::OBJECT, type);
+        expected.takesNull = ::types::TypeConversionUtils::isNullableType(targetType);
+        return expected;
+    }
+
+    types::ExpectedTypeContext ExpectedTypeScope::forLoopSource(const CompilerContext& context, ast::ASTNode* source,
+                                                                const std::string& elementType)
+    {
+        const std::string element = ::types::TypeConversionUtils::stripNullable(elementType);
+        // An `Object` takes any element: it says nothing of them.
+        if (!isCall(source) || element.empty() || element == "Object")
+        {
+            return types::ExpectedTypeContext::unknown();
+        }
+        const std::string box = types::boxOfPrimitive(::types::TypeConversionUtils::stringToValueType(element));
+        auto expected = forCall(context, std::string(::constants::stdlib::iterable::NAME) + "<" +
+                                             (box.empty() ? elementType : box) + ">");
+        expected.place = types::ExpectedTypeContext::Place::LOOP_SOURCE;
+        return expected;
+    }
+
+    types::ExpectedTypeContext ExpectedTypeScope::forCastOperand(const CompilerContext& context, ast::ASTNode* operand,
+                                                                 const std::string& castType)
+    {
+        if (literalIn(operand) || !isCall(operand))
+        {
+            return types::ExpectedTypeContext::unknown();
+        }
+        auto expected = forCall(context, castType);
+        expected.place = types::ExpectedTypeContext::Place::CAST_OPERAND;
+        return expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forOwnTarget(const CompilerContext& context, ast::ASTNode* value,
@@ -134,22 +169,19 @@ namespace vm::compiler::visitors
                                           ::types::TypeConversionUtils::stripNullable(parameterType))
                                     : forOwnTarget(context, argument, parameterType);
         }
-        const bool saysNothing = parameterType.empty() || parameter.isOpen || !namesKnownTypes(context, parameterType);
-        if (saysNothing && !literalIn(argument) && isCall(argument))
-        {
-            // What the call around it is expected to be is not what this one is.
-            return types::ExpectedTypeContext::unknown();
-        }
+        // What the call around it is expected to be is not what an argument is.
         if (parameterType.empty() ||
             ::types::TypeConversionUtils::stringToValueType(parameterType) != value::ValueType::OBJECT)
         {
-            return types::ExpectedTypeContext::none();
+            return types::ExpectedTypeContext::unknown();
         }
-        if (saysNothing)
+        if (parameter.isOpen || !namesKnownTypes(context, parameterType))
         {
             return forLiteral(context, argument, parameterType);
         }
-        return types::ExpectedTypeContext(value::ValueType::OBJECT, parameterType);
+        types::ExpectedTypeContext expected(value::ValueType::OBJECT, parameterType);
+        expected.takesNull = parameter.takesNull || ::types::TypeConversionUtils::isNullableType(parameterType);
+        return expected;
     }
 
     types::ExpectedTypeContext ExpectedTypeScope::forAwaited(const CompilerContext& context)
@@ -166,9 +198,14 @@ namespace vm::compiler::visitors
         {
             return forOwnTarget(context, element, elementType);
         }
+        if (elementType == "Object" && !literalIn(element) && isCall(element))
+        {
+            return forCall(context, elementType);
+        }
         if (elementType.empty() || elementType == "Object")
         {
-            return types::ExpectedTypeContext::none();
+            // A row of an `Object[]` literal is built as one, too.
+            return literalIn(element) ? types::ExpectedTypeContext::none() : types::ExpectedTypeContext::unknown();
         }
         const value::ValueType type = ::types::TypeConversionUtils::hasArraySuffix(elementType)
             ? value::ValueType::ARRAY

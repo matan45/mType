@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include <vector>
 #include "DeclaredMethods.hpp"
+#include "TypeParameterRename.hpp"
 #include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceCallSignature.hpp"
@@ -272,19 +273,29 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         std::vector<ExpectedParameter> types;
-        for (const auto& parameter : method.signature->parameters)
+        for (size_t position = 0; position < method.signature->parameters.size(); ++position)
         {
-            const std::string declared = parameter.second ? parameter.second->toString() : "";
+            const auto& type = method.signature->parameters[position].second;
+            const std::string declared = type ? type->toString() : "";
+            const bool takesNull = method.signature->isParameterNullable(position);
             if (const auto seen = typeSeenByCaller({declared, method.owner->getName(),
                                                     namesOf(method.signature->genericParameters)},
                                                    receiver, typeArguments))
             {
-                types.push_back({*seen, false});
+                types.push_back({*seen, false, takesNull});
                 continue;
             }
             // What the receiver binds is known: the `T` of `map(Function<T, R> f)`.
-            types.push_back({typeSeenByCaller({declared, method.owner->getName(), {}}, receiver, {}).value_or(declared),
-                             true});
+            // The `R` is no type here, whatever else has that name.
+            const auto own = namesOf(method.signature->genericParameters);
+            std::vector<std::string> open;
+            for (size_t i = 0; i < own.size(); ++i)
+            {
+                const bool isBound = i < typeArguments.size() && !typeArguments[i].empty();
+                open.push_back(isBound ? typeArguments[i] : TypeParameterRename::apply(own[i]));
+            }
+            types.push_back({typeSeenByCaller({declared, method.owner->getName(), own}, receiver, open).value_or(declared),
+                             true, takesNull});
         }
         return types;
     }

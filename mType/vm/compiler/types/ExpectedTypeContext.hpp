@@ -13,6 +13,7 @@ namespace vm::compiler::types
     {
         std::string type;
         bool isOpen = false;
+        bool takesNull = false;  // also when `type` has no `?`
     };
 
     /**
@@ -43,6 +44,20 @@ namespace vm::compiler::types
 
         // Whether the expression is awaited: the type is what its promise holds.
         bool isAwaited = false;
+
+        // Whether null is expected, too: the type is written without its `?`.
+        bool takesNull = false;
+
+        // In the last two, the type says what a call leaves open, but a call that
+        // gives another type is no error of its own. For the source of a for-each
+        // it is `Iterable<X>` with the X of the loop variable: an `X[]` will do.
+        enum class Place
+        {
+            VALUE,
+            LOOP_SOURCE,
+            CAST_OPERAND
+        };
+        Place place = Place::VALUE;
 
         // Default constructor - creates inactive context
         ExpectedTypeContext()

@@ -188,7 +188,15 @@ later(new Dog(), new Int(1));   // error: Type parameter 'T' cannot be both 'Dog
 
 A literal takes the type that the parameter needs: `lead([1, 2])` for a `<T> lead(T[] items)` is a `lead<Int>` and passes an `Int[]`. There is no `int?`, so `orElse(null, 4)` for a `<T> orElse(T? a, T b)` is an `orElse<Int>`.
 
-A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to. An `await` passes it on: `Box<Int> box = await emptyLater();` asks for a `Promise<Box<Int>>`.
+An argument that may be null makes T a type that may be null, and a result of that type needs a null check:
+
+```mtype
+Dog? found = null;
+Dog? again = later(new Dog(), found);   // later<Dog?>
+Dog sure = later(new Dog(), found);     // error: Cannot assign nullable value to non-nullable type 'Dog'
+```
+
+A type parameter that no argument names is taken from what the call is used for: the variable, field or element it is assigned to, the declared result it is returned as, or the parameter it is passed to. An `await` passes it on: `Box<Int> box = await emptyLater();` asks for a `Promise<Box<Int>>`. A call that is only a part of the value, such as an argument, an index or an operand, is not asked for the type of the whole.
 
 ```mtype
 function <T> empty(): Box<T> { return new Box<T>(null); }

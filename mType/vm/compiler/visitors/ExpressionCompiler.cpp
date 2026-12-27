@@ -99,7 +99,12 @@ namespace vm::compiler::visitors
     {
         ctx.resolvedTypes.erase(node);
         const types::ConditionalType::Result result = ctx.typeInference.conditionalType(node);
-        if (result.kind == types::ConditionalType::Kind::None)
+        // `Object o = c ? id(1) : id("a");`: each branch gives an object there.
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const bool isObject = expected.isActive && expected.expectedClassName == "Object" &&
+            (ctx.typeInference.givesBoxFor(node->getTrueExpression(), "Object") ||
+             ctx.typeInference.givesBoxFor(node->getFalseExpression(), "Object"));
+        if (result.kind == types::ConditionalType::Kind::None && !isObject)
         {
             throw errors::TypeException("The branches of a conditional expression have no common type: " +
                                             typeNameOf(ctx, node->getTrueExpression()) + " and " +
@@ -294,7 +299,10 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
         const bool isUpcast = isInterfaceUpcast(operand, target);
-        operand->accept(ctx.visitor);
+        {
+            const ExpectedTypeScope scope(ctx, ExpectedTypeScope::forCastOperand(ctx, operand, target));
+            operand->accept(ctx.visitor);
+        }
         if (!isUpcast)
         {
             emitCast(ctx, target, node);

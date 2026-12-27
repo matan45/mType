@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -43,8 +44,8 @@ namespace vm::compiler::visitors
         const std::vector<std::string>& ownTypeArguments() const { return typeArguments; }
         const Bindings& positionalTypeArguments() const { return positional; }
         // MYT-752: what the call gives, when its type arguments are inferred;
-        // "" when they are written.
-        const std::string& inferredResult() const { return resultType; }
+        // "" for an object of no known class.
+        const std::optional<std::string>& inferredResult() const { return resultType; }
 
         // What the method takes, seen through the bindings, without `?`. "" or
         // no entry for a parameter that is not known.
@@ -61,18 +62,28 @@ namespace vm::compiler::visitors
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> definition;
         Bindings typeBindings;
         std::vector<std::string> typeArguments;
+        // What is known of them when they are none, "" for one left to a lambda.
+        std::vector<std::string> partlyBound;
         Bindings positional;
-        std::string resultType;
+        std::optional<std::string> resultType;
 
         void findDeclaration();
         void bindTypeArguments();
         void requireTypeArgumentCount(size_t declared) const;
         // MYT-752: the written type arguments, or the inferred ones as for a
         // function, within their bounds (MYT-43). None when one of them is
-        // left to a lambda.
+        // left to a lambda, or for an object of a primitive.
         std::vector<std::string> givenTypeArguments();
+        static bool isPrimitive(const std::string& type, const Bindings& byName);
+        // Whether an interface's method gives a T that is an int, for an
+        // Object: the program may have no class Int to box it.
+        bool isObjectOfPrimitive(const std::string& returnType, const Bindings& byName) const;
+        // Whether an interface's method gives a `Box<T>` of a primitive: the
+        // object says nothing of its T then, and fits a `Box<Int>`.
+        bool holdsPrimitive(const std::string& returnType, const Bindings& byName) const;
         // Of a class's method.
         std::vector<std::string> declaredParameterTypes() const;
+        bool declaresNullable(size_t position) const;
         std::vector<std::string> ownTypeParameters() const;
     };
 }

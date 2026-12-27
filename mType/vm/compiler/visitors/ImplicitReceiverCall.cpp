@@ -21,9 +21,9 @@ namespace vm::compiler::visitors
         const std::string resolved = overloads.resolveInstanceMethodOverload(receiverType, name, arguments, location,
                                                                              call.getGenericTypeArguments());
         const InstanceCallee callee(ctx, call, receiverType, resolved);
-        if (!callee.inferredResult().empty())
+        if (callee.inferredResult())
         {
-            ctx.resolvedTypes[&call] = callee.inferredResult();
+            ctx.resolvedTypes[&call] = *callee.inferredResult();
         }
 
         // Pushed when there are none too: the bindings of a call this one is

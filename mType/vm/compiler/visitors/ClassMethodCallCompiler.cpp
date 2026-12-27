@@ -281,6 +281,8 @@ namespace vm::compiler::visitors
                 {
                     parameters.push_back(
                         expectedParameter(methodMetadata->parameterTypes[i], typeParameters, bindings));
+                    const auto& nullable = methodMetadata->parameterNullable;
+                    parameters.back().takesNull = i < nullable.size() && nullable[i];
                 }
             }
             TypedArgumentCompiler::compile(ctx, arguments, parameters);

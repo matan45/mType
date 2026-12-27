@@ -89,7 +89,26 @@ namespace vm::compiler::types
         }
         // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
         const auto method = calledMethod(methodCall, receiver);
-        return method && memberTypeNullable(*method, receiver, typeArgumentsOf(methodCall, *method, receiver));
+        return method && ((!methodCall->hasGenericTypeArguments() && givesBackNull(*method, methodCall->getArguments())) ||
+                          memberTypeNullable(*method, receiver, typeArgumentsOf(methodCall, *method, receiver)));
+    }
+
+    bool TypeInferenceEngine::givesBackNull(const DeclaredMember& callee,
+                                            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
+    {
+        const auto& own = callee.typeParameters;
+        if (std::find(own.begin(), own.end(), callee.type) == own.end())
+        {
+            return false;
+        }
+        for (size_t i = 0; i < arguments.size() && i < callee.parameterTypes.size(); ++i)
+        {
+            if (callee.parameterTypes[i] == callee.type && isEffectivelyNullLiteral(arguments[i].get()))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     bool TypeInferenceEngine::memberTypeNullable(const DeclaredMember& member, const std::string& receiverType,
@@ -219,10 +238,14 @@ namespace vm::compiler::types
         {
             return false;
         }
+        const DeclaredMember callee = declaredFunction(*funcMeta);
+        if (!funcCall->hasGenericTypeArguments() && givesBackNull(callee, funcCall->getArguments()))
+        {
+            return true;
+        }
         // `T` returned by `id<Apple?>(x)` is an `Apple?`, by `first(a)` with an
         // `Int?[] a` an `Int?`.
-        return memberTypeNullable({funcMeta->returnType, "", funcMeta->genericTypeParameters}, "",
-                                  typeArgumentsOf(funcCall, *funcMeta));
+        return memberTypeNullable(callee, "", typeArgumentsOf(funcCall, *funcMeta));
     }
 
     bool TypeInferenceEngine::mayHoldNull(const std::vector<std::unique_ptr<ast::ASTNode>>& elements) const

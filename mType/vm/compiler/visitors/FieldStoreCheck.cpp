@@ -118,7 +118,9 @@ namespace vm::compiler::visitors
                                                              const std::string& fieldName,
                                                              ast::ASTNode* value) const
     {
-        return ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
+        auto expected = ExpectedTypeScope::forOwnTarget(ctx, value, fieldTypeName(receiverType, fieldName));
+        expected.takesNull = takesNull(receiverType, fieldName);
+        return expected;
     }
 
     bool FieldStoreCheck::takesNull(const std::string& receiverType, const std::string& fieldName) const
@@ -177,9 +179,10 @@ namespace vm::compiler::visitors
         }
 
         value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        if (valueType == value::ValueType::VOID)
+        if (valueType == value::ValueType::VOID ||
+            (target.type == value::ValueType::OBJECT && ctx.typeInference.givesBoxFor(value, target.typeName)))
         {
-            return; // unknown value type
+            return; // unknown value type, or one that is boxed
         }
         std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
         valueClassName = retypeArrayLiteralForTarget(ctx, value, target.typeName,

@@ -1,6 +1,7 @@
 #include "FunctionCallHelper.hpp"
 #include "BoxUnboxing.hpp"
 #include "ElementRead.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "ImplicitReceiverCall.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
@@ -160,13 +161,16 @@ namespace vm::compiler::visitors
             if (funcMetadata && i < funcMetadata->parameterTypes.size())
             {
                 // Natives convert their own int arguments.
+                const auto& takesNull = funcMetadata->parameterNullable;
                 TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
-                                                  {ctx.resolveGenericType(funcMetadata->parameterTypes[i])},
+                                                  {ctx.resolveGenericType(funcMetadata->parameterTypes[i]), false,
+                                                   i < takesNull.size() && takesNull[i]},
                                                   !funcMetadata->isNative);
             }
             else
             {
                 value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
+                const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
 
                 if (argType == value::ValueType::OBJECT)
                 {

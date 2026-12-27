@@ -1,10 +1,13 @@
 #include "TypeInferenceEngine.hpp"
+#include <algorithm>
+#include <optional>
 #include "UnqualifiedCallTarget.hpp"
 #include "GetClassIntrinsic.hpp"
 #include "BoxOperatorPlan.hpp"
 #include "ObjectEqualsFallback.hpp"
 #include "ObjectMethodFallback.hpp"
 #include "NullableSpelling.hpp"
+#include "NullFlowPreview.hpp"
 #include "TypeArgumentInference.hpp"
 #include "../registration/TypeParameterFacts.hpp"
 #include "../../../ast/GenericType.hpp"
@@ -50,7 +53,7 @@ namespace vm::compiler::types
     {
         const value::ValueType type = inferExpressionType(argument);
         if (type == value::ValueType::VOID) {
-            return "";
+            return callResultWithBoxes(argument);
         }
         if (type != value::ValueType::OBJECT && type != value::ValueType::ARRAY) {
             return ::types::TypeConversionUtils::getTypeDisplayName(type);
@@ -86,6 +89,7 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata& callee) const
     {
         using ::types::TypeConversionUtils;
+        NullFlowPreview flow(nullNarrowingTracker, *this);
         std::vector<std::string> types;
         for (size_t i = 0; i < arguments.size(); ++i) {
             const std::string parameter =
@@ -94,9 +98,26 @@ namespace vm::compiler::types
                 mentionsAny(parameter, callee.genericTypeParameters);
             const auto literals = isOpenArray ? arrayLiteralsOf(arguments[i].get()) : std::vector<ArrayLiteralNode*>{};
             const std::string type = argumentTypeName(arguments[i].get());
-            types.push_back(literals.empty() ? type : typeAsBoxes(literals, type));
+            if (type.empty()) {
+                types.push_back(isEffectivelyNullLiteral(arguments[i].get()) ? "null" : "");
+            } else {
+                types.push_back(withNull(literals.empty() ? type : typeAsBoxes(literals, type),
+                                         givesNullToTypeParameter(arguments[i].get(), i, callee)));
+            }
+            if (i + 1 < arguments.size()) {
+                flow.evaluate(arguments[i].get());
+            }
         }
         return types;
+    }
+
+    bool TypeInferenceEngine::givesNullToTypeParameter(ast::ASTNode* argument, size_t position,
+                                                       const bytecode::BytecodeProgram::FunctionMetadata& callee) const
+    {
+        const auto& own = callee.genericTypeParameters;
+        const bool isPlain = position < callee.parameterTypes.size() &&
+            std::find(own.begin(), own.end(), callee.parameterTypes[position]) != own.end();
+        return isPlain && inferExpressionNullable(argument);
     }
 
     std::string TypeInferenceEngine::typeAsBoxes(const std::vector<ArrayLiteralNode*>& literals,
@@ -129,41 +150,120 @@ namespace vm::compiler::types
             .value_or("");
     }
 
+    std::optional<TypeInferenceEngine::Callee> TypeInferenceEngine::calleeOf(ast::ASTNode* call) const
+    {
+        auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(call);
+        if (auto* methodCall = funcCall ? callOnThis(funcCall) : ast::nodes::classes::methodCallOf(call)) {
+            const std::string receiver = resolveMethodCallReceiverClassName(methodCall);
+            const auto member = calledMethod(methodCall, receiver);
+            return member ? std::make_optional(Callee{*member, receiver, nullptr, methodCall}) : std::nullopt;
+        }
+        const auto* function = funcCall ? findCallMetadata(funcCall) : nullptr;
+        return function ? std::make_optional(Callee{declaredFunction(*function), "", funcCall, nullptr}) : std::nullopt;
+    }
+
+    TypeInferenceEngine::DeclaredMember TypeInferenceEngine::declaredFunction(
+        const bytecode::BytecodeProgram::FunctionMetadata& function)
+    {
+        DeclaredMember member{function.returnType, "", function.genericTypeParameters, function.genericTypeParameterBounds};
+        for (size_t i = 0; i < function.parameterTypes.size(); ++i) {
+            member.parameterTypes.push_back(withNull(
+                function.parameterTypes[i], i < function.parameterNullable.size() && function.parameterNullable[i]));
+        }
+        return member;
+    }
+
+    std::string TypeInferenceEngine::callResultWithBoxes(ast::ASTNode* call) const
+    {
+        const auto callee = calleeOf(call);
+        if (!callee) {
+            return "";
+        }
+        const auto typeArguments = callee->method
+            ? typeArgumentsOf(callee->method, callee->member, callee->receiver, Primitives::AS_BOXES)
+            : typeArgumentsOf(callee->function, *findCallMetadata(callee->function), Primitives::AS_BOXES);
+        const std::string type = ::types::TypeConversionUtils::stripNullable(
+            typeSeenByCaller(callee->member, callee->receiver, typeArguments).value_or(""));
+        return valueTypeOfName(type) == value::ValueType::VOID ? "" : type;
+    }
+
+    bool TypeInferenceEngine::givesBoxFor(ast::ASTNode* value, const std::string& target) const
+    {
+        const std::string box = boxOfPrimitive(inferExpressionType(value));
+        const auto callee = box.empty() ? std::nullopt : calleeOf(value);
+        if (!callee ||
+            (callee->method ? callee->method->hasGenericTypeArguments() : callee->function->hasGenericTypeArguments())) {
+            return false;
+        }
+        const auto& typeParameters = callee->member.typeParameters;
+        if (std::find(typeParameters.begin(), typeParameters.end(), callee->member.type) == typeParameters.end()) {
+            return false;
+        }
+        if (!environment->findClass(box)) {
+            // The value is an object of no class then; an interface method's was taken.
+            const std::string receiver = ::types::TypeConversionUtils::extractBaseTypeName(callee->receiver);
+            return target == "Object" && !receiver.empty() && environment->findInterface(receiver);
+        }
+        return target == "Object" || (typeValidator && typeValidator->classifyObjectAssignment(target, box) ==
+                                                           TypeValidator::ObjectAssignability::Ok);
+    }
+
     std::vector<std::string> TypeInferenceEngine::typeArgumentsOf(
-        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function,
+        Primitives primitives) const
     {
         const bool isInferred = !function.genericTypeParameters.empty() && !funcCall->hasGenericTypeArguments();
-        return isInferred ? inferredTypeArguments(funcCall->getArguments(), function, funcCall->getLocation())
-                          : funcCall->getGenericTypeArguments();
+        return isInferred
+            ? usableTypeArguments(inferredTypeArguments(funcCall, funcCall->getArguments(), function), function, primitives)
+            : funcCall->getGenericTypeArguments();
     }
 
     std::vector<std::string> TypeInferenceEngine::inferredTypeArguments(
-        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-        const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location) const
+        const ast::ASTNode* call, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const bytecode::BytecodeProgram::FunctionMetadata& function) const
     {
         if (!typeValidator) {
             return {};
         }
-        TypeArgumentInference::Bindings bindings;
-        try {
-            bindings = TypeArgumentInference(*environment, *typeValidator)
-                           .fromArguments(function, argumentTypeNames(arguments, function), location);
-        } catch (const errors::TypeException&) {
-            return {};  // Reported when the call itself is compiled.
+        InferenceScope scope(*this);
+        if (const auto known = typeArgumentMemo.find(call); known != typeArgumentMemo.end()) {
+            return known->second;
         }
+        std::vector<std::string> typeArguments;
+        try {
+            const TypeArgumentInference inference(*environment, *typeValidator);
+            const auto types = argumentTypeNames(arguments, function);
+            auto bindings = inference.fromArguments(function, types, call->getLocation());
+            if (!inference.admitNull(function, types, {}, bindings)) {
+                for (const std::string& typeParameter : function.genericTypeParameters) {
+                    typeArguments.push_back(bindings[typeParameter]);
+                }
+            }
+        } catch (const errors::TypeException&) {
+            typeArguments.clear();  // Reported when the call itself is compiled.
+        }
+        typeArgumentMemo.emplace(call, typeArguments);
+        return typeArguments;
+    }
+
+    std::vector<std::string> TypeInferenceEngine::usableTypeArguments(
+        std::vector<std::string> inferred, const bytecode::BytecodeProgram::FunctionMetadata& function,
+        Primitives primitives) const
+    {
         // A primitive is the result of `id(5)`, but no type argument of a class:
         // what `Box::create(5)` makes depends on what is expected of it.
-        const bool takesPrimitive = returnsOwnTypeParameter(&function) &&
+        const bool takesPrimitive = primitives == Primitives::ONLY_AS_RESULT && returnsOwnTypeParameter(&function) &&
             !::types::TypeConversionUtils::isNullableType(function.returnType);
-        std::vector<std::string> typeArguments;
-        for (const std::string& typeParameter : function.genericTypeParameters) {
-            const std::string& bound = bindings[typeParameter];
-            if (bound.empty() || (!takesPrimitive && NullableSpelling::isPrimitive(bound))) {
+        for (std::string& type : inferred) {
+            if (!takesPrimitive && NullableSpelling::isPrimitive(type)) {
+                const std::string box = boxOfPrimitive(valueTypeOfName(type));
+                type = primitives == Primitives::AS_BOXES && environment->findClass(box) ? box : "";
+            }
+            if (type.empty()) {
                 return {};
             }
-            typeArguments.push_back(bound);
         }
-        return typeArguments;
+        return inferred;
     }
 
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const

@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExitIsolation.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "LambdaTarget.hpp"
@@ -10,7 +11,11 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
@@ -142,7 +147,7 @@ namespace vm::compiler::visitors
                 else if (paramTypeName == "float") paramType = value::ValueType::FLOAT;
                 else if (paramTypeName == "bool") paramType = value::ValueType::BOOL;
                 else if (paramTypeName == "string") paramType = value::ValueType::STRING;
-                else if (paramTypeName == "void") paramType = value::ValueType::VOID;
+                else if (paramTypeName == "void" || LambdaTarget::isOpen(paramTypeName)) paramType = value::ValueType::VOID;
                 else
                 {
                     paramType = value::ValueType::OBJECT;
@@ -386,6 +391,31 @@ namespace vm::compiler::visitors
         const ExpectedTypeScope scope(ctx, LambdaTarget::resultContext(effectiveReturnType(), result));
         validateReturnType(node, result);
         compileReturnValue(result);
+        if (effectiveReturnType().empty() && isComputed(result))
+        {
+            const std::string box = ctx.typeInference.inferExpressionClassName(result);
+            if (::types::TypeConversionUtils::isBoxClass(box) && BoxUnboxing::isLoaded(ctx, box))
+            {
+                BoxUnboxing::emitGetValue(ctx, result);
+            }
+        }
+    }
+
+    // The caller does not know what `x -> x + 1` gives when the `R` is open, and
+    // reads `numbers[service.convert(1, x -> x + 1)]` as it reads an int.
+    bool FunctionCompiler::isComputed(ast::ASTNode* result) const
+    {
+        using namespace ast::nodes::expressions;
+        if (const auto* variable = dynamic_cast<const VariableNode*>(result))
+        {
+            // Of the body: a parameter or a captured one is passed on as it is.
+            const auto* local = ctx.variableTracker.findLocalByName(variable->getName());
+            return local && !local->isCaptured &&
+                local->scopeDepth > ctx.functionFrameManager.currentFrame().scopeDepthStart + 1 &&
+                !ctx.typeInference.inferExpressionNullable(result);
+        }
+        return dynamic_cast<const BinaryExpNode*>(result) || dynamic_cast<const UnaryExpNode*>(result) ||
+            dynamic_cast<const TernaryExpNode*>(result);
     }
 
     // Local variable names for debugging, collected before the frame exits.

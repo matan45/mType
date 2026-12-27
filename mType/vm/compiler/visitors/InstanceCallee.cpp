@@ -1,9 +1,12 @@
 #include "InstanceCallee.hpp"
+#include <algorithm>
 #include <optional>
 #include "CallTypeArguments.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -147,9 +150,22 @@ namespace vm::compiler::visitors
             byName = CallTypeArguments::infer(ctx, call, *signature);
         }
         CallTypeArguments::requireBounds(ctx, call, *signature, byName);
-        if (!isInferred || byName.size() < typeParameters.size())
+        if (!isInferred)
         {
-            return given; // the written ones, or none when a lambda leaves one open
+            return given;
+        }
+        if (isObjectOfPrimitive(signature->returnType, byName))
+        {
+            resultType = "";
+        }
+        if (resultType || byName.size() < typeParameters.size() ||
+            (onInterface && holdsPrimitive(signature->returnType, byName)))
+        {
+            for (const std::string& typeParameter : typeParameters)
+            {
+                partlyBound.push_back(byName[typeParameter]);
+            }
+            return given; // none
         }
         resultType = ::types::TypeSubstitutionService().resolveGenericType(signature->returnType, byName);
         for (const std::string& typeParameter : typeParameters)
@@ -157,6 +173,33 @@ namespace vm::compiler::visitors
             given.push_back(byName.at(typeParameter));
         }
         return given;
+    }
+
+    bool InstanceCallee::isPrimitive(const std::string& type, const Bindings& byName)
+    {
+        const auto bound = byName.find(type);
+        return bound != byName.end() && types::NullableSpelling::isPrimitive(bound->second);
+    }
+
+    bool InstanceCallee::isObjectOfPrimitive(const std::string& returnType, const Bindings& byName) const
+    {
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        return onInterface && expected.isActive && expected.expectedClassName == "Object" &&
+            isPrimitive(returnType, byName);
+    }
+
+    bool InstanceCallee::holdsPrimitive(const std::string& returnType, const Bindings& byName) const
+    {
+        if (ctx.getCurrentExpectedTypeContext().isAwaited &&
+            ::types::BuiltinPromise::isNamedBy(returnType, ctx.env.get()))
+        {
+            return false; // `await service.later(1)` is an int
+        }
+        const auto arguments = ::types::TypeSubstitutionService().extractTypeArguments(
+            TypeConversionUtils::stripNullable(returnType));
+        return std::any_of(arguments.begin(), arguments.end(), [&](const std::string& argument) {
+            return isPrimitive(argument, byName) || holdsPrimitive(argument, byName);
+        });
     }
 
     std::vector<types::ExpectedParameter> InstanceCallee::parameters() const
@@ -168,8 +211,9 @@ namespace vm::compiler::visitors
             // receiver's own or one it extends: `add` of List<Int> is declared
             // on Collection.
             parameters = ctx.typeInference
-                             .interfaceMethodExpectedParameterTypes(receiver, node.getMethodName(),
-                                                                    node.getArgumentCount(), typeArguments)
+                             .interfaceMethodExpectedParameterTypes(
+                                 receiver, node.getMethodName(), node.getArgumentCount(),
+                                 typeArguments.empty() ? partlyBound : typeArguments)
                              .value_or(std::vector<types::ExpectedParameter>{});
         }
         else
@@ -177,15 +221,18 @@ namespace vm::compiler::visitors
             const auto typeParameters = calleeTypeParameters(
                 ctx, ownTypeParameters(), false,
                 TypeConversionUtils::extractBaseTypeName(declaredName.substr(0, declaredName.find("::"))));
-            for (const std::string& type : declaredParameterTypes())
+            const auto types = declaredParameterTypes();
+            for (size_t i = 0; i < types.size(); ++i)
             {
-                parameters.push_back(expectedParameter(type, typeParameters, typeBindings));
+                parameters.push_back(expectedParameter(types[i], typeParameters, typeBindings));
+                parameters.back().takesNull = declaresNullable(i);
             }
         }
         for (auto& parameter : parameters)
         {
             // Without the `?` of a `Holder<Int?>`: its `T` takes a boxed int
             // like `Int` does (MYT-727).
+            parameter.takesNull = parameter.takesNull || TypeConversionUtils::isNullableType(parameter.type);
             parameter.type = TypeConversionUtils::stripNullable(parameter.type);
         }
         return parameters;
@@ -199,6 +246,16 @@ namespace vm::compiler::visitors
         }
         return definition ? types::TypeInferenceEngine::namesOf(definition->getGenericTypeParameters())
                           : std::vector<std::string>{};
+    }
+
+    bool InstanceCallee::declaresNullable(size_t position) const
+    {
+        if (metadata)
+        {
+            const auto& nullable = metadata->parameterNullable; // the first one is `this`
+            return position + 1 < nullable.size() && nullable[position + 1];
+        }
+        return definition && definition->isParameterNullable(position);
     }
 
     std::vector<std::string> InstanceCallee::declaredParameterTypes() const

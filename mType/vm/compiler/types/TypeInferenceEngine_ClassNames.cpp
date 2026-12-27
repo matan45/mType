@@ -295,6 +295,7 @@ namespace vm::compiler::types
                 std::string elementClassName = inferExpressionClassName(elements[first].get());
                 return elementClassName.empty() ? "" : elementClassName + suffix;
             }
+            return ""; // the type of the element is not known
         }
         return "int[]";
     }

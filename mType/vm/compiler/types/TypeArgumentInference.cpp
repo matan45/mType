@@ -14,6 +14,17 @@ namespace vm::compiler::types
 {
     using ::types::TypeConversionUtils;
 
+    namespace
+    {
+        // Whether `type` is a `List<T>` or a `T[]`, not `T` itself.
+        bool isPartOf(const std::string& type, const std::string& typeParameter)
+        {
+            const auto names = TypeConversionUtils::typeIdentifiers(type);
+            return TypeConversionUtils::stripNullable(type) != typeParameter &&
+                std::find(names.begin(), names.end(), typeParameter) != names.end();
+        }
+    }
+
     TypeArgumentInference::TypeArgumentInference(const environment::Environment& environment,
                                                  const TypeValidator& validator)
         : environment(environment)
@@ -42,7 +53,7 @@ namespace vm::compiler::types
         for (size_t i = 0; i < count; ++i)
         {
             const std::string pattern = TypeConversionUtils::stripNullable(function.parameterTypes[i]);
-            const std::string& type = argumentTypes[i];
+            const std::string type = TypeConversionUtils::stripNullable(argumentTypes[i]);
             if (!declared.contains(pattern) || type.empty() || type == "null" || exact.contains(pattern))
             {
                 continue;
@@ -91,11 +102,10 @@ namespace vm::compiler::types
     void TypeArgumentInference::boxNullable(const bytecode::BytecodeProgram::FunctionMetadata& function,
                                             Bindings& bindings) const
     {
-        const auto catalog = environment.getTypeCatalog();
         const auto useBox = [&](const std::string& type) {
             const auto bound = bindings.find(TypeConversionUtils::stripNullable(type));
-            const std::string box = bound != bindings.end() && catalog ? catalog->getBoxClassName(bound->second) : "";
-            if (!box.empty() && environment.findClass(box))
+            const std::string box = bound != bindings.end() ? loadedBox(bound->second) : "";
+            if (!box.empty())
             {
                 bound->second = box;
             }
@@ -115,8 +125,9 @@ namespace vm::compiler::types
         }
     }
 
-    void TypeArgumentInference::applyExpectedType(const Result& result, const std::string& expectedType,
-                                                  Bindings& bindings, const errors::SourceLocation& location) const
+    TypeArgumentInference::Bindings TypeArgumentInference::applyExpectedType(
+        const Result& result, const std::string& expectedType, Bindings& bindings,
+        const errors::SourceLocation& location) const
     {
         const std::unordered_set<std::string> declared(result.typeParameters.begin(), result.typeParameters.end());
         // `Dog? d = find();` of `function <T> find(): T?` is a `find<Dog>()`.
@@ -125,9 +136,11 @@ namespace vm::compiler::types
         const std::string seen = SupertypeProjector(environment)
                                      .project(given, TypeConversionUtils::extractBaseTypeName(wanted))
                                      .value_or(given);
+        Bindings expected;
         std::vector<TypeBinding> conflicts;
         for (const auto& binding : GenericPatternAnalyzer().matchPattern(seen, wanted, declared))
         {
+            expected.emplace(binding.parameterName, binding.concreteType);
             const auto [bound, isNew] = bindings.try_emplace(binding.parameterName, binding.concreteType);
             if (isNew || bound->second == binding.concreteType)
             {
@@ -139,18 +152,98 @@ namespace vm::compiler::types
                 bound->second = binding.concreteType;
                 continue;
             }
+            // `Object o = id(5);`: an Int is one.
+            const std::string box = seen == binding.parameterName ? loadedBox(bound->second) : "";
+            if (!box.empty() && fits(wanted, box))
+            {
+                bound->second = box;
+                continue;
+            }
             conflicts.push_back(binding);
         }
         if (conflicts.empty() ||
-            fits(expectedType, ::types::TypeSubstitutionService().resolveGenericType(result.type, bindings)))
+            resultFits(expectedType, ::types::TypeSubstitutionService().resolveGenericType(result.type, bindings)))
         {
-            return;
+            return expected;
         }
         const TypeBinding& conflict = conflicts.front();
         throw errors::TypeException("Type parameter '" + TypeParameterRename::undo(conflict.parameterName) +
                                         "' inferred as '" + bindings[conflict.parameterName] +
                                         "' from arguments but expected type suggests '" + conflict.concreteType + "'",
                                     location);
+    }
+
+    std::optional<size_t> TypeArgumentInference::admitNull(
+        const bytecode::BytecodeProgram::FunctionMetadata& function, const std::vector<std::string>& argumentTypes,
+        const Bindings& expected, Bindings& bindings) const
+    {
+        std::optional<size_t> refused;
+        for (size_t i = 0; i < function.parameterTypes.size() && i < argumentTypes.size(); ++i)
+        {
+            const std::string& pattern = function.parameterTypes[i];
+            const bool takesNull = TypeConversionUtils::isNullableType(pattern) ||
+                (i < function.parameterNullable.size() && function.parameterNullable[i]);
+            const bool mayBeNull = argumentTypes[i] == "null" || TypeConversionUtils::isNullableType(argumentTypes[i]);
+            const auto bound = bindings.find(pattern);
+            // A type parameter of the caller may stand for a nullable type itself.
+            if (takesNull || !mayBeNull || bound == bindings.end() ||
+                TypeConversionUtils::isNullableType(bound->second) || validator.isTypeParameterInScope(bound->second))
+            {
+                continue;
+            }
+            const std::string type =
+                ConditionalType::isPrimitive(bound->second) ? loadedBox(bound->second) : bound->second;
+            if (!type.empty() && canBeNullable(function, argumentTypes, expected, pattern))
+            {
+                bound->second = type + "?";
+            }
+            else if (!refused)
+            {
+                refused = i;
+            }
+        }
+        return refused;
+    }
+
+    bool TypeArgumentInference::canBeNullable(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                              const std::vector<std::string>& argumentTypes, const Bindings& expected,
+                                              const std::string& typeParameter) const
+    {
+        if (isGivenExactly(function, argumentTypes, typeParameter))
+        {
+            return false;
+        }
+        const auto wanted = expected.find(typeParameter);
+        if (wanted != expected.end() && isPartOf(function.returnType, typeParameter) &&
+            !TypeConversionUtils::isNullableType(wanted->second))
+        {
+            return false;
+        }
+        return boundsAdmitNull(function, typeParameter);
+    }
+
+    bool TypeArgumentInference::isGivenExactly(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                               const std::vector<std::string>& argumentTypes,
+                                               const std::string& typeParameter)
+    {
+        for (size_t i = 0; i < function.parameterTypes.size() && i < argumentTypes.size(); ++i)
+        {
+            if (!argumentTypes[i].empty() && isPartOf(function.parameterTypes[i], typeParameter))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool TypeArgumentInference::boundsAdmitNull(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                const std::string& typeParameter)
+    {
+        const auto& names = function.genericTypeParameters;
+        const size_t index = std::find(names.begin(), names.end(), typeParameter) - names.begin();
+        const auto& bounds = function.genericTypeParameterBounds;
+        return index >= bounds.size() || std::all_of(bounds[index].begin(), bounds[index].end(),
+                                                     TypeConversionUtils::isNullableType);
     }
 
     std::vector<std::string> TypeArgumentInference::openIn(const bytecode::BytecodeProgram::FunctionMetadata& function,
@@ -204,6 +297,10 @@ namespace vm::compiler::types
         {
             return right;
         }
+        if ((left == "int" && right == "float") || (left == "float" && right == "int"))
+        {
+            return "float"; // as `c ? 1 : 2.5` and `[1, 2.5]` are
+        }
         if (ConditionalType::isPrimitive(left) || ConditionalType::isPrimitive(right))
         {
             return "";
@@ -222,9 +319,29 @@ namespace vm::compiler::types
                                           TypeValidator::ObjectAssignability::Ok);
     }
 
+    bool TypeArgumentInference::resultFits(const std::string& target, const std::string& source) const
+    {
+        if (!ConditionalType::isPrimitive(source))
+        {
+            return fits(target, source);
+        }
+        // The place of the result decides about `int` to `float`; Object takes all.
+        const std::string wanted = TypeConversionUtils::stripNullable(target);
+        const std::string box = loadedBox(source);
+        return wanted == "Object" || (source == "int" && isBoxOf(wanted, "float")) ||
+            (!box.empty() && fits(wanted, box));
+    }
+
     bool TypeArgumentInference::isBoxOf(const std::string& box, const std::string& primitive) const
     {
         const auto catalog = environment.getTypeCatalog();
         return catalog && !primitive.empty() && catalog->getBoxClassName(primitive) == box;
+    }
+
+    std::string TypeArgumentInference::loadedBox(const std::string& primitive) const
+    {
+        const auto catalog = environment.getTypeCatalog();
+        const std::string box = catalog ? catalog->getBoxClassName(primitive) : "";
+        return !box.empty() && environment.findClass(box) ? box : "";
     }
 }

@@ -123,7 +123,8 @@ namespace vm::compiler::visitors
         if (argType != value::ValueType::OBJECT && argType != value::ValueType::ARRAY)
         {
             // PHASE 4: only a box class takes a primitive (auto-boxing).
-            if (!TypeConversionUtils::isBoxClassFor(argType, expected))
+            if (!TypeConversionUtils::isBoxClassFor(argType, expected) &&
+                !ctx.typeInference.givesBoxFor(argument, expected))
             {
                 rejectConstructorArgument(parameter.position, expected,
                                           TypeConversionUtils::getTypeDisplayName(argType), location);

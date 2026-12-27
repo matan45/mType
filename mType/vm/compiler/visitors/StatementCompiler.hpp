@@ -60,10 +60,8 @@ namespace vm::compiler::visitors
         void validateNotRawGeneric(ast::AssignmentNode* node);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitDefaultValue(ast::AssignmentNode* node);
-        bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
-                                  bool isReassignment, const std::string& existingClassName);
-        std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
-                                           const std::string& existingClassName) const;
+        bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value, const AssignmentTarget& target);
+        std::string reassignmentTargetType(ast::AssignmentNode* node, const AssignmentTarget& target) const;
         std::pair<std::string, std::string> assignedField(const std::string& name) const;
         bool targetTakesNull(const ast::AssignmentNode& node, const AssignmentTarget& target) const;
         // Declaration (`T x = value`, value already compiled): validates the value

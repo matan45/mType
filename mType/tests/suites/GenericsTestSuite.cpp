@@ -1820,7 +1820,11 @@ namespace tests::testSuite
     {
         for (const std::string fixture : {"myt752InterfaceInference", "myt43CallBounds", "myt750SeveralBounds",
                                           "myt752MethodOverloads", "myt752LiteralArguments", "myt752AwaitTarget",
-                                          "myt755BoundIsBool", "myt752ThisInGenericClass"})
+                                          "myt755BoundIsBool", "myt752ThisInGenericClass", "myt752CallAsPart",
+                                          "myt752NestedInterfaceCalls", "myt752NestedWithoutBoxes",
+                                          "myt752LiteralOfUnknownElement", "myt752LambdaCallsInterface",
+                                          "myt752NullableArgument", "myt752ObjectOfCall", "myt752ForEachOfCall",
+                                          "myt752OpenLambdaResult"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -1847,6 +1851,12 @@ namespace tests::testSuite
                  {"myt43CallBoundSuper", "Type argument 'String' of method 'keep' does not satisfy 'T extends Animal'"},
                  {"myt750SeveralBoundsNoneFits", "Method 'put' parameter 1 expects string but got object"},
                  {"myt752AwaitTargetMismatch", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
+                 {"myt752NullableResult", "Cannot assign nullable value to non-nullable type 'Animal'. Add a null check, or use 'Animal?' to make it nullable."},
+                 {"myt752NullableNotMeant", "Cannot pass nullable value to non-nullable parameter 1 of 'box'. 'T' is 'Dog' in this call: add a null check, or write 'box<Dog?>(...)' where null is meant."},
+                 {"myt752NullResult", "Cannot assign nullable value to non-nullable type 'Dog'. Add a null check, or use 'Dog?' to make it nullable."},
+                 {"myt752LambdaWrongArgument", "Function 'bark' parameter 1 expects Dog but got Int"},
+                 {"myt752ForEachElement", "For-each loop variable type 'Cat' is incompatible with iterator element type 'Dog'"},
+                 {"myt752CastOfOther", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})
         {

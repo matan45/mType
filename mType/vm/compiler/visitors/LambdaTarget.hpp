@@ -28,6 +28,10 @@ namespace vm::compiler::visitors
 
         const runtimeTypes::klass::MethodSignature& method() const { return *signature; }
 
+        // Whether `typeText` names a type parameter that the call around the
+        // lambda leaves open.
+        static bool isOpen(const std::string& typeText);
+
         // `type` of the interface with the type arguments in place of its
         // type parameters: `Func<T, R>` is `Func<Int, String>`.
         std::string resolve(const ::types::UnifiedTypePtr& type) const;

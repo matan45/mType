@@ -21,9 +21,10 @@ namespace vm::compiler::visitors
             std::string name; // as it is written
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments;
             const ast::SourceLocation& location;
-            // Whether a type parameter that only a lambda could bind is left
-            // out: the `R` of `stream.map(x -> x * 2)`.
-            bool takesOpenLambdas = false;
+            // Whether a type parameter is left out when nothing but a lambda or
+            // an argument of unknown type could bind it: the `R` of
+            // `stream.map(x -> x * 2)`.
+            bool mayStayOpen = false;
         };
         using Bindings = types::TypeArgumentInference::Bindings;
         using FunctionMetadata = bytecode::BytecodeProgram::FunctionMetadata;

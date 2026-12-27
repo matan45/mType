@@ -26,7 +26,6 @@ namespace vm::compiler::visitors
         const AssignmentTarget target = varType == value::ValueType::VOID
             ? resolveAssignmentTarget(name) : AssignmentTarget{};
         const bool isReassignment = target.isVariable();
-        const std::string existingClassName = isReassignment ? target.className : "";
 
         validateNotRawGeneric(node);
 
@@ -36,7 +35,7 @@ namespace vm::compiler::visitors
         if (value)
         {
             ElementRead::setTakesNull(value, targetTakesNull(*node, target));
-            bool autoBoxed = compileAssignedValue(node, value, isReassignment, existingClassName);
+            bool autoBoxed = compileAssignedValue(node, value, target);
 
             if (isReassignment)
             {
@@ -96,10 +95,11 @@ namespace vm::compiler::visitors
     // applies, otherwise under an expected-type context for the target.
     // Returns true when the value was auto-boxed.
     bool StatementCompiler::compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
-                                                 bool isReassignment, const std::string& existingClassName)
+                                                 const AssignmentTarget& target)
     {
         value::ValueType varType = node->getVariableType();
-        std::string targetClassName = isReassignment ? existingClassName : node->getClassName();
+        const bool isReassignment = target.isVariable();
+        std::string targetClassName = isReassignment ? target.className : node->getClassName();
 
         bool shouldAutoBox = false;
         if (!targetClassName.empty())
@@ -123,10 +123,10 @@ namespace vm::compiler::visitors
         // A declaration compiles its value under the declared type. MYT-606:
         // a reassignment does so only for an array literal, which then takes
         // the target's element type (`a = [new Dog()]` on an Animal[]).
-        const types::ExpectedTypeContext expected = varType != value::ValueType::VOID
+        types::ExpectedTypeContext expected = varType != value::ValueType::VOID
             ? types::ExpectedTypeContext(varType, targetClassName)
-            : ExpectedTypeScope::forOwnTarget(ctx, value, reassignmentTargetType(node, isReassignment,
-                                                                                 existingClassName));
+            : ExpectedTypeScope::forOwnTarget(ctx, value, reassignmentTargetType(node, target));
+        expected.takesNull = targetTakesNull(*node, target);
         ExpectedTypeScope scope(ctx, expected);
         ctx.typeInference.keepNullness(value);
         value->accept(ctx.visitor);
@@ -135,12 +135,12 @@ namespace vm::compiler::visitors
 
     // The declared type of what `name = value` stores to: the local or global
     // resolveAssignmentTarget found, else a field. "" if unknown.
-    std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
-                                                          const std::string& existingClassName) const
+    std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node,
+                                                          const AssignmentTarget& target) const
     {
-        if (isReassignment)
+        if (target.isVariable())
         {
-            return existingClassName;
+            return target.className;
         }
         const auto [className, fieldName] = assignedField(node->getVariableName());
         return FieldStoreCheck(ctx).fieldTypeName(className, fieldName);

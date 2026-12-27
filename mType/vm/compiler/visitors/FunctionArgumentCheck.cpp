@@ -80,7 +80,8 @@ namespace vm::compiler::visitors
         }
         // MYT-281: arrays widen to `Object` as the universal heap-typed slot.
         const bool fits = (type == value::ValueType::ARRAY && parameter.type == "Object") ||
-            TypeConversionUtils::isBoxClassFor(type, parameter.type);  // PHASE 4: auto-boxing
+            TypeConversionUtils::isBoxClassFor(type, parameter.type) ||  // PHASE 4: auto-boxing
+            ctx.typeInference.givesBoxFor(value, parameter.type);
         if (!fits)
         {
             reject(TypeConversionUtils::getTypeDisplayName(type), location);

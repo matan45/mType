@@ -128,7 +128,8 @@ namespace vm::compiler::visitors
         {
         case value::ValueType::OBJECT:
             return TypeConversionUtils::isBoxClassFor(type, target.value) ||
-                (type == value::ValueType::ARRAY && target.value == "Object");  // MYT-281
+                (type == value::ValueType::ARRAY && target.value == "Object") ||  // MYT-281
+                ctx.typeInference.givesBoxFor(value, target.value);
         default:
             return (expected == value::ValueType::FLOAT && type == value::ValueType::INT) ||
                 (type == value::ValueType::OBJECT &&

@@ -335,7 +335,9 @@ namespace vm::compiler::visitors
 
         // MYT-734: a primitive is checked too: an int was stored in an array of
         // any class.
-        if (valueType != value::ValueType::VOID)
+        const bool isBoxed = elementValueType == value::ValueType::OBJECT &&
+            ctx.typeInference.givesBoxFor(value, elementType);
+        if (valueType != value::ValueType::VOID && !isBoxed)
         {
             // `rows[1] = [1, 2]` in an Int[][] stores an Int[].
             const std::string valueClassName = retypeArrayLiteralForTarget(
@@ -347,10 +349,10 @@ namespace vm::compiler::visitors
                 valueType, valueClassName,               // Actual: value being assigned
                 isNullValue, location, takesNull || typeParamInScopeMayBeNullable(ctx, elementType)
             );
-            if (!takesNull)
-            {
-                NullableValueCheck::requireNonNull(ctx, value, elementType, location);
-            }
+        }
+        if (!takesNull)
+        {
+            NullableValueCheck::requireNonNull(ctx, value, elementType, location);
         }
     }
 }

@@ -50,6 +50,7 @@ namespace vm::compiler::types
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
             std::unordered_map<const ast::ASTNode*, bool> callNullables;
+            std::unordered_map<const ast::ASTNode*, std::vector<std::string>> typeArguments;
         };
 
     public:
@@ -68,11 +69,13 @@ namespace vm::compiler::types
         // The same as an operator reads it: Int for a `T extends Int`.
         std::string inferOperandClassName(ast::ASTNode* operand) const;
         // The type an argument gives to a type parameter ("int", "Animal[]",
-        // "Dog"); "" when it is not known.
+        // "Dog"); "" when it is not known. `box(1)` gives a `Box<Int>`: as an
+        // argument, it is compiled as what the call around it expects.
         std::string argumentTypeName(ast::ASTNode* argument) const;
         // The same for each argument of a call of `callee`. A literal `[1, 2]`
         // is an Int[] where the parameter is an array of a type parameter: it
-        // is built as the parameter's type.
+        // is built as the parameter's type. With a `?` for one that may be null
+        // where the parameter is a type parameter.
         std::vector<std::string> argumentTypeNames(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
                                                    const bytecode::BytecodeProgram::FunctionMetadata& callee) const;
 
@@ -103,9 +106,9 @@ namespace vm::compiler::types
             const TypeInferenceEngine& engine;
         };
 
-        // The type and class name of the operations, and whether a call may be
-        // null, as inferred during one outermost inference. Inferring `a + b` asks for each operand's type,
-        // and BoxOperatorPlan and the class-name inference ask again; a call
+        // The type and class name of the operations, whether a call may be null
+        // and its type arguments, as inferred during one outermost inference.
+        // Inferring `a + b` asks for each operand's type, and BoxOperatorPlan and the class-name inference ask again; a call
         // asks for its receiver and, once per candidate overload, for its
         // arguments. So a chain was inferred 2^n times: 24 terms of a sum took
         // 30 seconds to compile, 12 `.map(...)` over a minute. The results are
@@ -149,6 +152,7 @@ namespace vm::compiler::types
                     types = std::move(kept.mapped().types);
                     classNames = std::move(kept.mapped().classNames);
                     callNullables = std::move(kept.mapped().callNullables);
+                    typeArguments = std::move(kept.mapped().typeArguments);
                 }
                 swapWithEngine();
             }
@@ -161,6 +165,7 @@ namespace vm::compiler::types
                     kept.types.merge(types);
                     kept.classNames.merge(classNames);
                     kept.callNullables.merge(callNullables);
+                    kept.typeArguments.merge(typeArguments);
                 }
             }
             SeparateInferenceScope(const SeparateInferenceScope&) = delete;
@@ -172,6 +177,7 @@ namespace vm::compiler::types
                 types.swap(engine.typeMemo);
                 classNames.swap(engine.classNameMemo);
                 callNullables.swap(engine.callNullableMemo);
+                typeArguments.swap(engine.typeArgumentMemo);
             }
 
             const TypeInferenceEngine& engine;
@@ -179,6 +185,7 @@ namespace vm::compiler::types
             std::unordered_map<const ast::ASTNode*, value::ValueType> types;
             std::unordered_map<const ast::ASTNode*, std::string> classNames;
             std::unordered_map<const ast::ASTNode*, bool> callNullables;
+            std::unordered_map<const ast::ASTNode*, std::vector<std::string>> typeArguments;
         };
 
         // Nullability inference - returns true if expression may evaluate to null
@@ -189,6 +196,11 @@ namespace vm::compiler::types
         // and what the type parameter of a class stands for (Map.get gives null
         // for a miss).
         bool isKnownNonNull(ast::ASTNode* node) const;
+
+        // Whether `value` is a call such as `id(5)` that gives an object where
+        // `target` ("Object") is expected: its type parameter is Int there, not
+        // int. Asked for a value that is not compiled yet.
+        bool givesBoxFor(ast::ASTNode* value, const std::string& target) const;
 
         // MYT-609: a call whose declared result is void (it has no value), as
         // opposed to an expression of unknown type; both infer as VOID.
@@ -473,15 +485,30 @@ namespace vm::compiler::types
         // type parameter it names is bound by nothing but the expected type.
         std::string functionCallResult(ast::FunctionCallNode* funcCall,
                                        const bytecode::BytecodeProgram::FunctionMetadata& function) const;
-        // In the order of its type parameters; none when one is not known.
+        // The same as an argument of a generic call, with the box classes of
+        // primitives: `Box<Int>` for `box(1)`.
+        std::string callResultWithBoxes(ast::ASTNode* call) const;
+        // What the arguments of `call` say of the type parameters of `function`,
+        // in their order, "" where they say nothing; none when they disagree.
         std::vector<std::string> inferredTypeArguments(
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-            const bytecode::BytecodeProgram::FunctionMetadata& function, const ast::SourceLocation& location) const;
-        // The written ones, or the inferred ones.
+            const ast::ASTNode* call, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+        // How `<T> box(T value): Box<T>` takes the int of `box(1)`.
+        enum class Primitives { ONLY_AS_RESULT, AS_BOXES };
+        // The type arguments of a call, written or inferred; none when one is
+        // not known, or is a primitive that it cannot be.
         std::vector<std::string> typeArgumentsOf(ast::MethodCallNode* methodCall, const DeclaredMember& method,
-                                                 const std::string& receiver) const;
+                                                 const std::string& receiver,
+                                                 Primitives primitives = Primitives::ONLY_AS_RESULT) const;
         std::vector<std::string> typeArgumentsOf(ast::FunctionCallNode* funcCall,
-                                                 const bytecode::BytecodeProgram::FunctionMetadata& function) const;
+                                                 const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                 Primitives primitives = Primitives::ONLY_AS_RESULT) const;
+        std::vector<std::string> usableTypeArguments(std::vector<std::string> inferred,
+                                                     const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                                     Primitives primitives) const;
+        // Whether `argument` may be null where `callee` takes a plain `T`.
+        bool givesNullToTypeParameter(ast::ASTNode* argument, size_t position,
+                                      const bytecode::BytecodeProgram::FunctionMetadata& callee) const;
 
         // Resolves a "Class::FIELD" scope-qualified name to its static field
         // definition. Returns nullptr when varName is not qualified, names an
@@ -596,6 +623,16 @@ namespace vm::compiler::types
         std::optional<DeclaredMember> calledInterfaceMethod(const ast::MethodCallNode& methodCall,
                                                             const std::string& receiver) const;
         std::string methodCallReturnType(ast::MethodCallNode* methodCall) const;
+        // What a function or method call calls, and "" or the receiver's type.
+        struct Callee
+        {
+            DeclaredMember member;
+            std::string receiver;
+            ast::FunctionCallNode* function = nullptr;  // one of the two
+            ast::MethodCallNode* method = nullptr;
+        };
+        std::optional<Callee> calleeOf(ast::ASTNode* call) const;
+        static DeclaredMember declaredFunction(const bytecode::BytecodeProgram::FunctionMetadata& function);
 
         // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
         static std::string metadataOwnerClassName(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
@@ -648,6 +685,9 @@ namespace vm::compiler::types
         // Of a function or a method call.
         bool inferCallNullable(ast::ASTNode* call) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
+        // `id(null)`: a null passed for the type parameter that is the result.
+        static bool givesBackNull(const DeclaredMember& callee,
+                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
         bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
         // The parts of isKnownNonNull: whether the declared type of a variable,
@@ -682,6 +722,7 @@ namespace vm::compiler::types
             typeMemo.clear();
             classNameMemo.clear();
             callNullableMemo.clear();
+            typeArgumentMemo.clear();
             inferencesOfStates.clear();
         }
 
@@ -690,6 +731,7 @@ namespace vm::compiler::types
         mutable std::unordered_map<const ast::ASTNode*, value::ValueType> typeMemo;
         mutable std::unordered_map<const ast::ASTNode*, std::string> classNameMemo;
         mutable std::unordered_map<const ast::ASTNode*, bool> callNullableMemo;
+        mutable std::unordered_map<const ast::ASTNode*, std::vector<std::string>> typeArgumentMemo;
         // The same for the states that SeparateInferenceScope has left.
         mutable std::map<NullFacts, Inferences> inferencesOfStates;
     };

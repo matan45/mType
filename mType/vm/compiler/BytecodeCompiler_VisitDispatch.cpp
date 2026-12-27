@@ -15,6 +15,21 @@
 
 namespace vm::compiler
 {
+    namespace
+    {
+        // Around an expression that uses its parts: what the expression is
+        // expected to be is not what an operand, a receiver or an index is.
+        // MYT-752: `Dog d = dogs[maker.same(1)];`.
+        class PartsScope : public visitors::ExpectedTypeScope
+        {
+        public:
+            explicit PartsScope(visitors::CompilerContext& context)
+                : ExpectedTypeScope(context, types::ExpectedTypeContext::unknown())
+            {
+            }
+        };
+    }
+
     value::Value BytecodeCompiler::visitProgramNode(ast::ProgramNode* node)
     {
         return statementCompiler.compileProgram(node);
@@ -62,11 +77,13 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitBinaryOpNode(ast::BinaryOpNode* node)
     {
+        const PartsScope scope(context);
         return expressionCompiler.compileBinaryOp(node);
     }
 
     value::Value BytecodeCompiler::visitUnaryOpNode(ast::UnaryOpNode* node)
     {
+        const PartsScope scope(context);
         return expressionCompiler.compileUnaryOp(node);
     }
 
@@ -199,11 +216,13 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitMemberAccessNode(ast::MemberAccessNode* node)
     {
+        const PartsScope scope(context);
         return classCompiler.compileMemberAccess(node);
     }
 
     value::Value BytecodeCompiler::visitMemberAssignmentNode(ast::MemberAssignmentNode* node)
     {
+        const PartsScope scope(context);
         return classCompiler.compileMemberAssignment(node);
     }
 
@@ -252,6 +271,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitArrayCreationNode(ast::ArrayCreationNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileArrayCreation(node);
     }
 
@@ -263,11 +283,13 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitIndexAccessNode(ast::IndexAccessNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileIndexAccess(node);
     }
 
     value::Value BytecodeCompiler::visitIndexAssignmentNode(ast::IndexAssignmentNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileIndexAssignment(node);
     }
 
@@ -278,6 +300,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitInstanceOfExpression(ast::InstanceOfExpression* node)
     {
+        const PartsScope scope(context);
         return expressionCompiler.compileInstanceOf(node);
     }
 

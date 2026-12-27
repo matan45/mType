@@ -61,7 +61,7 @@ namespace vm::compiler::types
         const bool typeArgumentsFit = typeArguments.size() == member.typeParameters.size();
         for (size_t i = 0; i < member.typeParameters.size(); ++i)
         {
-            if (typeArgumentsFit)
+            if (typeArgumentsFit && !typeArguments[i].empty())
             {
                 bindings[member.typeParameters[i]] = typeArguments[i];
             }
@@ -140,14 +140,16 @@ namespace vm::compiler::types
 
     std::vector<std::string> TypeInferenceEngine::typeArgumentsOf(ast::MethodCallNode* methodCall,
                                                                   const DeclaredMember& method,
-                                                                  const std::string& receiver) const
+                                                                  const std::string& receiver,
+                                                                  Primitives primitives) const
     {
         if (methodCall->hasGenericTypeArguments() || method.typeParameters.empty())
         {
             return methodCall->getGenericTypeArguments();
         }
         const auto signature = genericMethodSignature(methodCall, receiver);
-        return signature ? inferredTypeArguments(methodCall->getArguments(), *signature, methodCall->getLocation())
+        return signature ? usableTypeArguments(inferredTypeArguments(methodCall, methodCall->getArguments(), *signature),
+                                               *signature, primitives)
                          : std::vector<std::string>{};
     }
 

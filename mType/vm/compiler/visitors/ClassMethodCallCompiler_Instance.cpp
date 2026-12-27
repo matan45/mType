@@ -146,9 +146,9 @@ namespace vm::compiler::visitors
         const std::string callName =
             receiverType.empty() ? node->getMethodName() : resolveInstanceCallName(node, receiverType);
         const InstanceCallee callee(ctx, *node, receiverType, callName);
-        if (!callee.inferredResult().empty())
+        if (callee.inferredResult())
         {
-            ctx.resolvedTypes[node] = callee.inferredResult();
+            ctx.resolvedTypes[node] = *callee.inferredResult();
         }
         // Also when there are none: the bindings of a call this one is an
         // argument of are not this method's.

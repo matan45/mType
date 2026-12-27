@@ -287,7 +287,7 @@ namespace vm::compiler::visitors
                         canAutoBox = true;
                     }
 
-                    if (!canAutoBox)
+                    if (!canAutoBox && !ctx.typeInference.givesBoxFor(argument, resolvedExpectedType))
                     {
                         reject(methodName, paramIndex, resolvedExpectedType, argTypeStr, location);
                     }

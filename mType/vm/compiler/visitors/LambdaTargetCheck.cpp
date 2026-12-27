@@ -1,6 +1,7 @@
 #include "LambdaTargetCheck.hpp"
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
+#include "../types/TypeParameterRename.hpp"
 #include "../../../environment/registry/FunctionalMethod.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/BuiltinPromise.hpp"
@@ -14,7 +15,8 @@ namespace vm::compiler::visitors
     void LambdaTargetCheck::require(const CompilerContext& ctx, const ast::LambdaNode& lambda)
     {
         const auto expected = ctx.getCurrentExpectedTypeContext();
-        const std::string type = TypeConversionUtils::stripNullable(expected.expectedClassName);
+        const std::string type =
+            types::TypeParameterRename::undo(TypeConversionUtils::stripNullable(expected.expectedClassName));
         const bool isArray = TypeConversionUtils::hasArraySuffix(type);
         // A bare name in an open type may be a type parameter of the callee.
         if (type.empty() || (!expected.isActive && !isArray && type.find('<') == std::string::npos))

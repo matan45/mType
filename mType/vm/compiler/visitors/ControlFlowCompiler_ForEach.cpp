@@ -1,5 +1,6 @@
 #include "ControlFlowCompiler.hpp"
 #include "ElementRead.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
@@ -121,7 +122,12 @@ namespace vm::compiler::visitors
         ctx.variableTracker.beginScope();
 
         foreachSource::requireNonNull(ctx, node->getCollection());
-        node->getCollection()->accept(ctx.visitor);
+        {
+            const std::string element = varClassName.empty() ? varTypeInfo.toString() : varClassName;
+            const std::string declared = ::types::TypeConversionUtils::stripNullable(element) + (varNullable ? "?" : "");
+            const ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLoopSource(ctx, node->getCollection(), declared));
+            node->getCollection()->accept(ctx.visitor);
+        }
 
         // Determine if we're iterating over an array or a collection.
         // Array indicators: explicit ARRAY type, the source's shape (an

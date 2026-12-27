@@ -3,6 +3,7 @@
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
 #include "../types/BoxOperatorPlan.hpp"
+#include "../types/TypeParameterRename.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
@@ -24,13 +25,13 @@ namespace vm::compiler::visitors
 
     std::optional<LambdaTarget> LambdaTarget::of(const CompilerContext& ctx, const ast::LambdaNode& lambda)
     {
-        if (!ctx.hasExpectedTypeContext())
-        {
-            return std::nullopt;
-        }
         const auto expected = ctx.getCurrentExpectedTypeContext();
-        const auto interfaceDef = expected.expectedType == value::ValueType::OBJECT
-            ? ctx.env->findInterface(expected.getBaseClassName()) : nullptr;
+        // The `x` of `stream.map(x -> x * 2)` is known, only the `R` is not.
+        const bool isPartlyOpen = !expected.isActive && isOpen(expected.expectedClassName) &&
+            !TypeConversionUtils::hasArraySuffix(expected.expectedClassName);
+        const bool isObject = expected.isActive && expected.expectedType == value::ValueType::OBJECT;
+        const std::string name = TypeConversionUtils::extractBaseTypeName(expected.expectedClassName);
+        const auto interfaceDef = isObject || isPartlyOpen ? ctx.env->findInterface(name) : nullptr;
         const auto method = interfaceDef ? FunctionalMethod::of(*ctx.env, *interfaceDef) : std::nullopt;
         if (!method || method->signature->parameters.size() != lambda.getParameters().size())
         {
@@ -38,16 +39,13 @@ namespace vm::compiler::visitors
         }
         LambdaTarget target;
         target.signature = method->signature;
-        target.interfaceName = expected.getBaseClassName();
+        target.interfaceName = name;
         std::unordered_map<std::string, std::string> arguments;
-        if (expected.hasGenericArguments())
+        const auto types = ::types::TypeSubstitutionService().extractTypeArguments(expected.expectedClassName);
+        const auto& parameters = interfaceDef->getGenericParameters();
+        for (size_t i = 0; i < parameters.size() && i < types.size(); ++i)
         {
-            const auto types = expected.extractGenericArguments();
-            const auto& parameters = interfaceDef->getGenericParameters();
-            for (size_t i = 0; i < parameters.size() && i < types.size(); ++i)
-            {
-                arguments[parameters[i].name] = types[i];
-            }
+            arguments[parameters[i].name] = types[i];
         }
         target.bindings = method->isInherited ? method->bindingsFor(arguments) : arguments;
         return target;
@@ -63,6 +61,11 @@ namespace vm::compiler::visitors
             return "";
         }
         return expected.isActive && namesKnownTypes(ctx, type) ? markTypeParameters(ctx, type) : baseName;
+    }
+
+    bool LambdaTarget::isOpen(const std::string& typeText)
+    {
+        return types::TypeParameterRename::isIn(typeText);
     }
 
     std::string LambdaTarget::resolve(const ::types::UnifiedTypePtr& type) const
@@ -98,7 +101,7 @@ namespace vm::compiler::visitors
     std::string LambdaTarget::uncheckedReturnType() const
     {
         const std::string type = signature->returnType ? resolve(signature->returnType) : "";
-        return TypeConversionUtils::hasArraySuffix(type) || namesOwnParameter(type) ? "" : type;
+        return TypeConversionUtils::hasArraySuffix(type) || namesOwnParameter(type) || isOpen(type) ? "" : type;
     }
 
     std::string LambdaTarget::asyncReturnType(const CompilerContext& ctx, const std::string& type,
@@ -134,7 +137,9 @@ namespace vm::compiler::visitors
             return types::ExpectedTypeContext(value::ValueType::ARRAY, type);
         }
         const std::string box = types::boxOfPrimitive(TypeConversionUtils::stringToValueType(type));
-        return types::ExpectedTypeContext(value::ValueType::OBJECT, box.empty() ? type : box);
+        types::ExpectedTypeContext expected(value::ValueType::OBJECT, box.empty() ? type : box);
+        expected.takesNull = TypeConversionUtils::isNullableType(returnType);
+        return expected;
     }
 
     bool LambdaTarget::isKnownType(const CompilerContext& ctx, const std::string& typeText) const
