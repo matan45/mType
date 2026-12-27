@@ -32,9 +32,12 @@ namespace vm::compiler::types
         }
         return answerOnce(node, &Answers::openType, [&]() -> std::string {
             const value::ValueType type = inferExpressionType(node);
+            // `2.5 + open` counts as a float, and is a text when the value is no number.
+            const auto* sum = dynamic_cast<ast::BinaryOpNode*>(node);
+            const bool mayBeText = type == value::ValueType::FLOAT && sum && sum->getOperator() == token::TokenType::PLUS;
             const bool isKnown = (type != value::ValueType::VOID && type != value::ValueType::OBJECT &&
                                   type != value::ValueType::ARRAY) || !inferExpressionClassName(node).empty();
-            return isKnown ? "" : TypeConversionUtils::stripNullable(inferOpenType(node));
+            return isKnown && !mayBeText ? "" : TypeConversionUtils::stripNullable(inferOpenType(node));
         });
     }
 

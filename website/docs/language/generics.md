@@ -210,7 +210,7 @@ empty();                        // error: Cannot infer type parameter(s) 'T' for
 The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
 
 - When a class or an interface has several methods of the name, the arguments choose the method first, and its type arguments are found after that. Written type arguments choose among the methods with that many type parameters.
-- What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`).
+- What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`). A result of an unknown type is checked when the program runs, where a primitive is needed: `int first = stream.map(x -> x).findFirst();` takes an `int` or an `Int`, and anything else is a `ClassCastException`.
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
 
 ## Type Parameters Are Types

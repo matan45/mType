@@ -19,7 +19,8 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        if (valueType == value::ValueType::VOID || (valueType == value::ValueType::OBJECT && valueClassName.empty()))
+        if (valueType == value::ValueType::VOID || valueType == value::ValueType::FLOAT ||
+            (valueType == value::ValueType::OBJECT && valueClassName.empty()))
         {
             OpenValueCheck::convertTo(ctx, targetType, value);
         }

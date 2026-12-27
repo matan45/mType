@@ -25,6 +25,8 @@ and: Cannot cast Dog to bool
 -: Cannot cast String to int
 sum: Cannot cast String to int
 +=: Cannot cast String to int
+float sum: Cannot cast String to float
+float +=: Cannot cast String to float
 switch: Cannot cast Dog to int
 string switch: Cannot cast Int to string
 stream: Cannot cast Dog to int

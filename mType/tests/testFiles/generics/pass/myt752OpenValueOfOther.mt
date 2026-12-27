@@ -33,7 +33,7 @@ function attempt(string what, Task task): void {
 }
 function asInt(): int { return service.convert(dog, x -> x); }
 function take(int value): void { print("taken " + value); }
-class Holder { public int value = 0; public string text = ""; public constructor() { } }
+class Holder { public int value = 0; public float part = 1.5; public string text = ""; public constructor() { } }
 Holder holder = new Holder();
 string[] names = ["a", "b"];
 
@@ -64,6 +64,8 @@ attempt("<", () -> print(service.convert(dog, x -> x) < 1));
 attempt("-", () -> print(service.convert(word, x -> x) - 1));
 attempt("sum", () -> { int i = 1 + service.convert(one, x -> "x"); });
 attempt("+=", () -> { int i = 1; i += service.convert(one, x -> "x"); });
+attempt("float sum", () -> { float f = 1.5 + service.convert(one, x -> "x"); });
+attempt("float +=", () -> { holder.part += service.convert(dog, x -> x); });
 attempt("switch", () -> { switch (service.convert(dog, x -> x)) { case 1: print("1"); break; default: print("other"); } });
 attempt("string switch", () -> { switch (service.convert(one, x -> x)) { case "1": print("1"); break; default: print("other"); } });
 List<Int> numbers = new ArrayList<Int>();
