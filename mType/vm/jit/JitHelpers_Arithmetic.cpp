@@ -16,7 +16,6 @@
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../../value/StringValue.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -437,7 +436,6 @@ namespace vm::jit
                           const vm::bytecode::BytecodeProgram* prog,
                           uint32_t constIndex)
     {
-        const std::string& str = prog->getConstantPool().getString(constIndex);
-        *dest = value::stringValue(str);
+        *dest = prog->getConstantPool().getLiteral(constIndex);
     }
 }

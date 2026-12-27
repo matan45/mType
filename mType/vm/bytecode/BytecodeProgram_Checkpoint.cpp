@@ -59,11 +59,7 @@ namespace vm::bytecode
     {
         constantPool.integers.resize(since.integers);
         constantPool.floats.resize(since.floats);
-        for (size_t i = since.strings; i < constantPool.strings.size(); ++i)
-        {
-            constantPool.stringIndexMap.erase(constantPool.strings[i]);
-        }
-        constantPool.strings.resize(since.strings);
+        constantPool.shrinkStrings(since.strings);
     }
 
     void BytecodeProgram::takeBackFunctions(const Checkpoint& since)
