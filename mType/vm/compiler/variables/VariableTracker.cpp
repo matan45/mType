@@ -47,6 +47,7 @@ namespace vm::compiler::variables
     {
         declareLocal(captured.name, captured.type, captured.className, captured.isNullable, captured.isFinal);
         locals.back().declaration = captured.declaration;
+        locals.back().openType = captured.openType;
     }
 
     const VariableTracker::LocalVariable* VariableTracker::findLocalByName(const std::string& name) const
@@ -71,6 +72,11 @@ namespace vm::compiler::variables
     void VariableTracker::markLastLocalInferred()
     {
         locals.back().isInferred = true;
+    }
+
+    void VariableTracker::setLastLocalOpenType(const std::string& openType)
+    {
+        locals.back().openType = openType;
     }
 
     void VariableTracker::hideInferredLocals()

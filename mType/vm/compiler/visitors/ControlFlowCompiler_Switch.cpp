@@ -4,6 +4,7 @@
 #include <vector>
 #include "CaseSubject.hpp"
 #include "ElementRead.hpp"
+#include "OpenValueCheck.hpp"
 #include "StatementCleanup.hpp"
 #include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -159,6 +160,7 @@ namespace vm::compiler::visitors
             ++stringOrdinal;
         }
 
+        OpenValueCheck::convertTo(ctx, value::ValueType::STRING, node->getExpression(), true);
         const size_t switchOffset = ctx.program.getCurrentOffset();
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWITCH_STRING, operands, node);
         return switchOffset;

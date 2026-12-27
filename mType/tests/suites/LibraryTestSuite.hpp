@@ -36,6 +36,7 @@ namespace tests::testSuite
         void setupCachedSiteTests();  // MYT-745 (LibraryTestSuite_CachedSites.cpp)
         void setupFieldAccessTests();  // MYT-745 (LibraryTestSuite_FieldAccess.cpp)
         void setupNullElementTests();  // MYT-749 (LibraryTestSuite_NullElements.cpp)
+        void setupOpenValueTests();    // MYT-752 (LibraryTestSuite_OpenValues.cpp)
         void setupOldObjectTests();    // MYT-745 (LibraryTestSuite_OldObjects.cpp)
         void setupStaticFieldTests();  // MYT-738 (LibraryTestSuite_StaticFields.cpp)
         void setupAsyncUnloadTests();  // MYT-719 (LibraryTestSuite_AsyncUnload.cpp)

@@ -6,6 +6,7 @@
 #include "LambdaTargetCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,53 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // Declares a parameter of the type that the expected type of the lambda
+        // says, "auto" for none. Returns the name its type has at run time.
+        std::string declareLambdaParameter(CompilerContext& ctx, const std::string& name, const std::string& type)
+        {
+            const bool isOpen = LambdaTarget::isOpen(type);
+            if (types::NullableSpelling::isPrimitive(type))
+            {
+                ctx.variableTracker.declareLocal(name, ::types::TypeConversionUtils::stringToValueType(type));
+            }
+            else if (isOpen || type == "void" || type == "auto")
+            {
+                ctx.variableTracker.declareLocal(name, value::ValueType::VOID);
+            }
+            else
+            {
+                ctx.variableTracker.declareLocal(name, value::ValueType::OBJECT, type);
+            }
+            if (isOpen)
+            {
+                ctx.variableTracker.setLastLocalOpenType(::types::TypeConversionUtils::stripNullable(type));
+            }
+            return isOpen ? "void" : type;
+        }
+
+        // C# semantics: lambda parameters cannot shadow outer-scope variables
+        // (any in scope, captured or not).
+        void rejectShadowing(const ast::LambdaNode& node,
+                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars)
+        {
+            for (const auto& param : node.getParameters())
+            {
+                for (const auto& visible : visibleVars)
+                {
+                    if (param.name == visible.name)
+                    {
+                        throw errors::TypeException(
+                            "Lambda parameter '" + param.name + "' shadows outer scope variable. "
+                            "Variable shadowing is not allowed in lambdas (C# semantics).",
+                            node.getLocation());
+                    }
+                }
+            }
+        }
+    }
+
     std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::visibleScopeVariables() const
     {
         std::vector<variables::VariableTracker::LocalVariable> visibleVars;
@@ -97,22 +145,7 @@ namespace vm::compiler::visitors
     {
         const auto& params = node->getParameters();
         std::vector<std::string> parameterTypeNames;
-
-        // C# semantics: lambda parameters cannot shadow outer-scope variables
-        // (any in scope, captured or not).
-        for (const auto& param : params)
-        {
-            for (const auto& captured : visibleVars)
-            {
-                if (param.name == captured.name)
-                {
-                    throw errors::TypeException(
-                        "Lambda parameter '" + param.name + "' shadows outer scope variable. "
-                        "Variable shadowing is not allowed in lambdas (C# semantics).",
-                        node->getLocation());
-                }
-            }
-        }
+        rejectShadowing(*node, visibleVars);
 
         ctx.functionFrameManager.enterFunctionFrame(lambdaFuncName,
                                                     target ? target->returnType(ctx, *node) : "auto",
@@ -131,60 +164,12 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.beginScope();
 
-        // Resolve lambda parameter types from the expected-type context.
-        std::vector<std::pair<value::ValueType, std::string>> resolvedParamTypes;
-
-        if (target)
-        {
-            for (const auto& [parameterName, parameterType] : target->method().parameters)
-            {
-                const std::string paramTypeName = target->resolve(parameterType);
-
-                value::ValueType paramType;
-                std::string paramClassName = "";
-
-                if (paramTypeName == "int") paramType = value::ValueType::INT;
-                else if (paramTypeName == "float") paramType = value::ValueType::FLOAT;
-                else if (paramTypeName == "bool") paramType = value::ValueType::BOOL;
-                else if (paramTypeName == "string") paramType = value::ValueType::STRING;
-                else if (paramTypeName == "void" || LambdaTarget::isOpen(paramTypeName)) paramType = value::ValueType::VOID;
-                else
-                {
-                    paramType = value::ValueType::OBJECT;
-                    paramClassName = paramTypeName;
-                }
-
-                resolvedParamTypes.push_back({paramType, paramClassName});
-            }
-        }
-
         // Lambda parameters occupy slots 0, 1, 2, …
         for (size_t i = 0; i < params.size(); ++i)
         {
-            if (i < resolvedParamTypes.size())
-            {
-                ctx.variableTracker.declareLocal(params[i].name, resolvedParamTypes[i].first, resolvedParamTypes[i].second);
-
-                if (!resolvedParamTypes[i].second.empty()) {
-                    parameterTypeNames.push_back(resolvedParamTypes[i].second);
-                } else {
-                    std::string typeName;
-                    switch (resolvedParamTypes[i].first) {
-                        case value::ValueType::INT: typeName = "int"; break;
-                        case value::ValueType::FLOAT: typeName = "float"; break;
-                        case value::ValueType::BOOL: typeName = "bool"; break;
-                        case value::ValueType::STRING: typeName = "string"; break;
-                        case value::ValueType::VOID: typeName = "void"; break;
-                        default: typeName = "object"; break;
-                    }
-                    parameterTypeNames.push_back(typeName);
-                }
-            }
-            else
-            {
-                ctx.variableTracker.declareLocal(params[i].name, value::ValueType::VOID, "");
-                parameterTypeNames.push_back("auto");
-            }
+            const bool isTyped = target && i < target->method().parameters.size();
+            parameterTypeNames.push_back(declareLambdaParameter(
+                ctx, params[i].name, isTyped ? target->resolve(target->method().parameters[i].second) : "auto"));
         }
 
         // Captured variables occupy slots after parameters.

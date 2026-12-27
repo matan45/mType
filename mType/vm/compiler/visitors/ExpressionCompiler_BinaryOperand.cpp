@@ -2,6 +2,7 @@
 #include "BoxUnboxing.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
+#include "OpenValueCheck.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
 namespace vm::compiler::visitors
@@ -22,7 +23,11 @@ namespace vm::compiler::visitors
         {
             NullableValueCheck::requireNonNullOperand(ctx, operand, op);
         }
-        if (compiled != type && isEquality)
+        if (compiled != type && type == value::ValueType::VOID)
+        {
+            OpenValueCheck::emit(ctx, compiled, isEquality, operand);
+        }
+        else if (compiled != type && isEquality)
         {
             BoxUnboxing::emitGetValueOrNull(ctx, operand);
         }

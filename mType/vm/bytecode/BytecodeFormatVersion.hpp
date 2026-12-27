@@ -58,7 +58,8 @@ namespace vm::bytecode
     //       static type of the receiver, or no type for an interface;
     //       MYT-752 a type that names type parameters marks them ("Box<#T>",
     //       TYPE_PARAMETER_MARK), and a function keeps the bounds of its type
-    //       parameters;
+    //       parameters; CHECK_TYPE (it was in no program) is emitted where the
+    //       `R` of a call is not known and goes into a primitive;
     //       MYT-749 ARRAY_GET may name the element type (its first operand),
     //       where an element that was never set must not be read.
     inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 23;

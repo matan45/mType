@@ -54,6 +54,7 @@ namespace vm::runtime
 
         void handleCast(const bytecode::BytecodeProgram::Instruction& instr);
         void handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr);
+        void handleCheckType(const bytecode::BytecodeProgram::Instruction& instr);
 
         // MYT-601: the cast behind CAST and CAST_TYPEPARAM, shared with the
         // JIT's jit_cast_typeparam. Returns the cast value or throws the same
@@ -67,6 +68,15 @@ namespace vm::runtime
                                  const std::string& targetTypeName,
                                  const bytecode::BytecodeProgram* program,
                                  size_t instructionPointer);
+
+        // MYT-752: `val`, of a type the compiler could not tell, as the
+        // primitive `typeName` ("int"): what CHECK_TYPE runs, in both tiers. An
+        // int is an int already and an Int is unboxed; an int is widened to a
+        // float, as in `float f = 1`. Any other value throws the
+        // ClassCastException of a cast: nothing is converted. Null stays null
+        // for an "int?".
+        value::Value primitiveAt(const value::Value& val, const std::string& typeName,
+                                 const bytecode::BytecodeProgram* program, size_t instructionPointer);
 
         // `val isClassOf typeText`, with the type parameters `typeText` names
         // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A parameter of
@@ -193,6 +203,8 @@ namespace vm::runtime
         // left to the conversions above (a primitive source).
         std::optional<value::Value> unboxForPrimitiveCast(const value::Value& val,
                                                           const std::string& targetTypeName);
+
+        value::Value toPrimitive(const value::Value& val, const std::string& typeName);
 
         void throwIncompatibleCastError(const std::string& className, const std::string& targetTypeName);
         [[noreturn]] void throwCastError(const std::string& message);

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "BoxUnboxing.hpp"
 #include "NumericWidening.hpp"
+#include "OpenValueCheck.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/OperatorErrorText.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -26,13 +27,18 @@ namespace vm::compiler::visitors
 
     CaseSubject::Operand CaseSubject::operandOf(ast::ASTNode* node) const
     {
-        return {ctx.typeInference.inferExpressionType(node),
+        return {node, ctx.typeInference.inferExpressionType(node),
                 TypeConversionUtils::stripNullable(ctx.typeInference.inferExpressionClassName(node))};
     }
 
-    value::ValueType CaseSubject::comparedAs(const Operand& operand, const Operand& other)
+    value::ValueType CaseSubject::comparedAs(const Operand& operand, const Operand& other) const
     {
-        return types::BoxOperatorPlan::unboxedOperand(operand.type, operand.className, other.type, other.className,
+        const auto beside = [this](const Operand& one, const Operand& two) {
+            return OpenValueCheck::besideOperand(ctx, one.node, one.type, two.type, two.className,
+                                                 token::TokenType::EQUALS);
+        };
+        return types::BoxOperatorPlan::unboxedOperand(beside(operand, other), operand.className,
+                                                      beside(other, operand), other.className,
                                                       token::TokenType::EQUALS);
     }
 
@@ -66,9 +72,10 @@ namespace vm::compiler::visitors
     {
         raw.emplace(ctx, "$case_subject", statement);
         raw->store();
-        const bool needsUnboxed = std::any_of(labels.begin(), labels.end(), [this](ast::ASTNode* label) {
-            return comparedAs(subject, operandOf(label)) != subject.type;
-        });
+        const bool needsUnboxed = subject.type != value::ValueType::VOID &&
+            std::any_of(labels.begin(), labels.end(), [this](ast::ASTNode* label) {
+                return comparedAs(subject, operandOf(label)) != subject.type;
+            });
         if (needsUnboxed)
         {
             BoxUnboxing::emitGetValueOrNull(ctx, statement);
@@ -90,13 +97,22 @@ namespace vm::compiler::visitors
         const value::ValueType labelType = comparedAs(operand, subject);
         const bool mixed = NumericWidening::isMixedIntFloat(subjectType, labelType);
 
-        (subjectType == subject.type ? raw : unboxed)->loadAt(caseNode);
+        const bool isOpen = subject.type == value::ValueType::VOID;
+        (isOpen || subjectType == subject.type ? raw : unboxed)->loadAt(caseNode);
+        if (isOpen && subjectType != subject.type)
+        {
+            OpenValueCheck::emit(ctx, subjectType, true, caseNode);
+        }
         if (mixed && subjectType == value::ValueType::INT)
         {
             NumericWidening::emitIntToFloat(ctx, caseNode);
         }
         label->accept(ctx.visitor);
-        if (labelType != operand.type)
+        if (labelType != operand.type && operand.type == value::ValueType::VOID)
+        {
+            OpenValueCheck::emit(ctx, labelType, true, label);
+        }
+        else if (labelType != operand.type)
         {
             BoxUnboxing::emitGetValueOrNull(ctx, label);
         }

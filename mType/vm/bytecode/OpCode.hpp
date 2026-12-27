@@ -204,7 +204,9 @@ namespace vm::bytecode
         INSTANCEOF_TYPEPARAM, // Check instance-of against a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
         CAST,               // Cast object to type
         CAST_TYPEPARAM,     // Cast to a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
-        CHECK_TYPE,         // Runtime type check
+        CHECK_TYPE,         // MYT-752: a value whose type is a type parameter that nothing binds, as
+                            // the primitive it is needed as (operand: "int", or "int?" where null
+                            // may stay): the box of one is unboxed, any other value cannot be cast
         INT_TO_FLOAT,       // MYT-606: widen an INT top-of-stack to FLOAT; any other
                             // value is left unchanged (was the unused TYPE_CONVERT slot)
         GET_TYPE,           // Get type of value

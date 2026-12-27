@@ -38,6 +38,7 @@ namespace vm::compiler::visitors
     private:
         struct Operand
         {
+            ast::ASTNode* node;
             value::ValueType type;
             std::string className;
         };
@@ -51,7 +52,7 @@ namespace vm::compiler::visitors
 
         Operand operandOf(ast::ASTNode* node) const;
         // The type `operand` is compared as with `other`: a box may be unboxed.
-        static value::ValueType comparedAs(const Operand& operand, const Operand& other);
+        value::ValueType comparedAs(const Operand& operand, const Operand& other) const;
         bool canEqual(const Operand& label) const;
         std::string describe(const Operand& label) const;
     };

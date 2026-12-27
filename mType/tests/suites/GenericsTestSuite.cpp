@@ -1824,7 +1824,9 @@ namespace tests::testSuite
                                           "myt752NestedInterfaceCalls", "myt752NestedWithoutBoxes",
                                           "myt752LiteralOfUnknownElement", "myt752LambdaCallsInterface",
                                           "myt752NullableArgument", "myt752ObjectOfCall", "myt752ForEachOfCall",
-                                          "myt752OpenLambdaResult"})
+                                          "myt752OpenLambdaResult", "myt752OpenValueStores",
+                                          "myt752OpenValueOperands", "myt752OpenValueChains",
+                                          "myt752OpenValueOfOther", "myt752OpenValueHot"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -1856,6 +1858,7 @@ namespace tests::testSuite
                  {"myt752NullResult", "Cannot assign nullable value to non-nullable type 'Dog'. Add a null check, or use 'Dog?' to make it nullable."},
                  {"myt752LambdaWrongArgument", "Function 'bark' parameter 1 expects Dog but got Int"},
                  {"myt752ForEachElement", "For-each loop variable type 'Cat' is incompatible with iterator element type 'Dog'"},
+                 {"myt752OpenValueUncaught", "Cannot cast Dog to int"},
                  {"myt752CastOfOther", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Int'"},
                  {"myt755BoundIsBoolNullable", "The condition of '?:' may be null. Add a null check, or compare it with 'true'."},
                  {"myt755BoundIsNoBool", "The condition of '?:' must be a bool, not T. Use '!= null' to ask whether it is null."}})

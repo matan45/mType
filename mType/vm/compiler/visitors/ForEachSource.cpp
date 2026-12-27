@@ -5,6 +5,7 @@
 #include "GenericScopeHelper.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
+#include "OpenValueCheck.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/statements/ForEachNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
@@ -79,6 +80,11 @@ namespace vm::compiler::visitors::foreachSource
     {
         const std::string element = arrayElement(arrayType);
         const value::ValueType variable = node->getVariableType();
+        if (OpenValueCheck::convert(ctx, variable,
+                                    arrayElement(ctx.typeInference.openTypeOf(node->getCollection())), node))
+        {
+            return;
+        }
         BoxUnboxing::unboxTo(ctx, variable, node, valueTypeOf(element), element);
         if (variable == value::ValueType::FLOAT && element == "int")
         {

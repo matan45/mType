@@ -320,12 +320,14 @@ namespace vm::compiler::types
     {
         return !methodCall || !environment
             ? nullptr
-            : answerOnce(methodCall, &Answers::method, [&] { return chooseMethod(methodCall); });
+            : answerOnce(methodCall, &Answers::method, [&] {
+                  return chooseMethod(methodCall, resolveMethodCallReceiverClassName(methodCall));
+              });
     }
 
-    std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethod(ast::MethodCallNode* methodCall) const
+    std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethod(ast::MethodCallNode* methodCall,
+                                                                           const std::string& receiverType) const
     {
-        const std::string receiverType = resolveMethodCallReceiverClassName(methodCall);
         std::string className = stripGenericArguments(receiverType);
         if (className.empty())
         {

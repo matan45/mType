@@ -1,6 +1,7 @@
 #include "BoxUnboxing.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "OpenValueCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -14,12 +15,19 @@ namespace vm::compiler::visitors
     void BoxUnboxing::unboxTo(CompilerContext& ctx, value::ValueType targetType, ast::ASTNode* value,
                               value::ValueType valueType, const std::string& valueClassName)
     {
-        if (!value || valueType != value::ValueType::OBJECT ||
-            !::types::TypeConversionUtils::isBoxClassFor(targetType, valueClassName) || !isLoaded(ctx, valueClassName))
+        if (!value)
         {
             return;
         }
-        emitGetValue(ctx, value);
+        if (valueType == value::ValueType::VOID || (valueType == value::ValueType::OBJECT && valueClassName.empty()))
+        {
+            OpenValueCheck::convertTo(ctx, targetType, value);
+        }
+        else if (valueType == value::ValueType::OBJECT &&
+                 ::types::TypeConversionUtils::isBoxClassFor(targetType, valueClassName) && isLoaded(ctx, valueClassName))
+        {
+            emitGetValue(ctx, value);
+        }
     }
 
     void BoxUnboxing::unboxTo(CompilerContext& ctx, value::ValueType targetType, ast::ASTNode* value)
@@ -29,11 +37,8 @@ namespace vm::compiler::visitors
             return;
         }
         const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        if (valueType != value::ValueType::OBJECT)
-        {
-            return;
-        }
-        unboxTo(ctx, targetType, value, valueType, ctx.typeInference.inferExpressionClassName(value));
+        unboxTo(ctx, targetType, value, valueType,
+                valueType == value::ValueType::OBJECT ? ctx.typeInference.inferExpressionClassName(value) : "");
     }
 
     void BoxUnboxing::unboxTo(CompilerContext& ctx, const std::string& targetTypeName, ast::ASTNode* value)

@@ -177,6 +177,7 @@ namespace tests::testSuite
         setupCachedSiteTests();
         setupFieldAccessTests();
         setupNullElementTests();
+        setupOpenValueTests();
         setupOldObjectTests();
         setupStaticFieldTests();
         setupAsyncUnloadTests();

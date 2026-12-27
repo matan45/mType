@@ -138,6 +138,27 @@ namespace vm::jit
         }
     }
 
+    int64_t jit_check_type(value::Value* dest, const value::Value* src, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                           uint64_t ip)
+    {
+        if (ctx->pendingException)
+            return kJitFault;
+        const std::string& typeName = prog->getConstantPool().getString(typeIndex);
+        try
+        {
+            value::Value checked = ctx->vm->getTypeExecutor()->primitiveAt(*src, typeName, prog,
+                                                                           static_cast<size_t>(ip));
+            *dest = std::move(checked);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            keepPendingException(ctx);
+            return kJitFault;
+        }
+    }
+
     // MYT-601: the interpreter's own test (TypeExecutor::isInstanceOfBoundType), so compiled and interpreted code agree on
     // every receiver shape (inline strings, interfaces, parameterized names,
     // arrays). An unbound T throws in the interpreter; here the error is

@@ -25,6 +25,7 @@ namespace vm::compiler::variables
             bool isFinal = false;     // MYT-247: declared with `final` modifier
             bool isInferred = false;  // MYT-609: declared by its first assignment, without a type
             size_t declaration = 0;   // MYT-749: tells it from another variable of that name; a capture has its variable's
+            std::string openType;     // MYT-752: TypeInferenceEngine::openTypeOf of what it holds, when `type` is VOID
         };
 
         VariableTracker();
@@ -50,6 +51,7 @@ namespace vm::compiler::variables
 
         // The last declared local comes from an assignment without a type.
         void markLastLocalInferred();
+        void setLastLocalOpenType(const std::string& openType);
         // Forgets the names of such locals of the current scope: a case of a
         // switch ends, and the next one that assigns the name declares its own.
         void hideInferredLocals();

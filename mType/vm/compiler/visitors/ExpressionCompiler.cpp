@@ -82,6 +82,10 @@ namespace vm::compiler::visitors
             {
                 BoxUnboxing::emitGetValue(ctx, node->getOperand());
             }
+            else if (op == token::TokenType::BITWISE_NOT)
+            {
+                BoxUnboxing::unboxTo(ctx, value::ValueType::INT, node->getOperand());
+            }
             // `+x` is x, checked and unboxed.
             if (op == token::TokenType::PLUS)
             {

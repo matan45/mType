@@ -6,6 +6,7 @@
 #include "ElementRead.hpp"
 #include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
+#include "OpenValueCheck.hpp"
 #include "ShortCircuitCompiler.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
@@ -83,11 +84,15 @@ namespace vm::compiler::visitors
         // MYT-609: an operand unboxed from a box counts as the primitive it
         // becomes, in a comparison and (MYT-612) in arithmetic facing a number,
         // so `intVar + boxedInt` is an int add (types::BoxOperatorPlan, which
-        // type inference shares).
+        // type inference shares). So does one whose type is open.
+        const value::ValueType left =
+            OpenValueCheck::besideOperand(ctx, node->getLeft(), leftType, rightType, rightClassName, op);
+        const value::ValueType right =
+            OpenValueCheck::besideOperand(ctx, node->getRight(), rightType, leftType, leftClassName, op);
         const value::ValueType leftOperand =
-            types::BoxOperatorPlan::unboxedOperand(leftType, leftClassName, rightType, rightClassName, op);
+            types::BoxOperatorPlan::unboxedOperand(left, leftClassName, right, rightClassName, op);
         const value::ValueType rightOperand =
-            types::BoxOperatorPlan::unboxedOperand(rightType, rightClassName, leftType, leftClassName, op);
+            types::BoxOperatorPlan::unboxedOperand(right, rightClassName, left, leftClassName, op);
 
         ctx.typeValidator.validateBinaryOperation(
             typeOrNull(node->getLeft(), leftType), leftClassName,

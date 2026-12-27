@@ -205,7 +205,12 @@ namespace vm::compiler::visitors
     std::vector<types::ExpectedParameter> InstanceCallee::parameters() const
     {
         std::vector<types::ExpectedParameter> parameters;
-        if (onInterface)
+        if (receiver.empty())
+        {
+            // The `y` of `stream.map(x -> x).filter(y -> y == 4)` has an open type, too.
+            parameters = ctx.typeInference.openReceiverParameters(&node);
+        }
+        else if (onInterface)
         {
             // MYT-614: of the interface that declares the method, the
             // receiver's own or one it extends: `add` of List<Int> is declared

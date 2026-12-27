@@ -406,6 +406,10 @@ namespace vm::jit
     int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
                      uint64_t ip);
+    // MYT-752: CHECK_TYPE (TypeExecutor::primitiveAt), with the same results.
+    int64_t jit_check_type(value::Value* dest, const value::Value* src, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                           uint64_t ip);
     // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
     // (TypeExecutor::castToBoundType) with the error location at `ip`; a failed
     // cast is stashed on ctx->pendingException.

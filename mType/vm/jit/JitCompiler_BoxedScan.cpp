@@ -169,6 +169,7 @@ namespace vm::jit
             case OpCode::ARRAY_LENGTH_LOCAL:
             case OpCode::INSTANCEOF:  case OpCode::INSTANCEOF_TYPEPARAM:
             case OpCode::CAST:        case OpCode::CAST_TYPEPARAM:
+            case OpCode::CHECK_TYPE:
             // MYT-147: iterator opcodes receive / produce boxed
             // ObjectInstance values on the operand stack.
             case OpCode::GET_ITERATOR:      case OpCode::ITERATOR_HAS_NEXT:

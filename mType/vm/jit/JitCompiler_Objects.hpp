@@ -124,6 +124,8 @@ namespace vm::jit
                               const bytecode::BytecodeProgram::Instruction& instr);
     bool emitCastOp(JitEmissionState& s,
                      const bytecode::BytecodeProgram::Instruction& instr);
+    bool emitCheckTypeOp(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr);
     bool emitStructHashIntOp(JitEmissionState& s,
                               const bytecode::BytecodeProgram::Instruction& instr);
     bool emitStructEqIntOp(JitEmissionState& s,

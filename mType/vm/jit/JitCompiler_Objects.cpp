@@ -124,6 +124,7 @@ namespace vm::jit
             case OpCode::INSTANCEOF_TYPEPARAM: return emitInstanceofTypeParamOp(s, instr);
             case OpCode::CAST:           return emitCastOp(s, instr);
             case OpCode::CAST_TYPEPARAM: return emitCastTypeParamOp(s, instr);
+            case OpCode::CHECK_TYPE:     return emitCheckTypeOp(s, instr);
             case OpCode::BIND_TYPE_ARGS: return emitBindTypeArgsOp(s, instr);
             case OpCode::NEW_OBJECT:
             case OpCode::NEW_VALUE_OBJECT: return emitNewObjectOp(s, instr);

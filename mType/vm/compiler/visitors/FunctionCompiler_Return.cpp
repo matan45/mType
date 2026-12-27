@@ -211,6 +211,7 @@ namespace vm::compiler::visitors
         // float function a float for `return 2;` (MYT-606).
         if (returnType.empty() || !BoxUnboxing::boxTo(ctx, returnType, returnValue))
         {
+            BoxUnboxing::unboxTo(ctx, returnType, returnValue);
             NumericWidening::widenTo(ctx, returnType, returnValue);
         }
     }

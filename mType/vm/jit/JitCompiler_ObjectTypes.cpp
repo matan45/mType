@@ -118,8 +118,10 @@ namespace vm::jit
         return true;
     }
 
-    bool emitCastOp(JitEmissionState& s,
-                    const bytecode::BytecodeProgram::Instruction& instr)
+    // CAST and CHECK_TYPE: `helper` converts the top of the stack to the type
+    // the instruction names.
+    static bool emitConversionOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr,
+                                 decltype(&jit_cast) helper)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
@@ -137,7 +139,7 @@ namespace vm::jit
         Gp ipReg = cc.new_gp64();
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_cast),
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(helper),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*, JitContext*,
                       const vm::bytecode::BytecodeProgram*, uint32_t, uint64_t>());
         inv->set_arg(0, dest);
@@ -154,6 +156,18 @@ namespace vm::jit
         clearSlotHint(s, s.stackDepth - 1);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
+    }
+
+    bool emitCastOp(JitEmissionState& s,
+                    const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        return emitConversionOp(s, instr, jit_cast);
+    }
+
+    bool emitCheckTypeOp(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        return emitConversionOp(s, instr, jit_check_type);
     }
 
     // Structural-equality fused opcodes — direct call to the JIT helper that

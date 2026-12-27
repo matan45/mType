@@ -22,6 +22,7 @@ namespace vm::compiler::visitors
         value::ValueType type = value::ValueType::VOID;
         std::string className;
         bool nullable = false;
+        std::string openType;  // MYT-752: of an untyped one, when its type is a type parameter that nothing binds
 
         static InferredLocalType of(CompilerContext& ctx, ast::AssignmentNode* node);
     };

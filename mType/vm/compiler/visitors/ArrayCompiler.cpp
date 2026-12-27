@@ -205,6 +205,7 @@ namespace vm::compiler::visitors
             // MYT-606: an int element of a float literal is stored as a float.
             if (!BoxUnboxing::boxTo(ctx, elementType, elements[i].get()))
             {
+                BoxUnboxing::unboxTo(ctx, elementType, elements[i].get());
                 NumericWidening::widenTo(ctx, elementType, elements[i].get());
             }
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);

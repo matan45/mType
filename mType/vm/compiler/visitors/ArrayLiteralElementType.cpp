@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
+#include "OpenValueCheck.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -212,7 +213,8 @@ namespace vm::compiler::visitors
             // Statically known only: a primitive array is not scanned by the GC.
             const value::ValueType target = TypeConversionUtils::stringToValueType(elementType);
             const value::ValueType type = ctx.typeInference.inferExpressionType(element);
-            return type == target || (target == value::ValueType::FLOAT && type == value::ValueType::INT);
+            return type == target || (target == value::ValueType::FLOAT && type == value::ValueType::INT) ||
+                   (type == value::ValueType::VOID && OpenValueCheck::isOpen(ctx, element));  // converted
         }
         return objectElementFits(elementType, element);
     }

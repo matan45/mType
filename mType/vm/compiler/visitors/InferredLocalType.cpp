@@ -40,6 +40,7 @@ namespace vm::compiler::visitors
             inferred.type = value::ValueType::VOID;
             break;
         }
+        inferred.openType = inferred.type == value::ValueType::VOID ? ctx.typeInference.openTypeOf(value) : "";
         // MYT-749: after `V? k = new V();` `j = k;` declares a V? that holds a
         // value for now, so `j = null;` stays possible; a null check says more.
         const bool outer = ctx.nullNarrowing.setChecksOnly(true);

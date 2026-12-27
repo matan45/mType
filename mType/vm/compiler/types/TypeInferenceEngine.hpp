@@ -55,6 +55,7 @@ namespace vm::compiler::types
             std::optional<ConditionalType::Result> conditional;
             // The inferred type arguments of a call; none when they are not known.
             std::optional<std::vector<std::string>> typeArguments;
+            std::optional<std::string> openType;
         };
         struct Inferences
         {
@@ -446,7 +447,35 @@ namespace vm::compiler::types
         std::optional<bytecode::BytecodeProgram::FunctionMetadata> genericMethodSignature(
             ast::MethodCallNode* methodCall, const std::string& receiver) const;
 
+        // MYT-752: the type of an expression that has none for the inferences
+        // above because nothing binds a type parameter in it, which has its
+        // name of TypeParameterRename: "B_of_callee" for `service.convert(one,
+        // x -> x)` with a `<A, B> convert(A value, Function<A, B> f): B`, and
+        // "Box<B_of_callee>" for a `service.box(...)` of that. "" for any other
+        // expression: its type is known, or nothing is known about it.
+        std::string openTypeOf(ast::ASTNode* node) const;
+        // What the method takes that is called on such an expression; empty
+        // for any other receiver, and for a method its type does not have.
+        std::vector<ExpectedParameter> openReceiverParameters(ast::MethodCallNode* methodCall) const;
+
     private:
+        struct OpenCallee
+        {
+            DeclaredMember member;
+            std::string receiver;
+            std::vector<std::string> typeArguments;  // of the call, the open ones renamed
+        };
+        std::string inferOpenType(ast::ASTNode* node) const;
+        std::optional<OpenCallee> openCalleeOf(ast::MethodCallNode* methodCall) const;
+        std::vector<std::string> openTypeArguments(ast::MethodCallNode* methodCall, const DeclaredMember& method,
+                                                   const std::string& receiver) const;
+        // Of the argument for a parameter that is the type parameter itself, as
+        // the `T` of `service.box(service.box(open))`.
+        std::string openArgumentType(ast::MethodCallNode* methodCall, const DeclaredMember& method,
+                                     const std::string& typeParameter) const;
+        std::string openCallType(ast::MethodCallNode* methodCall) const;
+        std::string openFieldType(ast::MemberAccessNode* memberAccess) const;
+
         // The same as a value type, and as a class or array name ("" for a primitive).
         std::optional<value::ValueType> receiverFieldType(const std::string& receiverType,
                                                           const std::string& memberName) const;
@@ -708,7 +737,8 @@ namespace vm::compiler::types
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;
-        std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethod(ast::MethodCallNode* methodCall) const;
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> chooseMethod(ast::MethodCallNode* methodCall,
+                                                                            const std::string& receiverType) const;
 
         // Whether the class has or inherits several methods of that name,
         // static ones and others together: they share the metadata's name.

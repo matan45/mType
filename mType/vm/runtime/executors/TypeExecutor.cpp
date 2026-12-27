@@ -9,6 +9,38 @@
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // Cast errors read their source location from context.program /
+        // context.instructionPointer. Compiled code does not advance them, so
+        // point them at the JIT's cast site for the duration of the call.
+        class LocationScope
+        {
+        public:
+            LocationScope(ExecutionContext& ctx, const bytecode::BytecodeProgram* program, size_t instructionPointer)
+                : ctx(ctx), savedProgram(ctx.program), savedIp(ctx.instructionPointer)
+            {
+                if (program)
+                {
+                    ctx.program = program;
+                }
+                ctx.instructionPointer = instructionPointer;
+            }
+            ~LocationScope()
+            {
+                ctx.program = savedProgram;
+                ctx.instructionPointer = savedIp;
+            }
+            LocationScope(const LocationScope&) = delete;
+            LocationScope& operator=(const LocationScope&) = delete;
+
+        private:
+            ExecutionContext& ctx;
+            const bytecode::BytecodeProgram* savedProgram;
+            size_t savedIp;
+        };
+    }
+
     TypeExecutor::TypeExecutor(ExecutionContext& ctx,
                                std::shared_ptr<environment::Environment> env)
         : context(ctx)
@@ -120,6 +152,12 @@ namespace vm::runtime
         context.stackManager->push(castToBoundType(val, typeText, context.program, context.instructionPointer));
     }
 
+    void TypeExecutor::handleCheckType(const bytecode::BytecodeProgram::Instruction& instr) {
+        const std::string& typeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const value::Value val = context.stackManager->pop();
+        context.stackManager->push(toPrimitive(val, typeName));
+    }
+
     value::Value TypeExecutor::castToBoundType(const value::Value& val, const std::string& typeText,
                                                const bytecode::BytecodeProgram* program,
                                                size_t instructionPointer) {
@@ -171,20 +209,14 @@ namespace vm::runtime
                                            const std::string& targetTypeName,
                                            const bytecode::BytecodeProgram* program,
                                            size_t instructionPointer) {
-        // Cast errors read their source location from context.program /
-        // context.instructionPointer. Compiled code does not advance them, so
-        // point them at the JIT's cast site for the duration of the call.
-        struct LocationScope {
-            ExecutionContext& ctx;
-            const bytecode::BytecodeProgram* savedProgram;
-            size_t savedIp;
-            ~LocationScope() { ctx.program = savedProgram; ctx.instructionPointer = savedIp; }
-        } scope{context, context.program, context.instructionPointer};
-        if (program) {
-            context.program = program;
-        }
-        context.instructionPointer = instructionPointer;
+        const LocationScope scope(context, program, instructionPointer);
         return castValueToTypeName(val, targetTypeName);
+    }
+
+    value::Value TypeExecutor::primitiveAt(const value::Value& val, const std::string& typeName,
+                                           const bytecode::BytecodeProgram* program, size_t instructionPointer) {
+        const LocationScope scope(context, program, instructionPointer);
+        return toPrimitive(val, typeName);
     }
 
     // MYT-281: array values flow through Object slots and back.

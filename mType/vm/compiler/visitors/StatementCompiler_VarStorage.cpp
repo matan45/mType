@@ -240,6 +240,7 @@ namespace vm::compiler::visitors
             node->markDeclaresInferredLocal();  // MYT-612: for LambdaCaptureStability
             declareAndStoreLocal(node, inferred.type, inferred.className, inferred.nullable);
             ctx.variableTracker.markLastLocalInferred();
+            ctx.variableTracker.setLastLocalOpenType(inferred.openType);
             return;
         }
         case AssignmentTarget::Kind::Undeclared:

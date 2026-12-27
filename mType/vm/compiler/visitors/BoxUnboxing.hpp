@@ -20,6 +20,9 @@ namespace vm::compiler::visitors
      *
      * A field may name a box class that no import loads: its type is not
      * checked. Such a field holds the primitive, so there is nothing to do.
+     *
+     * A value whose type is a type parameter that nothing binds is converted
+     * when the program runs (OpenValueCheck).
      */
     class BoxUnboxing
     {
