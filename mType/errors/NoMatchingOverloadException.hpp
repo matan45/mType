@@ -52,6 +52,13 @@ namespace errors
             return "argument " + std::to_string(position + 1) + " may be null, and no overload takes null there";
         }
 
+        static std::string joined(const std::vector<std::string>& reasons)
+        {
+            std::string text;
+            for (const auto& reason : reasons) text += (text.empty() ? "" : "; ") + reason;
+            return text;
+        }
+
     public:
         explicit NoMatchingOverloadException(
             const std::string& name,
@@ -78,6 +85,21 @@ namespace errors
               availableSignatures(available),
               argumentTypes(argTypes),
               reason(refusedNull(nullArgument))
+        {
+        }
+
+        // Why overloads that the arguments fit are none; the types say the rest.
+        NoMatchingOverloadException(
+            const std::string& name,
+            const std::vector<std::string>& available,
+            const std::vector<std::string>& argTypes,
+            const std::vector<std::string>& reasons,
+            const SourceLocation& loc)
+            : TypeException(formatMessage(name, available, argTypes, joined(reasons)), loc),
+              methodName(name),
+              availableSignatures(available),
+              argumentTypes(argTypes),
+              reason(joined(reasons))
         {
         }
 

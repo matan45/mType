@@ -19,6 +19,7 @@
 
 namespace environment { class Environment; }
 namespace runtimeTypes::klass { class ClassDefinition; }
+namespace vm::compiler::types { class TypeValidator; }
 
 namespace vm::compiler::overload
 {
@@ -107,6 +108,10 @@ namespace vm::compiler::overload
         // MYT-750: set when the overloads fit only as long as null does not
         // count: the position of the argument that may be null.
         std::optional<size_t> nullArgument;
+        // When none is viable: what is wrong with those that the arguments fit
+        // but for a bound of a type parameter (CandidateBounds). The only one
+        // for so many arguments is selected all the same: its call is refused.
+        std::vector<std::string> brokenBounds;
 
         OverloadResolutionResult()
             : selectedOverload(nullptr), isAmbiguous(false), hasViableCandidates(false) {}
@@ -137,6 +142,15 @@ namespace vm::compiler::overload
         // type with null; without one, there are no such type parameters.
         using MayBeNull = std::function<bool(const std::string&)>;
 
+        // The code a call is in.
+        struct Caller
+        {
+            MayBeNull mayBeNull;
+            // Knows its type parameters and their bounds; without one, the
+            // bounds of the overloads are not checked.
+            const types::TypeValidator* validator = nullptr;
+        };
+
         // MYT-750: how the parameter types of the overloads read where the call
         // is: `remove(T)` of an L<Int> is compared as `remove(Int)`.
         struct CallSite
@@ -147,7 +161,7 @@ namespace vm::compiler::overload
             // (a raw type, a static call): they take any object. "T'", so that
             // it is no class or type parameter T of another candidate.
             TypeParameterNames open;
-            MayBeNull mayBeNull;
+            Caller caller;
         };
 
         // `receiverType` is the static type of the receiver, "L<Int>"; "" for a static call.
@@ -170,6 +184,8 @@ namespace vm::compiler::overload
          * - With type arguments: the best of the overloads with as many type
          *   parameters, whose parameter types are read with the arguments
          *   (`Fn<T>` is `Fn<Int>` in `go<Int>(...)`).
+         * - An overload with a bound that the type arguments break, written or
+         *   inferred from the arguments, does not count (CandidateBounds).
          *
          * @param candidates The overloads
          * @param argumentTypes Actual argument types at call site
@@ -188,7 +204,7 @@ namespace vm::compiler::overload
             const std::vector<value::ParameterType>& argumentTypes,
             const std::vector<std::string>& typeArguments,
             const environment::Environment& environment,
-            const MayBeNull& mayBeNull = {});
+            const Caller& caller = {});
 
         // MYT-750: the argument whose null is the reason that no overload
         // `fits`; nullopt when the arguments do not fit without null either.
@@ -209,6 +225,27 @@ namespace vm::compiler::overload
                 }
             }
             return matching.empty() ? overloads : matching;
+        }
+
+        // MYT-608: the only one of them that takes `count` arguments; nullptr
+        // when none or several do. A call that fits no overload is one of it:
+        // its checks name the mistake ("parameter 1 expects Bx<Num> but got
+        // Bx<Tag>") instead of "no matching overload".
+        template<typename T>
+        static std::shared_ptr<T> soleWithParameterCount(
+            const std::vector<std::shared_ptr<T>>& overloads, size_t count)
+        {
+            std::shared_ptr<T> only;
+            for (const auto& overload : overloads) {
+                if (getParameters(overload).size() != count) {
+                    continue;
+                }
+                if (only) {
+                    return nullptr;
+                }
+                only = overload;
+            }
+            return only;
         }
 
         /**
@@ -352,6 +389,21 @@ namespace vm::compiler::overload
         template<typename T>
         static OverloadResolutionResult<T> selectBestCandidate(
             const std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>>& viableMatches);
+
+        // The best of those whose bounds the call keeps. Asks the best ones
+        // first: usually they do, and with many overloads no other is asked.
+        template<typename T>
+        static OverloadResolutionResult<T> selectWithinBounds(
+            std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> viableMatches,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const Scope& scope);
+
+        // What is wrong with the type arguments that the call gives the candidate.
+        template<typename T>
+        static std::optional<std::string> brokenBound(
+            const std::shared_ptr<T>& candidate,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const Scope& scope);
 
         /**
          * Convert type name string to ParameterType

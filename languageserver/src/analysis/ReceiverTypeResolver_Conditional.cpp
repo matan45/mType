@@ -34,6 +34,12 @@ ConditionalType::Branch branchOf(ast::ASTNode* node, const types::UnifiedTypePtr
 
 }  // namespace
 
+TypeValidator ReceiverTypeResolver::typeValidator() const {
+    TypeValidator validator(env_);
+    analysis::useTypeParameters(validator, enclosingCallable(), enclosingMembers().cls);
+    return validator;
+}
+
 types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
     const ast::nodes::expressions::TernaryExpNode& node) const {
     const auto typeOf = [this](const ast::ASTNode* branch) {
@@ -43,8 +49,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
     const auto left = typeOf(node.getTrueExpression());
     const auto right = typeOf(node.getFalseExpression());
     if (env_) {
-        TypeValidator validator(env_);
-        analysis::useTypeParameters(validator, enclosingCallable(), enclosingMembers().cls);
+        const TypeValidator validator = typeValidator();
         const auto facts = vm::compiler::types::analyzeNullCondition(node.getCondition());
         const auto common = ConditionalType(*env_, validator).of(
             branchOf(node.getTrueExpression(), left, facts.whenTrueNonNull),

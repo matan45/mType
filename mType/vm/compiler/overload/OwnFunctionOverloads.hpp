@@ -1,14 +1,9 @@
 #pragma once
+#include "OverloadResolver.hpp"
 #include "../../../environment/registry/FunctionDefinition.hpp"
-#include "../../../value/ParameterType.hpp"
 #include <functional>
 #include <memory>
 #include <vector>
-
-namespace environment
-{
-    class Environment;
-}
 
 namespace vm::compiler::overload
 {
@@ -21,12 +16,13 @@ namespace vm::compiler::overload
     class OwnFunctionOverloads
     {
     public:
-        using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
-        using ArgumentTypes = std::function<std::vector<value::ParameterType>()>;
+        using Function = runtimeTypes::global::FunctionDefinition;
+        using Overloads = std::vector<std::shared_ptr<Function>>;
+        using Resolve = std::function<OverloadResolutionResult<Function>(const Overloads&)>;
 
-        // The overloads a call chooses from. `argumentTypes` is only asked
-        // when `overloads` has both the program's and a library's.
-        static Overloads forCall(const Overloads& overloads, const ArgumentTypes& argumentTypes,
-                                 const environment::Environment& environment);
+        // The overloads a call chooses from. `resolve` is what it chooses among
+        // some of them, asked only when `overloads` has both the program's and
+        // a library's.
+        static Overloads forCall(const Overloads& overloads, const Resolve& resolve);
     };
 }
