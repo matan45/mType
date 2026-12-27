@@ -1,5 +1,6 @@
 #include "OverloadResolutionHelper.hpp"
 #include <cstddef>
+#include "CandidateBounds.hpp"
 #include "OwnFunctionOverloads.hpp"
 #include "StaticMemberOwner.hpp"
 #include "../../../environment/registry/FunctionRegistry.hpp"
@@ -33,41 +34,6 @@ namespace vm::compiler::overload
             return SignatureUtils::generateTypeSignature(function.getParameters());
         }
 
-        size_t parameterCountOf(const MethodDefinition& method)
-        {
-            return method.getUnifiedParameters().size();
-        }
-
-        size_t parameterCountOf(const FunctionDefinition& function)
-        {
-            return function.getParameters().size();
-        }
-
-        // MYT-608: the only overload taking `argumentCount` arguments, or
-        // nullptr when none or several do. When no overload accepts the
-        // arguments, resolving to that one lets the parameter check name the
-        // mismatch ("parameter 1 expects Bx<Num> but got Bx<Tag>") instead of
-        // "no matching overload".
-        template <typename Overload>
-        std::shared_ptr<Overload> soleOverloadWithArity(const std::vector<std::shared_ptr<Overload>>& overloads,
-                                                        size_t argumentCount)
-        {
-            std::shared_ptr<Overload> only;
-            for (const auto& overload : overloads)
-            {
-                if (parameterCountOf(*overload) != argumentCount)
-                {
-                    continue;
-                }
-                if (only)
-                {
-                    return nullptr;
-                }
-                only = overload;
-            }
-            return only;
-        }
-
         template <typename Overload>
         std::vector<std::string> signaturesOf(const std::vector<std::shared_ptr<Overload>>& overloads)
         {
@@ -98,10 +64,12 @@ namespace vm::compiler::overload
         }
         const auto candidates = typeArguments.empty()
             ? overloads : OverloadResolver::withTypeParameterCount(overloads, typeArguments.size());
-        const auto sole = result.isAmbiguous ? nullptr : soleOverloadWithArity(candidates, argumentTypes.size());
-        if (sole)
+        if (!result.isAmbiguous)
         {
-            return sole;
+            if (const auto sole = OverloadResolver::soleWithParameterCount(candidates, argumentTypes.size()))
+            {
+                return sole;
+            }
         }
         std::vector<std::string> argumentNames;
         for (const auto& type : argumentTypes)
@@ -118,7 +86,8 @@ namespace vm::compiler::overload
             throw errors::NoMatchingOverloadException(calledName, signaturesOf(candidates), argumentNames,
                                                       *result.nullArgument, location);
         }
-        throw errors::NoMatchingOverloadException(calledName, signaturesOf(candidates), argumentNames, location);
+        throw errors::NoMatchingOverloadException(calledName, signaturesOf(candidates), argumentNames,
+                                                  result.brokenBounds, location);
     }
 
     std::shared_ptr<MethodDefinition> OverloadResolutionHelper::chooseMethod(
@@ -179,8 +148,20 @@ namespace vm::compiler::overload
         {
             return baseClassName + "::" + methodName;
         }
-        const auto method = chooseMethod(baseClassName + "::" + methodName, classDef, "", overloads, arguments,
-                                         typeArguments, location);
+        const std::string qualifiedName = baseClassName + "::" + methodName;
+        const auto method = chooseMethod(qualifiedName, classDef, "", overloads, arguments, typeArguments, location);
+        // The call itself asks for the bounds of the type arguments that it infers.
+        const auto& typeParameters = method->getGenericTypeParameters();
+        if (!typeArguments.empty() && CandidateBounds::hasBounds(typeParameters))
+        {
+            const auto broken = CandidateBounds(*ctx.env, ctx.typeValidator).violation(
+                {"function '" + qualifiedName + "'", typeParameters, {}, method->getParametersWithTypes()}, {},
+                typeArguments);
+            if (broken)
+            {
+                throw errors::TypeException(*broken, location);
+            }
+        }
         // After the declaring class (MYT-608: an inherited static is called on its owner).
         return StaticMemberOwner::mangledName(classDef, baseClassName, methodName, method);
     }
@@ -197,13 +178,15 @@ namespace vm::compiler::overload
             return functionName;
         }
         auto function = declared.front();
-        if (declared.size() > 1 || parameterCountOf(*function) != arguments.size())
+        if (declared.size() > 1 || function->getParameters().size() != arguments.size())
         {
             const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-            const auto overloads = OwnFunctionOverloads::forCall(declared, [&] { return argumentTypes; }, *ctx.env);
-            const auto result = OverloadResolver::resolveFunctionOverload(
-                overloads, argumentTypes, typeArguments, *ctx.env, ctx.typeInference.getTypeParameterMayBeNull());
-            function = chosen(functionName, result, overloads, argumentTypes, typeArguments, location);
+            const OverloadResolver::Caller caller{ctx.typeInference.getTypeParameterMayBeNull(), &ctx.typeValidator};
+            const auto resolve = [&](const OwnFunctionOverloads::Overloads& among) {
+                return OverloadResolver::resolveFunctionOverload(among, argumentTypes, typeArguments, *ctx.env, caller);
+            };
+            const auto overloads = OwnFunctionOverloads::forCall(declared, resolve);
+            function = chosen(functionName, resolve(overloads), overloads, argumentTypes, typeArguments, location);
         }
         const std::string signature = signatureOf(*function);
         return signature.empty() ? functionName : functionName + "/" + signature;

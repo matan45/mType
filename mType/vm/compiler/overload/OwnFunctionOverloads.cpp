@@ -1,14 +1,10 @@
 #include "OwnFunctionOverloads.hpp"
-#include "OverloadResolver.hpp"
-#include "../../../environment/Environment.hpp"
 #include <algorithm>
 #include <iterator>
 
 namespace vm::compiler::overload
 {
-    OwnFunctionOverloads::Overloads OwnFunctionOverloads::forCall(
-        const Overloads& overloads, const ArgumentTypes& argumentTypes,
-        const environment::Environment& environment)
+    OwnFunctionOverloads::Overloads OwnFunctionOverloads::forCall(const Overloads& overloads, const Resolve& resolve)
     {
         Overloads own;
         std::copy_if(overloads.begin(), overloads.end(), std::back_inserter(own),
@@ -17,8 +13,6 @@ namespace vm::compiler::overload
         {
             return overloads;
         }
-        const auto result = OverloadResolver::resolveFunctionOverload(own, argumentTypes(), {}, environment);
-        const bool accepted = result.isAmbiguous || result.selectedOverload;
-        return accepted ? own : overloads;
+        return resolve(own).hasViableCandidates ? own : overloads;
     }
 }

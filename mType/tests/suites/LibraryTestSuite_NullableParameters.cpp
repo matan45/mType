@@ -125,23 +125,6 @@ namespace tests::testSuite
             "  public function price(Part? part, int count): int { return count; }\n}\n"
             "function half(Part? part, float factor): float { return factor / 2; }\n";
 
-        void requireRefused(const std::string& call, const std::string& expected, const auto& compile)
-        {
-            std::string got = "no error";
-            try
-            {
-                compile();
-            }
-            catch (const std::exception& e)
-            {
-                got = e.what();
-            }
-            if (got.find(expected) == std::string::npos)
-            {
-                throw std::runtime_error(call + ": expected '" + expected + "', got '" + got + "'");
-            }
-        }
-
         void checkRefused(ScriptInterpreter&)
         {
             TempProjects temp("nullable_parameters");

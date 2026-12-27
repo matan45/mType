@@ -19,6 +19,7 @@
 #include "../../../mType/types/TypeConversionUtils.hpp"
 #include "../../../mType/vm/compiler/overload/AccessibleOverloads.hpp"
 #include "../../../mType/vm/compiler/types/OperandKind.hpp"
+#include "../../../mType/vm/compiler/types/TypeValidator.hpp"
 
 #include <algorithm>
 
@@ -71,7 +72,9 @@ namespace mtype::lsp::analysis
 
         AccessibleOverloads::Overloads overloads;
         for (const auto* hit : fitting) overloads.push_back(hit->method);
-        const auto callSite = callSiteOf(fitting, call.callerClass);
+        auto callSite = callSiteOf(fitting, call.callerClass);
+        const auto validator = resolver_.typeValidator();
+        callSite.caller.validator = &validator;
         const auto resolve = [&](const AccessibleOverloads::Overloads& among) {
             return OverloadResolver::resolveMethodOverload(among, *arguments, call.typeArguments, env_, callSite);
         };
@@ -117,7 +120,9 @@ namespace mtype::lsp::analysis
 
         const auto arguments = fitting.size() > 1 ? argumentTypes(call) : std::nullopt;
         if (!arguments) return fitting.front();
-        const auto result = OverloadResolver::resolveFunctionOverload(fitting, *arguments, call.typeArguments, env_);
+        const auto validator = resolver_.typeValidator();
+        const auto result =
+            OverloadResolver::resolveFunctionOverload(fitting, *arguments, call.typeArguments, env_, {{}, &validator});
         return result.isAmbiguous || !result.selectedOverload ? fitting.front() : result.selectedOverload;
     }
 

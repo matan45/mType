@@ -104,11 +104,13 @@ namespace vm::compiler::types
         {
             return name;
         }
-        const Overloads overloads = overload::OwnFunctionOverloads::forCall(
-            declared, [&] { return inferArgumentParameterTypes(funcCall->getArguments()); }, *environment);
-        const auto chosen = overload::OverloadResolver::resolveFunctionOverload(
-            overloads, inferArgumentParameterTypes(funcCall->getArguments()),
-            funcCall->getGenericTypeArguments(), *environment, typeParameterMayBeNull).selectedOverload;
+        const auto argumentTypes = inferArgumentParameterTypes(funcCall->getArguments());
+        const auto resolve = [&](const Overloads& among) {
+            return overload::OverloadResolver::resolveFunctionOverload(
+                among, argumentTypes, funcCall->getGenericTypeArguments(), *environment,
+                {typeParameterMayBeNull, typeValidator});
+        };
+        const auto chosen = resolve(overload::OwnFunctionOverloads::forCall(declared, resolve)).selectedOverload;
         if (!chosen)
         {
             return name;  // the call itself is reported when it compiles
@@ -376,7 +378,7 @@ namespace vm::compiler::types
     {
         auto callSite = overload::OverloadResolver::callSite(
             overloads, classDef, receiverType.empty() ? "" : withOwnTypeArguments(receiverType), *environment);
-        callSite.mayBeNull = typeParameterMayBeNull;
+        callSite.caller = {typeParameterMayBeNull, typeValidator};
         const auto resolve = [&](const std::vector<std::shared_ptr<rk::MethodDefinition>>& among) {
             return overload::OverloadResolver::resolveMethodOverload(among, argumentTypes, typeArguments, *environment,
                                                                      callSite);

@@ -32,6 +32,7 @@ namespace tests::testSuite
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupFunctionCallTests();  // MYT-744 (LibraryTestSuite_FunctionCalls.cpp)
         void setupNullableParameterTests();  // MYT-750 (LibraryTestSuite_NullableParameters.cpp)
+        void setupOverloadBoundTests();  // MYT-750 (LibraryTestSuite_OverloadBounds.cpp)
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
         void setupCachedSiteTests();  // MYT-745 (LibraryTestSuite_CachedSites.cpp)
         void setupFieldAccessTests();  // MYT-745 (LibraryTestSuite_FieldAccess.cpp)

@@ -1,5 +1,7 @@
 #include "OverloadResolver.hpp"
 #include <cstddef>
+#include "CandidateBounds.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include <algorithm>
@@ -61,7 +63,7 @@ namespace vm::compiler::overload
 
         match.conversions.reserve(argumentTypes.size());
         for (size_t i = 0; i < argumentTypes.size(); ++i) {
-            const auto parameter = boundParameter(parameters[i].second, bindings, scope.callSite.mayBeNull);
+            const auto parameter = boundParameter(parameters[i].second, bindings, scope.callSite.caller.mayBeNull);
             match.conversions.push_back(
                 analyzeParameterConversion(argumentTypes[i], parameter, scope.environment, &open));
         }
@@ -133,6 +135,56 @@ namespace vm::compiler::overload
     }
 
     template<typename T>
+    std::optional<std::string> OverloadResolver::brokenBound(
+        const std::shared_ptr<T>& candidate,
+        const std::vector<value::ParameterType>& argumentTypes,
+        const Scope& scope)
+    {
+        const auto* validator = scope.callSite.caller.validator;
+        const auto& own = candidate->getGenericTypeParameters();
+        if (!validator || !CandidateBounds::hasBounds(own)) {
+            return std::nullopt;
+        }
+        const auto& parameters = getParameters(candidate);
+        const std::string signature = runtimeTypes::klass::SignatureUtils::generateTypeSignature(parameters);
+        const std::string name = "'" + candidate->getName() + "(" + signature + ")'";
+        return CandidateBounds(scope.environment, *validator)
+            .violation({name, own, scope.bindingsOf(candidate.get()), parameters}, argumentTypes, scope.typeArguments);
+    }
+
+    template<typename T>
+    OverloadResolutionResult<T> OverloadResolver::selectWithinBounds(
+        std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> viableMatches,
+        const std::vector<value::ParameterType>& argumentTypes,
+        const Scope& scope)
+    {
+        const auto isBroken = [&](const std::shared_ptr<T>& candidate) {
+            return brokenBound(candidate, argumentTypes, scope).has_value();
+        };
+        auto best = selectBestCandidate(viableMatches);
+        const bool keepsBounds = best.isAmbiguous
+            ? std::none_of(best.ambiguousCandidates.begin(), best.ambiguousCandidates.end(), isBroken)
+            : !best.selectedOverload || !isBroken(best.selectedOverload);
+        if (keepsBounds) {
+            return best;
+        }
+        std::vector<std::string> brokenBounds;
+        std::erase_if(viableMatches, [&](const auto& match) {
+            auto broken = brokenBound(match.first, argumentTypes, scope);
+            if (broken) {
+                brokenBounds.push_back(std::move(*broken));
+                return true;
+            }
+            return false;
+        });
+        best = selectBestCandidate(viableMatches);
+        if (!best.hasViableCandidates) {
+            best.brokenBounds = std::move(brokenBounds);
+        }
+        return best;
+    }
+
+    template<typename T>
     bool OverloadResolver::isGeneric(const std::shared_ptr<T>& candidate, const Scope& scope)
     {
         if (!candidate->getGenericTypeParameters().empty()) {
@@ -155,7 +207,7 @@ namespace vm::compiler::overload
         const Scope& scope)
     {
         const auto best = [&](const std::vector<std::shared_ptr<T>>& overloads) {
-            return selectBestCandidate(filterViableCandidates(overloads, argumentTypes, scope));
+            return selectWithinBounds(filterViableCandidates(overloads, argumentTypes, scope), argumentTypes, scope);
         };
         if (!scope.typeArguments.empty()) {
             return best(withTypeParameterCount(candidates, scope.typeArguments.size()));
@@ -185,6 +237,11 @@ namespace vm::compiler::overload
         if (nullArgument) {
             result = resolveAmong(candidates, withNullability(argumentTypes, [](size_t) { return false; }), scope);
             result.nullArgument = nullArgument;
+        }
+        if (!result.brokenBounds.empty()) {
+            const auto counted = scope.typeArguments.empty()
+                ? candidates : withTypeParameterCount(candidates, scope.typeArguments.size());
+            result.selectedOverload = soleWithParameterCount(counted, argumentTypes.size());
         }
         return result;
     }
@@ -223,9 +280,9 @@ namespace vm::compiler::overload
         const std::vector<value::ParameterType>& argumentTypes,
         const std::vector<std::string>& typeArguments,
         const environment::Environment& environment,
-        const MayBeNull& mayBeNull)
+        const Caller& caller)
     {
-        const CallSite callSite{{}, {}, mayBeNull};
+        const CallSite callSite{{}, {}, caller};
         return resolveCall(candidates, argumentTypes, Scope{typeArguments, environment, callSite});
     }
 

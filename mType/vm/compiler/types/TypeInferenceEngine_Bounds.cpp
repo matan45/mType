@@ -75,7 +75,7 @@ namespace vm::compiler::types
         }
         const auto chosen = overload::OverloadResolver::resolveFunctionOverload(
             overloads, inferArgumentParameterTypes(call.getArguments()), call.getGenericTypeArguments(), *environment,
-            typeParameterMayBeNull).selectedOverload;
+            {typeParameterMayBeNull, typeValidator}).selectedOverload;
         const auto at = std::find(overloads.begin(), overloads.end(), chosen);
         // None fits, or two bounds declare the same method.
         return at == overloads.end() ? bounds.front() : boundOfOverload[at - overloads.begin()];

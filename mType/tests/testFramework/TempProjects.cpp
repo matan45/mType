@@ -1,4 +1,5 @@
 #include "TempProjects.hpp"
+#include <exception>
 #include <fstream>
 #include <stdexcept>
 #include <utility>
@@ -62,6 +63,23 @@ namespace tests::testFramework
         auto config = project::ProjectConfigParser().parse(file.string());
         if (!config) throw std::runtime_error("cannot parse " + file.string());
         return config;
+    }
+
+    void requireRefused(const std::string& call, const std::string& expected, const std::function<void()>& compile)
+    {
+        std::string got = "no error";
+        try
+        {
+            compile();
+        }
+        catch (const std::exception& e)
+        {
+            got = e.what();
+        }
+        if (got.find(expected) == std::string::npos)
+        {
+            throw std::runtime_error(call + ": expected '" + expected + "', got '" + got + "'");
+        }
     }
 
     void loadWithLibraries(services::ScriptInterpreter& interp, vm::bytecode::BytecodeProgram program,

@@ -315,7 +315,8 @@ namespace tests::testSuite
                                           "privateOverloadOfGenericParent", "classNamedLikeTypeParameter",
                                           "overloadsTakingTheOwnClass", "nestedNullableOverloads",
                                           "typeParameterForNullableOne", "staticHidesNullableTwin",
-                                          "staticOverloadsAlongChain"})
+                                          "staticOverloadsAlongChain", "boundsChooseOverload",
+                                          "boundsChooseConstructor"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -344,6 +345,16 @@ namespace tests::testSuite
                  {"unqualifiedStaticWrongCount", "Method 'Counter::next' expects 1 parameter(s) but got 0"},
                  {"staticHidesNullableTwin", "Cannot pass nullable value to non-nullable parameter 1 of 'Child::two'"},
                  {"staticTypeParameterTwins", "ambiguous call to 'Pair::f'"},
+                 {"boundsLeaveNoFunction", "with arguments (int, int): Type argument 'Int' of 'f(T,int)' "
+                     "does not satisfy 'T extends Animal'; Type argument 'Int' of 'f(T,float)' does not satisfy "
+                     "'T extends Named'"},
+                 {"boundsLeaveNoMethod", "no matching overload for call to 'K::m' with arguments (int, int): "
+                     "Type argument 'Int' of 'm(T,int)' does not satisfy 'T extends Animal'"},
+                 {"boundsLeaveNoConstructor", "no matching overload for call to 'Pair' with arguments (Rock, int): "
+                     "Type argument 'Rock' of 'Pair(T,int)' does not satisfy 'T extends Animal'"},
+                 {"boundOfOnlyOverload", "Type argument 'Int' of method 'm' does not satisfy 'T extends Animal'"},
+                 {"boundOfStaticTypeArgument",
+                     "Type argument 'Rock' of function 'K::s' does not satisfy 'T extends Animal'"},
                  {"halfOfNullablePair", "must implement all abstract methods: read(Crate<Part>)"}})
         {
             addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);

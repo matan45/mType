@@ -691,6 +691,7 @@ project "mtype-language-server-lib"
       -- MYT-744: the choice of an overload, and the type of a conditional
       -- expression, shared the same way.
       "mType/vm/compiler/overload/AccessibleOverloads.cpp",
+      "mType/vm/compiler/overload/CandidateBounds.cpp",
       "mType/vm/compiler/overload/OverloadResolver.cpp",
       "mType/vm/compiler/overload/OverloadResolver_Arrays.cpp",
       "mType/vm/compiler/overload/OverloadResolver_CallSite.cpp",

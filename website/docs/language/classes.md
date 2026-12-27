@@ -199,6 +199,16 @@ A call that fits no constructor, or two equally well, is a compile error. A prim
 
 Functions choose in the same way. A lambda fits an interface with one method that has as many parameters ([Lambdas](lambdas.md#functional-interfaces)). An overload with type parameters is chosen when none of the others accepts the arguments; a call with explicit type arguments, `f<Int>(x)`, chooses among the overloads with as many type parameters.
 
+The [bounds](generics.md) of the type parameters count too. An overload whose bounds the arguments or the written type arguments break is not considered, wherever it stands:
+
+```mtype
+function <T extends Animal> feed(T pet, int portions): string { return "an animal"; }
+function <T> feed(T thing, float amount): string { return "anything"; }
+
+print(feed(new Dog(), 2));   // an animal
+print(feed("engine", 2));    // anything: a String is no Animal
+```
+
 Two declarations of one name must differ in their parameter types. Another return type, other parameter names or another number of type parameters is not enough: `function <A> f(A a)` and `function <A, B> f(A a)` are a duplicate, for functions as for methods.
 
 ## Final

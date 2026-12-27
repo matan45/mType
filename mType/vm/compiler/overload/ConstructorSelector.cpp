@@ -1,5 +1,6 @@
 #include "ConstructorSelector.hpp"
 #include "AccessibleOverloads.hpp"
+#include "CandidateBounds.hpp"
 #include <cstdint>
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
@@ -20,9 +21,10 @@ namespace vm::compiler::overload
         const Bindings& bindings, const TypeParameterNames& typeParameters,
         const ast::SourceLocation& location) const
     {
-        const auto usable = usableFor(classDef, arguments, bindings, typeParameters, location);
-        const auto* selected = usable.size() < 2 ? (usable.empty() ? nullptr : usable.front())
-            : choose(classDef.getName(), usable, arguments, bindings, typeParameters, location);
+        const Call call{classDef, arguments, bindings, typeParameters, location};
+        const auto usable = usableFor(call);
+        const auto* selected =
+            usable.size() < 2 ? (usable.empty() ? nullptr : usable.front()) : choose(usable, call);
         if (selected && classDef.getConstructors().size() > 1)
         {
             // The check also notes which arguments may be null (ElementRead):
@@ -33,15 +35,14 @@ namespace vm::compiler::overload
     }
 
     const ConstructorSelector::Constructor* ConstructorSelector::choose(
-        const std::string& className, const std::vector<const Constructor*>& usable, const Arguments& arguments,
-        const Bindings& bindings, const TypeParameterNames& typeParameters,
-        const ast::SourceLocation& location) const
+        const std::vector<const Constructor*>& usable, const Call& call) const
     {
-        const auto best = ranking(bindings, typeParameters)
-                              .bestOf(usable, ctx.typeInference.inferArgumentParameterTypes(arguments));
+        const std::string& className = call.classDef.getName();
+        const auto best = ranking(call).bestOf(usable, ctx.typeInference.inferArgumentParameterTypes(call.arguments));
         if (best.empty())
         {
-            throw errors::NoMatchingOverloadException(className, signatures(usable), argumentNames(arguments), location);
+            throw errors::NoMatchingOverloadException(className, signatures(usable), argumentNames(call.arguments),
+                                                      call.location);
         }
         // A tie over an argument of unknown type is not an ambiguity the
         // caller could resolve: the first declared runs, as before.
@@ -54,80 +55,95 @@ namespace vm::compiler::overload
         {
             tied.push_back(ranked.constructor);
         }
-        throw errors::AmbiguousCallException(className, signatures(tied), argumentNames(arguments), location);
+        throw errors::AmbiguousCallException(className, signatures(tied), argumentNames(call.arguments), call.location);
     }
 
-    std::vector<const ConstructorSelector::Constructor*> ConstructorSelector::usableFor(
-        const runtimeTypes::klass::ClassDefinition& classDef, const Arguments& arguments, const Bindings& bindings,
-        const TypeParameterNames& typeParameters, const ast::SourceLocation& location) const
+    std::vector<const ConstructorSelector::Constructor*> ConstructorSelector::usableFor(const Call& call) const
     {
         const std::string caller = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        const auto candidates = ConstructorRanking::withParameterCount(classDef, arguments.size());
-        const auto accessible = AccessibleOverloads(*ctx.env, caller).among(candidates, classDef.getName());
+        const auto candidates = ConstructorRanking::withParameterCount(call.classDef, call.arguments.size());
+        const auto accessible = AccessibleOverloads(*ctx.env, caller).among(candidates, call.classDef.getName());
 
-        std::exception_ptr mismatch;
-        auto usable = accepting(accessible, arguments, bindings, typeParameters, location, mismatch);
+        Refusal refusal;
+        auto usable = accepting(accessible, call, refusal);
         if (usable.empty() && accessible.size() < candidates.size())
         {
-            std::exception_ptr ofOthers;
-            usable = accepting(candidates, arguments, bindings, typeParameters, location, ofOthers);
-            mismatch = mismatch ? mismatch : ofOthers;
+            Refusal ofOthers;
+            usable = accepting(candidates, call, ofOthers);
+            refusal = refusal.mismatch ? refusal : ofOthers;
         }
         if (usable.empty() && !candidates.empty())
         {
-            refuse(accessible.empty() ? candidates : accessible, classDef.getName(), arguments, bindings,
-                   typeParameters, location, mismatch);
+            refuse(accessible.empty() ? candidates : accessible, call, refusal);
         }
         return usable;
     }
 
     std::vector<const ConstructorSelector::Constructor*> ConstructorSelector::accepting(
-        const std::vector<const Constructor*>& candidates, const Arguments& arguments, const Bindings& bindings,
-        const TypeParameterNames& typeParameters, const ast::SourceLocation& location,
-        std::exception_ptr& mismatch) const
+        const std::vector<const Constructor*>& candidates, const Call& call, Refusal& refusal) const
     {
         std::vector<const Constructor*> usable;
         for (const auto* constructor : candidates)
         {
             try
             {
-                validator.validateConstructorParameters(arguments, constructor, location, bindings, &typeParameters);
+                validator.validateConstructorParameters(call.arguments, constructor, call.location, call.bindings,
+                                                        &call.typeParameters);
+                // The only one runs as before: what `new K<>(x)` is of, its target says.
+                const auto broken = candidates.size() > 1 ? brokenBound(*constructor, call) : std::nullopt;
+                if (broken)
+                {
+                    refusal.brokenBounds.push_back(*broken);
+                    throw errors::TypeException(*broken, call.location);
+                }
                 usable.push_back(constructor);
             }
             catch (const errors::TypeException&)
             {
-                mismatch = std::current_exception();
+                refusal.mismatch = std::current_exception();
             }
         }
         return usable;
     }
 
-    void ConstructorSelector::refuse(const std::vector<const Constructor*>& constructors, const std::string& className,
-                                     const Arguments& arguments, const Bindings& bindings,
-                                     const TypeParameterNames& typeParameters, const ast::SourceLocation& location,
-                                     const std::exception_ptr& mismatch) const
+    std::optional<std::string> ConstructorSelector::brokenBound(const Constructor& constructor, const Call& call) const
+    {
+        auto open = call.classDef.getGenericParameters();
+        std::erase_if(open, [&](const auto& parameter) { return !call.typeParameters.contains(parameter.name); });
+        if (!CandidateBounds::hasBounds(open))
+        {
+            return std::nullopt;
+        }
+        const std::string name = "'" + call.classDef.getName() + "(" + constructor.getTypeSignature() + ")'";
+        return CandidateBounds(*ctx.env, ctx.typeValidator)
+            .violationOfAny({name, open, call.bindings, constructor.getParametersWithTypes()},
+                            ctx.typeInference.inferArgumentParameterTypes(call.arguments));
+    }
+
+    void ConstructorSelector::refuse(const std::vector<const Constructor*>& constructors, const Call& call,
+                                     const Refusal& refusal) const
     {
         if (constructors.size() == 1)
         {
-            std::rethrow_exception(mismatch);  // names the parameter and both types
+            std::rethrow_exception(refusal.mismatch);  // names the parameter and both types
         }
+        const std::string& className = call.classDef.getName();
         const auto nullArgument = OverloadResolver::refusedNull(
-            ctx.typeInference.inferArgumentParameterTypes(arguments), [&](const auto& argumentTypes) {
-                return ranking(bindings, typeParameters).anyTakes(constructors, argumentTypes);
+            ctx.typeInference.inferArgumentParameterTypes(call.arguments), [&](const auto& argumentTypes) {
+                return ranking(call).anyTakes(constructors, argumentTypes);
             });
         if (nullArgument)
         {
-            throw errors::NoMatchingOverloadException(className, signatures(constructors), argumentNames(arguments),
-                                                      *nullArgument, location);
+            throw errors::NoMatchingOverloadException(className, signatures(constructors),
+                                                      argumentNames(call.arguments), *nullArgument, call.location);
         }
-        throw errors::NoMatchingOverloadException(className, signatures(constructors), argumentNames(arguments),
-                                                  location);
+        throw errors::NoMatchingOverloadException(className, signatures(constructors), argumentNames(call.arguments),
+                                                  refusal.brokenBounds, call.location);
     }
 
-    ConstructorRanking ConstructorSelector::ranking(const Bindings& bindings,
-                                                    const TypeParameterNames& typeParameters) const
+    ConstructorRanking ConstructorSelector::ranking(const Call& call) const
     {
-        return {*ctx.env, bindings, typeParameters, [this](const std::string& name) {
+        return {*ctx.env, call.bindings, call.typeParameters, [this](const std::string& name) {
                     return visitors::typeParamInScopeMayBeNullable(ctx, name);
                 }};
     }

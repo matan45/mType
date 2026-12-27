@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,6 +38,9 @@ namespace tests::testFramework
         std::filesystem::path root;
         RemoveOnExit cleanup;
     };
+
+    // Throws unless `compile` throws a message that has `expected` in it; `call` names what it compiles.
+    void requireRefused(const std::string& call, const std::string& expected, const std::function<void()>& compile);
 
     // Loads the program and the libraries, then runs the static initializers.
     void loadWithLibraries(services::ScriptInterpreter& interp, vm::bytecode::BytecodeProgram program,

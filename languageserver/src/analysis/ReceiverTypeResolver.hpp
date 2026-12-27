@@ -26,6 +26,7 @@ namespace ast::nodes::classes {
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
 namespace mtype::lsp::analysis { struct CompletionScope; }
+namespace vm::compiler::types { class TypeValidator; }
 
 // Namespace stays `mtype::lsp` (not `mtype::lsp::analysis`) so the engine-side
 // `::analysis::*` references elsewhere in the LSP code don't get shadowed.
@@ -125,6 +126,10 @@ public:
     // resolveName / resolveTypeName apply it; resolve() keeps the declared
     // `T` for display.
     types::UnifiedTypePtr eraseTypeParameter(const types::UnifiedTypePtr& type, const std::string& member = {}) const;
+
+    // The compiler's rules for which type fits another one, with the type
+    // parameters of the enclosing declarations. Needs an environment.
+    vm::compiler::types::TypeValidator typeValidator() const;
 
 private:
     types::UnifiedTypePtr resolveVariable(const ast::nodes::expressions::VariableNode& node) const;
