@@ -1,0 +1,5 @@
+base part, base part, base int, base g
+middle part, base int, base g
+base crate, middle open crate
+middle part, child int, child g
+base crate, middle open crate

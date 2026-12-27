@@ -223,6 +223,23 @@ namespace vm::bytecode
             int64_t getInteger(size_t index) const;
             double getFloat(size_t index) const;
             const std::string& getString(size_t index) const;
+
+            // The string as a script value. The pool drops a text with its last
+            // copy, so a literal that a loop passes to a call would be pooled
+            // anew in every round if the program did not hold it.
+            const value::Value& getLiteral(size_t index) const
+            {
+                const bool known = index < literals.size() && literals[index].tag() == value::ValueType::STRING;
+                return known ? literals[index] : makeLiteral(index);
+            }
+
+            // Drops the strings from `count` on.
+            void shrinkStrings(size_t count);
+
+        private:
+            // Indexed like `strings`; filled by the first push of each one.
+            mutable std::vector<value::Value> literals;
+            const value::Value& makeLiteral(size_t index) const;
         };
 
         struct GlobalVariableMetadata
