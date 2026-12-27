@@ -214,6 +214,30 @@ void registerMyt744CompletionTests(LspTestHarness& harness) {
         requireResult(head, "row.add(row.size)", true);
         requireResult(head, "row.add(n + row.size)", false);  // no operator makes a null
     });
+
+    harness.addTest("MYT-750 an overload whose bound the arguments break is not chosen", []() {
+        const std::string bounded = "<T extends Apple> pick(T a, int b): Apple { return new Apple(); }\n";
+        const std::string open = "<T> pick(T a, float b): Pear { return new Pear(); }\n";
+        const std::string method = "    public function ";
+        const std::string methodOfClass = "    public static function ";
+        for (const bool boundedFirst : {true, false}) {
+            const auto both = [&](const std::string& start) {
+                return boundedFirst ? start + bounded + start + open : start + open + start + bounded;
+            };
+            const std::string head = both("function ") + "class Tray {\n    public constructor() {}\n" + both(method) +
+                                     "}\nclass Shelf {\n" + both(methodOfClass) + "}\n" +
+                                     "Golden golden = new Golden();\nPear pear = new Pear();\n";
+            for (const std::string callee : {"pick", "new Tray().pick", "Shelf::pick"}) {
+                requireResult(head, callee + "(golden, 2)", true);
+                requireResult(head, callee + "(pear, 2)", false);
+                requireResult(head, callee + "<Golden>(golden, 2)", true);
+                requireResult(head, callee + "<Pear>(pear, 2)", false);
+                requireResult(head + "function <T extends Golden> inside(T a): void {\n", callee + "(a, 2)", true,
+                              "}\n");
+                requireResult(head + "function <T> inside(T a): void {\n", callee + "(a, 2)", false, "}\n");
+            }
+        }
+    });
 }
 
 } // namespace mtype::lsp::test

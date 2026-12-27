@@ -89,7 +89,9 @@ namespace vm::compiler::overload
             {
                 validator.validateConstructorParameters(call.arguments, constructor, call.location, call.bindings,
                                                         &call.typeParameters);
-                if (const auto broken = brokenBound(*constructor, call))
+                // The only one runs as before: what `new K<>(x)` is of, its target says.
+                const auto broken = candidates.size() > 1 ? brokenBound(*constructor, call) : std::nullopt;
+                if (broken)
                 {
                     refusal.brokenBounds.push_back(*broken);
                     throw errors::TypeException(*broken, call.location);
@@ -114,8 +116,8 @@ namespace vm::compiler::overload
         }
         const std::string name = "'" + call.classDef.getName() + "(" + constructor.getTypeSignature() + ")'";
         return CandidateBounds(*ctx.env, ctx.typeValidator)
-            .violation({name, open, call.bindings, constructor.getParametersWithTypes()},
-                       ctx.typeInference.inferArgumentParameterTypes(call.arguments));
+            .violationOfAny({name, open, call.bindings, constructor.getParametersWithTypes()},
+                            ctx.typeInference.inferArgumentParameterTypes(call.arguments));
     }
 
     void ConstructorSelector::refuse(const std::vector<const Constructor*>& constructors, const Call& call,

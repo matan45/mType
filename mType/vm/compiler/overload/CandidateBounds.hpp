@@ -41,6 +41,12 @@ namespace vm::compiler::overload
                                              const std::vector<value::ParameterType>& argumentTypes,
                                              const std::vector<std::string>& typeArguments = {}) const;
 
+        // What is wrong whatever the type arguments are: one of the arguments
+        // is out of a bound alone. For `new K<>(dog, cat)`, whose type
+        // arguments its target says: a `K<Animal>` takes both.
+        std::optional<std::string> violationOfAny(const Candidate& candidate,
+                                                  const std::vector<value::ParameterType>& argumentTypes) const;
+
     private:
         using Callee = bytecode::BytecodeProgram::FunctionMetadata;
         using Bindings = types::TypeArgumentInference::Bindings;
@@ -56,6 +62,15 @@ namespace vm::compiler::overload
         // type argument suits them all: then what each of them says alone.
         std::vector<Bindings> inferred(const Callee& callee,
                                        const std::vector<value::ParameterType>& argumentTypes) const;
+        // One for each of the types that an argument has.
+        std::vector<Bindings> saidAlone(const Callee& callee,
+                                        const std::vector<std::vector<std::string>>& argumentTypes) const;
+        // nullopt when they disagree. "" for an argument that says nothing.
+        std::optional<Bindings> saidBy(const Callee& callee, const std::vector<std::string>& argumentTypes) const;
+
+        // The first of `given` that is out of the callee's bounds.
+        std::optional<std::string> brokenBy(const std::vector<Bindings>& given, const Callee& callee,
+                                            const std::string& name) const;
 
         // The type parameters of the caller that `types` name, with their bounds.
         types::GenericBoundChecker::Scope scopeOf(std::vector<std::string> types) const;
