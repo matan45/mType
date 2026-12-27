@@ -124,16 +124,20 @@ namespace runtimeTypes::klass
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllStaticMethodOverloadsInHierarchy(const std::string& methodName) const
     {
         auto methods = getAllStaticMethodOverloads(methodName);
-        // f(Apple) of a class hides the f(Apple?) of its parent: one signature (MYT-750).
-        std::set<std::string> seen;
-        const auto isNew = [&seen](const std::shared_ptr<MethodDefinition>& method) {
-            return seen.insert(SignatureUtils::signatureType(OverrideSignature::exact(*method))).second;
+        const auto signature = [](const std::shared_ptr<MethodDefinition>& method) {
+            return SignatureUtils::signatureType(OverrideSignature::exact(*method));
         };
-        std::erase_if(methods, [&isNew](const auto& method) { return !isNew(method); });
         for (auto parent = getParentClass(); parent; parent = parent->getParentClass())
         {
             const auto inherited = parent->getAllStaticMethodOverloads(methodName);
-            std::copy_if(inherited.begin(), inherited.end(), std::back_inserter(methods), isNew);
+            if (inherited.empty()) continue;
+            // f(Apple) of a class hides the f(Apple?) of its parent: one signature (MYT-750).
+            // Only methods of two classes are compared: every call comes here.
+            std::set<std::string> hiding;
+            std::transform(methods.begin(), methods.end(), std::inserter(hiding, hiding.end()), signature);
+            std::copy_if(inherited.begin(), inherited.end(), std::back_inserter(methods), [&](const auto& method) {
+                return hiding.empty() || !hiding.contains(signature(method));
+            });
         }
         return methods;
     }

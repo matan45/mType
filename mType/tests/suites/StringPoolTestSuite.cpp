@@ -1,8 +1,30 @@
 #include "StringPoolTestSuite.hpp"
+#include <cstddef>
+#include <stdexcept>
+#include <string>
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../value/StringPool.hpp"
 
 namespace tests::testSuite
 {
     using namespace testFramework;
+
+    namespace
+    {
+        // The program holds its literals: a loop that passes one to a call
+        // must not take it out of the pool and put it back in every round.
+        void literalsStayPooled(services::ScriptInterpreter& interp, const std::string& path)
+        {
+            const auto& pool = value::StringPool::getInstance();
+            const size_t before = pool.getStats().poolMisses;
+            interp.runScript(path);
+            const size_t misses = pool.getStats().poolMisses - before;
+            if (misses >= 10000)
+            {
+                throw std::runtime_error("texts that were not pooled: " + std::to_string(misses));
+            }
+        }
+    }
 
     void StringPoolTestSuite::setupTests()
     {
@@ -68,6 +90,12 @@ namespace tests::testSuite
                                   stringPoolPath + "pass/longStrings.mt");
         addMtcRoundTripTest("Strings Longer Than The Pool Takes (.mtc)",
                             stringPoolPath + "pass/longStrings.mt");
+
+        const std::string literalArguments = stringPoolPath + "pass/literalArguments.mt";
+        addOutputVerificationTest("Literals As Arguments In A Loop", literalArguments);
+        addInterpreterCallbackTest("Literals Stay Pooled While The Program Runs", "",
+                                   [literalArguments](services::ScriptInterpreter& interp)
+                                   { literalsStayPooled(interp, literalArguments); });
 
         // === ERROR TESTS ===
         addTestFromFile("Substring Out Of Range",

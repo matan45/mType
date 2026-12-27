@@ -314,7 +314,8 @@ namespace tests::testSuite
                                           "equalsObjectBesideOwnType", "staticOverloadOfTheCall",
                                           "privateOverloadOfGenericParent", "classNamedLikeTypeParameter",
                                           "overloadsTakingTheOwnClass", "nestedNullableOverloads",
-                                          "typeParameterForNullableOne", "staticHidesNullableTwin"})
+                                          "typeParameterForNullableOne", "staticHidesNullableTwin",
+                                          "staticOverloadsAlongChain"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -342,6 +343,7 @@ namespace tests::testSuite
                  {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"},
                  {"unqualifiedStaticWrongCount", "Method 'Counter::next' expects 1 parameter(s) but got 0"},
                  {"staticHidesNullableTwin", "Cannot pass nullable value to non-nullable parameter 1 of 'Child::two'"},
+                 {"staticTypeParameterTwins", "ambiguous call to 'Pair::f'"},
                  {"halfOfNullablePair", "must implement all abstract methods: read(Crate<Part>)"}})
         {
             addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
