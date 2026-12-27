@@ -1,8 +1,11 @@
 #include "BytecodeProgram.hpp"
 #include "OpCodeOperands.hpp"
+#include "../../value/StringValue.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <stdexcept>
+#include <utility>
 
 namespace vm::bytecode
 {
@@ -119,6 +122,22 @@ namespace vm::bytecode
 
     const std::string& BytecodeProgram::ConstantPool::getString(size_t index) const {
         return strings.at(index);
+    }
+
+    const value::Value& BytecodeProgram::ConstantPool::makeLiteral(size_t index) const {
+        value::Value literal = value::stringValue(strings.at(index));
+        if (literals.size() < strings.size()) {
+            literals.resize(strings.size());
+        }
+        return literals[index] = std::move(literal);
+    }
+
+    void BytecodeProgram::ConstantPool::shrinkStrings(size_t count) {
+        for (size_t i = count; i < strings.size(); ++i) {
+            stringIndexMap.erase(strings[i]);
+        }
+        strings.resize(count);
+        literals.resize(std::min(literals.size(), count));
     }
 
     // === BytecodeProgram ===
