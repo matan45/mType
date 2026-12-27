@@ -40,7 +40,18 @@ namespace vm::runtime
         if (value::isValueObject(val)) {
             return checkInstanceofValueObject(val, targetTypeName, env);
         }
+        if (const auto* box = boxOf(val, env)) {
+            return utils::RuntimeSubtypeChecker::isInstance(*box, box->getName(), targetTypeName, env);
+        }
         return value::isLambda(val) && utils::LambdaInterface::isInstance(val, targetTypeName, env);  // MYT-744
+    }
+
+    const runtimeTypes::klass::ClassDefinition* TypeExecutor::boxOf(const value::Value& val,
+                                                                    const environment::Environment* env)
+    {
+        const std::string name = ::types::TypeConversionUtils::boxClassOf(
+            value::isAnyString(val) ? value::ValueType::STRING : val.tag());
+        return env && !name.empty() ? env->findClass(name).get() : nullptr;
     }
 
     bool TypeExecutor::isSameArrayType(const std::string& arrayType, const std::string& targetType)

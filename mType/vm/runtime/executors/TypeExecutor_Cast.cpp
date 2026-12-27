@@ -103,6 +103,11 @@ namespace vm::runtime
         // MYT-208: accept STACK_OBJECT — `(Point) p` on a stack-promoted local
         // is valid and cheap; raw pointer access is enough for the cast.
         if (!value::isAnyObject(val)) {
+            // `(Comparable) x` for the x of `stream.map(n -> n + 1)`.
+            if (const auto* box = boxOf(val, environment.get());
+                box && utils::CastCompatibility::canCast(*box, box->getName(), targetTypeName, environment.get())) {
+                return val;
+            }
             return castLambda(val, targetTypeName);
         }
 

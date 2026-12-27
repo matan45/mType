@@ -148,6 +148,11 @@ namespace vm::runtime
             const std::string& targetTypeName,
             environment::Environment* env);
 
+        // The class that a raw int, float, bool or string is an object of where
+        // it stands in an Object or a T; null when the program has none.
+        static const runtimeTypes::klass::ClassDefinition* boxOf(const value::Value& val,
+                                                                  const environment::Environment* env);
+
         // Per-receiver-shape instanceof helpers, dispatched from
         // checkInstanceofObject.
         // Spacing aside: a source writes `Pair<A, B>[]`, an array records `Pair<A,B>`.
