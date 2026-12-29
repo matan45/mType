@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <string>
 #include "CompilerContext.hpp"
 #include "../overload/DiamondCallee.hpp"
@@ -38,8 +39,16 @@ namespace vm::compiler::visitors
 
         using Function = overload::DiamondCallee::Function;
 
-        // Throws when `inferred`, in the names of `callee`, is out of a bound.
-        // `owner` is "'K<Rock>'", for the message.
+        // What is still open, after the target too, is Object for a literal of
+        // several classes, as for a call; not where a bound forbids it.
+        void takeObjectsOfLiterals(const Function& callee, Bindings& inferred) const;
+
+        // The message when `inferred`, in the names of `callee`, is out of a
+        // bound. `owner` is "'K<Rock>'", for the message.
+        std::optional<std::string> brokenBound(const std::string& owner, const Function& callee,
+                                               const Bindings& inferred) const;
+
+        // Throws it.
         void requireBounds(const std::string& owner, const Function& callee, const Bindings& inferred) const;
     };
 }

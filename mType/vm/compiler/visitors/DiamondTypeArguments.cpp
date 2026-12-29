@@ -6,6 +6,7 @@
 #include "../types/TypeArgumentInference.hpp"
 #include "../types/TypeParameterRename.hpp"
 #include "../../../errors/TypeException.hpp"
+#include <utility>
 
 namespace vm::compiler::visitors
 {
@@ -33,10 +34,31 @@ namespace vm::compiler::visitors
                           types::TypeArgumentInference(*ctx.env, ctx.typeValidator)
                               .fromArguments(function, types, call.location));
         }
-        const auto inferred = CallTypeArguments::infer(ctx, call, function);
-        auto typeArguments = callee.typeArguments(inferred);
-        requireBounds("'" + callee.typeOf(typeArguments) + "'", function, inferred);
-        return typeArguments;
+        auto inferred = CallTypeArguments::infer(ctx, call, function);
+        requireBounds("'" + callee.typeOf(callee.typeArguments(inferred)) + "'", function, inferred);
+        takeObjectsOfLiterals(function, inferred);
+        return callee.typeArguments(inferred);
+    }
+
+    void DiamondTypeArguments::takeObjectsOfLiterals(const Function& callee, Bindings& inferred) const
+    {
+        const auto open = types::TypeArgumentInference::openIn(callee, inferred);
+        if (open.empty())
+        {
+            return;
+        }
+        const auto types = ctx.typeInference.argumentTypeNames(created.getArguments(), callee);
+        const auto said = types::TypeArgumentInference(*ctx.env, ctx.typeValidator)
+                              .fromArguments(callee, types, created.getLocation());
+        for (const std::string& typeParameter : open)
+        {
+            const auto type = said.find(typeParameter);
+            auto withType = inferred;
+            if (type != said.end() && withType.emplace(*type).second && !brokenBound("", callee, withType))
+            {
+                inferred = std::move(withType);
+            }
+        }
     }
 
     std::string DiamondTypeArguments::typeOf(const Bindings& typeArguments) const
@@ -44,15 +66,21 @@ namespace vm::compiler::visitors
         return overload::DiamondCallee(*ctx.env, classDef, nullptr).typeOf(typeArguments);
     }
 
-    void DiamondTypeArguments::requireBounds(const std::string& owner, const Function& callee,
-                                             const Bindings& inferred) const
+    std::optional<std::string> DiamondTypeArguments::brokenBound(const std::string& owner, const Function& callee,
+                                                                 const Bindings& inferred) const
     {
         const auto violation = types::GenericBoundChecker(*ctx.env).checkCall(
             owner, registration::recordedTypeParameters(callee.genericTypeParameters, callee.genericTypeParameterBounds),
             inferred, typeParametersInScope(ctx));
-        if (violation)
+        return violation ? std::make_optional(types::TypeParameterRename::undo(violation->message)) : std::nullopt;
+    }
+
+    void DiamondTypeArguments::requireBounds(const std::string& owner, const Function& callee,
+                                             const Bindings& inferred) const
+    {
+        if (const auto broken = brokenBound(owner, callee, inferred))
         {
-            throw errors::TypeException(types::TypeParameterRename::undo(violation->message), created.getLocation());
+            throw errors::TypeException(*broken, created.getLocation());
         }
     }
 }

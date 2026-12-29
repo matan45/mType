@@ -52,6 +52,9 @@ function async main(): Promise<void> {
     Pair<Dog, Int> pair = new Pair<>(dog, 5);
     print((pair isClassOf Pair<Dog, Int>) + " " + (pair.b + 1));
     print(new All<>([dog, dog]) isClassOf All<Dog>);
+    print((new All<>([new Dog(), new Animal()]) isClassOf All<Object>) + " " + new All<>([dog, new Holder(declared)]).all.length);
+    All<Animal> animals = new All<>([new Dog(), new Animal()]);
+    print(animals isClassOf All<Animal>);
     print(new Point<>(5) isClassOf Point<Int>);
 
     // The target alone.
