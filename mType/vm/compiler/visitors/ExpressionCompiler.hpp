@@ -3,6 +3,7 @@
 #include <vector>
 #include "CompilerContext.hpp"
 #include "ConcatSegments.hpp"
+#include "../types/ConditionalType.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
@@ -38,6 +39,8 @@ namespace vm::compiler::visitors
 
     private:
         void compileBranch(ast::ASTNode* branch, const std::string& type, bool isStatement);
+        // The type of the value that a conditional leaves where it stands.
+        types::ConditionalType::Result conditionalResult(ast::TernaryOpNode* node) const;
 
         CompilerContext& ctx;
         LiteralCompiler& literalCompiler;

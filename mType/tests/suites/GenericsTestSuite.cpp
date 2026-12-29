@@ -1731,10 +1731,10 @@ namespace tests::testSuite
                         errorPath + "myt752InferListDecides.mt",
                         TestType::ERROR_EXPECTED,
                         "Function 'addTo' parameter 2 expects Dog but got Cat");
-        addTestFromFile("MYT-752 The Target Does Not Widen A Type Argument",
-                        errorPath + "myt752InferTargetDoesNotWiden.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'");
+        addOutputVerificationTest("MYT-752 The Target Widens A Type Argument",
+                        passPath + "myt752TargetWidens.mt");
+        addMtcRoundTripTest("MYT-752 The Target Widens A Type Argument (.mtc)",
+                        passPath + "myt752TargetWidens.mt");
         registerTypeParameterTests();
     }
 
@@ -1785,7 +1785,8 @@ namespace tests::testSuite
                  {"myt749NullableElementSuper", "Cannot return nullable value from function"},
                  {"myt752MethodResult", "Type mismatch: cannot assign Box<String> to Box<Int>"},
                  {"myt752MethodOpen", "Cannot infer type parameter(s) 'T' for method 'none'. Provide explicit type arguments like 'none<Type>(...)'"},
-                 {"myt752TargetLosesToArgument", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752TargetRefusesArgument", "Type parameter 'T' inferred as 'Box<Dog>' from arguments but expected type suggests 'Box<Animal>'"},
+                 {"myt752TargetRefusesSecond", "Type parameter 'T' cannot be both 'Dog' and 'Rock'"},
                  {"myt752TargetOfNoUse", "Cannot infer type parameter(s) 'T' for function 'empty'"},
                  {"myt752ParamReturn", "Type mismatch: cannot assign Box<Num> to Box<T> (T is a type parameter of 'wrap' and may be any type)"},
                  {"myt752ParamAssignment", "Type mismatch: cannot assign U to T (T is a type parameter of 'second' and may be any type)"},
@@ -1827,7 +1828,7 @@ namespace tests::testSuite
                                           "myt752OpenLambdaResult", "myt752OpenValueStores",
                                           "myt752OpenValueOperands", "myt752OpenValueChains",
                                           "myt752OpenValueOfOther", "myt752OpenValueHot",
-                                          "myt752Diamond"})
+                                          "myt752Diamond", "myt752DiamondWidens"})
         {
             addOutputVerificationTest("Type Arguments Of A Call: " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("Type Arguments Of A Call: " + fixture + " (.mtc)", passPath + fixture + ".mt");
@@ -1861,7 +1862,10 @@ namespace tests::testSuite
                  {"myt752ForEachElement", "For-each loop variable type 'Cat' is incompatible with iterator element type 'Dog'"},
                  {"myt752OpenValueUncaught", "Cannot cast Dog to int"},
                  {"myt752DiamondArgument", "Type parameter 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'"},
-                 {"myt752DiamondSupertype", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
+                 {"myt752DiamondRefusesSecond", "Type parameter 'T' cannot be both 'Dog' and 'Rock'"},
+                 {"myt752DiamondNumberForObject", "Type parameter 'T' cannot be both 'Dog' and 'int'"},
+                 {"myt752DiamondInvariant", "Type parameter 'T' inferred as 'K<Dog>' from arguments but expected type suggests 'K<Animal>'"},
+                 {"myt752DiamondArray", "Type parameter 'T' inferred as 'Dog' from arguments but expected type suggests 'Animal'"},
                  {"myt752DiamondAsArgument", "Function 'take' parameter 1 expects K<Dog> but got K<Animal>"},
                  {"myt752DiamondResult", "Type mismatch: cannot assign K<Rock> to K<Dog>"},
                  {"myt752DiamondElement", "Array literal type mismatch: expected 'K<Dog>' but got 'K<Rock>' at index 1"},

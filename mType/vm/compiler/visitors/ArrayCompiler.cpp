@@ -337,7 +337,7 @@ namespace vm::compiler::visitors
         {
             // `rows[1] = [1, 2]` in an Int[][] stores an Int[].
             const std::string valueClassName = retypeArrayLiteralForTarget(
-                ctx, value, elementType, ctx.typeInference.inferExpressionClassName(value), location);
+                ctx, value, elementType, ctx.typeInference.classNameFor(value, elementType), location);
             bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
             // Use TypeValidator to check if value type is compatible with element type
             ctx.typeValidator.validateAssignment(

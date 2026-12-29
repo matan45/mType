@@ -6,6 +6,7 @@
 #include "../types/TypeArgumentInference.hpp"
 #include "../types/TypeParameterRename.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include <utility>
 
 namespace vm::compiler::visitors
@@ -26,18 +27,34 @@ namespace vm::compiler::visitors
         const Function& function = callee.asFunction();
         CallTypeArguments::Call call{"constructor", "new " + className, created.getArguments(), created.getLocation()};
         call.mayBeUnknown = true;
-        if (constructor && classDef.countConstructors(created.getArgumentCount()) > 1)
+        // Among several, why this one is none is said by its own name.
+        const bool isOneOfSeveral = constructor && classDef.countConstructors(created.getArgumentCount()) > 1;
+        const std::string signature =
+            isOneOfSeveral ? "'" + className + "(" + constructor->getTypeSignature() + ")'" : "";
+        Bindings inferred;
+        try
         {
-            // Among several, why this one is none is said by its own name.
-            const auto types = ctx.typeInference.argumentTypeNames(call.arguments, function, call.mayBeUnknown);
-            requireBounds("'" + className + "(" + constructor->getTypeSignature() + ")'", function,
-                          types::TypeArgumentInference(*ctx.env, ctx.typeValidator)
-                              .fromArguments(function, types, call.location));
+            inferred = CallTypeArguments::infer(ctx, call, function);
         }
-        auto inferred = CallTypeArguments::infer(ctx, call, function);
-        requireBounds("'" + callee.typeOf(callee.typeArguments(inferred)) + "'", function, inferred);
+        catch (const errors::TypeException&)
+        {
+            if (isOneOfSeveral)
+            {
+                requireBoundsOfArguments(signature, function);
+            }
+            throw;
+        }
+        requireBounds(isOneOfSeveral ? signature : "'" + callee.typeOf(callee.typeArguments(inferred)) + "'", function,
+                      inferred);
         takeObjectsOfLiterals(function, inferred);
         return callee.typeArguments(inferred);
+    }
+
+    void DiamondTypeArguments::requireBoundsOfArguments(const std::string& owner, const Function& callee) const
+    {
+        const auto types = ctx.typeInference.argumentTypeNames(created.getArguments(), callee, true);
+        requireBounds(owner, callee,
+                      ctx.typeInference.typeArgumentsSaid(created.getArguments(), callee, types, created.getLocation()));
     }
 
     void DiamondTypeArguments::takeObjectsOfLiterals(const Function& callee, Bindings& inferred) const
@@ -47,14 +64,23 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        const auto types = ctx.typeInference.argumentTypeNames(created.getArguments(), callee);
-        const auto said = types::TypeArgumentInference(*ctx.env, ctx.typeValidator)
-                              .fromArguments(callee, types, created.getLocation());
+        Bindings said;
+        try
+        {
+            const auto types = ctx.typeInference.argumentTypeNames(created.getArguments(), callee);
+            said = types::TypeArgumentInference(*ctx.env, ctx.typeValidator)
+                       .fromArguments(callee, types, created.getLocation());
+        }
+        catch (const errors::TypeException&)
+        {
+            return;  // `new Pair<>(5, "s")`: no type is both.
+        }
         for (const std::string& typeParameter : open)
         {
             const auto type = said.find(typeParameter);
             auto withType = inferred;
-            if (type != said.end() && withType.emplace(*type).second && !brokenBound("", callee, withType))
+            if (type != said.end() && ::types::TypeConversionUtils::stripNullable(type->second) == "Object" &&
+                withType.emplace(*type).second && !brokenBound("", callee, withType))
             {
                 inferred = std::move(withType);
             }

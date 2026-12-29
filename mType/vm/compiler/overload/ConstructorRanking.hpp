@@ -28,6 +28,9 @@ namespace vm::compiler::overload
             CandidateMatch match;
             bool complete;  // every argument's conversion is known
             bool takesLambdas;
+            // Whether it takes a call among the arguments only as what that is
+            // for the parameter (ParameterType::typeForTarget).
+            bool byTarget = false;
         };
 
         // Borrows the first three. `bindings` are the class's type arguments
@@ -43,6 +46,10 @@ namespace vm::compiler::overload
         // are arguments; several when they tie, none when a lambda fits none.
         std::vector<Ranked> bestOf(const std::vector<const Constructor*>& constructors,
                                    const std::vector<value::ParameterType>& argumentTypes) const;
+
+        // Those of `ranked` that no other one beats. One that takes the types
+        // which the arguments have by themselves comes first.
+        static std::vector<Ranked> unbeaten(std::vector<Ranked> ranked);
 
         // Whether one of them is known to take arguments of these types.
         bool anyTakes(const std::vector<const Constructor*>& constructors,

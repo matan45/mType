@@ -50,6 +50,15 @@ namespace vm::compiler::types
         Bindings applyExpectedType(const Result& result, const std::string& expectedType, Bindings& bindings,
                                    const errors::SourceLocation& location) const;
 
+        // What `target` says of each type parameter, whatever the arguments say.
+        Bindings saidByTarget(const Result& result, const std::string& target) const;
+
+        // Whether a `source` that a call gives goes where a `target` is expected.
+        bool resultFits(const std::string& target, const std::string& source) const;
+
+        // What `await` of a call with that return type gives: what its promise holds.
+        std::string awaited(const std::string& returnType) const;
+
         // MYT-752: after the two above, makes a type parameter nullable for an
         // argument that may be null: `same(d)` with a `Dog? d` gives a `Dog?`.
         // Not when a `List<Dog>` says that it is not, among the arguments or in
@@ -96,8 +105,8 @@ namespace vm::compiler::types
         std::string projectedTo(const std::string& pattern, const std::string& type) const;
         std::string commonType(const std::string& left, const std::string& right) const;
         bool fits(const std::string& target, const std::string& source) const;
-        // The same for a call's result, which may be a primitive.
-        bool resultFits(const std::string& target, const std::string& source) const;
+        // The type of `result` as the class or interface that `target` names.
+        std::string seenAs(const std::string& target, const Result& result) const;
         bool isBoxOf(const std::string& box, const std::string& primitive) const;
         // The box class of a primitive type; "" when the program does not have it.
         std::string loadedBox(const std::string& primitive) const;

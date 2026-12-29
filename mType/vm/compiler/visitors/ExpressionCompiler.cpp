@@ -8,6 +8,7 @@
 #include "IncrementCompiler.hpp"
 #include "NumericOperand.hpp"
 #include "NumericWidening.hpp"
+#include "../types/DiamondSpelling.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "../types/DeclaredParent.hpp"
@@ -19,6 +20,7 @@
 #include "GenericScopeHelper.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -43,6 +45,12 @@ namespace vm::compiler::visitors
             return className.empty()
                 ? ::types::TypeConversionUtils::getTypeDisplayName(ctx.typeInference.inferExpressionType(branch))
                 : className + (ctx.typeInference.inferExpressionNullable(branch) ? "?" : "");
+        }
+
+        bool isDiamond(ast::ASTNode* branch)
+        {
+            const auto* created = dynamic_cast<ast::nodes::classes::NewNode*>(branch);
+            return created && types::DiamondSpelling::isDiamond(created->getClassName());
         }
     }
 
@@ -99,10 +107,25 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // MYT-752: `K<Animal> k = c ? new K<>(dog) : new K<>(cat);`: what the
+    // conditional is expected to be, when each branch is that there.
+    types::ConditionalType::Result ExpressionCompiler::conditionalResult(ast::TernaryOpNode* node) const
+    {
+        types::ConditionalType::Result result = ctx.typeInference.conditionalType(node);
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const std::string type = expected.isActive && !expected.isAwaited && !result.type.empty()
+            ? ctx.typeInference.classNameFor(node, expected.expectedClassName) : "";
+        if (!type.empty())
+        {
+            result.type = type;
+        }
+        return result;
+    }
+
     value::Value ExpressionCompiler::compileTernaryOp(ast::TernaryOpNode* node)
     {
         ctx.resolvedTypes.erase(node);
-        const types::ConditionalType::Result result = ctx.typeInference.conditionalType(node);
+        const types::ConditionalType::Result result = conditionalResult(node);
         // `Object o = c ? id(1) : id("a");`: each branch gives an object there.
         const auto expected = ctx.getCurrentExpectedTypeContext();
         const bool isObject = expected.isActive && expected.expectedClassName == "Object" &&
@@ -115,6 +138,12 @@ namespace vm::compiler::visitors
                                             typeNameOf(ctx, node->getFalseExpression()),
                                         node->getLocation());
         }
+
+        // `c ? new K<>(dog) : animals` makes a K<Animal>, as its type says.
+        const bool isTarget = (!expected.isActive || expected.expectedClassName == "Object") &&
+            (isDiamond(node->getTrueExpression()) || isDiamond(node->getFalseExpression()));
+        const ExpectedTypeScope branches(ctx, isTarget ? ExpectedTypeScope::forOwnTarget(ctx, node, result.type)
+                                                       : types::ExpectedTypeContext::none());
 
         // MYT-608: a null check in the condition narrows each branch, as `if` does.
         const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());

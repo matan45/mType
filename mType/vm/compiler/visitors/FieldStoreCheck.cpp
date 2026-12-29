@@ -184,7 +184,7 @@ namespace vm::compiler::visitors
         {
             return; // unknown value type, or one that is boxed
         }
-        std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
+        std::string valueClassName = ctx.typeInference.classNameFor(value, target.typeName);
         valueClassName = retypeArrayLiteralForTarget(ctx, value, target.typeName,
                                                      valueClassName, location);
         ctx.typeValidator.validateAssignment(target.type, target.typeName,

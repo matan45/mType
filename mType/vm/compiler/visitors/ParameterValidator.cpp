@@ -296,7 +296,7 @@ namespace vm::compiler::visitors
             else if (resolvedExpectedType != "object")
             {
                 // For objects, check class name compatibility
-                std::string argClassName = ctx.typeInference.inferExpressionClassName(argument);
+                std::string argClassName = ctx.typeInference.classNameFor(argument, resolvedExpectedType);
                 if (!argClassName.empty())
                 {
                     // Normalize both type strings to handle whitespace differences

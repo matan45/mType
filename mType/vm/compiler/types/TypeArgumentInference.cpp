@@ -8,6 +8,7 @@
 #include "SupertypeProjector.hpp"
 #include "TypeParameterRename.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -131,12 +132,8 @@ namespace vm::compiler::types
         const errors::SourceLocation& location) const
     {
         const std::unordered_set<std::string> declared(result.typeParameters.begin(), result.typeParameters.end());
-        // `Dog? d = find();` of `function <T> find(): T?` is a `find<Dog>()`.
         const std::string wanted = TypeConversionUtils::stripNullable(expectedType);
-        const std::string given = TypeConversionUtils::stripNullable(result.type);
-        const std::string seen = SupertypeProjector(environment)
-                                     .project(given, TypeConversionUtils::extractBaseTypeName(wanted))
-                                     .value_or(given);
+        const std::string seen = seenAs(wanted, result);
         Bindings expected;
         std::vector<TypeBinding> conflicts;
         for (const auto& binding : GenericPatternAnalyzer().matchPattern(seen, wanted, declared))
@@ -179,6 +176,39 @@ namespace vm::compiler::types
                                         "' inferred as '" + bindings[conflict.parameterName] +
                                         "' from arguments but expected type suggests '" + conflict.concreteType + "'",
                                     location);
+    }
+
+    TypeArgumentInference::Bindings TypeArgumentInference::saidByTarget(const Result& result,
+                                                                        const std::string& target) const
+    {
+        const std::unordered_set<std::string> declared(result.typeParameters.begin(), result.typeParameters.end());
+        const std::string wanted = TypeConversionUtils::stripNullable(target);
+        Bindings said;
+        for (const auto& binding : GenericPatternAnalyzer().matchPattern(seenAs(wanted, result), wanted, declared))
+        {
+            said.emplace(binding.parameterName, binding.concreteType);
+        }
+        return said;
+    }
+
+    std::string TypeArgumentInference::seenAs(const std::string& target, const Result& result) const
+    {
+        // `Dog? d = find();` of `function <T> find(): T?` is a `find<Dog>()`.
+        const std::string given = TypeConversionUtils::stripNullable(result.type);
+        return SupertypeProjector(environment)
+            .project(given, TypeConversionUtils::extractBaseTypeName(target))
+            .value_or(given);
+    }
+
+    std::string TypeArgumentInference::awaited(const std::string& returnType) const
+    {
+        if (!::types::BuiltinPromise::isNamedBy(returnType, &environment))
+        {
+            return returnType;
+        }
+        const auto held = ::types::TypeSubstitutionService().extractTypeArguments(
+            TypeConversionUtils::stripNullable(returnType));
+        return held.size() == 1 ? held.front() : returnType;
     }
 
     std::optional<size_t> TypeArgumentInference::admitNull(

@@ -370,13 +370,13 @@ void registerTypeArgumentTests(LspTestHarness& harness) {
             "bag.make();\n"
             "bag.map(n -> n + 1);\n"
             "pick(new Int(1), new Door());\n"
-            "Object o = bag.both(new Door(), new Int(1));\n",
+            "int i = bag.both(\"a\", 1);\n",
             "12:8: " + open("none", "T", "function") +
             "13:7: " + open("made", "T", "function") +
             "14:5: " + open("make", "R", "method") +
             "15:5: " + open("map", "R", "method") +
             "16:29: Type parameter 'T' cannot be both 'Int' and 'Door'\n"
-            "17:16: Type parameter 'R' cannot be both 'Door' and 'Int'\n");
+            "17:13: Type parameter 'R' cannot be both 'string' and 'int'\n");
     });
 
     harness.addTest("MYT-752 a call whose use or arguments may say the type arguments is silent", [GENERIC]() {
@@ -408,6 +408,29 @@ void registerTypeArgumentTests(LspTestHarness& harness) {
             "Object o = new Bag<>(null);\n"
             "pick(new Bag<>(new Door()), b);\n"
             "print(new Bag<>(5).item + 1);\n",
+            "");
+    });
+
+    harness.addTest("MYT-752 a call and a new with <> are silent where their target takes all arguments", [GENERIC]() {
+        requireOperandErrors(BOXES + GENERIC +
+            "class Gate extends Door { }\n"
+            "class Both<T> { public constructor(T a, T b) { } }\n"
+            "function <T> bagOf(T item): Bag<T> { return new Bag<T>(item); }\n"
+            "function <T> bothOf(T a, T b): Both<T> { return new Both<T>(a, b); }\n"
+            "function take(Bag<Door> bag): void { }\n"
+            "function take(Int number): void { }\n"
+            "function make(): Bag<Door> { return new Bag<>(new Gate()); }\n"
+            "function call(): Bag<Door> { return bagOf(new Gate()); }\n"
+            "Bag<Door> b = new Bag<>(new Gate());\n"
+            "b = bagOf(new Gate());\n"
+            "take(new Bag<>(new Gate()));\n"
+            "take(bagOf(new Gate()));\n"
+            "Bag<Door>[] row = [new Bag<>(new Gate()), bagOf(new Gate())];\n"
+            "Bag<Bag<Door>> nested = new Bag<>(new Bag<>(new Gate()));\n"
+            "Both<Door> doors = new Both<>(new Gate(), new Door());\n"
+            "Both<Object> objects = new Both<>(new Gate(), new Int(1));\n"
+            "objects = bothOf(new Gate(), new Int(1));\n"
+            "Object o = pick(new Gate(), new Int(1));\n",
             "");
     });
 

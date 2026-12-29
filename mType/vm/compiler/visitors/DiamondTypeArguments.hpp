@@ -50,5 +50,7 @@ namespace vm::compiler::visitors
 
         // Throws it.
         void requireBounds(const std::string& owner, const Function& callee, const Bindings& inferred) const;
+        // The same for what the arguments alone say, whatever the target does.
+        void requireBoundsOfArguments(const std::string& owner, const Function& callee) const;
     };
 }

@@ -16,8 +16,8 @@ class PairLast<T extends Animal, U> {
     public constructor(T a, int b) { this.made = "T"; }
 }
 
-// What the target says counts where the arguments leave it open: [dog, animal]
-// fits a Row<Animal, Rock>.
+// What the target says counts, not a guess from the arguments: [dog, animal]
+// fits a Row<Animal, Rock>, and R is Animal with a Box<Animal> beside a Dog.
 class Row<T extends Animal, U> {
     public string made;
     public constructor(U[] a, float b) { this.made = "U[]"; }
@@ -50,5 +50,5 @@ Row<Animal, Rock> row = new Row<>([dog, new Animal()], 2);
 Row<Animal, Rock> rocks = new Row<>([rock], 2);
 Row<Animal, Rock> empty = new Row<>([], 2);
 print(row.made + " " + rocks.made + " " + empty.made);
-Boxed<Box<Animal>, Animal> boxed = new Boxed<>(new Box<Animal>(dog), new Animal(), 2);
+Boxed<Box<Animal>, Animal> boxed = new Boxed<>(new Box<Animal>(dog), dog, 2);
 print(boxed.made);

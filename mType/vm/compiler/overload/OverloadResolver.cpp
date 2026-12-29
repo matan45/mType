@@ -397,7 +397,7 @@ namespace vm::compiler::overload
         ConversionType convType = getConversionType(argumentType, parameterType, environment, typeParameters);
 
         if (convType == ConversionType::INCOMPATIBLE) {
-            return ParameterConversion(ConversionType::INCOMPATIBLE, 0);
+            return targetConversion(argumentType, parameterType, environment, typeParameters);
         }
 
         int distance = 0;
@@ -428,6 +428,25 @@ namespace vm::compiler::overload
         }
 
         return ParameterConversion(convType, distance);
+    }
+
+    ParameterConversion OverloadResolver::targetConversion(
+        const value::ParameterType& argumentType,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const TypeParameterNames* typeParameters)
+    {
+        auto plain = parameterType;
+        plain.nullable = false;
+        const std::string target = argumentType.typeForTarget ? plain.toString() : "";
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(target);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+            return isTypeParameter(name, environment, typeParameters);
+        });
+        const std::string type = target.empty() || isOpen ? "" : (*argumentType.typeForTarget)(target);
+        return type.empty() ? ParameterConversion()
+                            : analyzeParameterConversion(boundParameter(typeNameToParameterType(type), {}),
+                                                         parameterType, environment, typeParameters);
     }
 
     ParameterConversion OverloadResolver::analyzeParameterConversion(

@@ -98,13 +98,12 @@ namespace vm::compiler::types
                 mentionsAny(parameter, callee.genericTypeParameters);
             const auto literals = isOpenArray ? arrayLiteralsOf(arguments[i].get()) : std::vector<ArrayLiteralNode*>{};
             const std::string type = argumentTypeName(arguments[i].get());
-            if (mayStayOpen && !literals.empty() && TypeConversionUtils::arrayElementTypeName(type) == "Object") {
-                types.push_back("");
-            } else if (type.empty()) {
+            if (type.empty()) {
                 types.push_back(isEffectivelyNullLiteral(arguments[i].get()) ? "null" : "");
+            } else if (!literals.empty()) {
+                types.push_back(typeSaidByLiterals(literals, type, mayStayOpen));
             } else {
-                types.push_back(withNull(literals.empty() ? type : typeAsBoxes(literals, type),
-                                         givesNullToTypeParameter(arguments[i].get(), i, callee)));
+                types.push_back(withNull(type, givesNullToTypeParameter(arguments[i].get(), i, callee)));
             }
             if (i + 1 < arguments.size()) {
                 flow.evaluate(arguments[i].get());
@@ -120,6 +119,43 @@ namespace vm::compiler::types
         const bool isPlain = position < callee.parameterTypes.size() &&
             std::find(own.begin(), own.end(), callee.parameterTypes[position]) != own.end();
         return isPlain && inferExpressionNullable(argument);
+    }
+
+    std::set<std::string> TypeInferenceEngine::typesInLiterals(const std::vector<ArrayLiteralNode*>& literals,
+                                                               const std::string& dimensions) const
+    {
+        std::set<std::string> types;
+        for (const auto* literal : literals) {
+            for (const auto& value : literal->getElements()) {
+                if (auto* row = dynamic_cast<ArrayLiteralNode*>(value.get())) {
+                    types.merge(typesInLiterals({row}, dimensions + "[]"));
+                    continue;
+                }
+                const std::string type = ::types::TypeConversionUtils::stripNullable(argumentTypeName(value.get()));
+                const std::string box = boxOfPrimitive(valueTypeOfName(type));
+                if (!type.empty() && !isEffectivelyNullLiteral(value.get())) {
+                    types.insert((box.empty() ? type : box) + dimensions);
+                }
+            }
+        }
+        return types;
+    }
+
+    std::string TypeInferenceEngine::typeSaidByLiterals(const std::vector<ArrayLiteralNode*>& literals,
+                                                        const std::string& type, bool mayStayOpen) const
+    {
+        using ::types::TypeConversionUtils;
+        const auto types = typesInLiterals(literals);
+        if (mayStayOpen && (types.size() != 1 || TypeConversionUtils::arrayElementTypeName(type) == "Object")) {
+            return "";
+        }
+        const std::string boxed = typeAsBoxes(literals, type);
+        const auto elementOf = [](const std::string& arrayType) {
+            return TypeConversionUtils::stripNullable(TypeConversionUtils::arrayElementTypeName(arrayType));
+        };
+        // `[[], [dog]]` has the type of its first row.
+        const bool isOfEmptyRow = types.size() == 1 && elementOf(*types.begin()) != elementOf(boxed);
+        return isOfEmptyRow ? *types.begin() : boxed;
     }
 
     std::string TypeInferenceEngine::typeAsBoxes(const std::vector<ArrayLiteralNode*>& literals,
@@ -246,7 +282,8 @@ namespace vm::compiler::types
         try {
             const TypeArgumentInference inference(*environment, *typeValidator);
             const auto types = argumentTypeNames(arguments, function, mayStayOpen);
-            auto bindings = inference.fromArguments(function, types, location);
+            auto bindings =
+                typeArgumentsSaid(arguments, function, types, location, widenFor(arguments, mayStayOpen));
             return inference.admitNull(function, types, {}, bindings) ? std::nullopt : std::make_optional(bindings);
         } catch (const errors::TypeException&) {
             return std::nullopt;  // Reported when the call itself is compiled.

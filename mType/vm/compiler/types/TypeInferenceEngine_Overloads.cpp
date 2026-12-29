@@ -5,9 +5,12 @@
 #include <utility>
 #include "NullFlowPreview.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../environment/registry/FunctionRegistry.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
@@ -286,6 +289,18 @@ namespace vm::compiler::types
         return argTypes;
     }
 
+    bool TypeInferenceEngine::mayHaveTypeOfTarget(ast::ASTNode* argument, const value::ParameterType& own) const
+    {
+        const bool isConditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(argument) != nullptr;
+        const bool isCall = isConditional || diamondClass(argument) || dynamic_cast<ast::FunctionCallNode*>(argument) ||
+            ast::nodes::classes::methodCallOf(argument) || dynamic_cast<ast::nodes::expressions::AwaitExpression*>(argument);
+        const std::string type = isCall ? own.toString() : "";
+        // `boxOf(null)`: an object, and not known of which class.
+        const bool isUnknown = own.basicType == value::ValueType::VOID ||
+            (own.basicType == value::ValueType::OBJECT && !own.className && !own.interfaceName);
+        return isCall && (isConditional || isUnknown || type.find_first_of("<[") != std::string::npos);
+    }
+
     value::ParameterType TypeInferenceEngine::argumentParameterType(ast::ASTNode* argument) const
     {
         if (dynamic_cast<ast::NullNode*>(argument))
@@ -313,6 +328,11 @@ namespace vm::compiler::types
         if (const auto bounds = typeName.empty() || !typeParameterBounds ? std::nullopt : typeParameterBounds(typeName))
         {
             type.bounds = std::make_shared<const std::vector<std::string>>(*bounds);
+        }
+        if (mayHaveTypeOfTarget(argument, type))
+        {
+            type.typeForTarget = std::make_shared<const value::ParameterType::TypeForTarget>(
+                [this, argument](const std::string& target) { return typeForTarget(argument, target); });
         }
         return type;
     }

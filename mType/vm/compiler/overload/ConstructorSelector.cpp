@@ -91,8 +91,7 @@ namespace vm::compiler::overload
                 ranked.push_back(std::move(alone));
             }
         }
-        return CandidateMatch::unbeaten(
-            ranked, [](const ConstructorRanking::Ranked& one) -> const CandidateMatch& { return one.match; });
+        return ConstructorRanking::unbeaten(std::move(ranked));
     }
 
     std::vector<ConstructorSelector::Choice> ConstructorSelector::usableFor(const Call& call) const

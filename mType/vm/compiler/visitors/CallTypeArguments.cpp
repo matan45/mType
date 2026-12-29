@@ -12,9 +12,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -25,56 +23,104 @@ namespace vm::compiler::visitors
             return std::find(names.begin(), names.end(), name) != names.end();
         }
 
-        // What the call gives where it stands: under an `await`, what its promise holds.
-        std::string resultOf(const CompilerContext& ctx, const std::string& returnType, bool isAwaited)
+        // What a call stands for, and what is expected of it there.
+        struct Use
         {
-            if (!isAwaited || !::types::BuiltinPromise::isNamedBy(returnType, ctx.env.get()))
+            types::ExpectedTypeContext expected;
+            std::string result;  // under an `await`, what its promise holds
+            std::string target;  // "" when nothing is expected
+        };
+
+        Use useOf(const CompilerContext& ctx, const types::TypeArgumentInference& inference,
+                  const std::string& returnType)
+        {
+            const auto expected = ctx.getCurrentExpectedTypeContext();
+            const bool isReference = expected.expectedType == value::ValueType::OBJECT ||
+                expected.expectedType == value::ValueType::ARRAY;
+            const std::string result = expected.isAwaited ? inference.awaited(returnType) : returnType;
+            if (!expected.isActive || !isReference || returnType.empty())
             {
-                return returnType;
+                return {expected, result, ""};
             }
-            const auto held = ::types::TypeSubstitutionService().extractTypeArguments(
-                ::types::TypeConversionUtils::stripNullable(returnType));
-            return held.size() == 1 ? held.front() : returnType;
+            const bool isLoopedArray = expected.place == types::ExpectedTypeContext::Place::LOOP_SOURCE &&
+                ::types::TypeConversionUtils::hasArraySuffix(result);
+            return {expected, result,
+                    isLoopedArray ? expected.extractGenericArguments().front() + "[]" : expected.expectedClassName};
+        }
+
+        // The type arguments that the target says, when every argument fits them.
+        std::optional<CallTypeArguments::Bindings> ofTarget(const CompilerContext& ctx, const Use& use,
+                                                            const CallTypeArguments::Call& call,
+                                                            const CallTypeArguments::FunctionMetadata& callee)
+        {
+            return use.target.empty() ? std::nullopt
+                                      : ctx.typeInference.typeArgumentsForTarget(callee, use.result, use.target,
+                                                                                 call.arguments, call.mayBeUnknown);
+        }
+
+        // What the arguments say; when they disagree, what the target does:
+        // `Pair<Object> p = pair(new Dog(), new Rock());`.
+        CallTypeArguments::Bindings ofArguments(const CompilerContext& ctx,
+                                                const types::TypeArgumentInference& inference, const Use& use,
+                                                const CallTypeArguments::Call& call,
+                                                const CallTypeArguments::FunctionMetadata& callee,
+                                                const std::vector<std::string>& argumentTypes)
+        {
+            const bool isUntold = use.target.empty() ||
+                inference.saidByTarget({callee.genericTypeParameters, use.result}, use.target).empty();
+            const auto widen = isUntold ? ctx.typeInference.widenFor(call.arguments, call.mayBeUnknown)
+                                        : types::TypeInferenceEngine::Widen::NO;
+            try
+            {
+                return ctx.typeInference.typeArgumentsSaid(call.arguments, callee, argumentTypes, call.location, widen);
+            }
+            catch (const errors::TypeException&)
+            {
+                const auto found = ofTarget(ctx, use, call, callee);
+                if (!found)
+                {
+                    throw;
+                }
+                return *found;
+            }
         }
 
         // Binds what is open to what the place of the call expects, and returns
         // what that says of each type parameter.
         CallTypeArguments::Bindings applyExpected(const CompilerContext& ctx,
-                                                  const types::TypeArgumentInference& inference,
+                                                  const types::TypeArgumentInference& inference, const Use& use,
                                                   const CallTypeArguments::Call& call,
                                                   const CallTypeArguments::FunctionMetadata& callee,
                                                   CallTypeArguments::Bindings& bindings)
         {
-            const auto expected = ctx.getCurrentExpectedTypeContext();
-            const bool isReference = expected.expectedType == value::ValueType::OBJECT ||
-                expected.expectedType == value::ValueType::ARRAY;
-            if (!expected.isActive || !isReference || expected.expectedClassName.empty() || callee.returnType.empty())
+            using Place = types::ExpectedTypeContext::Place;
+            if (use.target.empty())
             {
                 return {};
             }
-            const std::string returnType = resultOf(ctx, callee.returnType, expected.isAwaited);
-            const types::TypeArgumentInference::Result result{callee.genericTypeParameters, returnType};
-            if (expected.place == types::ExpectedTypeContext::Place::VALUE)
-            {
-                return inference.applyExpectedType(result, expected.expectedClassName, bindings, call.location);
-            }
-            // The loop takes elements of a subclass, a cast any object: what the
-            // arguments say stands.
-            const bool isLoopedArray = expected.place == types::ExpectedTypeContext::Place::LOOP_SOURCE &&
-                ::types::TypeConversionUtils::hasArraySuffix(returnType);
+            const types::TypeArgumentInference::Result result{callee.genericTypeParameters, use.result};
+            const bool isValue = use.expected.place == Place::VALUE;
+            CallTypeArguments::Bindings said;
             auto withExpected = bindings;
             try
             {
-                inference.applyExpectedType(result,
-                                            isLoopedArray ? expected.extractGenericArguments().front() + "[]"
-                                                          : expected.expectedClassName,
-                                            withExpected, call.location);
-                bindings = std::move(withExpected);
+                said = inference.applyExpectedType(result, use.target, withExpected, call.location);
             }
             catch (const errors::TypeException&)
             {
+                // The loop takes elements of a subclass: what the arguments say stands.
+                const auto found =
+                    use.expected.place == Place::LOOP_SOURCE ? std::nullopt : ofTarget(ctx, use, call, callee);
+                if (!found && isValue)
+                {
+                    throw;
+                }
+                // A cast takes any object.
+                withExpected = found.value_or(bindings);
+                said = inference.saidByTarget(result, use.target);
             }
-            return {};
+            bindings = std::move(withExpected);
+            return isValue ? said : CallTypeArguments::Bindings{};
         }
 
         // Whether a lambda among the arguments may say what `typeParameter` is.
@@ -171,10 +217,11 @@ namespace vm::compiler::visitors
     {
         const types::TypeArgumentInference inference(*ctx.env, ctx.typeValidator);
         const auto argumentTypes = ctx.typeInference.argumentTypeNames(call.arguments, callee, call.mayBeUnknown);
-        auto bindings = inference.fromArguments(callee, argumentTypes, call.location);
+        const Use use = useOf(ctx, inference, callee.returnType);
+        const auto& expected = use.expected;
+        auto bindings = ofArguments(ctx, inference, use, call, callee, argumentTypes);
         auto left = leftToArguments(ctx, callee, argumentTypes, bindings);
-        const auto expected = ctx.getCurrentExpectedTypeContext();
-        const Bindings said = applyExpected(ctx, inference, call, callee, bindings);
+        const Bindings said = applyExpected(ctx, inference, use, call, callee, bindings);
         for (const auto& [typeParameter, wanted] : said)
         {
             if (mayGiveWider(call, callee, typeParameter, bindings.at(typeParameter), wanted))

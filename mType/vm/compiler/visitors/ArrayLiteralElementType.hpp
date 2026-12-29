@@ -96,6 +96,8 @@ namespace vm::compiler::visitors
         bool isUsable(const std::string& elementType,
                       ast::nodes::expressions::ArrayLiteralNode* literal) const;
         std::string staticClassName(ast::ASTNode* element) const;
+        // The same of an element of an `elementType` array (TypeInferenceEngine::classNameFor).
+        std::string classNameFor(const std::string& elementType, ast::ASTNode* element) const;
         bool nestedLiteralFits(const std::string& elementType,
                                ast::nodes::expressions::ArrayLiteralNode* nested) const;
         bool nestedLiteralsFit(const std::string& elementType,

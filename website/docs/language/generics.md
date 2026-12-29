@@ -207,7 +207,20 @@ function make(): Box<String> { return empty(); }
 empty();                        // error: Cannot infer type parameter(s) 'T' for function 'empty'
 ```
 
-The arguments come first, and type arguments are [invariant](#type-parameters-are-types): `Box<Animal> b = boxOf(new Dog());` is an error. Write `boxOf<Animal>(new Dog())`.
+Where the arguments say another type than the target, the type of the target is taken if every argument fits it:
+
+```mtype
+function <T> twoOf(T a, T b): Two<T> { return new Two<T>(a, b); }
+
+Box<Animal> box = boxOf(new Dog());                    // boxOf<Animal>: a Dog is an Animal
+Two<Object> two = twoOf(new Dog(), new Rock());        // twoOf<Object>
+Box<Animal> wrong = boxOf(new Rock());                 // error: 'T' inferred as 'Rock' from arguments but expected type suggests 'Animal'
+
+Box<Dog> dogs = boxOf(new Dog());
+Box<Box<Animal>> nested = boxOf(dogs);                 // error: a Box<Dog> is no Box<Animal>
+```
+
+The last line is an error because type arguments are [invariant](#type-parameters-are-types), and so are arrays: a `Dog[]` does not fit an `Animal[]`.
 
 - When a class or an interface has several methods of the name, the arguments choose the method first, and its type arguments are found after that. Written type arguments choose among the methods with that many type parameters.
 - What a lambda returns is not looked at. A type parameter that nothing else names must be written (`apply<Int, String>(x -> "" + x)`). Only a method called on an interface may leave it out: the `R` of `stream.map(x -> x * 2)` stays unknown, and so does the type of the result, unless the call or the target says it (`stream.map<Int>(x -> x * 2)`). A result of an unknown type is checked when the program runs, where a primitive is needed: `int first = stream.map(x -> x).findFirst();` takes an `int` or an `Int`, and anything else is a `ClassCastException`.
@@ -215,19 +228,21 @@ The arguments come first, and type arguments are [invariant](#type-parameters-ar
 
 ### Diamonds
 
-`new Box<>(...)` finds its type arguments as the call of a generic function does: from the arguments first, then from the place it is used in. The object is the one that the written type arguments make.
+`new Box<>(...)` finds its type arguments as the call of a generic function does, from its arguments and from the place it is used in. The object is the one that the written type arguments make.
 
 ```mtype
 Box<Int> empty = new Box<>(null);          // new Box<Int>(null), of a constructor Box(T? value)
 List<Int> list = new ArrayList<>();        // new ArrayList<Int>()
+Box<Animal> wide = new Box<>(new Dog());   // new Box<Animal>(new Dog())
 Object box = new Box<>(new Dog());         // new Box<Dog>(...)
 box isClassOf Box<Dog>;                    // true
 
 Box<Dog> wrong = new Box<>(new Rock());    // error: 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'
-Box<Animal> wide = new Box<>(new Dog());   // error as well: write new Box<Animal>(new Dog())
+Box<Dog> none = new Box<>(null);           // error where new Box<Dog>(null) is one: for a constructor Box(T value)
 ```
 
 - When the class has several constructors, each of them finds its own type arguments, and the one that fits best with them runs: `Box<Dog> b = new Box<>(dog, 2);` runs what `new Box<Dog>(dog, 2)` runs.
+- Arguments of different classes make T the nearest type that they share, which may be `Object`: `new Two<>(new Dog(), new Cat())` for a constructor `Two(T a, T b)` is a `Two<Animal>`.
 - A number, text or boolean makes its class the type argument: `new Box<>(5)` is a `Box<Int>` where `Int` is imported.
 - Where neither an argument nor the target says what `T` is (`Object o = new ArrayList<>();`), it stays unknown: the object is an `ArrayList`, but no `ArrayList<Int>`. Write the type argument if the program asks for it later.
 

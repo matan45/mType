@@ -93,7 +93,7 @@ namespace vm::compiler::visitors
     // arguments ("validates at runtime").
     void FunctionArgumentCheck::requireClass(ast::ASTNode* value, const ast::SourceLocation& location) const
     {
-        const std::string className = ctx.typeInference.inferExpressionClassName(value);
+        const std::string className = ctx.typeInference.classNameFor(value, parameter.type);
         if (parameter.type != "object" && !className.empty() && !dynamic_cast<ast::NullNode*>(value) &&
             ctx.typeValidator.classifyObjectAssignment(parameter.type, className) !=
                 types::TypeValidator::ObjectAssignability::Ok)

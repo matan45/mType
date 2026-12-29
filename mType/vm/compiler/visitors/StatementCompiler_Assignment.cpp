@@ -202,7 +202,7 @@ namespace vm::compiler::visitors
             // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
             // declaration `Animal[] a = [new Dog()]` (MYT-137).
             const std::string className = retypeArrayLiteralForTarget(
-                ctx, assigned, target.className, ctx.typeInference.inferExpressionClassName(assigned), place);
+                ctx, assigned, target.className, ctx.typeInference.classNameFor(assigned, target.className), place);
             // MYT-600: generic arguments are compared for every value, not
             // only for a `new` of the declared class.
             ctx.typeValidator.validateAssignment(target.type, target.className, valueType, className,

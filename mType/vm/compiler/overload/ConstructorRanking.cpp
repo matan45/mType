@@ -41,6 +41,16 @@ namespace vm::compiler::overload
                 ranked.push_back(std::move(candidate));
             }
         }
+        return unbeaten(std::move(ranked));
+    }
+
+    std::vector<ConstructorRanking::Ranked> ConstructorRanking::unbeaten(std::vector<Ranked> ranked)
+    {
+        const auto isByTarget = [](const Ranked& one) { return one.byTarget; };
+        if (!std::all_of(ranked.begin(), ranked.end(), isByTarget))
+        {
+            std::erase_if(ranked, isByTarget);
+        }
         return CandidateMatch::unbeaten(ranked, [](const Ranked& one) -> const CandidateMatch& { return one.match; });
     }
 
@@ -60,8 +70,14 @@ namespace vm::compiler::overload
         {
             const auto parameter =
                 OverloadResolver::boundParameter(constructor.getParametersWithTypes()[i].second, bindings, mayBeNull);
-            auto conversion =
-                OverloadResolver::analyzeParameterConversion(argumentTypes[i], parameter, environment, &typeParameters);
+            auto conversion = OverloadResolver::analyzeParameterConversion(argumentTypes[i].withoutTarget(), parameter,
+                                                                           environment, &typeParameters);
+            if (!conversion.isValid())
+            {
+                conversion = OverloadResolver::analyzeParameterConversion(argumentTypes[i], parameter, environment,
+                                                                          &typeParameters);
+                ranked.byTarget = ranked.byTarget || conversion.isValid();
+            }
             if (!conversion.isValid())
             {
                 // ParameterValidator accepted it, so it only ranks last; but

@@ -108,7 +108,7 @@ namespace vm::compiler::visitors
     void ReturnValueCheck::requireAssignable(ast::ASTNode* value, value::ValueType type,
                                              const ast::SourceLocation& location) const
     {
-        const std::string className = ctx.typeInference.inferExpressionClassName(value);
+        const std::string className = ctx.typeInference.classNameFor(value, target.value);
         const bool isAnyArray = (target.declared == "Array" || target.declared.starts_with("Array<")) &&
             TypeConversionUtils::hasArraySuffix(className);
         if (className.empty() || isAnyArray || target.declared == "object")

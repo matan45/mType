@@ -246,7 +246,7 @@ namespace vm::compiler::visitors
         {
             return true; // boxed when it is stored
         }
-        const std::string source = staticClassName(element);
+        const std::string source = classNameFor(elementType, element);
         return source.empty() ||
                ctx.typeValidator.classifyObjectAssignment(elementType, source) ==
                    types::TypeValidator::ObjectAssignability::Ok;
@@ -307,6 +307,11 @@ namespace vm::compiler::visitors
     std::string ArrayLiteralElementType::staticClassName(ast::ASTNode* element) const
     {
         return TypeConversionUtils::canonicalTypeName(ctx.typeInference.inferExpressionClassName(element));
+    }
+
+    std::string ArrayLiteralElementType::classNameFor(const std::string& elementType, ast::ASTNode* element) const
+    {
+        return TypeConversionUtils::canonicalTypeName(ctx.typeInference.classNameFor(element, elementType));
     }
 
     std::optional<ArrayLiteralElementType::Mismatch> ArrayLiteralElementType::findMismatch(
@@ -375,7 +380,7 @@ namespace vm::compiler::visitors
         }
         else if (type == value::ValueType::OBJECT || type == value::ValueType::ARRAY)
         {
-            actual = TypeConversionUtils::stripNullable(staticClassName(element));
+            actual = TypeConversionUtils::stripNullable(classNameFor(elementType, element));
         }
         if (actual.empty() || (elementType == "Object" && !isPrimitiveValue(type)))
         {

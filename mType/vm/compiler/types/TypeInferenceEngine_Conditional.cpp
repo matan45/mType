@@ -40,7 +40,10 @@ namespace vm::compiler::types
         {
             return {ConditionalType::Kind::Unknown, "", left.mayBeNull || right.mayBeNull};
         }
-        return ConditionalType(*environment, *typeValidator).of(left, right);
+        const std::string shared = typeSharedWithDiamond(ternary, left.type, right.type);
+        return shared.empty() ? ConditionalType(*environment, *typeValidator).of(left, right)
+                              : ConditionalType::Result{ConditionalType::Kind::Known, shared,
+                                                        left.mayBeNull || right.mayBeNull};
     }
 
     bool TypeInferenceEngine::branchMayBeNull(ast::nodes::expressions::TernaryExpNode* ternary, bool holds) const

@@ -131,7 +131,7 @@ namespace vm::compiler::visitors
             }
             return;
         }
-        const std::string className = ctx.typeInference.inferExpressionClassName(argument);
+        const std::string className = ctx.typeInference.classNameFor(argument, expected);
         // MYT-600: the shared assignability rule (type arguments too).
         if (!className.empty() && expected != "object" &&
             normalizeTypeString(className) != normalizeTypeString(expected) &&

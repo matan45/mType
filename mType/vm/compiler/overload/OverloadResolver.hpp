@@ -184,6 +184,9 @@ namespace vm::compiler::overload
          * - With type arguments: the best of the overloads with as many type
          *   parameters, whose parameter types are read with the arguments
          *   (`Fn<T>` is `Fn<Int>` in `go<Int>(...)`).
+         * - A call among the arguments has the type it has by itself, and the
+         *   one that a parameter asks for (ParameterType::typeForTarget) only
+         *   when no overload takes that.
          * - An overload with a bound that the type arguments break, written or
          *   inferred from the arguments, does not count (CandidateBounds).
          *
@@ -277,6 +280,11 @@ namespace vm::compiler::overload
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
+         * Convert type name string to ParameterType
+         */
+        static value::ParameterType typeNameToParameterType(const std::string& typeName);
+
+        /**
          * Check if one type can be converted to another
          */
         static ConversionType getConversionType(
@@ -316,6 +324,14 @@ namespace vm::compiler::overload
             const environment::Environment& environment,
             const TypeParameterNames* typeParameters);
 
+        // The conversion of what `argumentType` is where the parameter's type is
+        // expected; an invalid one when it has only its own type.
+        static ParameterConversion targetConversion(
+            const value::ParameterType& argumentType,
+            const value::ParameterType& parameterType,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
         // The `Apple[]` of an `Apple[][]`.
         static value::ParameterType elementType(const value::ParameterType& array);
 
@@ -350,7 +366,14 @@ namespace vm::compiler::overload
             const std::vector<value::ParameterType>& argumentTypes,
             const Scope& scope);
 
-        // The same for one reading of the arguments' nullability.
+        // The same for one reading of the calls among the arguments.
+        template<typename T>
+        static OverloadResolutionResult<T> resolveTyped(
+            const std::vector<std::shared_ptr<T>>& candidates,
+            const std::vector<value::ParameterType>& argumentTypes,
+            const Scope& scope);
+
+        // The same for one reading of the arguments' nullability, too.
         template<typename T>
         static OverloadResolutionResult<T> resolveAmong(
             const std::vector<std::shared_ptr<T>>& candidates,
@@ -404,11 +427,6 @@ namespace vm::compiler::overload
             const std::shared_ptr<T>& candidate,
             const std::vector<value::ParameterType>& argumentTypes,
             const Scope& scope);
-
-        /**
-         * Convert type name string to ParameterType
-         */
-        static value::ParameterType typeNameToParameterType(const std::string& typeName);
 
         /**
          * Get parameters from MethodDefinition (skips 'this' for instance methods)

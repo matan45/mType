@@ -77,6 +77,11 @@ namespace vm::compiler::overload
         return brokenBy({written}, callee, candidate.name);
     }
 
+    bool CandidateBounds::allow(const Callee& callee, const Bindings& bindings) const
+    {
+        return !brokenBy({bindings}, callee, "");
+    }
+
     std::optional<std::string> CandidateBounds::brokenBy(const std::vector<Bindings>& given, const Callee& callee,
                                                          const std::string& name) const
     {

@@ -15,9 +15,8 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::inferNewClassName(ast::NewNode* created) const
     {
         const std::string& written = created->getClassName();
-        const auto classDef = DiamondSpelling::isDiamond(written) && typeValidator
-            ? environment->findClass(::types::TypeConversionUtils::extractBaseTypeName(written)) : nullptr;
-        if (!classDef || classDef->getGenericParameters().empty())
+        const auto classDef = typeValidator ? diamondClass(created) : nullptr;
+        if (!classDef)
         {
             return written;
         }
@@ -36,20 +35,29 @@ namespace vm::compiler::types
         });
     }
 
-    std::vector<std::string> TypeInferenceEngine::typesMadeByBest(
+    std::vector<const runtimeTypes::klass::ConstructorDefinition*> TypeInferenceEngine::constructorsFor(
         const ast::NewNode& created, const runtimeTypes::klass::ClassDefinition& classDef) const
     {
-        const auto& arguments = created.getArguments();
         const std::string caller = currentClassNode ? currentClassNode->getClassName() : "";
         auto constructors = overload::AccessibleOverloads(*environment, caller).among(
-            overload::ConstructorRanking::withParameterCount(classDef, arguments.size()), classDef.getName());
+            overload::ConstructorRanking::withParameterCount(classDef, created.getArguments().size()),
+            classDef.getName());
         if (constructors.empty())
         {
             constructors.push_back(nullptr);  // the default one
         }
+        return constructors;
+    }
+
+    std::vector<std::string> TypeInferenceEngine::typesMadeByBest(
+        const ast::NewNode& created, const runtimeTypes::klass::ClassDefinition& classDef) const
+    {
+        const auto& arguments = created.getArguments();
+        const auto constructors = constructorsFor(created, classDef);
         const auto argumentTypes = constructors.size() > 1 ? inferArgumentParameterTypes(arguments)
                                                            : std::vector<value::ParameterType>{};
-        std::vector<std::pair<std::string, overload::CandidateMatch>> made;
+        std::unordered_map<const runtimeTypes::klass::ConstructorDefinition*, std::string> made;
+        std::vector<overload::ConstructorRanking::Ranked> candidates;
         for (const auto* constructor : constructors)
         {
             const overload::DiamondCallee callee(*environment, classDef, constructor);
@@ -59,25 +67,22 @@ namespace vm::compiler::types
                 continue;  // It does not take them.
             }
             const auto typeArguments = callee.typeArguments(*said);
-            overload::CandidateMatch match;
-            if (constructors.size() > 1)
+            if (constructors.size() == 1)
             {
-                const auto open = openTypeParametersOf(classDef, typeArguments);
-                const auto ranked = overload::ConstructorRanking(*environment, typeArguments, open)
-                                        .bestOf({constructor}, argumentTypes);
-                if (ranked.empty())
-                {
-                    continue;
-                }
-                match = ranked.front().match;
+                return {callee.typeOf(typeArguments)};
             }
-            made.emplace_back(callee.typeOf(typeArguments), std::move(match));
+            const auto open = openTypeParametersOf(classDef, typeArguments);
+            for (auto& ranked : overload::ConstructorRanking(*environment, typeArguments, open)
+                                    .bestOf({constructor}, argumentTypes))
+            {
+                candidates.push_back(std::move(ranked));
+            }
+            made[constructor] = callee.typeOf(typeArguments);
         }
         std::vector<std::string> types;
-        for (const auto& best : overload::CandidateMatch::unbeaten(
-                 made, [](const auto& one) -> const overload::CandidateMatch& { return one.second; }))
+        for (const auto& best : overload::ConstructorRanking::unbeaten(std::move(candidates)))
         {
-            types.push_back(best.first);
+            types.push_back(made.at(best.constructor));
         }
         return types;
     }

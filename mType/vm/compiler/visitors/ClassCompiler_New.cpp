@@ -1,5 +1,6 @@
 #include "ClassCompiler.hpp"
 #include "DiamondTypeArguments.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
@@ -26,6 +27,29 @@ namespace vm::compiler::visitors
                 names.insert(parameter.name);
             }
             return names;
+        }
+
+        // `(K<Animal>) new K<>(dog)`: a constructor that gives the type of the
+        // cast comes before all others, although a cast takes any object.
+        template <typename Select>
+        overload::ConstructorSelector::Choice selectForTarget(CompilerContext& ctx, const Select& select)
+        {
+            using Place = types::ExpectedTypeContext::Place;
+            auto expected = ctx.getCurrentExpectedTypeContext();
+            if (expected.isActive && expected.place == Place::CAST_OPERAND)
+            {
+                expected.place = Place::VALUE;
+                const ExpectedTypeScope asValue(ctx, expected);
+                try
+                {
+                    return select();
+                }
+                catch (const errors::TypeException&)
+                {
+                    // None gives it.
+                }
+            }
+            return select();
         }
     }
 
@@ -207,9 +231,12 @@ namespace vm::compiler::visitors
                                                        const runtimeTypes::klass::ClassDefinition& classDef)
     {
         const DiamondTypeArguments typeArguments(ctx, classDef, node);
-        const auto choice = overload::ConstructorSelector(ctx, *paramValidator).select(
-            classDef, node.getArguments(), {}, node.getLocation(),
-            [&typeArguments](const auto& constructor) { return typeArguments.with(&constructor); });
+        const auto select = [&] {
+            return overload::ConstructorSelector(ctx, *paramValidator).select(
+                classDef, node.getArguments(), {}, node.getLocation(),
+                [&typeArguments](const auto& constructor) { return typeArguments.with(&constructor); });
+        };
+        const auto choice = selectForTarget(ctx, select);
         const auto bindings = choice.constructor ? choice.bindings : typeArguments.with(nullptr);
         const std::string type = typeArguments.typeOf(bindings);
         ctx.resolvedTypes[&node] = type;

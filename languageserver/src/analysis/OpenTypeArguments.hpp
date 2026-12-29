@@ -25,8 +25,9 @@ namespace mtype::lsp::analysis
     // are, or two arguments disagree.
     //
     // The compiler also asks what the result is used for. That is not known
-    // here, so a type parameter in the result type counts as said, unless the
-    // call is a statement of its own, whose result nothing uses.
+    // here, so a type parameter in the result type counts as said, and one over
+    // which two arguments disagree too, unless the call is a statement of its
+    // own, whose result nothing uses.
     class OpenTypeArguments
     {
     public:
@@ -61,6 +62,11 @@ namespace mtype::lsp::analysis
         };
 
         void requireTypeArguments(const Call& call, const Signature& signature, const Place& place) const;
+        // Whether what the result is used for may say a type that disagreeing
+        // arguments share: `Pair<Object> p = pair(dog, rock);`. Not for a number,
+        // which is no Object, or for a `Box<T>` that is a Box<Dog> and a Box<Cat>.
+        bool mayBeSaidByUse(const Signature& signature, const std::vector<std::string>& argumentTypes,
+                            const Place& place) const;
 
         const environment::Environment& environment_;
         const TypeHierarchy& hierarchy_;

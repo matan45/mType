@@ -46,9 +46,11 @@ namespace vm::compiler::overload
         using Callee = bytecode::BytecodeProgram::FunctionMetadata;
         static Callee seenByCaller(const Candidate& candidate);
 
-    private:
+        // Whether `bindings` are within the bounds of `callee`, seen by its caller.
         using Bindings = types::TypeArgumentInference::Bindings;
+        bool allow(const Callee& callee, const Bindings& bindings) const;
 
+    private:
         const environment::Environment& environment;
         const types::TypeValidator& validator;
 

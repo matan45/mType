@@ -19,14 +19,17 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/errors/TypeException.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
+#include "../../../mType/vm/compiler/types/ConditionalType.hpp"
 #include "../../../mType/vm/compiler/types/TypeArgumentInference.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 namespace mtype::lsp::analysis
 {
     using ::types::TypeConversionUtils;
+    using vm::compiler::types::ConditionalType;
     using vm::compiler::types::TypeArgumentInference;
     using vm::compiler::types::TypeValidator;
 
@@ -143,6 +146,31 @@ namespace mtype::lsp::analysis
         if (!isAmbiguous) requireTypeArguments({"method", name, call.getArguments(), call.getLocation()}, signature, place);
     }
 
+    bool OpenTypeArguments::mayBeSaidByUse(const Signature& signature, const std::vector<std::string>& argumentTypes,
+                                           const Place& place) const
+    {
+        if (place.isStatement) return false;
+        const TypeArgumentInference inference(environment_, place.types.validator());
+        const auto disagree = [&](const std::vector<std::string>& types) {
+            try {
+                inference.fromArguments(signature, types, {});
+                return false;
+            } catch (const errors::TypeException&) {
+                return true;
+            }
+        };
+        auto others = argumentTypes;
+        for (const std::string& typeParameter : signature.genericTypeParameters) {
+            std::vector<std::string> own(argumentTypes.size());
+            for (std::size_t i = 0; i < own.size(); ++i) {
+                if (signature.parameterTypes[i] == typeParameter) std::swap(own[i], others[i]);
+            }
+            const bool hasPrimitive = std::any_of(own.begin(), own.end(), ConditionalType::isPrimitive);
+            if (disagree(own) && (hasPrimitive || !mentions(signature.returnType, typeParameter))) return false;
+        }
+        return !disagree(others);
+    }
+
     void OpenTypeArguments::requireTypeArguments(const Call& call, const Signature& signature,
                                                  const Place& place) const
     {
@@ -167,7 +195,7 @@ namespace mtype::lsp::analysis
             bindings = TypeArgumentInference(environment_, place.types.validator())
                            .fromArguments(signature, argumentTypes, call.location);
         } catch (const errors::TypeException&) {
-            if (unsure.empty()) throw;
+            if (unsure.empty() && !mayBeSaidByUse(signature, argumentTypes, place)) throw;
             return;
         }
         auto open = TypeArgumentInference::openIn(signature, bindings);

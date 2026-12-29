@@ -19,6 +19,7 @@
 #include <string>
 #include <memory>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -58,6 +59,7 @@ namespace vm::compiler::types
             std::optional<std::vector<std::string>> typeArguments;
             std::optional<std::string> openType;
             std::optional<std::string> created;  // the type of a `new K<>(...)`
+            std::unordered_map<std::string, std::string> forTargets;  // typeForTarget
         };
         struct Inferences
         {
@@ -102,11 +104,46 @@ namespace vm::compiler::types
         // is an Int[] where the parameter is an array of a type parameter: it
         // is built as the parameter's type. With a `?` for one that may be null
         // where the parameter is a type parameter.
-        // With `mayStayOpen`, for `new K<>([dog, cat])`, a literal that is only an
-        // Object[] says nothing: what it is an array of, the target knows better.
+        // With `mayStayOpen`, for `new K<>([dog, cat])`, a literal of several
+        // types says nothing: what it is an array of, the target knows better.
         std::vector<std::string> argumentTypeNames(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
                                                    const bytecode::BytecodeProgram::FunctionMetadata& callee,
                                                    bool mayStayOpen = false) const;
+
+        // MYT-752, TypeInferenceEngine_Target.cpp. The class of `value` where a
+        // `target` is expected: its own, and when that does not fit, the one it
+        // has there: `box(new Dog())` is a Box<Dog>, and a Box<Animal> for one.
+        // Asked for a value that is not compiled yet: it has to be compiled
+        // with that target.
+        std::string classNameFor(ast::ASTNode* value, const std::string& target) const;
+        // The second one alone; "" when it has none that fits.
+        std::string typeForTarget(ast::ASTNode* value, const std::string& target) const;
+
+        using TypeArguments = std::unordered_map<std::string, std::string>;
+        using Arguments = std::vector<std::unique_ptr<ast::ASTNode>>;
+        using Signature = bytecode::BytecodeProgram::FunctionMetadata;
+
+        // What to make of arguments that disagree where no target says the type:
+        // an error; the nearest type they share, when all of them fit that (Animal
+        // for `new Pair<>(dog, cat)`); or that, and nothing where a primitive and
+        // another value share none (`new Pair<>(5, "s")`).
+        enum class Widen { NO, TO_SHARED, OR_LEAVE_OPEN };
+
+        // What the arguments of a call of `callee` say, `types` being their
+        // argumentTypeNames. Throws a TypeException when they disagree. A
+        // `new K<>(...)` among them takes the type arguments of the others when
+        // it fits them: `same(new K<>(dog), animals)`.
+        TypeArguments typeArgumentsSaid(const Arguments& arguments, const Signature& callee,
+                                        const std::vector<std::string>& types,
+                                        const ast::SourceLocation& location, Widen widen = Widen::NO) const;
+        // What `target` says of a call whose result is a `result`, when all
+        // arguments fit that (overload::TargetTypeArguments).
+        std::optional<TypeArguments> typeArgumentsForTarget(const Signature& callee, const std::string& result,
+                                                            const std::string& target, const Arguments& arguments,
+                                                            bool mayStayOpen) const;
+        // How far the arguments of a call may be widened: a `new K<>(...)`, or a
+        // call that has one among them, could always be written with its type.
+        Widen widenFor(const Arguments& arguments, bool mayStayOpen) const;
 
         // Keeps what is inferred while the compiler goes down a chain: from
         // `a + b + c` to its left operands, from `f(g(h(x)))` to the call that
@@ -498,6 +535,8 @@ namespace vm::compiler::types
         std::string fieldNullKey(const std::string& path) const;
 
         value::ParameterType argumentParameterType(ast::ASTNode* argument) const;
+        // Whether typeForTarget may give a type other than its `own`.
+        bool mayHaveTypeOfTarget(ast::ASTNode* argument, const value::ParameterType& own) const;
 
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
@@ -654,6 +693,56 @@ namespace vm::compiler::types
         // MYT-752: "K<Dog>" for `new K<>(dog)`, by its arguments alone while it is
         // not compiled; "K<>" while they do not say it.
         std::string inferNewClassName(ast::NewNode* created) const;
+        // The constructors that take as many arguments and may be called here;
+        // null for a class that declares none.
+        std::vector<const runtimeTypes::klass::ConstructorDefinition*> constructorsFor(
+            const ast::NewNode& created, const runtimeTypes::klass::ClassDefinition& classDef) const;
+        // The class of a `new K<>(...)` that has type parameters; else null.
+        std::shared_ptr<runtimeTypes::klass::ClassDefinition> diamondClass(const ast::ASTNode* value) const;
+        // The parts of typeForTarget.
+        std::string conditionalForTarget(ast::nodes::expressions::TernaryExpNode* conditional,
+                                         const std::string& target) const;
+        std::string diamondForTarget(const ast::NewNode& created, const runtimeTypes::klass::ClassDefinition& classDef,
+                                     const std::string& target) const;
+        std::string callForTarget(ast::ASTNode* value, const std::string& target) const;
+        // A call whose type arguments are not written, if it has any.
+        struct OpenCall
+        {
+            Signature signature;  // in the names of the caller
+            const Arguments& arguments;
+        };
+        std::optional<OpenCall> openCallOf(ast::ASTNode* call) const;
+        // The type of `c ? new K<>(dog) : animals`: each branch is what it is for
+        // the other. "" when its branches have a type in common, or none is a diamond.
+        std::string typeSharedWithDiamond(ast::nodes::expressions::TernaryExpNode* ternary, const std::string& left,
+                                          const std::string& right) const;
+        // The types of the arguments of a call, as overloads and as
+        // TypeArgumentInference::fromArguments take them.
+        struct ArgumentTypes
+        {
+            std::vector<value::ParameterType> types;
+            std::vector<std::string> names;
+        };
+        bool hasDiamond(const Arguments& arguments) const;
+        std::optional<TypeArguments> adaptedToOthers(const Arguments& arguments, const Signature& callee,
+                                                     const ArgumentTypes& given) const;
+        std::optional<TypeArguments> widerTypeArguments(const Signature& callee, const ArgumentTypes& given,
+                                                        Widen widen) const;
+        // `said`, and what `given` says of the others, when every argument fits that.
+        std::optional<TypeArguments> whenTaken(TypeArguments said, const Signature& callee, const ArgumentTypes& given,
+                                               Widen widen) const;
+        // `types` without those of a `T` that a number, a text or a boolean is given for.
+        static std::vector<std::string> withoutPrimitives(const Signature& callee, std::vector<std::string> types);
+        // What the arguments say of each type parameter, sharedType where they disagree.
+        TypeArguments sharedTypeArguments(const Signature& callee, const std::vector<std::string>& types,
+                                          bool ofTypeArguments) const;
+        // `alone` has the type of one argument, and "" for the others.
+        TypeArguments saidByOne(const Signature& callee, const std::vector<std::string>& alone) const;
+        // With `ofTypeArguments`, that of a `K<Dog>` and a `K<Cat>` is `K<Animal>`,
+        // which a `new K<>(...)` can be. "" when there is none.
+        std::string sharedType(const std::string& left, const std::string& right, bool ofTypeArguments) const;
+        // `types` with what a `new K<>(...)` is before anything says more: "K<>".
+        std::vector<std::string> withOpenDiamonds(const Arguments& arguments, std::vector<std::string> types) const;
         // What the constructors make that fit the arguments best; several when they tie.
         std::vector<std::string> typesMadeByBest(const ast::NewNode& created,
                                                  const runtimeTypes::klass::ClassDefinition& classDef) const;
@@ -699,6 +788,13 @@ namespace vm::compiler::types
         std::string resolveMethodCallReceiverClassName(ast::MethodCallNode* methodCall) const;
 
         static std::string withNull(std::string type, bool isNullable);
+        // The type of what array literals hold, at any depth and as they would
+        // name it alone: {"Dog[][]"} for `[[], [dog]]`.
+        std::set<std::string> typesInLiterals(const std::vector<ast::nodes::expressions::ArrayLiteralNode*>& literals,
+                                              const std::string& dimensions = "[]") const;
+        // What `literals` of the type `type` say for a parameter `T[]` or `T[][]`.
+        std::string typeSaidByLiterals(const std::vector<ast::nodes::expressions::ArrayLiteralNode*>& literals,
+                                       const std::string& type, bool mayStayOpen) const;
         // The type of array literals that may be built with boxes: "Int[]" for
         // "int[]", "Int?[]" when one holds a null, "" when all are empty.
         static std::string typeAsBoxes(const std::vector<ast::nodes::expressions::ArrayLiteralNode*>& literals,

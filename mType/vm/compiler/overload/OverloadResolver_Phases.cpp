@@ -16,6 +16,13 @@ namespace vm::compiler::overload
             return argument.nullable || argument.basicType == value::ValueType::NULL_TYPE;
         }
 
+        bool hasTarget(const value::ParameterType& argument)
+        {
+            return argument.typeForTarget ||
+                (argument.literalElements &&
+                 std::any_of(argument.literalElements->begin(), argument.literalElements->end(), hasTarget));
+        }
+
         // The arguments, of which only those at the positions `counts` accepts may be null.
         template<typename Counts>
         std::vector<value::ParameterType> withNullability(std::vector<value::ParameterType> arguments, Counts counts)
@@ -223,6 +230,27 @@ namespace vm::compiler::overload
 
     template<typename T>
     OverloadResolutionResult<T> OverloadResolver::resolveCall(
+        const std::vector<std::shared_ptr<T>>& candidates,
+        const std::vector<value::ParameterType>& argumentTypes,
+        const Scope& scope)
+    {
+        if (std::none_of(argumentTypes.begin(), argumentTypes.end(), hasTarget)) {
+            return resolveTyped(candidates, argumentTypes, scope);
+        }
+        std::vector<value::ParameterType> own;
+        for (const auto& argument : argumentTypes) {
+            own.push_back(argument.withoutTarget());
+        }
+        auto byOwnTypes = resolveTyped(candidates, own, scope);
+        if (byOwnTypes.hasViableCandidates && !byOwnTypes.nullArgument) {
+            return byOwnTypes;
+        }
+        auto byTargets = resolveTyped(candidates, argumentTypes, scope);
+        return byTargets.hasViableCandidates && !byTargets.nullArgument ? byTargets : byOwnTypes;
+    }
+
+    template<typename T>
+    OverloadResolutionResult<T> OverloadResolver::resolveTyped(
         const std::vector<std::shared_ptr<T>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
         const Scope& scope)
