@@ -144,6 +144,10 @@ namespace vm::compiler::types
         // How far the arguments of a call may be widened: a `new K<>(...)`, or a
         // call that has one among them, could always be written with its type.
         Widen widenFor(const Arguments& arguments, bool mayStayOpen) const;
+        bool takesArguments(const Signature& callee, const TypeArguments& typeArguments,
+                            const Arguments& arguments) const;
+        // Whether each branch that is a `new K<>(...)` may be a `type`.
+        bool diamondsMayBe(ast::nodes::expressions::TernaryExpNode* ternary, const std::string& type) const;
 
         // Keeps what is inferred while the compiler goes down a chain: from
         // `a + b + c` to its left operands, from `f(g(h(x)))` to the call that
@@ -702,6 +706,7 @@ namespace vm::compiler::types
         // The parts of typeForTarget.
         std::string conditionalForTarget(ast::nodes::expressions::TernaryExpNode* conditional,
                                          const std::string& target) const;
+        bool isRefusedByArguments(ast::ASTNode* value, const std::string& target) const;
         std::string diamondForTarget(const ast::NewNode& created, const runtimeTypes::klass::ClassDefinition& classDef,
                                      const std::string& target) const;
         std::string callForTarget(ast::ASTNode* value, const std::string& target) const;
@@ -716,6 +721,8 @@ namespace vm::compiler::types
         // the other. "" when its branches have a type in common, or none is a diamond.
         std::string typeSharedWithDiamond(ast::nodes::expressions::TernaryExpNode* ternary, const std::string& left,
                                           const std::string& right) const;
+        // Whether a branch is a `type`, or a call that is one there.
+        bool isBranchFor(ast::nodes::expressions::TernaryExpNode* ternary, bool holds, const std::string& type) const;
         // The types of the arguments of a call, as overloads and as
         // TypeArgumentInference::fromArguments take them.
         struct ArgumentTypes
@@ -728,6 +735,9 @@ namespace vm::compiler::types
                                                      const ArgumentTypes& given) const;
         std::optional<TypeArguments> widerTypeArguments(const Signature& callee, const ArgumentTypes& given,
                                                         Widen widen) const;
+        // `said` with a `?` that lets every argument fit: `new Pair<>(box, new Box<>(null))`.
+        std::optional<TypeArguments> takingNull(const TypeArguments& said, const Signature& callee,
+                                                const ArgumentTypes& given, Widen widen) const;
         // `said`, and what `given` says of the others, when every argument fits that.
         std::optional<TypeArguments> whenTaken(TypeArguments said, const Signature& callee, const ArgumentTypes& given,
                                                Widen widen) const;

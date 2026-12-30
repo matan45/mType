@@ -48,7 +48,8 @@ namespace vm::compiler::overload
                                    const std::vector<value::ParameterType>& argumentTypes) const;
 
         // Those of `ranked` that no other one beats. One that takes the types
-        // which the arguments have by themselves comes first.
+        // which the arguments have by themselves comes first, then one that
+        // takes all of them as what they are for its parameters.
         static std::vector<Ranked> unbeaten(std::vector<Ranked> ranked);
 
         // Whether one of them is known to take arguments of these types.

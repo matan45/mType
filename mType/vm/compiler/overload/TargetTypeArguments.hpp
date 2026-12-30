@@ -49,6 +49,8 @@ namespace vm::compiler::overload
 
         bool takes(value::ParameterType parameter, value::ParameterType argument,
                    const OverloadResolver::TypeParameterNames& open) const;
+        bool takesElements(const value::ParameterType& array, const std::vector<value::ParameterType>& elements,
+                           const OverloadResolver::TypeParameterNames& open) const;
         // `callee` with the `given` type arguments put in.
         static Function boundCallee(const Function& callee, const Bindings& given);
     };

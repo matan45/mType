@@ -317,7 +317,7 @@ namespace tests::testSuite
                                           "typeParameterForNullableOne", "staticHidesNullableTwin",
                                           "staticOverloadsAlongChain", "boundsChooseOverload",
                                           "boundsChooseConstructor", "diamondChoosesConstructor",
-                                          "targetChoosesOverload"})
+                                          "targetChoosesOverload", "diamondNullOverloads"})
         {
             addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");

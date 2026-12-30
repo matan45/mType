@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -19,5 +20,9 @@ namespace vm::compiler::types
         // way round, at any depth: whether an array of type `source`, taken
         // for a `target`, may hold null where a `target` does not.
         static bool addsNullElements(std::string target, std::string source);
+        // MYT-752: type arguments that take a null where `typeArguments` do not:
+        // {"P<A,B>"} gives {"P<A?,B>"}, {"P<A,B?>"}, {"P<A,B>?"}, {"P<A?,B?>"},
+        // and {"A[]"} gives {"A?[]"}, {"A[]?"}.
+        static std::vector<std::vector<std::string>> takingNull(const std::vector<std::string>& typeArguments);
     };
 }

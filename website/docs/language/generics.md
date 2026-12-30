@@ -242,7 +242,7 @@ Box<Dog> none = new Box<>(null);           // error where new Box<Dog>(null) is 
 ```
 
 - When the class has several constructors, each of them finds its own type arguments, and the one that fits best with them runs: `Box<Dog> b = new Box<>(dog, 2);` runs what `new Box<Dog>(dog, 2)` runs.
-- Arguments of different classes make T the nearest type that they share, which may be `Object`: `new Two<>(new Dog(), new Cat())` for a constructor `Two(T a, T b)` is a `Two<Animal>`.
+- Arguments of different classes make T the nearest type that they share, which may be `Object`: `new Two<>(new Dog(), new Cat())` for a constructor `Two(T a, T b)` is a `Two<Animal>`. Where one of them may be null, T takes null: `new Two<>(new Dog(), null)` is a `Two<Dog?>`, and `new Two<>(new Box<>(new Dog()), new Box<>(null))` a `Two<Box<Dog?>>`.
 - A number, text or boolean makes its class the type argument: `new Box<>(5)` is a `Box<Int>` where `Int` is imported.
 - Where neither an argument nor the target says what `T` is (`Object o = new ArrayList<>();`), it stays unknown: the object is an `ArrayList`, but no `ArrayList<Int>`. Write the type argument if the program asks for it later.
 

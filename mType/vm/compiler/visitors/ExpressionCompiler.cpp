@@ -141,7 +141,8 @@ namespace vm::compiler::visitors
 
         // `c ? new K<>(dog) : animals` makes a K<Animal>, as its type says.
         const bool isTarget = (!expected.isActive || expected.expectedClassName == "Object") &&
-            (isDiamond(node->getTrueExpression()) || isDiamond(node->getFalseExpression()));
+            (isDiamond(node->getTrueExpression()) || isDiamond(node->getFalseExpression())) &&
+            ctx.typeInference.diamondsMayBe(node, result.type);
         const ExpectedTypeScope branches(ctx, isTarget ? ExpectedTypeScope::forOwnTarget(ctx, node, result.type)
                                                        : types::ExpectedTypeContext::none());
 

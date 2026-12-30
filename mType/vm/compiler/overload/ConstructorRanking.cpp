@@ -47,7 +47,16 @@ namespace vm::compiler::overload
     std::vector<ConstructorRanking::Ranked> ConstructorRanking::unbeaten(std::vector<Ranked> ranked)
     {
         const auto isByTarget = [](const Ranked& one) { return one.byTarget; };
-        if (!std::all_of(ranked.begin(), ranked.end(), isByTarget))
+        const auto any = [&ranked](bool byTarget) {
+            return std::any_of(ranked.begin(), ranked.end(), [byTarget](const Ranked& one) {
+                return one.complete && one.byTarget == byTarget;
+            });
+        };
+        if (any(true) && !any(false))
+        {
+            std::erase_if(ranked, [](const Ranked& one) { return !one.complete; });
+        }
+        else if (!std::all_of(ranked.begin(), ranked.end(), isByTarget))
         {
             std::erase_if(ranked, isByTarget);
         }

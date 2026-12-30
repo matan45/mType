@@ -68,11 +68,16 @@ namespace vm::compiler::visitors
         {
             const bool isUntold = use.target.empty() ||
                 inference.saidByTarget({callee.genericTypeParameters, use.result}, use.target).empty();
-            const auto widen = isUntold ? ctx.typeInference.widenFor(call.arguments, call.mayBeUnknown)
-                                        : types::TypeInferenceEngine::Widen::NO;
+            using Widen = types::TypeInferenceEngine::Widen;
+            const auto widen = ctx.typeInference.widenFor(call.arguments, call.mayBeUnknown);
             try
             {
-                return ctx.typeInference.typeArgumentsSaid(call.arguments, callee, argumentTypes, call.location, widen);
+                auto said = ctx.typeInference.typeArgumentsSaid(call.arguments, callee, argumentTypes, call.location,
+                                                                isUntold ? widen : Widen::NO);
+                // `Pair<Box<Dog?>> p = new Pair<>(new Box<>(dog), new Box<>(null));`
+                const bool isRefused = !isUntold && !ctx.typeInference.takesArguments(callee, said, call.arguments);
+                const auto found = isRefused ? ofTarget(ctx, use, call, callee) : std::nullopt;
+                return found ? *found : said;
             }
             catch (const errors::TypeException&)
             {

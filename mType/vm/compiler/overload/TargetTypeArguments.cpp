@@ -19,6 +19,19 @@ namespace vm::compiler::overload
             return argument.basicType == value::ValueType::VOID ||
                 (argument.basicType == value::ValueType::OBJECT && !isNamed);
         }
+
+        // A `Box<Dog>` is given for a `Box<Dog?>`, and the other way round.
+        value::ParameterType withoutNullInside(value::ParameterType type)
+        {
+            for (auto* name : {&type.className, &type.interfaceName})
+            {
+                if (*name)
+                {
+                    *name = TypeConversionUtils::eraseNullableArguments(**name);
+                }
+            }
+            return type;
+        }
     }
 
     TargetTypeArguments::TargetTypeArguments(const environment::Environment& environment,
@@ -116,7 +129,17 @@ namespace vm::compiler::overload
     bool TargetTypeArguments::takes(value::ParameterType parameter, value::ParameterType argument,
                                     const OverloadResolver::TypeParameterNames& open) const
     {
-        if (!OverloadResolver::analyzeParameterConversion(argument, parameter, environment, &open).isValid())
+        if (argument.literalElements && parameter.isArray())
+        {
+            return takesElements(parameter, *argument.literalElements, open);
+        }
+        // The resolver takes a null literal for any object.
+        argument.nullable = argument.nullable || argument.basicType == value::ValueType::NULL_TYPE;
+        // One that is built for its parameter does not need that.
+        const bool isBuilt = argument.typeForTarget != nullptr;
+        if (!OverloadResolver::analyzeParameterConversion(isBuilt ? argument : withoutNullInside(argument),
+                                                          isBuilt ? parameter : withoutNullInside(parameter),
+                                                          environment, &open).isValid())
         {
             return false;
         }
@@ -132,5 +155,22 @@ namespace vm::compiler::overload
         return caller.validator->classifyObjectAssignment(target, argument.toString(), &open) ==
                    types::TypeValidator::ObjectAssignability::Ok ||
             (argument.typeForTarget && !(*argument.typeForTarget)(target).empty());
+    }
+
+    bool TargetTypeArguments::takesElements(const value::ParameterType& array,
+                                            const std::vector<value::ParameterType>& elements,
+                                            const OverloadResolver::TypeParameterNames& open) const
+    {
+        const std::string type = array.getElementTypeName();
+        auto parameter = OverloadResolver::boundParameter(
+            OverloadResolver::typeNameToParameterType(TypeConversionUtils::stripNullable(type)), {});
+        parameter.nullable = parameter.nullable || TypeConversionUtils::isNullableType(type);
+        // A literal does not unbox its elements: `[new Int(1)]` is no int[].
+        const auto isUnboxed = [&](const value::ParameterType& element) {
+            return element.basicType == value::ValueType::OBJECT && parameter.basicType != value::ValueType::OBJECT;
+        };
+        return std::all_of(elements.begin(), elements.end(), [&](const value::ParameterType& element) {
+            return isUnknown(element) || (!isUnboxed(element) && takes(parameter, element, open));
+        });
     }
 }

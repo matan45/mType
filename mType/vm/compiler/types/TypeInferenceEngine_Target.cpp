@@ -6,6 +6,7 @@
 #include "ConditionalType.hpp"
 #include "DiamondSpelling.hpp"
 #include "NullFlowPreview.hpp"
+#include "NullableSpelling.hpp"
 #include "TypeArgumentInference.hpp"
 #include "../overload/DiamondCallee.hpp"
 #include "../overload/TargetTypeArguments.hpp"
@@ -77,12 +78,28 @@ namespace vm::compiler::types
             const bool fits = type.empty()
                 ? isEffectivelyNullLiteral(branch) || inferExpressionType(branch) == value::ValueType::VOID
                 : typeValidator->classifyObjectAssignment(target, type) == TypeValidator::ObjectAssignability::Ok;
-            if (!fits)
+            if (!fits || isRefusedByArguments(branch, target))
             {
                 return "";
             }
         }
         return target;
+    }
+
+    // A `K` whose T is unknown fits any `K<...>`, but its arguments may not.
+    bool TypeInferenceEngine::isRefusedByArguments(ast::ASTNode* value, const std::string& target) const
+    {
+        const auto classDef = diamondClass(value);
+        const std::string own = classDef ? inferExpressionClassName(value) : "";
+        const bool isKnown = own.find('<') != std::string::npos && !DiamondSpelling::isIn(own);
+        if (!classDef || isKnown || !typeForTarget(value, target).empty())
+        {
+            return false;
+        }
+        const Signature signature = overload::DiamondCallee(*environment, *classDef, nullptr).asFunction();
+        return !TypeArgumentInference(*environment, *typeValidator)
+                    .saidByTarget({signature.genericTypeParameters, signature.returnType}, target)
+                    .empty();
     }
 
     std::shared_ptr<runtimeTypes::klass::ClassDefinition> TypeInferenceEngine::diamondClass(
@@ -229,7 +246,8 @@ namespace vm::compiler::types
             const auto shared = sharedTypeArguments(callee, given.names, ofTypeArguments);
             const bool isKnown =
                 std::none_of(shared.begin(), shared.end(), [](const auto& bound) { return bound.second.empty(); });
-            const auto found = isKnown ? whenTaken(shared, callee, given, widen) : std::nullopt;
+            auto found = isKnown ? whenTaken(shared, callee, given, widen) : std::nullopt;
+            found = found || !isKnown ? found : takingNull(shared, callee, given, widen);
             if (found)
             {
                 return found;
@@ -237,6 +255,31 @@ namespace vm::compiler::types
         }
         return widen == Widen::OR_LEAVE_OPEN
             ? whenTaken({}, callee, {given.types, withoutPrimitives(callee, given.names)}, widen) : std::nullopt;
+    }
+
+    std::optional<TypeInferenceEngine::TypeArguments> TypeInferenceEngine::takingNull(
+        const TypeArguments& said, const Signature& callee, const ArgumentTypes& given, Widen widen) const
+    {
+        std::vector<std::string> names;
+        std::vector<std::string> types;
+        for (const auto& [typeParameter, type] : said)
+        {
+            names.push_back(typeParameter);
+            types.push_back(type);
+        }
+        for (const auto& nullable : NullableSpelling::takingNull(types))
+        {
+            TypeArguments wider;
+            for (size_t i = 0; i < names.size(); ++i)
+            {
+                wider[names[i]] = nullable[i];
+            }
+            if (const auto found = whenTaken(std::move(wider), callee, given, widen))
+            {
+                return found;
+            }
+        }
+        return std::nullopt;
     }
 
     std::optional<TypeInferenceEngine::TypeArguments> TypeInferenceEngine::whenTaken(
@@ -310,12 +353,16 @@ namespace vm::compiler::types
                                                 bool ofTypeArguments) const
     {
         const std::string base = TypeConversionUtils::extractBaseTypeName(left);
+        const bool isSameClass = base == TypeConversionUtils::extractBaseTypeName(right);
+        if (isSameClass && (DiamondSpelling::isDiamond(left) || DiamondSpelling::isDiamond(right)))
+        {
+            return DiamondSpelling::isDiamond(left) ? right : left;
+        }
         const ::types::TypeSubstitutionService substitution;
         const auto ofLeft = substitution.extractTypeArguments(left);
         const auto ofRight = substitution.extractTypeArguments(right);
         if (left != right && ofTypeArguments && !ofLeft.empty() && ofLeft.size() == ofRight.size() &&
-            base == TypeConversionUtils::extractBaseTypeName(right) && !TypeConversionUtils::hasArraySuffix(left) &&
-            !TypeConversionUtils::hasArraySuffix(right))
+            isSameClass && !TypeConversionUtils::hasArraySuffix(left) && !TypeConversionUtils::hasArraySuffix(right))
         {
             std::string shared;
             for (size_t i = 0; i < ofLeft.size(); ++i)
@@ -340,26 +387,55 @@ namespace vm::compiler::types
     {
         const auto leftClass = diamondClass(ternary->getTrueExpression());
         const auto rightClass = diamondClass(ternary->getFalseExpression());
-        const auto fits = [&](const std::string& target, const std::string& type) {
-            return typeValidator->classifyObjectAssignment(target, type) == TypeValidator::ObjectAssignability::Ok;
-        };
-        if ((!leftClass && !rightClass) || left.empty() || right.empty() || left == "null" || right == "null" ||
-            ConditionalType::isPrimitive(left) || ConditionalType::isPrimitive(right) || fits(left, right) ||
-            fits(right, left))
+        if ((!leftClass && !rightClass) || left == right || left.empty() || right.empty() || left == "null" ||
+            right == "null" || ConditionalType::isPrimitive(left) || ConditionalType::isPrimitive(right))
         {
             return "";
         }
-        if (leftClass && !typeForTarget(ternary->getTrueExpression(), right).empty())
+        std::vector<std::string> types{left, right};
+        types.push_back(leftClass && leftClass == rightClass ? sharedType(left, right, true) : "");
+        std::erase_if(types, [](const std::string& type) { return type.empty() || DiamondSpelling::isIn(type); });
+        for (size_t known = types.size(), i = 0; i < known; ++i)
         {
-            return right;
+            for (const auto& nullable : NullableSpelling::takingNull({types[i]}))
+            {
+                types.push_back(TypeConversionUtils::stripNullable(nullable.front()));
+            }
         }
-        if (rightClass && !typeForTarget(ternary->getFalseExpression(), left).empty())
+        const auto shared = std::find_if(types.begin(), types.end(), [&](const std::string& type) {
+            return isBranchFor(ternary, true, type) && isBranchFor(ternary, false, type);
+        });
+        return shared != types.end() ? *shared
+            : leftClass == rightClass ? DiamondSpelling::of(leftClass->getName())
+                                      : "";
+    }
+
+    bool TypeInferenceEngine::isBranchFor(TernaryExpNode* ternary, bool holds, const std::string& type) const
+    {
+        const std::string own = conditionalBranch(ternary, holds).type;
+        ast::ASTNode* branch = holds ? ternary->getTrueExpression() : ternary->getFalseExpression();
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        flow.enterBranch(ternary->getCondition(), holds);
+        if (own == type || !typeForTarget(branch, type).empty())
         {
-            return left;
+            return true;
         }
-        const std::string shared = leftClass && leftClass == rightClass ? sharedType(left, right, true) : "";
-        const bool isBoth = !shared.empty() && !typeForTarget(ternary->getTrueExpression(), shared).empty() &&
-            !typeForTarget(ternary->getFalseExpression(), shared).empty();
-        return isBoth ? shared : leftClass == rightClass ? DiamondSpelling::of(leftClass->getName()) : "";
+        const bool isOpen = diamondClass(branch) || openCallOf(branch) || dynamic_cast<TernaryExpNode*>(branch);
+        return !isOpen && typeValidator->classifyObjectAssignment(type, own) == TypeValidator::ObjectAssignability::Ok;
+    }
+
+    bool TypeInferenceEngine::diamondsMayBe(TernaryExpNode* ternary, const std::string& type) const
+    {
+        const InferenceScope scope(*this);
+        return (!diamondClass(ternary->getTrueExpression()) || isBranchFor(ternary, true, type)) &&
+            (!diamondClass(ternary->getFalseExpression()) || isBranchFor(ternary, false, type));
+    }
+
+    bool TypeInferenceEngine::takesArguments(const Signature& callee, const TypeArguments& typeArguments,
+                                             const Arguments& arguments) const
+    {
+        const InferenceScope scope(*this);
+        return TargetTypeArguments(*environment, {typeParameterMayBeNull, typeValidator})
+            .fits(typeArguments, callee, inferArgumentParameterTypes(arguments));
     }
 }
