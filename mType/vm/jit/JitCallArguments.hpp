@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <memory>
 #include <utility>
 #include "JitContext.hpp"
 
@@ -29,7 +30,14 @@ namespace vm::jit
     private:
         void release()
         {
-            for (std::size_t i = 0; i < count; ++i) slots[i] = std::monostate{};
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                // An assignment goes through a temporary that is written in
+                // parts and read as a whole: every argument of every call
+                // would wait for that.
+                std::destroy_at(slots + i);
+                std::construct_at(slots + i);
+            }
             count = 0;
         }
 
