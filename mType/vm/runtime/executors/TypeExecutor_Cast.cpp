@@ -76,19 +76,8 @@ namespace vm::runtime
         if (utils::isNullValue(val)) {
             return val;
         }
-        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
-
         if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (!obj) {
-                throwCastError("Cannot cast null to " + targetTypeName);
-            }
-            const std::string receiverType = rawTarget ? obj->getClassName() : reconstructValueObjectFullType(obj);
-            if (utils::CastCompatibility::canCast(*obj->getClassDefinition(), receiverType,
-                                                  targetTypeName, environment.get())) {
-                return val;
-            }
-            throwIncompatibleCastError(rawTarget ? reconstructValueObjectFullType(obj) : receiverType, targetTypeName);
+            return castValueObject(val, targetTypeName);
         }
 
         // MYT-724: a promise is an Object; it records no T, so a cast to
@@ -118,6 +107,7 @@ namespace vm::runtime
 
         // A raw target is decided by class names alone, so the full type
         // (a string built from the bindings) is only needed otherwise.
+        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
         const auto* classDef = obj->getClassDefinitionRaw();
         const std::string receiverType = rawTarget ? classDef->getName() : reconstructObjectFullType(obj);
         if (!utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
@@ -125,6 +115,20 @@ namespace vm::runtime
         }
         // The original value, for its tag (OBJECT or STACK_OBJECT): the raw
         // `obj` would silently match Value(bool) via pointer→bool decay.
+        return val;
+    }
+
+    value::Value TypeExecutor::castValueObject(const value::Value& val, const std::string& targetTypeName) {
+        const auto obj = value::asValueObject(val);
+        if (!obj) {
+            throwCastError("Cannot cast null to " + targetTypeName);
+        }
+        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
+        const std::string receiverType = rawTarget ? obj->getClassName() : reconstructValueObjectFullType(obj);
+        if (!utils::CastCompatibility::canCast(*obj->getClassDefinition(), receiverType, targetTypeName,
+                                               environment.get())) {
+            throwIncompatibleCastError(rawTarget ? reconstructValueObjectFullType(obj) : receiverType, targetTypeName);
+        }
         return val;
     }
 
