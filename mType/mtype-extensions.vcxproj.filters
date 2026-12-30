@@ -60,6 +60,9 @@
     <ClInclude Include="..\packagemanager\src\MtModulesManager.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
+    <ClInclude Include="..\packagemanager\src\PackageEntries.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
     <ClInclude Include="..\packagemanager\src\PackageInstaller.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
@@ -75,7 +78,13 @@
     <ClInclude Include="..\packagemanager\src\Publish.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
+    <ClInclude Include="..\packagemanager\src\Resolution.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
     <ClInclude Include="..\packagemanager\src\SemVer.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
+    <ClInclude Include="..\packagemanager\src\SemVerRange.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
     <ClInclude Include="..\packagemanager\src\Sha256.hpp">
@@ -100,6 +109,12 @@
       <Filter>debugger</Filter>
     </ClInclude>
     <ClInclude Include="debugger\DebuggerFormatUtils.hpp">
+      <Filter>debugger</Filter>
+    </ClInclude>
+    <ClInclude Include="debugger\IScriptCalls.hpp">
+      <Filter>debugger</Filter>
+    </ClInclude>
+    <ClInclude Include="debugger\LineTrace.hpp">
       <Filter>debugger</Filter>
     </ClInclude>
     <ClInclude Include="debugger\VMVariableInspector.hpp">
@@ -213,10 +228,19 @@
     <ClInclude Include="project\DependencyGraphFormatter.hpp">
       <Filter>project</Filter>
     </ClInclude>
+    <ClInclude Include="project\EntryFiles.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
     <ClInclude Include="project\GlobMatcher.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ImportManagerConfig.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\OutputFolder.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\PackageLinker.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ParsedProject.hpp">
@@ -232,6 +256,9 @@
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ProjectDiscovery.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\ProjectNames.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\WorkspaceBuilder.hpp">
@@ -274,6 +301,9 @@
       <Filter>project\mtclib</Filter>
     </ClInclude>
     <ClInclude Include="project\mtclib\MtcPathResolver.hpp">
+      <Filter>project\mtclib</Filter>
+    </ClInclude>
+    <ClInclude Include="project\mtclib\ProgramLibraries.hpp">
       <Filter>project\mtclib</Filter>
     </ClInclude>
     <ClInclude Include="project\mtclib\SharedDefinitions.hpp">
@@ -375,6 +405,9 @@
     <ClInclude Include="services\BytecodeService.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\CompiledFile.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\ExecutionStrategy.hpp">
       <Filter>services</Filter>
     </ClInclude>
@@ -452,6 +485,9 @@
     <ClCompile Include="..\packagemanager\src\MtModulesManager.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
+    <ClCompile Include="..\packagemanager\src\PackageEntries.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
     <ClCompile Include="..\packagemanager\src\PackageInstaller.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
@@ -464,13 +500,22 @@
     <ClCompile Include="..\packagemanager\src\Publish.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
+    <ClCompile Include="..\packagemanager\src\Resolution.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
     <ClCompile Include="..\packagemanager\src\SemVer.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\packagemanager\src\SemVerRange.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
     <ClCompile Include="..\packagemanager\src\Sha256.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugContext.cpp">
+      <Filter>debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="debugger\DebugContext_Stops.cpp">
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugExpressionEvaluator.cpp">
@@ -486,6 +531,9 @@
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugProtocol_Dispatch.cpp">
+      <Filter>debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="debugger\LineTrace.cpp">
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\VMVariableInspector.cpp">
@@ -608,7 +656,16 @@
     <ClCompile Include="project\DependencyGraphFormatter.cpp">
       <Filter>project</Filter>
     </ClCompile>
+    <ClCompile Include="project\EntryFiles.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
     <ClCompile Include="project\GlobMatcher.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\OutputFolder.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\PackageLinker.cpp">
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\ProjectBuilder.cpp">
@@ -624,6 +681,9 @@
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\ProjectConfigParser.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\ProjectNames.cpp">
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\WorkspaceBuilder.cpp">
@@ -660,6 +720,9 @@
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="project\mtclib\MtcPathResolver.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
+    <ClCompile Include="project\mtclib\ProgramLibraries.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="project\mtclib\SharedDefinitions.cpp">
@@ -876,6 +939,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptInterpreter_Api.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ScriptInterpreter_Packages.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="validation\AnnotationUsageValidator.cpp">

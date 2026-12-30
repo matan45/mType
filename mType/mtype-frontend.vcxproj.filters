@@ -81,9 +81,6 @@
     <ClInclude Include="optimizer\passes\ConstantFoldingPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
-    <ClInclude Include="optimizer\passes\DeadCodeEliminationPass.hpp">
-      <Filter>optimizer\passes</Filter>
-    </ClInclude>
     <ClInclude Include="optimizer\passes\EscapeAnalysisPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
@@ -282,15 +279,6 @@
       <Filter>optimizer\passes</Filter>
     </ClCompile>
     <ClCompile Include="optimizer\passes\ConstantFoldingPass_Operators.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass_Branching.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass_Statements.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
     <ClCompile Include="optimizer\passes\EscapeAnalysisPass.cpp">

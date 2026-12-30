@@ -39,6 +39,9 @@
     <ClInclude Include="..\mType\project\ProjectConfigParser.hpp">
       <Filter>mType\project</Filter>
     </ClInclude>
+    <ClInclude Include="..\mType\project\ProjectNames.hpp">
+      <Filter>mType\project</Filter>
+    </ClInclude>
     <ClInclude Include="..\mType\project\XmlEntityCodec.hpp">
       <Filter>mType\project</Filter>
     </ClInclude>
@@ -60,6 +63,9 @@
     <ClInclude Include="src\MtModulesManager.hpp">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\PackageEntries.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\PackageInstaller.hpp">
       <Filter>src</Filter>
     </ClInclude>
@@ -75,7 +81,13 @@
     <ClInclude Include="src\Publish.hpp">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\Resolution.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\SemVer.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\SemVerRange.hpp">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\Sha256.hpp">
@@ -93,6 +105,9 @@
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\ProjectConfigParser.cpp">
+      <Filter>mType\project</Filter>
+    </ClCompile>
+    <ClCompile Include="..\mType\project\ProjectNames.cpp">
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\XmlEntityCodec.cpp">
@@ -119,6 +134,9 @@
     <ClCompile Include="src\MtModulesManager.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\PackageEntries.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\PackageInstaller.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -131,7 +149,13 @@
     <ClCompile Include="src\Publish.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\Resolution.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\SemVer.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\SemVerRange.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\Sha256.cpp">

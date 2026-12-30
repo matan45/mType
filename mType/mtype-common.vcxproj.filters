@@ -57,6 +57,9 @@
     <ClInclude Include="util\ImportScan.hpp">
       <Filter>util</Filter>
     </ClInclude>
+    <ClInclude Include="util\LibraryImportMessage.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
     <ClInclude Include="util\ReflectionLibraryErrors.hpp">
       <Filter>util</Filter>
     </ClInclude>

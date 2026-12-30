@@ -27,6 +27,7 @@
     <ClInclude Include="ast\ASTNode.hpp" />
     <ClInclude Include="ast\ASTVisitor.hpp" />
     <ClInclude Include="ast\AccessModifier.hpp" />
+    <ClInclude Include="ast\AccessRule.hpp" />
     <ClInclude Include="ast\GenericType.hpp" />
     <ClInclude Include="ast\GenericTypeParameter.hpp" />
     <ClInclude Include="ast\NodeClassesDeclaration.hpp" />
@@ -208,6 +209,9 @@
     <ClInclude Include="ast\utils\ASTNodeUtils.hpp">
       <Filter>utils</Filter>
     </ClInclude>
+    <ClInclude Include="ast\utils\AstChildren.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
     <ClInclude Include="ast\utils\GenericTypeConversionUtils.hpp">
       <Filter>utils</Filter>
     </ClInclude>
@@ -215,6 +219,9 @@
       <Filter>utils</Filter>
     </ClInclude>
     <ClInclude Include="ast\utils\InterfaceShape.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\Reachability.hpp">
       <Filter>utils</Filter>
     </ClInclude>
     <ClInclude Include="ast\utils\ReflectionDeclarations.hpp">
@@ -397,6 +404,9 @@
     </ClCompile>
     <ClCompile Include="ast\nodes\statements\WhileNode.cpp">
       <Filter>nodes\statements</Filter>
+    </ClCompile>
+    <ClCompile Include="ast\utils\AstChildren.cpp">
+      <Filter>utils</Filter>
     </ClCompile>
     <ClCompile Include="ast\utils\GenericTypeConversionUtils.cpp">
       <Filter>utils</Filter>

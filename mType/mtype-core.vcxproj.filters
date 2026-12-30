@@ -81,6 +81,9 @@
     <ClInclude Include="environment\registry\CallTargetCache.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\CalledMethod.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\ClassDefinition.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
@@ -114,6 +117,9 @@
     <ClInclude Include="environment\registry\InterfaceAncestor.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\InterfaceCallSignature.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\InterfaceDefinition.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
@@ -139,6 +145,9 @@
       <Filter>environment\registry</Filter>
     </ClInclude>
     <ClInclude Include="environment\registry\SignatureUtils.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
+    <ClInclude Include="environment\registry\StaticFieldDefault.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
     <ClInclude Include="environment\registry\TypeCatalog.hpp">
@@ -344,6 +353,9 @@
     <ClCompile Include="environment\registry\BoundSignature.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\CalledMethod.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\ClassDefinition.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
@@ -390,6 +402,9 @@
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\InterfaceAncestor.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
+    <ClCompile Include="environment\registry\InterfaceCallSignature.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\InterfaceRegistry.cpp">
