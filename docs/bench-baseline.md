@@ -344,6 +344,45 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-747 to MYT-757: compiled try statements and lambdas, calls by name (2026-12-30, branch fix-bugs)
+
+A/B of a scratch build of `c035b900` against a scratch build of the branch (`79fffab7b`), same flags, each run from its own tree. Alternating, 7 rounds, pinned to the P-cores; a run is repeated when the rest of the machine was busy. **Every round runs a new copy of both exes** (see the first point below). Median over the copies of the best time in ms; p is a Mann-Whitney test (normal approximation) on the 7 copies. These 24 of the 96 benchmarks were picked from one round of all of them, because they had moved most or belong to a changed path.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `try_catch_finally_hot` | 331.5 | 109.7 | 0.331 | 0.002 | 476.4 | 481.5 | 1.011 | 0.097 |
+| `string_ops` | 76.4 | 34.8 | 0.455 | 0.002 | 249.6 | 216.6 | 0.868 | 0.002 |
+| `overload_dispatch_hot` | 438.7 | 202.1 | 0.461 | 0.002 | 3150.2 | 1883.8 | 0.598 | 0.002 |
+| `string_interpolation_hot` | 123.0 | 62.5 | 0.508 | 0.002 | 200.0 | 140.2 | 0.701 | 0.002 |
+| `switch_dispatch_hot` | 256.1 | 139.8 | 0.546 | 0.002 | 2048.3 | 2119.0 | 1.035 | 0.002 |
+| `string_build_call_hot` | 64.8 | 35.5 | 0.549 | 0.002 | 116.6 | 83.8 | 0.719 | 0.002 |
+| `pattern_match_hot` | 244.2 | 136.6 | 0.559 | 0.002 | 1649.2 | 1680.6 | 1.019 | 0.002 |
+| `stream_collect_hot` | 281.2 | 178.2 | 0.634 | 0.002 | 736.2 | 652.7 | 0.887 | 0.002 |
+| `function_call_medium_hot` | 153.5 | 99.1 | 0.646 | 0.002 | 1523.2 | 1589.9 | 1.044 | 0.002 |
+| `reflection_lookup_hot` | 414.1 | 270.2 | 0.653 | 0.002 | 1098.2 | 752.8 | 0.686 | 0.002 |
+| `object_native_methods_hot` | 454.3 | 303.8 | 0.669 | 0.002 | 586.0 | 429.8 | 0.734 | 0.002 |
+| `object_native_methods_filler_hot` | 467.4 | 316.2 | 0.676 | 0.002 | 595.5 | 438.6 | 0.737 | 0.002 |
+| `stream_pipeline_hot` | 189.8 | 131.0 | 0.690 | 0.002 | 332.7 | 279.1 | 0.839 | 0.002 |
+| `stream_distinct_hot` | 148.2 | 111.3 | 0.751 | 0.002 | 354.7 | 313.3 | 0.883 | 0.002 |
+| `reflection_discovery_scan` | 627.2 | 473.1 | 0.754 | 0.002 | 1735.3 | 1372.8 | 0.791 | 0.002 |
+| `generic_instance_dispatch_hot` | 300.4 | 231.5 | 0.771 | 0.002 | 842.5 | 673.3 | 0.799 | 0.002 |
+| `ic_transition_hot` | 113.2 | 89.5 | 0.791 | 0.002 | 795.7 | 627.2 | 0.788 | 0.002 |
+| `recursive` | 590.1 | 527.6 | 0.894 | 0.002 | 2048.0 | 1932.4 | 0.944 | 0.002 |
+| `queue_linkedlist_hot` | 890.1 | 806.3 | 0.906 | 0.030 | 2787.3 | 2427.5 | 0.871 | 0.002 |
+| `collection_foreach_lambda_hot` | 530.9 | 491.5 | 0.926 | 0.002 | 1668.8 | 1383.7 | 0.829 | 0.002 |
+| `reflection_invoke_hot` | 714.7 | 686.8 | 0.961 | 0.002 | 946.8 | 950.4 | 1.004 | 0.443 |
+| `collections_hash_hot` | 242.9 | 234.3 | 0.964 | 0.002 | 516.5 | 523.0 | 1.013 | 0.048 |
+| `method_dispatch` | 61.4 | 60.2 | 0.981 | 0.007 | 1272.2 | 1004.9 | 0.790 | 0.002 |
+| `switch_on_string_hot` | 284.6 | 282.5 | 0.992 | 0.003 | 461.9 | 468.0 | 1.013 | 0.011 |
+
+- **An exe has a place of its own.** Windows chooses the load address once per file, so all rounds with one file repeat the same luck. A byte-identical copy ran `boxed_bool_dispatch_hot` in 268 ms instead of 328 ms, and every build runs `bitwise_tight_loop` with the JIT in either 51 or 70 ms. Copy both exes for each round before a difference in a small loop is believed; for a row below 5 %, compare several function orders of the linker (`/ORDER`) as well.
+- **All benchmarks, one round.** With one file per build and another program compiling at the same time, the geometric mean of the ratios was 0.89 with the JIT and 0.90 without. 22 scripts read more than 3 % slower there. Thirteen of them were measured apart, with 12 function orders of both builds: the rows without the JIT are level or faster (0.970 to 0.999), and so are `array_literal_alloc_hot` and `bitwise_tight_loop`. The other nine read 0.74 to 1.04 in two quiet rounds.
+- **Slower with the JIT, and real:** `boxed_bool_dispatch_hot` 1.017 (p < 0.001) and `array_multi_alloc` 1.022 (p 0.005), 24 rounds. Read from the code, not isolated: a constructor may throw into a handler of the same function and its arguments are in operand slots (MYT-754), and the array helper catches errors of the allocation. `object_alloc_nested` 1.010 (p 0.059) and `field_compare_hot` 1.013 (p 0.24) are not told from noise; `object_alloc`, `gc_churn_intense_hot` and `null_narrowing_while_hot` are level.
+- **Slower with `--no-jit` in the table:** `function_call_medium_hot`, `switch_dispatch_hot` and `pattern_match_hot` by 2 to 4 %. One function order per build, so placement is not ruled out.
+- **Faster because more is compiled (MYT-754):** functions with `try`, functions that create lambdas or call a native of a host, and texts whose literals are joined when they are compiled.
+- **Faster because a call names its method (MYT-750):** the overload is chosen by the compiler, and the run time finds the method without the text of its name.
+- **`function_call_medium_hot`:** 106.8 to 99.2 ms by the last commit alone (24 rounds, 12 function orders): a call empties its argument slots in place, not through a temporary that is written in two parts and read as one.
+
 ### MYT-737 to MYT-745: compiled calls, collections and reflective field access (2026-12-24, branch fix-bugs)
 
 A/B of a scratch build of `73c6f95e` against a scratch build of the branch, same flags, each run from its own tree. Alternating, 7 rounds, pinned to the P-cores, idle machine. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians. Only these 17 benchmarks were run, not the whole suite.
