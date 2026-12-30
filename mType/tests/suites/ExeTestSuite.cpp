@@ -1,9 +1,19 @@
 #include "ExeTestSuite.hpp"
 
+#include "../testFramework/LibraryConsumerExe.hpp"
+#include "../testFramework/TempTestFiles.hpp"
+#include "../../util/ExecutablePath.hpp"
+
+#include <stdexcept>
+#include <string>
+
 namespace tests::testSuite
 {
     void ExeTestSuite::setupTests()
     {
+        // Built in the temporary folder.
+        const std::string basePath = testFramework::TempTestFiles::copyOf("exe");
+
         // Existing basic exe test
         addExeTest("Exe - Basic Hello World",
                    basePath + "ExeTest.mtproj");
@@ -48,6 +58,10 @@ namespace tests::testSuite
         addExeTest("Exe - Imports",
                    basePath + "imports/ImportExe.mtproj");
 
+        // ===== MYT-652: Lombok members of a class in another file of the project =====
+        addExeTest("Exe - Lombok Across Files (MYT-652)",
+                   basePath + "lombok/LombokExe.mtproj");
+
         // ===== MYT-304: mt_modules alias resolution =====
         addExeTest("Exe - mt_modules Basic Resolution",
                    basePath + "imports/mtmodules-basic/MtModulesBasic.mtproj");
@@ -62,6 +76,20 @@ namespace tests::testSuite
         addDirectScriptWithProjectTest(
             "Exe - mt_modules Direct Script Discovers .mtproj (MYT-310)",
             basePath + "imports/mtmodules-basic/DirectMain.mt");
+
+        // An option --build does not know was ignored: `--build --mtcLib` built
+        // plain .mtc files.
+        addCallbackTest("Exe - Unknown Build Option (MYT-742)", "", [](auto&) {
+            const auto self = util::executablePath();
+            if (!self) throw std::runtime_error("SKIP: the path of mType is not known");
+            const auto outputOf = [&self](const std::string& options) {
+                return testFramework::captureOutput("\"" + self->string() + "\" --build " + options + " no-such.mtproj");
+            };
+            const std::string unknown = outputOf("--exe --mtcLib");
+            if (unknown.find("Error: --build has no option '--mtcLib'") == std::string::npos) throw std::runtime_error(unknown);
+            const std::string known = outputOf("--no-color --exe");
+            if (known.find("has no option") != std::string::npos) throw std::runtime_error(known);
+        });
 
         // ===== COLLECTIONS =====
         addExeTest("Exe - Collections",
@@ -99,5 +127,14 @@ namespace tests::testSuite
         // to a standalone .exe and is still readable via reflection at runtime.
         addExeTest("Exe - Annotation Const Fold (MYT-376)",
                    basePath + "annotation-const/AnnotationConstExe.mtproj");
+
+        // ===== MYT-718: the same through a written import and a <SearchPath> =====
+        addExeTest("Exe - Annotation Const Fold, Imported Reflection (MYT-718)",
+                   basePath + "annotation-const-import/AnnotationConstImportExe.mtproj");
+
+        addUnicodePathTests();
+        addCircularImportTests();
+        addErrorReportTests();
+        addCompiledScriptTests();
     }
 }

@@ -1,19 +1,36 @@
 #include "TypeExecutor.hpp"
+#include "../utils/LambdaInterface.hpp"
 #include "../utils/RuntimeSubtypeChecker.hpp"
+#include "../utils/TypeArgResolution.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 
 namespace vm::runtime
 {
+    bool TypeExecutor::isInstanceOfBoundType(const value::Value& val, const std::string& typeText)
+    {
+        std::string storage;
+        const auto* bound = boundTypeName(typeText, storage);
+        if (!bound) {
+            throw errors::RuntimeException(
+                "Type parameter '" + typeText + "' is not bound in this context");
+        }
+        return checkInstanceOfByName(val, *bound, environment);
+    }
+
     bool TypeExecutor::checkInstanceofObject(
         const value::Value& val,
         const std::string& targetTypeName,
         environment::Environment* env) {
         if (val.tag() == value::ValueType::ARRAY) {
             return checkInstanceofArray(val, targetTypeName);
+        }
+        if (value::isAnyPromise(val)) {
+            return ::types::BuiltinPromise::isInstanceOf(targetTypeName, env);  // MYT-724
         }
         // MYT-208: accept STACK_OBJECT — instanceof on a stack-promoted local
         // is a routine pattern (e.g. `if (p isClassOf Point)`).
@@ -23,7 +40,26 @@ namespace vm::runtime
         if (value::isValueObject(val)) {
             return checkInstanceofValueObject(val, targetTypeName, env);
         }
-        return false;
+        if (const auto* box = boxOf(val, env)) {
+            return utils::RuntimeSubtypeChecker::isInstance(*box, box->getName(), targetTypeName, env);
+        }
+        return value::isLambda(val) && utils::LambdaInterface::isInstance(val, targetTypeName, env);  // MYT-744
+    }
+
+    const runtimeTypes::klass::ClassDefinition* TypeExecutor::boxOf(const value::Value& val,
+                                                                    const environment::Environment* env)
+    {
+        const std::string name = ::types::TypeConversionUtils::boxClassOf(
+            value::isAnyString(val) ? value::ValueType::STRING : val.tag());
+        return env && !name.empty() ? env->findClass(name).get() : nullptr;
+    }
+
+    bool TypeExecutor::isSameArrayType(const std::string& arrayType, const std::string& targetType)
+    {
+        return arrayType == targetType ||
+               (arrayType.find('<') != std::string::npos &&
+                ::types::TypeConversionUtils::canonicalTypeName(arrayType) ==
+                    ::types::TypeConversionUtils::canonicalTypeName(targetType));
     }
 
     bool TypeExecutor::checkInstanceofArray(
@@ -38,8 +74,7 @@ namespace vm::runtime
         }
         if (value::isNativeArray(val)) {
             auto arr = value::asNativeArray(val);
-            std::string fullName = arr->getElementTypeName() + "[]";
-            return fullName == targetTypeName;
+            return isSameArrayType(arr->getElementTypeName() + "[]", targetTypeName);
         }
         std::string multiDimFullName = reconstructMultiArrayTypeName(val);
         if (!multiDimFullName.empty()) {

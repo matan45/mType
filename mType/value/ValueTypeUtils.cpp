@@ -1,12 +1,12 @@
 #include "ValueTypeUtils.hpp"
 #include <cstddef>
 #include <new>
+#include <vector>
 #include "NativeArray.hpp"
 #include "FlatMultiArray.hpp"
 #include "SparseMultiArray.hpp"
 #include "AsyncPromiseValue.hpp"
 #include "ValueObject.hpp"
-#include "arrays/object/FlatMultiObjectArray.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "PromiseValue.hpp"
 #include "BridgeArena.hpp"
@@ -36,11 +36,45 @@ namespace value {
     // (virtual dispatch via ~BridgeBase()), then hands the empty memory to
     // the per-kind freelist. Snapshot kind_ first — it's invalid after the
     // destructor runs.
-    void BridgeBase::destroy() noexcept
+    void BridgeBase::destroyNow() noexcept
     {
         BridgeKind k = kind_;
         this->~BridgeBase();
         BridgeArena::getInstance().releaseSlot(k, this);
+    }
+
+    namespace {
+        // Releasing the head of a linked list releases the next node from
+        // inside the destructor of this one: 20000 nodes overflowed the native
+        // stack. Beyond this depth the releases queue up instead of nesting.
+        constexpr unsigned MAX_NESTED_RELEASES = 128;
+        thread_local unsigned nestedReleases = 0;
+        thread_local std::vector<BridgeBase*>* queuedReleases = nullptr;
+    }
+
+    void BridgeBase::destroy() noexcept
+    {
+        if (nestedReleases < MAX_NESTED_RELEASES)
+        {
+            ++nestedReleases;
+            destroyNow();
+            --nestedReleases;
+            return;
+        }
+        if (queuedReleases)
+        {
+            queuedReleases->push_back(this);
+            return;
+        }
+        std::vector<BridgeBase*> queue{this};
+        queuedReleases = &queue;
+        while (!queue.empty())
+        {
+            BridgeBase* next = queue.back();
+            queue.pop_back();
+            next->destroyNow();
+        }
+        queuedReleases = nullptr;
     }
 
     namespace {
@@ -104,11 +138,6 @@ namespace value {
         : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::SPARSE_MULTI_ARRAY>(p); }
     Value::Value(std::shared_ptr<SparseMultiArray>&& p)
         : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::SPARSE_MULTI_ARRAY>(std::move(p)); }
-
-    Value::Value(const std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>& p)
-        : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::FLAT_MULTI_OBJECT_ARRAY>(p); }
-    Value::Value(std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>&& p)
-        : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::FLAT_MULTI_OBJECT_ARRAY>(std::move(p)); }
 
     Value::Value(const std::shared_ptr<vm::runtime::BytecodeLambda>& p)
         : tag_(ValueType::LAMBDA) { payload_.ptr = makeBridge<BridgeKind::BYTECODE_LAMBDA>(p); }
@@ -217,11 +246,6 @@ namespace value {
                            std::shared_ptr<SparseMultiArray>>(*this)
                 == heldRaw<BridgeKind::SPARSE_MULTI_ARRAY,
                            std::shared_ptr<SparseMultiArray>>(other);
-        case BridgeKind::FLAT_MULTI_OBJECT_ARRAY:
-            return heldRaw<BridgeKind::FLAT_MULTI_OBJECT_ARRAY,
-                           std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>>(*this)
-                == heldRaw<BridgeKind::FLAT_MULTI_OBJECT_ARRAY,
-                           std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>>(other);
         case BridgeKind::PROMISE:
             return heldRaw<BridgeKind::PROMISE, std::shared_ptr<PromiseValue>>(*this)
                 == heldRaw<BridgeKind::PROMISE, std::shared_ptr<PromiseValue>>(other);

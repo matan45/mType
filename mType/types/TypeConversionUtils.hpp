@@ -52,6 +52,17 @@ namespace types {
         static bool canImplicitlyConvert(value::ValueType from, value::ValueType to);
 
         /**
+         * PHASE 4 / MYT-649: `className` is the box class of `primitive`
+         * (Int/int, Float/float, Bool/bool, String/string). An object reaches a
+         * primitive slot only as its box, and is unboxed there.
+         */
+        static bool isBoxClassFor(value::ValueType primitive, const std::string& className);
+
+        /** The box class of a primitive type ("Int" for INT); "" for any other type. */
+        static std::string boxClassOf(value::ValueType primitive);
+        static bool isBoxClass(const std::string& className);
+
+        /**
          * Get type suggestions for unknown type names
          */
         static std::vector<std::string> getTypeSuggestions(
@@ -99,11 +110,6 @@ namespace types {
         static std::string getTypeDisplayName(const value::ParameterType& paramType);
 
         /**
-         * Check if a string represents a valid type name
-         */
-        static bool isValidTypeName(const std::string& typeName);
-
-        /**
          * Convert type name string to ValueType enum
          * @param typeName Type name (e.g., "int", "float", "string", "bool", "void")
          * @return Corresponding ValueType enum value
@@ -132,6 +138,14 @@ namespace types {
          * @return Type name without nullable suffix (e.g., "Box")
          */
         static std::string stripNullable(const std::string& typeName);
+
+        /**
+         * MYT-499: the type name without the `?` of its type arguments
+         * ("Sink<Apple?>?" -> "Sink<Apple>?"). A nested `?` is recorded and
+         * shown but never tells two types apart; the outer one is left to the
+         * caller (stripNullable).
+         */
+        static std::string eraseNullableArguments(const std::string& typeName);
 
         /**
          * Check whether a type name ends with the nullable '?' suffix.
@@ -174,13 +188,6 @@ namespace types {
          * (single uppercase letter like T, K, V, E, R).
          */
         static bool isGenericTypeParameter(const std::string& typeName);
-
-        /**
-         * Check whether a type expression contains an unresolved generic type
-         * parameter anywhere inside it, e.g. "T", "Predicate<T>", or
-         * "Map<K, List<V>>".
-         */
-        static bool containsGenericTypeParameter(const std::string& typeName);
 
         /**
          * MYT-603: the identifiers of a type expression, in order

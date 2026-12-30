@@ -1,15 +1,17 @@
 #include "ScriptInterpreter.hpp"
+#include "ScriptFileKind.hpp"
 #include <cstddef>
 #include <iostream>
 #include <filesystem>
 #include <memory>
+#include "../errors/FileException.hpp"
 #include "../errors/ParseException.hpp"
 
 #include "ImportManager.hpp"
+#include "ImplicitReflectionImport.hpp"
 #include "OptimizationService.hpp"
 #include "NativeFunctionRegistry.hpp"
 #include "ImportResolver.hpp"
-#include "../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 #include "BytecodeService.hpp"
 #include "ScriptAPI.hpp"
 #include "ExecutionStrategy.hpp"
@@ -18,8 +20,8 @@
 #include "../net/NetNatives.hpp"
 #include "../plugin/PluginLoader.hpp"
 #include "../project/mtclib/LibraryNatives.hpp"
+#include "../project/ImportManagerConfig.hpp"
 #include "../project/ProjectConfigParser.hpp"
-#include "MtModulesManager.hpp"
 #include "../parser/Parser.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
@@ -51,8 +53,6 @@ namespace services
         optimizationService = std::make_unique<OptimizationService>();
         nativeRegistry = std::make_unique<NativeFunctionRegistry>(environment);
         importResolver = std::make_unique<ImportResolver>(environment);
-        // Always skip strict validation since optimizations may have removed unused methods.
-        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
         vm = std::make_shared<vm::runtime::VirtualMachine>(environment);
 
         // ScriptAPI is initialized with VM support; program is set later when bytecode is loaded.
@@ -61,20 +61,33 @@ namespace services
         // BytecodeService needs the ScriptAPI reference so it can update program during execution.
         bytecodeService = std::make_unique<BytecodeService>(environment, optimizationService.get(), vm, scriptAPI.get());
 
-        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
+        createCompiler();
 
         reflection::ReflectionNatives::registerAll(environment);
         net::NetNatives::registerAll(environment);
 
         transitiveDependencyLoader = std::make_shared<project::mtclib::TransitiveDependencyLoader>();
         project::mtclib::LibraryNatives::registerAll(environment, transitiveDependencyLoader);
+        // MYT-719: also when the script itself loads the library.
+        transitiveDependencyLoader->setLoadedCallback(
+            [checks = bytecodeService->getPendingAnnotationChecks()](const auto& env) { checks->recheck(env); });
+    }
+
+    void ScriptInterpreter::createCompiler()
+    {
+        // The strategy uses the compiler: it goes first.
+        executionStrategy.reset();
+        // Always skip strict validation since optimizations may have removed unused methods.
+        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
+        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
     }
 
     ScriptInterpreter::~ScriptInterpreter()
     {
         net::NetNatives::cleanup(environment.get());
         // MYT-629: this interpreter's plugins and reflection handles; other
-        // interpreters of the process keep theirs.
+        // interpreters of the process keep theirs (MYT-540: each Environment
+        // owns its ReflectionContext; this only releases it early).
         plugin::PluginLoader::instance().unloadOwner(environment, vm);
         if (environment)
         {
@@ -97,6 +110,15 @@ namespace services
 
     bool ScriptInterpreter::tryLoadAmbientProject(const std::string& scriptPath)
     {
+        if (ambientProject)
+        {
+            // The project of the script before this one.
+            ambientProject.reset();
+            applyImportConfig({}, {}, {});
+        }
+        // The imports of a compiled program are resolved.
+        if (scriptFileKindOf(scriptPath) != ScriptFileKind::Source) return false;
+
         try
         {
             std::filesystem::path path(scriptPath);
@@ -110,31 +132,10 @@ namespace services
 
             auto config = projParser.parse(*mtprojPath);
 
-            // Mirror ProjectBuilder::buildMergedAliases precedence
-            // (mt_modules first, <Alias> entries override on collision).
-            // Inlined because buildMergedAliases is a private member.
-            std::unordered_map<std::string, std::string> merged;
-            try
-            {
-                packagemanager::MtModulesManager modulesMgr(config->projectRoot);
-                for (const auto& [name, p] : modulesMgr.getAliases())
-                {
-                    merged[name] = p;
-                }
-            }
-            catch (const std::exception&)
-            {
-                // A broken mt_modules/ must not block scripts that don't
-                // actually depend on installed packages.
-            }
-            for (const auto& [name, p] : config->imports.aliases)
-            {
-                merged[name] = p;
-            }
-
             applyImportConfig(config->imports.searchPaths,
-                              merged,
+                              project::mergedAliases(*config),
                               config->projectRoot);
+            ambientProject = std::move(config);
             return true;
         }
         catch (const std::exception& e)
@@ -149,6 +150,27 @@ namespace services
 
     void ScriptInterpreter::runScript(const std::string& filename)
     {
+        const ScriptFileKind kind = scriptFileKindOf(filename);
+        if (kind == ScriptFileKind::Bytecode)
+        {
+            runCompiledBytecode(filename);
+            return;
+        }
+        if (kind == ScriptFileKind::Library)
+        {
+            throw errors::FileException("'" + filename + "' is a library, not a program: add it to a project with " +
+                                        "<Package>, or load it with Library::load");
+        }
+
+        lookForLibrariesOf(filename);
+        if (Libraries packages = findPackages(); !packages.empty())
+        {
+            auto program = compileWithPackages(filename, packages);
+            runWithLibraries(std::move(program), std::move(packages));
+            cleanupUnusedInterfaces();
+            return;
+        }
+
         try
         {
             auto [ast, importManager] = parseScriptFile(filename);
@@ -203,6 +225,12 @@ namespace services
         {
             importManager->setPathAliases(pendingAliases_);
         }
+        if (!pendingProjectRoot_.empty())
+        {
+            importManager->allowDeclaredDirectories();
+        }
+
+        importManager->setLibraryImports(ambientProject ? libraryImports() : LibraryImports{});
 
         // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(filename).string();
@@ -222,6 +250,7 @@ namespace services
         // IMPORTANT: resolve all imports BEFORE optimization, so the
         // optimizer sees imported code.
         importResolver->resolveImports(ast.get());
+        ImplicitReflectionImport::apply(ast.get(), *environment->getImportManager(), *environment);
 
         // MYT-49 — run the unused-variable analyzer against the resolved
         // AST BEFORE optimization (so the analyzer sees the user's
@@ -237,15 +266,6 @@ namespace services
             }
         }
 
-        // MYT-376: fold constant-expression / `Class::FIELD` annotation
-        // arguments BEFORE optimization. The optimizer rebuilds the AST and does
-        // not carry the transient deferred-expression map, so folding must
-        // happen on the freshly-parsed tree (imports already resolved above).
-        // The result is plain TypedAnnotationValues, which the optimizer
-        // preserves. (BytecodeCompiler::compile re-runs this as a no-op safety
-        // net for the non-optimizing compile-to-file path.)
-        optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
-
         ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
         return executionStrategy->execute(ast.get());
@@ -253,25 +273,38 @@ namespace services
 
     void ScriptInterpreter::resetForRebuild()
     {
-        if (environment)
+        // MYT-556: the rebuild clears every definition, the loaded libraries'
+        // too; release them (their programs leave the VM, their names are no
+        // longer loaded) so a rebuilt program can load them again.
+        if (environment && vm)
         {
-            // MYT-629: before the class registry is cleared: the handles of
-            // the classes it holds are found through it.
-            reflection::ReflectionNatives::cleanup(*environment);
-            environment->resetForRebuild();
+            if (transitiveDependencyLoader) transitiveDependencyLoader->releaseAll(*vm, *environment);
+            if (libraryLoader) libraryLoader->releaseAll(*vm, *environment);
         }
-
-        cachedBytecodeProgram.reset();
-
+        // The VM first: its caches point at the classes and the program that
+        // go next, and look at them once more as they are dropped.
         if (vm)
         {
             vm->reset();
         }
+        if (environment)
+        {
+            // MYT-540: resetting the Environment resets its ReflectionContext
+            // (a new epoch: every earlier handle is stale).
+            environment->resetForRebuild();
+        }
+
+        cachedBytecodeProgram.reset();
+        definitionsPending = false;
 
         if (scriptAPI)
         {
             scriptAPI->setBytecodeProgram(nullptr);
         }
+
+        // The names, globals and imports the compiler collected belong to the
+        // definitions cleared above.
+        createCompiler();
     }
 
     void ScriptInterpreter::cleanupRegistries()
@@ -279,11 +312,6 @@ namespace services
         if (environment)
         {
             environment->cleanupUnusedInterfaces();
-            auto interfaceRegistry = environment->getInterfaceRegistry();
-            if (interfaceRegistry)
-            {
-                interfaceRegistry->clearValidationCache();
-            }
         }
     }
 
@@ -305,11 +333,16 @@ namespace services
         {
             // Pre-compiled bytecode and .mtcLib containers go through the
             // loader path; everything else is parsed from source.
-            const bool isMtc = filename.length() >= 4 && filename.substr(filename.length() - 4) == ".mtc";
-            const bool isMtcLib = filename.length() >= 7 && filename.substr(filename.length() - 7) == ".mtcLib";
-            if (isMtc || isMtcLib)
+            if (scriptFileKindOf(filename) != ScriptFileKind::Source)
             {
                 loadCompiledBytecode(filename);
+                return;
+            }
+            lookForLibrariesOf(filename);
+            if (Libraries packages = findPackages(); !packages.empty())
+            {
+                auto program = compileWithPackages(filename, packages);
+                loadWithLibraries(std::move(program), std::move(packages));
                 return;
             }
 
@@ -319,6 +352,7 @@ namespace services
             // IMPORTANT: resolve all imports BEFORE compilation so
             // imported classes are included in the bytecode.
             importResolver->resolveImports(ast.get());
+            ImplicitReflectionImport::apply(ast.get(), *importManager, *environment);
 
             // MYT-621: the passes a normal run applies (interpretScript), so a
             // class registered for a host has the members they synthesize:
@@ -326,7 +360,6 @@ namespace services
             // saw other classes than a run of the same script: an int-only
             // key class had no equals/hashCode, so its maps took the generic
             // path instead of the native store.
-            optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
             ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
             // Compile the AST to bytecode — classes are registered as a

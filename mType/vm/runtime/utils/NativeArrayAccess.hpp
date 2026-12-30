@@ -1,10 +1,15 @@
 #pragma once
 #include <cstddef>
+#include <memory>
 #include <string>
+#include <vector>
+#include "../../../value/FlatMultiArray.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
+#include "../../../value/SparseMultiArray.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "FieldBinding.hpp"
 
 namespace environment { class Environment; }
 
@@ -37,6 +42,22 @@ namespace vm::runtime::utils
             return array.getUnchecked(index);
         }
 
+        // Element (or sub-array view) of a multi-dim array at an in-bounds
+        // index, as the interpreter's get{Flat,Sparse}MultiArrayElement read
+        // it (MYT-557: shared by the JIT and reflection's Array.get).
+        static value::Value multiArrayElement(const std::shared_ptr<value::FlatMultiArray>& multi, size_t index)
+        {
+            if (multi->getRank() > 1) return value::Value(multi->getSubArray(index));
+            return multi->get(index);
+        }
+
+        static value::Value multiArrayElement(const std::shared_ptr<value::SparseMultiArray>& multi, size_t index)
+        {
+            if (multi->getRank() > 1) return value::Value(multi->getSubArray(index));
+            std::vector<size_t> indices = {index};
+            return multi->get(indices);
+        }
+
         // The type checks of storing `value` at `index` of an object array
         // (an array into a slot holding an array of another element type; an
         // object into an array of a parameterized type). False with the
@@ -44,64 +65,76 @@ namespace vm::runtime::utils
         static bool checkStore(const value::NativeArray& array, size_t index, const value::Value& value,
                                const environment::Environment* env, std::string& error);
 
-        // Field `fieldName` of the element at `index`: straight from SoA
-        // storage, else from the object or value object stored there. False
-        // when the element is neither (elementFieldError is the message).
-        static bool getElementField(const value::NativeArray& array, size_t index,
-                                    const std::string& fieldName, value::Value& out)
+        // Field `fieldName` of the object or value object stored at `index`.
+        // `declaringClass` as in FieldBinding::resolve. `check(field)` runs
+        // before the read and throws when the caller may not access the field;
+        // each tier knows its own caller. False when the element is neither
+        // (elementFieldError is the message).
+        template <typename Check>
+        static bool getElementField(const value::NativeArray& array, size_t index, const std::string& fieldName,
+                                    const std::string* declaringClass, Check&& check, value::Value& out)
         {
-            if (auto objectArray = array.getObjectArrayData())
-            {
-                out = objectArray->getFieldUnchecked(index, fieldName);
-                return true;
-            }
             value::Value element = array.getUnchecked(index);
-            if (value::isObject(element))
+            if (value::isAnyObject(element))
             {
-                out = value::asObject(element)->getFieldValue(fieldName);
+                auto& instance = *value::asObjectInstanceRaw(element);
+                const auto field = FieldBinding::resolve(instance, fieldName, declaringClass);
+                if (field) check(field);
+                out = field ? field.read(instance) : instance.getFieldValue(fieldName);
                 return true;
             }
             if (value::isValueObject(element))
             {
-                out = value::asValueObject(element)->getFieldValue(fieldName);
+                const auto& object = *value::asValueObject(element);
+                const auto field = FieldBinding::resolve(object, fieldName);
+                if (field && !FieldBinding::isBoxPayload(object, fieldName)) check(field);
+                out = object.getFieldValue(fieldName);
                 return true;
             }
             return false;
         }
 
-        // Sets that field. A value object held only by this slot is changed in
-        // place; one that is shared is copied, the copy changed and stored
-        // back into the slot (copy on write), so other holders keep their value.
-        static bool setElementField(value::NativeArray& array, size_t index,
-                                    const std::string& fieldName, const value::Value& newValue)
+        // Sets that field, after `check(field, reassignsFinal)`. A value
+        // object is changed as writableElement says.
+        template <typename Check>
+        static bool setElementField(value::NativeArray& array, size_t index, const std::string& fieldName,
+                                    const std::string* declaringClass, Check&& check, const value::Value& newValue)
         {
-            if (auto objectArray = array.getObjectArrayData())
-            {
-                objectArray->setFieldUnchecked(index, fieldName, newValue);
-                return true;
-            }
             const value::ValueType tag = array.getUnchecked(index).tag();
-            if (tag == value::ValueType::OBJECT)
+            if (tag == value::ValueType::OBJECT || tag == value::ValueType::STACK_OBJECT)
             {
-                value::asObject(array.getUnchecked(index))->setField(fieldName, newValue);
+                // Holds the element: the store may drop the array's last reference.
+                const value::Value element = array.getUnchecked(index);
+                auto& instance = *value::asObjectInstanceRaw(element);
+                const auto field = FieldBinding::resolve(instance, fieldName, declaringClass);
+                if (field) check(field, field.storeWouldReassign(instance));
+                field ? field.write(instance, newValue) : instance.setField(fieldName, newValue);
                 return true;
             }
             if (tag == value::ValueType::VALUE_OBJECT)
             {
-                // Only heterogeneous storage holds value objects (SoA returned
-                // above), so this reference is the slot itself.
-                value::Value& slot = array[index];
-                if (isSoleOwner(slot))
-                {
-                    value::asValueObject(slot)->setField(fieldName, newValue);
-                    return true;
-                }
-                auto copy = value::asValueObject(slot)->deepCopy();
-                copy->setField(fieldName, newValue);
-                slot = value::Value(std::move(copy));
+                const auto& object = *value::asValueObject(array[index]);
+                const auto field = FieldBinding::resolve(object, fieldName);
+                if (field) check(field, field.storeWouldReassign(object));
+                writableElement(array, index).setField(fieldName, newValue);
                 return true;
             }
             return false;
+        }
+
+        // The value object at `index`, to be changed in place. One that is
+        // shared is replaced in the slot by a copy first (copy on write), so
+        // other holders keep their value.
+        static value::ValueObject& writableElement(value::NativeArray& array, size_t index)
+        {
+            // Only heterogeneous storage holds value objects, so this
+            // reference is the slot itself.
+            value::Value& slot = array[index];
+            if (!isSoleOwner(slot))
+            {
+                slot = value::Value(value::asValueObject(slot)->deepCopy());
+            }
+            return *value::asValueObject(slot);
         }
 
         // Whether `slot` is the only holder of its value object: one Value

@@ -280,6 +280,38 @@ namespace tests::testSuite
         addOutputVerificationTest("Import Interface - Alias Syntax",
                         "mType/tests/testFiles/import/pass/library/importInterfaceAlias.mt");
 
+        for (const char* place : {"Function", "Branch", "Block"})
+        {
+            addTestFromFile(std::string("Import In A ") + place + " (MYT-742)",
+                            std::string("mType/tests/testFiles/import/error/importIn") + place + ".mt",
+                            TestType::ERROR_EXPECTED, "import is only allowed at the top level of a file");
+        }
+
+        // An alias is replaced by the imported name while its file is parsed,
+        // so nothing in the bytecode depends on it.
+        const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";
+        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile", "aliasTwice",
+                                   "aliasIsNoInheritedMethod"})
+        {
+            const std::string path = aliasPass + script + ".mt";
+            addOutputVerificationTest(std::string("Import Alias - ") + script, path);
+            addMtcRoundTripTest(std::string("Import Alias (.mtc) - ") + script, path);
+        }
+        const std::string aliasError = "mType/tests/testFiles/import/error/alias/";
+        addTestFromFile("Import Alias - Not Visible In Another File", aliasError + "aliasOfAnotherFile.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Crate'");
+        addTestFromFile("Import Alias - Class Of The Same Name", aliasError + "aliasRedeclaredClass.mt",
+                        TestType::ERROR_EXPECTED, "'Crate' is the import alias of 'Box' in this file");
+        addTestFromFile("Import Alias - Function Of The Same Name", aliasError + "aliasRedeclaredFunction.mt",
+                        TestType::ERROR_EXPECTED, "'dbl' is the import alias of 'twice' in this file");
+        addTestFromFile("Import Alias - Type Parameter Of The Same Name",
+                        aliasError + "aliasRedeclaredTypeParameter.mt",
+                        TestType::ERROR_EXPECTED, "'Item' is the import alias of 'ShapeError' in this file");
+        addTestFromFile("Import Alias - One Alias For Two Symbols", aliasError + "aliasForTwoSymbols.mt",
+                        TestType::ERROR_EXPECTED, "'Thing' already names the imported 'Box'");
+        addTestFromFile("Import Alias - One Name From Two Libraries", aliasError + "aliasFromTwoLibraries.mt",
+                        TestType::ERROR_EXPECTED, "'Vector2' is already imported from library 'mathLib'");
+
         // Library Import Error Tests
         addTestFromFile("Import Lib - Empty Name Error",
                         "mType/tests/testFiles/import/error/library/importLibEmptyName.mt",
@@ -320,6 +352,15 @@ namespace tests::testSuite
                         "mType/tests/testFiles/import/error/importDuplicateInterface.mt",
                         TestType::ERROR_EXPECTED,
                         "Duplicate interface declaration: 'Shape' has already been declared as an interface");
+        // MYT-718: a class and an interface share one namespace, as in one file.
+        for (const char* script : {"myt718ClassAndInterfaceImported", "myt718ClassNamedLikeImportedInterface",
+                                   "myt718InterfaceNamedLikeImportedClass"})
+        {
+            addTestFromFile(std::string("MYT-718 One Name For A Class And An Interface: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "Duplicate class declaration: 'Shape' has already been declared as an interface at ");
+        }
         addOutputVerificationTest("MYT-598 One Interface File Through A Diamond Import",
                         "mType/tests/testFiles/import/pass/importDiamondInterface.mt");
 
@@ -334,5 +375,45 @@ namespace tests::testSuite
         addTestFromFile("Import Circular Via Interface Extends Error",
                         "mType/tests/testFiles/import/error/importCircularViaInterfaceExtends.mt",
                         TestType::ERROR_EXPECTED);
+
+        // MYT-718: a selective import is checked when its file is already compiled.
+        addTestFromFile("MYT-718 Missing Symbol In A Second Import",
+                        "mType/tests/testFiles/import/error/myt718MissingSymbolSecondImport.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot import 'Nope' from '../pass/myt718/Annotations.mt': Symbol not found");
+        addOutputVerificationTest("MYT-718 Selective Import Of An Annotation",
+                        "mType/tests/testFiles/import/pass/myt718SelectiveAnnotation.mt");
+
+        // The library keeps calling a native whose name the program's function has.
+        addOutputVerificationTest("Own Functions Named Like Natives",
+                        "mType/tests/testFiles/import/pass/ownFunctionNamedLikeNative.mt");
+        addMtcRoundTripTest("Own Functions Named Like Natives (.mtc)",
+                        "mType/tests/testFiles/import/pass/ownFunctionNamedLikeNative.mt");
+
+        // MYT-743: the place is the import that names the file.
+        for (const char* script : {"myt743MissingImport", "myt743MissingImportNested"})
+        {
+            addTestFromFile(std::string("MYT-743 Missing File Is Reported At Its Import: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "myt743MissingImport.mt:3:1: File does not exist: ./no/such/shape.mt");
+        }
+        addTestFromFile("MYT-743 A Folder Is Reported At Its Import",
+                        "mType/tests/testFiles/import/error/myt743ImportFolder.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743ImportFolder.mt:3:1: Path is not a regular file: ");
+
+        // MYT-742: functions follow the rule of classes, private ones too.
+        for (const char* script : {"myt742FunctionInTwoImports", "myt742FunctionAlsoImported", "myt742PrivateFunctionTwice"})
+        {
+            addTestFromFile(std::string("MYT-742 Function Declared Twice: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "Duplicate function signature: 'area(int)' has already been declared at ");
+        }
+        addOutputVerificationTest("MYT-742 One Function File Through Two Imports",
+                        "mType/tests/testFiles/import/pass/myt742FunctionOnce.mt");
+
+        addDiamondTests();
     }
 }

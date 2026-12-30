@@ -1,0 +1,7 @@
+class: Tag
+meta: Retention
+field: Marker
+method: Tag
+method parameter: Marker
+constructor: Marker
+constructor parameter: Tag

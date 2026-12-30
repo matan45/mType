@@ -1,0 +1,6 @@
+Dot made: true
+Cannot instantiate interface: Drawable
+Cannot instantiate array class: Dot[]
+Cannot instantiate primitive type: int
+Cannot instantiate type parameter: T
+Cannot instantiate abstract class: Shape

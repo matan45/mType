@@ -53,6 +53,29 @@ function commonConfig()
 end
 
 
+-- For every executable: paths in the engine are narrow strings, which Windows
+-- reads in the process's code page. The manifest makes that UTF-8.
+function useUtf8CodePage()
+   filter "system:windows"
+      files { "mType/util/windows/Utf8CodePage.manifest" }
+   filter {}
+end
+
+
+-- For every executable that compiles or runs mType source; Windows gives a
+-- program 1 MB. Release: 8 MB as on Linux and macOS, for recursion through
+-- native code (toString() in a concatenation, reflection). Debug: unoptimized
+-- code takes up to eight times the stack for one level of a syntax tree, 6 MB
+-- for the tallest one (constants::security::MAX_SYNTAX_TREE_HEIGHT).
+function reserveNativeStack()
+   filter { "system:windows", "configurations:Release" }
+      linkoptions { "/STACK:8388608" }
+   filter { "system:windows", "configurations:Debug" }
+      linkoptions { "/STACK:16777216" }
+   filter {}
+end
+
+
 --------------------------------------------------------------------------------
 -- Library: mtype-common
 -- Foundation types: tokens, constants, circular dependency detection,
@@ -68,8 +91,6 @@ project "mtype-common"
       "mType/token/**.cpp",
       "mType/constants/**.hpp",
       "mType/constants/**.cpp",
-      "mType/circularDependency/**.hpp",
-      "mType/circularDependency/**.cpp",
       "mType/util/**.hpp",
       "mType/util/**.cpp",
       "mType/errors/SourceLocation.hpp",
@@ -363,6 +384,8 @@ project "mType"
    kind "ConsoleApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
+   reserveNativeStack()
 
    includedirs { "vendor/asmjit" }
    defines { "ASMJIT_STATIC" }
@@ -413,6 +436,8 @@ project "mtype-launcher"
    kind "ConsoleApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
+   reserveNativeStack()
 
    -- Output to the same directory as mType.exe so --build --exe can find it
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
@@ -461,6 +486,8 @@ project "mtype-launcher-gui"
    kind "WindowedApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
+   reserveNativeStack()
 
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
 
@@ -501,6 +528,7 @@ project "mtpm"
    kind "ConsoleApp"
    location "packagemanager"
    commonConfig()
+   useUtf8CodePage()
 
    includedirs {
       "packagemanager/src",
@@ -513,6 +541,8 @@ project "mtpm"
       "mType/project/ProjectConfigParser.hpp",
       "mType/project/ProjectConfigParser.cpp",
       "mType/project/ProjectConfig.hpp",
+      "mType/project/ProjectNames.hpp",
+      "mType/project/ProjectNames.cpp",
       "mType/project/XmlParser.hpp",
       "mType/project/XmlParser.cpp",
       "mType/project/XmlEntityCodec.hpp",
@@ -571,6 +601,7 @@ project "mtype-language-server-lib"
       "mType/errors/AccessViolationException.cpp",
 
       "mType/lexer/Lexer.cpp",
+      "mType/lexer/Lexer_SpacedOperators.cpp",
       "mType/lexer/Lexer_Tokens.cpp",
       "mType/lexer/BracketBalancer.cpp",
       "mType/lexer/SourceLocationTracker.cpp",
@@ -587,6 +618,8 @@ project "mtype-language-server-lib"
       "mType/parser/ParseContext.cpp",
       "mType/parser/ParserValidator.cpp",
       "mType/parser/TokenStream.cpp",
+      "mType/parser/TokenFingerprint.cpp",
+      "mType/parser/ImportAliases.cpp",
       "mType/parser/TypeRegistry.cpp",
       "mType/parser/core/BaseParser.cpp",
       "mType/parser/class/GenericParameterParser.cpp",
@@ -604,9 +637,10 @@ project "mtype-language-server-lib"
       "mType/ast/AccessModifier.cpp",
       "mType/ast/GenericType.cpp",
       "mType/ast/GenericTypeParameter.cpp",
-      "mType/ast/GenericTypeSubstitutionContext.cpp",
       "mType/ast/nodes/**/*.cpp",
+      "mType/ast/utils/AstChildren.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
+      "mType/ast/utils/InterfaceShape.cpp",
 
       "mType/environment/Environment.cpp",
       "mType/environment/EnvironmentBuilder.cpp",
@@ -620,6 +654,8 @@ project "mtype-language-server-lib"
       "mType/services/FileReader.cpp",
       "mType/services/ImportManager.cpp",
       "mType/services/ImportManager_Resolution.cpp",
+      "mType/services/ParsedFiles.cpp",
+      "mType/services/ScriptFileKind.cpp",
 
       -- MYT-309: pulled in so the LSP can resolve `@pkg/...` imports
       -- via mt_modules/ — same scan the runtime uses through
@@ -628,11 +664,16 @@ project "mtype-language-server-lib"
       "packagemanager/src/MtModulesManager.cpp",
       "packagemanager/src/PackageManifest.hpp",
       "packagemanager/src/PackageManifest.cpp",
+      "packagemanager/src/SemVer.hpp",
+      "packagemanager/src/SemVer.cpp",
+      "packagemanager/src/SemVerRange.hpp",
+      "packagemanager/src/SemVerRange.cpp",
       "mType/json/JsonParser.hpp",
       "mType/json/JsonParser.cpp",
       "mType/json/JsonValue.hpp",
       "mType/json/JsonValue.cpp",
 
+      "mType/types/BuiltinPromise.cpp",
       "mType/types/TypeConversionUtils.cpp",
       "mType/types/TypeDescriptors.cpp",
       "mType/types/UnifiedType.cpp",
@@ -641,23 +682,84 @@ project "mtype-language-server-lib"
 
       "mType/vm/MethodSignature.cpp",
 
+      -- MYT-731: the bound check, shared with the compiler. AST and
+      -- Environment only, no code generation.
+      "mType/vm/compiler/types/SupertypeProjector.cpp",
+      "mType/vm/compiler/types/GenericBoundChecker.cpp",
+      "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
+
+      -- MYT-744: the choice of an overload, and the type of a conditional
+      -- expression, shared the same way.
+      "mType/vm/compiler/overload/AccessibleOverloads.cpp",
+      "mType/vm/compiler/overload/CandidateBounds.cpp",
+      "mType/vm/compiler/overload/OverloadResolver.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_Arrays.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_CallSite.cpp",
+      "mType/vm/compiler/overload/OverloadResolver_Phases.cpp",
+      "mType/vm/compiler/types/TypeParameterSpelling.cpp",
+      "mType/vm/compiler/types/ConditionalType.cpp",
+      "mType/vm/compiler/types/NullAssignmentScan.cpp",
+      "mType/vm/compiler/types/NullConditionFacts.cpp",
+      "mType/vm/compiler/types/NullFactKey.cpp",
+      "mType/vm/compiler/types/NullFlowState.cpp",
+      "mType/vm/compiler/types/NullNarrowingTracker.cpp",
+      "mType/vm/compiler/types/NullableSpelling.cpp",
+      "mType/vm/compiler/types/TypeValidator.cpp",
+      "mType/vm/compiler/types/TypeValidator_Generics.cpp",
+      "mType/vm/compiler/types/TypeValidator_Operators.cpp",
+      "mType/vm/compiler/types/OperandKind.cpp",
+      "mType/vm/compiler/visitors/ConstructorAutoBind.cpp",
+
+      -- MYT-748, 751, 752: indexing, the choice of a constructor and who may
+      -- use it, type arguments, shared the same way.
+      "mType/vm/compiler/overload/ConstructorRanking.cpp",
+      "mType/vm/compiler/registration/MemberLinkName.cpp",
+      "mType/vm/compiler/types/ConstructorAccess.cpp",
+      "mType/vm/compiler/types/DeclaredMethods.cpp",
+      "mType/vm/compiler/types/ElementAccess.cpp",
+      "mType/vm/compiler/types/GenericPatternAnalyzer.cpp",
+      "mType/vm/compiler/types/ThisCallChain.cpp",
+      "mType/vm/compiler/types/TypeArgumentInference.cpp",
+
+      -- MYT-735: the definite-assignment check, shared the same way.
+      "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
+      "mType/vm/compiler/types/TypeParameterNullability.cpp",
+      "mType/vm/compiler/validation/DefiniteAssignmentPass.cpp",
+      "mType/vm/compiler/validation/DefiniteAssignmentPass_Flow.cpp",
+
+      -- Duplicate case labels, shared the same way.
+      "mType/vm/compiler/validation/DuplicateCaseCheck.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",
       "mType/environment/registry/ClassDefinition_Fields.cpp",
       "mType/environment/registry/ClassDefinition_Methods.cpp",
+      "mType/environment/registry/ClassDefinition_MethodCallLookup.cpp",
       "mType/environment/registry/ClassDefinition_Hierarchy.cpp",
       "mType/environment/registry/ClassDefinition_Interfaces.cpp",
       "mType/environment/registry/ConstructorDefinition.cpp",
       "mType/environment/registry/FieldDefinition.cpp",
-      "mType/environment/registry/InterfaceDefinition.cpp",
+      "mType/environment/registry/BoundSignature.cpp",
+      "mType/environment/registry/InterfaceAncestor.cpp",
+      "mType/environment/registry/FunctionalMethod.cpp",
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
+      "mType/environment/registry/InterfaceCallSignature.cpp",
+      "mType/environment/registry/OverrideSignature.cpp",
+      "mType/environment/registry/CalledMethod.cpp",
+      "mType/environment/registry/TypeDeclarationClash.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",
-      "mType/project/mtclib/MtcPathResolver.cpp",
+
+      -- MYT-756: the .mtproj, read as the compiler reads it.
+      "mType/project/ProjectConfigParser.cpp",
+      "mType/project/ProjectNames.cpp",
+      "mType/project/GlobMatcher.cpp",
+      "mType/project/XmlParser.cpp",
+      "mType/project/XmlEntityCodec.cpp",
 
       -- Lombok synthesis pass + its minimal optimizer scaffolding. The LSP
       -- runs this single pass on the parsed AST (DocumentManager) so the
@@ -673,9 +775,9 @@ project "mtype-language-server-lib"
       "mType/optimizer/passes/lombok/LombokCodegen.cpp",
       "mType/optimizer/passes/lombok/LombokBuilderCodegen.cpp",
 
-      "mType/circularDependency/CircularDependencyDetector.cpp",
-      "mType/circularDependency/DependencyPatternAnalyzer.cpp",
-      "mType/circularDependency/DependencyTypeUtils.cpp",
+      -- MYT-718: which interfaces get a proxy class, for the error about a
+      -- missing import of lib/reflect's Proxy.mt.
+      "mType/optimizer/passes/proxy/ProxyPolicy.cpp",
 
       "mType/value/StringPool.cpp",
       "mType/value/InternedString.cpp",
@@ -690,6 +792,8 @@ project "mtype-language-server"
    kind "ConsoleApp"
    location "languageserver"
    lspCommonConfig()
+   useUtf8CodePage()
+   reserveNativeStack()
 
    files { "languageserver/main.cpp" }
 
@@ -703,6 +807,8 @@ project "mtype-language-server-tests"
    kind "ConsoleApp"
    location "languageserver"
    lspCommonConfig()
+   useUtf8CodePage()
+   reserveNativeStack()
 
    includedirs { "languageserver/tests" }
 

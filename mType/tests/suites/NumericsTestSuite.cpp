@@ -214,6 +214,8 @@ namespace tests::testSuite
         // === MYT-611: a generic `+` concatenates and formats alike in both tiers ===
         addOutputVerificationTest("MYT-611 JIT String Plus Object",
                         passPath + "myt611JitConcatObject.mt");
+        addOutputVerificationTest("JIT Concatenation Of Null",
+                        passPath + "jitConcatNull.mt");
         addOutputVerificationTest("MYT-611 JIT Object Plus Object",
                         passPath + "myt611JitConcatObjectObject.mt");
         addOutputVerificationTest("MYT-611 JIT String Plus Array",
@@ -256,5 +258,25 @@ namespace tests::testSuite
                         errorPath + "myt633IncrementOfCallResult.mt",
                         TestType::ERROR_EXPECTED,
                         "The operand of '++' must be a variable, a field or an array element");
+
+        // === The result of a box's method called on a primitive is typed ===
+        addOutputVerificationTest("Box Method Result On A Primitive",
+                        passPath + "boxMethodResultOnPrimitive.mt");
+        addTestFromFile("Box Method Result On A Primitive, Mismatch",
+                        errorPath + "boxMethodResultOnPrimitiveMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '<' to string and int");
+
+        // === MYT-755: `%` on floats; a constant division by zero is an error ===
+        addOutputVerificationTest("MYT-755 Float Modulo", passPath + "myt755FloatModulo.mt");
+        addMtcRoundTripTest("MYT-755 Float Modulo (.mtc)", passPath + "myt755FloatModulo.mt");
+        addTestFromFile("MYT-755 Float Modulo By Zero", errorPath + "myt755FloatModuloByZero.mt",
+                        TestType::ERROR_EXPECTED, "myt755FloatModuloByZero.mt:1:51: Runtime error: Modulo by zero");
+        addTestFromFile("MYT-755 Constant Division By Zero", errorPath + "myt755ConstantDivisionByZero.mt",
+                        TestType::ERROR_EXPECTED, "Division by zero");
+        addTestFromFile("MYT-755 Constant Modulo By Zero", errorPath + "myt755ConstantModuloByZero.mt",
+                        TestType::ERROR_EXPECTED, "Modulo by zero");
+        addTestFromFile("MYT-755 Constant Float Division By Zero", errorPath + "myt755ConstantFloatDivisionByZero.mt",
+                        TestType::ERROR_EXPECTED, "Division by zero");
     }
 }

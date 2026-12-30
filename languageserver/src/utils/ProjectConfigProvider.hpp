@@ -1,93 +1,45 @@
 #pragma once
 
-#include <string>
-#include <vector>
-#include <unordered_map>
+#include "ProjectImports.hpp"
+
 #include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
 
 namespace mtype::lsp {
 
 /**
- * Lightweight .mtproj parser for the language server.
- * Extracts import search paths and aliases from the project configuration.
+ * Which .mtproj counts for a file: the nearest one upwards from it, as for the
+ * compiler (project::ProjectConfigParser::findProject). A workspace may hold
+ * several projects, one inside another, or be a folder inside a project
+ * (MYT-756).
  */
 class ProjectConfigProvider {
 public:
-    ProjectConfigProvider() = default;
-
     /**
-     * Find and load the .mtproj file starting from the given workspace root.
-     * Searches for .mtproj files in the directory tree.
-     * @return true if a .mtproj was found and parsed
+     * The folder the client opened: what lies below it may be read, whatever
+     * project a file belongs to. True when the folder itself has a project.
      */
     bool loadFromWorkspace(const std::string& workspaceRoot);
 
-    /**
-     * MYT-309 — re-run loadFromWorkspace against the stored workspace root.
-     * Used by the workspace/didChangeWatchedFiles handler to refresh the
-     * alias map after a package install/remove without needing the caller
-     * to remember the workspace root.
-     * @return true if a .mtproj was found and parsed; false if no workspace
-     *         has ever been loaded.
-     */
-    bool reload();
+    /** Reads every .mtproj and mt_modules/ again when it is needed next. */
+    void reload();
 
     /**
-     * Get the absolute search paths resolved from the .mtproj
+     * The import rules for `filePath` and all it imports; never null. The same
+     * object for all files of a project until reload().
      */
-    const std::vector<std::string>& getSearchPaths() const { return searchPaths_; }
-
-    /**
-     * Get the path aliases (e.g., @core -> /abs/path/src/core)
-     */
-    const std::unordered_map<std::string, std::string>& getAliases() const { return aliases_; }
-
-    /**
-     * Get the project root directory (parent of .mtproj file)
-     */
-    const std::string& getProjectRoot() const { return projectRoot_; }
-
-    /**
-     * Check if a project config has been loaded
-     */
-    bool isLoaded() const { return loaded_; }
-
-    /**
-     * Try to resolve an import path using search paths and aliases.
-     * Returns the resolved absolute path, or empty string if not found.
-     * @param baseDir Directory of the file performing the import
-     * @param importPath The import path from the source code
-     */
-    std::string resolveImport(const std::string& baseDir, const std::string& importPath) const;
+    std::shared_ptr<const ProjectImports> configFor(const std::string& filePath) const;
 
 private:
-    /**
-     * Find a .mtproj file by searching the directory tree
-     */
-    std::string findMtproj(const std::string& startDir) const;
+    std::shared_ptr<const ProjectImports> rulesOf(const std::filesystem::path& directory) const;
 
-    /**
-     * Check if a path is within the workspace root (prevents path traversal)
-     */
-    bool isWithinWorkspace(const std::string& candidatePath, const std::string& workspaceRoot) const;
-
-    /**
-     * Parse the .mtproj file content
-     */
-    void parseMtproj(const std::string& filePath);
-
-    /**
-     * Walk mt_modules/ and populate aliases_ with @pkg -> abs/source mappings.
-     * Called before parseMtproj so explicit <Alias> entries override on collision —
-     * matches the precedence in ProjectBuilder::buildMergedAliases.
-     */
-    void mergeMtModulesAliases();
-
-    std::string projectRoot_;
     std::string workspaceRoot_;
-    std::vector<std::string> searchPaths_;
-    std::unordered_map<std::string, std::string> aliases_;
-    bool loaded_ = false;
+    std::shared_ptr<const ProjectImports> noProject_ = std::make_shared<const ProjectImports>();
+    // By directory, for each one asked for and those above it.
+    mutable std::unordered_map<std::string, std::shared_ptr<const ProjectImports>> rules_;
 };
 
 } // namespace mtype::lsp

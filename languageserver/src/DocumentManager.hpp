@@ -17,6 +17,7 @@
 #include "../../mType/ast/ASTNode.hpp"
 #include "../../mType/diagnostics/Diagnostic.hpp"
 #include "analysis/ImportSummary.hpp"
+#include "utils/TokenOffsets.hpp"
 
 namespace mtype::lsp {
 
@@ -34,9 +35,14 @@ struct SymbolLocationInfo {
 };
 
 struct Document {
+    // `tokenOffsets` borrows `content`, so a document stays where it is.
+    Document() = default;
+    Document(const Document&) = delete;
+    Document& operator=(const Document&) = delete;
+
     std::string uri;
     std::string content;
-    int version;
+    int version = 0;
 
     // Parsed representation
     std::unique_ptr<lexer::Lexer> lexer;
@@ -65,6 +71,8 @@ struct Document {
     // The current `content`'s tokens. After a lexer error, only those before
     // it, with no trailing END (MYT-535): see tokensCoverContent().
     std::vector<token::Token> tokens;
+    // MYT-756 — where those tokens are in `content`, set along with them.
+    std::optional<utils::TokenOffsets> tokenOffsets;
 
     // MYT-535 — whether `tokens` lexed all of `content`. A feature that must
     // see every occurrence of a name (rename) can't trust a partial list.
@@ -79,7 +87,7 @@ struct Document {
     // (MYT-440). Unresolved-type diagnostics only run when it's complete.
     ImportSummary importSummary;
 
-    // MYT-426 — a copy loaded from disk by Find References, not an editor
+    // MYT-426 — a copy loaded from disk for a search, not an editor
     // buffer: it never stands in for the file's disk text in imports.
     bool diskSnapshot = false;
 
@@ -87,6 +95,10 @@ struct Document {
     // caused by an import change keeps `version`, so caches of results
     // derived from the environment key on this instead.
     std::uint64_t parseGeneration = 0;
+
+    // MYT-756 — the editor changed the text of a file it imports, directly or
+    // not, since the last parse: the diagnostics may not be right any more.
+    bool importsChanged = false;
 };
 
 // Outcome of DocumentManager::updateDocument (MYT-422).
@@ -104,8 +116,9 @@ public:
     // An editor buffer: its text also replaces the file's disk text for
     // every document that imports it (MYT-426).
     void openDocument(const std::string& uri, const std::string& content, int version);
-    // A file loaded from disk for a workspace-wide scan (Find References).
-    // It is parsed like any document but never shadows disk in imports.
+    // A file loaded from disk for a workspace-wide search (analysis::ReferenceCandidates).
+    // It is parsed like any document but never shadows disk in imports, and
+    // is not checked for problems.
     void openDiskSnapshot(const std::string& uri, const std::string& content);
     // Applies a full-content change. LSP versions only increase, so a version that is not newer
     // than the stored one (a stale or duplicate change) is ignored and reported as Stale. didOpen
@@ -130,6 +143,10 @@ public:
     // Parse document with full semantic analysis
     void parseDocument(const std::string& uri);
 
+    // MYT-756 — a document whose `importsChanged` is set, nullopt when there is
+    // none. A re-parse brings it up to date. DocumentManager_Imports.cpp.
+    std::optional<std::string> staleImporter() const;
+
     // Forget every parsed import. Call when the project configuration
     // changes, before re-parsing open documents. Editor buffers are kept.
     void clearImportCache();
@@ -145,10 +162,15 @@ public:
     std::optional<std::unordered_set<std::string>> importVisibleNames(const std::string& uri,
                                                                       const std::string& importPath);
 
+    // MYT-756 — the file that `import ... from "<importPath>"` names in the
+    // file `filePath`, as a canonical path; "" for none. DocumentManager_Imports.cpp.
+    std::string importedFile(const std::string& filePath, const std::string& importPath) const;
+
     // Query methods
     std::string getWordAtPosition(const std::string& uri, int line, int character) const;
     std::vector<std::string> getIdentifiersInScope(const std::string& uri, int line) const;
-    std::string getVariableType(const std::string& uri, const std::string& varName, int line) const;
+    std::string getVariableType(const std::string& uri, const std::string& varName, int line,
+                                const std::string& member) const;
 
     // Semantic query methods
     struct SymbolLocation {
@@ -179,6 +201,8 @@ private:
 
     void addDocument(const std::string& uri, const std::string& content, int version,
                      bool diskSnapshot);
+    // Hands the text to the imports and marks the documents that saw another one.
+    void setOpenBuffer(const std::string& uri, const std::string& content);
 
     std::string extractWordAtPosition(const std::string& content, int line, int character) const;
 

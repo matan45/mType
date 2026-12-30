@@ -15,10 +15,12 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../services/ScriptAPI.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/SpecializedCollections.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
+#include "../testFramework/TestTempDir.hpp"
 
 namespace tests::testSuite
 {
@@ -234,6 +236,26 @@ namespace tests::testSuite
             }
         }
 
+        // MYT-555: lib/reflect's Class.REFLECT_ABI is the engine's reflection ABI.
+        void checkReflectAbi(const environment::Environment& env, Failures& failures)
+        {
+            auto classDef = env.findClass(contract::reflect::CLASS);
+            auto field = classDef ? classDef->getField(contract::reflect::CLASS_ABI_FIELD) : nullptr;
+            if (!field || !field->isStatic())
+            {
+                failures.push_back("Class (lib/reflect/Class.mt) has no static field " +
+                                   std::string(contract::reflect::CLASS_ABI_FIELD));
+                return;
+            }
+            const value::Value& abi = field->getValue();
+            if (!value::isInt(abi) || value::asInt(abi) != contract::reflect::ABI_VERSION)
+            {
+                failures.push_back("Class." + std::string(contract::reflect::CLASS_ABI_FIELD) +
+                                   " (lib/reflect/Class.mt) is not the engine's reflection ABI " +
+                                   std::to_string(contract::reflect::ABI_VERSION));
+            }
+        }
+
         void checkStdlibContractNames(services::ScriptAPI& api)
         {
             const environment::Environment& env = *api.getEnvironment();
@@ -244,6 +266,7 @@ namespace tests::testSuite
                 checkContractInterface(env, type, failures);
             for (const auto& type : contract::BOX_CLASSES)
                 checkContractBoxClass(env, type, failures);
+            checkReflectAbi(env, failures);
 
             // GET_ITERATOR builds an ArrayIteratorHelper from one argument.
             auto helper = env.findClass(contract::arrayIteratorHelper::NAME);
@@ -580,7 +603,9 @@ namespace tests::testSuite
         // `make` (nativeStoreBootstrap.mt) returns a collection built in a loop
         // the JIT OSR-compiles; it must carry the native store `kind` / `tag`
         // (NONE = shape store) holding `expectedSize` entries.
-        void expectStore(services::ScriptAPI& api, const std::string& make,
+        // `Host` runs the bootstrap from source or from bytecode.
+        template <class Host>
+        void expectStore(Host& api, const std::string& make,
                          value::SpecializedCollectionStorage::Kind kind, value::PrimitiveTypeTag tag,
                          size_t expectedSize, Failures& failures)
         {
@@ -597,7 +622,8 @@ namespace tests::testSuite
                                    " entries, not " + std::to_string(expectedSize));
         }
 
-        void checkStoreAttachedInCompiledCode(services::ScriptAPI& api)
+        template <class Host>
+        void checkStoreAttachedInCompiledCode(Host& api)
         {
             using Kind = value::SpecializedCollectionStorage::Kind;
             using Tag = value::PrimitiveTypeTag;
@@ -619,6 +645,28 @@ namespace tests::testSuite
                 failures.push_back("gridKeyMapLoop() returned a native store; a GridKey map must run HashMap.mt");
             throwFailures("MYT-570: a HashMap / HashSet created by compiled code must get the native store "
                           "the interpreter attaches:", failures);
+        }
+
+        // A key the store cannot hold: the map drops the store and keeps every
+        // entry in its own fields. A host reading a field sees the entries of
+        // a store-backed map too.
+        void checkForeignKeyReleasesStore(services::ScriptAPI& api)
+        {
+            Failures failures;
+            const value::Value map = api.callFunction("foreignCellKeyMapLoop");
+            if (nativeStoreOf(map))
+                failures.push_back("a map with a subclass key still has the native store");
+            if (value::asInt(api.getField(map, contract::hashMap::COUNT)) != 3)
+                failures.push_back("a map with a subclass key does not hold its 3 entries");
+
+            const value::Value plain = api.callFunction("cellKeyMapLoop");
+            if (!nativeStoreOf(plain))
+                failures.push_back("a map without a subclass key lost the native store");
+            if (value::asInt(api.getField(plain, contract::hashMap::COUNT)) != 2)
+                failures.push_back("the count field of a store-backed map does not show its 2 entries");
+            if (value::asInt(api.callMethod(plain, contract::hashMap::SIZE)) != 2)
+                failures.push_back("a map lost entries when its field was read");
+            throwFailures("A HashMap must keep the entries its native store cannot hold:", failures);
         }
 
         // The int inside an Int, whichever form the box takes.
@@ -1100,6 +1148,32 @@ namespace tests::testSuite
                         passPath + "nativeStoreBootstrap.mt",
                         [](services::ScriptAPI& api) { checkStoreAttachedInCompiledCode(api); });
 
+        // === Keys the native store cannot hold exactly ===
+        // They were dropped without an error (a subclass of the key class), or
+        // came back as a copy (every key of a class).
+        for (const char* fixture : {"foreignKeysKeepEntries", "foreignKeysUserEquality", "foreignKeyInHotLoop",
+                                    "nativeStoreKeepsKeyObjects", "foreignKeysReflection"})
+        {
+            addOutputVerificationTest(std::string("Native Store ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("Native Store ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        // MYT-745: every kind of key, with removal, growth and iteration order.
+        addOutputVerificationTest("MYT-745 Native Store Key Kinds", passPath + "myt745NativeStoreKeys.mt");
+        addMtcRoundTripTest("MYT-745 Native Store Key Kinds (.mtc)", passPath + "myt745NativeStoreKeys.mt");
+        addCallbackTest("Native Store Released For A Key It Cannot Hold",
+                        passPath + "nativeStoreBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkForeignKeyReleasesStore(api); });
+
+        addCallbackTest("MYT-570 Native Store Attached When Loaded From .mtc", "",
+                        [this](services::ScriptAPI&) {
+                            const std::string mtc = (TestTempDir::path() / "nativeStoreBootstrap.mtc").string();
+                            services::ScriptInterpreter compiler;
+                            compiler.compileToFile(passPath + "nativeStoreBootstrap.mt", mtc);
+                            services::ScriptInterpreter fromBytecode;
+                            fromBytecode.loadCompiledBytecode(mtc);
+                            checkStoreAttachedInCompiledCode(fromBytecode);
+                        });
+
         // === MYT-571 FAIL-LOUD COLLECTIONS ===
         // A misused collection throws a typed exception (lib/exceptions/):
         // IllegalArgumentException for a null element or key,
@@ -1113,7 +1187,7 @@ namespace tests::testSuite
                         "IllegalArgumentException: ArrayList.add: element cannot be null");
 
         // String keys run on the native store, which declines a null key so
-        // the HashMap.mt body throws (SpecializedCollectionStorage::acceptsArguments).
+        // the HashMap.mt body throws (CallOutcome::NULL_KEY).
         addTestFromFile("MYT-571 HashMap put(null, v) Throws",
                         errorPath + "hashMapPutNullKeyThrows.mt",
                         TestType::ERROR_EXPECTED,
@@ -1186,6 +1260,8 @@ namespace tests::testSuite
                                   passPath + "mapToString.mt");
         addOutputVerificationTest("MYT-573 List equals Across Implementations",
                                   passPath + "listEqualsAcrossImplementations.mt");
+        addOutputVerificationTest("MYT-741 equals Across Type Arguments",
+                                  passPath + "equalsAcrossTypeArguments.mt");
         addOutputVerificationTest("MYT-573 Set equals Is Unordered",
                                   passPath + "setEqualsUnordered.mt");
         addOutputVerificationTest("MYT-573 Map equals With Native And User Keys",
@@ -1473,7 +1549,7 @@ namespace tests::testSuite
                         "Cannot access protected method 'newEmptyList' of class 'ArrayList' from global scope");
 
         // === MYT-635: A USER CLASS NAMED LIKE HASHMAP'S TYPE PARAMETERS ===
-        // `new K[capacity]` resolved K to a user class K by name: a SoA array
+        // `new K[capacity]` resolved K to a user class K by name: an array
         // with non-null fresh slots, so put() probed forever. Type parameter
         // arrays are plain storage now (ArrayCompiler).
         addOutputVerificationTest("MYT-635 HashMap With A Key Class Named K",

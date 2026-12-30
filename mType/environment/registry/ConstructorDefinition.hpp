@@ -12,6 +12,7 @@
 #include "../../types/UnifiedType.hpp"
 #include "../../ast/nodes/classes/SuperConstructorCallNode.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "CallTargetCache.hpp"
 
 namespace runtimeTypes::klass
 {
@@ -41,23 +42,13 @@ namespace runtimeTypes::klass
         // MYT-110: per-parameter annotations, parallel to parametersWithTypes.
         std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
 
-      public:
-        // Phase 2b (allocation perf): opaque per-constructor cache for the
-        // jit_new_object → VirtualMachine::createObject hot path. Without it
-        // every allocation pays a string concat (`className + "::<init>/" +
-        // typeSignature`) + two hashmap lookups (getFunction + internFrameName).
-        // The cache is keyed by programTag so reloading a program invalidates.
-        // Types are void* / uint32_t to avoid pulling BytecodeProgram.hpp into
-        // mtype-core — callers static_cast back to the concrete types.
-        struct CallSiteCache
-        {
-            const void* programTag = nullptr;     // BytecodeProgram* (identity tag)
-            const void* funcMetadata = nullptr;   // BytecodeProgram::FunctionMetadata*
-            uint32_t frameNameHandle = UINT32_MAX;// FunctionNameHandle::id
-        };
-
-      private:
-        mutable CallSiteCache callSiteCache;
+        // Phase 2b (allocation perf): where the compiled body was found, for
+        // the jit_new_object → VirtualMachine::createObjectFromJit hot path. Without
+        // it every allocation pays the name lookups + internFrameName. MYT-549:
+        // the shared CallTargetCache, valid for the VM program tag it was
+        // filled under (it used to be keyed by the main program's address,
+        // which a later program could reuse).
+        mutable CallTargetCache callTargetCache;
 
         // Phase 3 (allocation perf): the body is strictly `this.F_k = param_k`
         // assignments. When true, trivialFieldAssignments lists the (fieldName,
@@ -65,6 +56,10 @@ namespace runtimeTypes::klass
         // instance fields and skip the CallFrame + bytecode interpret loop.
         // Populated by ClassCompiler after constructor analysis.
         bool trivialConstructor = false;
+        // MYT-747: a constructor of a value class that does nothing but store
+        // to the fields of the new object, field initializers included (see
+        // vm/compiler/analysis/ComputingMembers). Known while compiling only.
+        bool fillsObjectOnly = false;
         std::vector<std::pair<std::string, size_t>> trivialFieldAssignments;
 
         // Phase 4 (allocation perf): the same mapping pre-resolved to field
@@ -73,10 +68,29 @@ namespace runtimeTypes::klass
         // Parallel to trivialFieldAssignments; always same length.
         std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
 
+        // MYT-545: the key the compiled constructor is registered under
+        // (MemberLinkName) and the name of the class that declares it (set
+        // once by ClassDefinition::addConstructor).
+        std::string linkName;
+        std::string declaringClassName;
+
+        // MYT-721: getTypeSignature(), built once: an instruction that names
+        // its constructor compares it at every allocation.
+        std::string typeSignature;
+        static std::string buildTypeSignature(const std::vector<std::pair<std::string, ParameterType>>& params);
+
       public:
         const std::string& getName() const { return name; }
 
-        CallSiteCache& getCallSiteCache() const { return callSiteCache; }
+        const std::string& getLinkName() const { return linkName; }
+        void setLinkName(std::string link) { linkName = std::move(link); }
+        const std::string& getDeclaringClassName() const { return declaringClassName; }
+        void setDeclaringClassName(std::string className) { declaringClassName = std::move(className); }
+
+        CallTargetCache& getCallTargetCache() const { return callTargetCache; }
+
+        bool onlyFillsObject() const { return fillsObjectOnly; }
+        void setOnlyFillsObject(bool fills) { fillsObjectOnly = fills; }
 
         bool isTrivialConstructor() const { return trivialConstructor; }
         const std::vector<std::pair<std::string, size_t>>& getTrivialFieldAssignments() const
@@ -99,7 +113,8 @@ namespace runtimeTypes::klass
                              std::shared_ptr<ASTNode> b,
                              ast::AccessModifier modifier = ast::AccessModifier::PUBLIC)
             : name("constructor"), parametersWithTypes(params), body(b),
-              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters() {}
+              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(),
+              typeSignature(buildTypeSignature(params)) {}
 
        // Constructor with unified type parameter information
        explicit ConstructorDefinition(const std::vector<std::pair<std::string, ParameterType>>& params,
@@ -107,7 +122,8 @@ namespace runtimeTypes::klass
                              const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& uParams,
                              ast::AccessModifier modifier = ast::AccessModifier::PUBLIC)
             : name("constructor"), parametersWithTypes(params), body(b),
-              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(uParams) {}
+              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(uParams),
+              typeSignature(buildTypeSignature(params)) {}
 
         bool matchesArgCount(size_t argCount) const;
 
@@ -118,8 +134,8 @@ namespace runtimeTypes::klass
         const std::vector<std::pair<std::string, ParameterType>>& getParametersWithTypes() const { return parametersWithTypes; }
         bool hasParametersWithTypes() const { return !parametersWithTypes.empty(); }
 
-        // Get type signature for constructor overload resolution
-        std::string getTypeSignature() const;
+        // The parameter types as the name of a call spells them.
+        const std::string& getTypeSignature() const { return typeSignature; }
 
         ASTNode* getBody() const { return body.get(); }
         std::shared_ptr<ASTNode> getBodyPtr() const { return body; }

@@ -2,8 +2,8 @@
 // hot function. Since MYT-612 a load shares the stored value object and
 // ARRAY_SET_FIELD copies it before the write (copy on write); this measures
 // the cost that moved from every element load to every element-field write.
-// The array has 8 elements: object arrays of 16 or more may use SoA storage,
-// whose field writes take another path.
+// The array has 8 elements: object arrays of 16 or more used another storage
+// until MYT-655 (see object_array_field_hot).
 value class P {
     public int x;
     public int y;

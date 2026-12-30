@@ -12,7 +12,6 @@
 #include "../../mType/diagnostics/ExceptionConverter.hpp"
 #include "../../mType/diagnostics/ErrorCodeRegistry.hpp"
 #include "../../mType/diagnostics/SourceFileCache.hpp"
-#include "../../mType/analysis/OverrideAnnotationChecker.hpp"
 #include "../../mType/analysis/UnusedVariableAnalyzer.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/types/TypeSubstitutionService.hpp"
@@ -24,7 +23,14 @@
 #include "../../mType/optimizer/base/OptimizationContext.hpp"
 #include "../../mType/optimizer/OptimizationConfig.hpp"
 #include "analysis/ImportResolver.hpp"
+#include "analysis/InheritanceAnalyzer.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
+#include "analysis/BoundAnalyzer.hpp"
+#include "analysis/CallAnalyzer.hpp"
+#include "analysis/DefiniteAssignmentAnalyzer.hpp"
+#include "analysis/DuplicateCaseAnalyzer.hpp"
+#include "analysis/UnknownFieldAnalyzer.hpp"
+#include "analysis/OperandAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
 #include "analysis/InterfaceConformance.hpp"
@@ -36,6 +42,7 @@
 #include "utils/UriUtils.hpp"
 #include <sstream>
 #include <algorithm>
+#include <cctype>
 #include <regex>
 #include <unordered_set>
 
@@ -48,6 +55,10 @@ using namespace services;
 namespace mtype::lsp {
 
 namespace {
+
+bool isWordCharacter(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
 
 // MYT-361/594 — one MissingInterfaceMethod diagnostic per required signature
 // (the whole interface closure, substituted) that neither the class nor one of
@@ -71,7 +82,9 @@ void appendMissingInterfaceMethods(
         const bool provided = analysis::classChainProvides(hierarchy, classDef, sig.name,
             [&sig](const runtimeTypes::klass::MethodDefinition& candidate,
                    const analysis::TypeArgMap& ownerArgs) {
-                return analysis::overloadMatchesSignature(candidate, sig, ownerArgs);
+                // A call through the interface runs a public method, as for the compiler.
+                return candidate.getAccessModifier() == ast::AccessModifier::PUBLIC &&
+                       analysis::overloadMatchesSignature(candidate, sig, ownerArgs);
             });
         if (provided) continue;
 
@@ -147,7 +160,7 @@ void DocumentManager::setProjectConfig(std::shared_ptr<ProjectConfigProvider> co
 void DocumentManager::openDocument(const std::string& uri, const std::string& content, int version) {
     // From their next parse on, documents importing this file read this
     // text instead of the disk version (MYT-426).
-    importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    setOpenBuffer(uri, content);
     addDocument(uri, content, version, /*diskSnapshot*/ false);
 }
 
@@ -172,7 +185,7 @@ UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::
     if (it == documents_.end()) return UpdateResult::NotOpen;
     if (version <= it->second->version) return UpdateResult::Stale;
     if (!it->second->diskSnapshot) {
-        importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+        setOpenBuffer(uri, content);
     }
     it->second->content = content;
     it->second->version = version;
@@ -228,6 +241,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
     if (!doc) {
         return;
     }
+    doc->importsChanged = false;
 
     // Publish the in-memory editor buffer to the diagnostic source cache
     // BEFORE parsing, so any throw from the parser/lexer can resolve its
@@ -241,6 +255,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // Clear diagnostics but preserve AST and environment if parse fails
         doc->diagnostics.clear();
         doc->tokens.clear();
+        doc->tokenOffsets.emplace(doc->content);
 
         // Save previous AST and environment in case parse fails
         std::vector<std::unique_ptr<ast::ASTNode>> previousAst;
@@ -269,7 +284,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
             // Inside the try (MYT-535): the parser lexes its first token on
             // construction, so a lexer error there is a failed parse too.
             // It takes ownership of a per-document ImportManager.
-            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>());
+            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>(),
+                                                   parser::ImportAliasMode::AsWritten);
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));
@@ -305,6 +321,7 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 // consumes. A failed parse's retained AST already went
                 // through it, so it runs on a new AST only.
                 optimizer::OptimizationConfig lombokCfg;
+                lombokCfg.setPositionGeneratedCode(false);  // no place marks a node as generated here
                 optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
                 optimizer::passes::LombokSynthesisPass lombokPass;
                 for (auto& node : doc->ast) {
@@ -324,30 +341,14 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        // MYT-50 LSP parity — run the missing-@Override checker against
-        // every class registered in the document's environment. The check
-        // is read-only and pure, identical to what ClassRegistrar runs on
-        // the bytecode-compile path. Catches the case where a method
-        // shadows a parent without `@Override` and surfaces an MT-W2002
-        // warning in VS Code.
-        if (doc->environment) {
-            if (auto classRegistry = doc->environment->getClassRegistry()) {
-                for (const auto& className : classRegistry->getAllItemNames()) {
-                    auto cls = classRegistry->findClass(className);
-                    if (!cls) continue;
-                    auto warns = ::analysis::OverrideAnnotationChecker::check(*cls);
-                    for (auto& w : warns) {
-                        doc->diagnostics.push_back(std::move(w));
-                    }
-                }
-            }
-        }
+        // MYT-756 — nobody sees the diagnostics of a copy read for a search,
+        // and these checks take most of its time.
+        const bool isReported = !doc->diskSnapshot;
 
-        // MYT-49 — run the unused-variable analyzer. Conservative walker
-        // (gives up on unfamiliar AST shapes so we never produce a false
-        // positive) emits one MT-W2001 per declared-but-never-read local
-        // with rename + remove fixes attached.
-        if (parseSucceeded && !doc->ast.empty()) {
+        // MYT-49, MYT-748: one MT-W2001 per variable that is never used, as
+        // the compiler warns. Only for a text that parses: while a use is
+        // still being typed, the variable is not reported.
+        if (isReported && parseSucceeded && !doc->ast.empty()) {
             auto unusedWarnings = ::analysis::UnusedVariableAnalyzer::analyze(
                 doc->ast.front().get());
             for (auto& w : unusedWarnings) {
@@ -361,12 +362,15 @@ void DocumentManager::parseDocument(const std::string& uri) {
         if (doc->environment && importResolver_) {
             try {
                 doc->importSummary = importResolver_->resolveImports(doc, parseSucceeded);
+                for (const auto& problem : doc->importSummary.problems) {
+                    doc->diagnostics.push_back(problem);
+                }
             } catch (const std::exception&) {
                 // Silently ignore import resolution errors
             }
         }
 
-        if (parseSucceeded && !doc->ast.empty() && doc->environment) {
+        if (isReported && parseSucceeded && !doc->ast.empty() && doc->environment) {
             auto missingInterfaceDiagnostics =
                 findMissingInterfaceMethodDiagnostics(*doc);
             for (auto& d : missingInterfaceDiagnostics) {
@@ -377,8 +381,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // Tokenize for token-based features. MYT-535: a lexer error keeps the
         // tokens before it and leaves the last good AST in place, as a parser
         // error does. The parse usually met the same error and reported it;
-        // it doesn't when it stopped first (an earlier parser error, the
-        // statement cap) or a speculative peek swallowed it.
+        // it doesn't when it stopped first (an earlier parser error) or a
+        // speculative peek swallowed it.
         auto lexed = analysis::lexBestEffort(uri, doc->content);
         doc->tokens = std::move(lexed.tokens);
         if (lexed.error) {
@@ -389,9 +393,39 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // imports all resolved: otherwise a type might come from a file the
         // LS couldn't read, and a false squiggle is worse than none. It
         // places them by token, so it needs every token (MYT-535).
-        if (parseSucceeded && registrationOk && doc->importSummary.complete
+        if (isReported && parseSucceeded && registrationOk && doc->importSummary.complete
             && doc->tokensCoverContent()) {
             for (auto& d : UnresolvedTypeAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-731 — type arguments that do not satisfy their bounds.
+            for (auto& d : BoundAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-735 — variables read before they are assigned.
+            for (auto& d : DefiniteAssignmentAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            for (auto& d : UnknownFieldAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-756 — operands and case labels of a wrong type.
+            for (auto& d : OperandAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-751, 752 — constructors that may not be called, this(...) in a
+            // circle, type arguments that nothing says.
+            for (auto& d : CallAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-742 — abstract methods left out, hierarchies too deep.
+            for (auto& d : InheritanceAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+        }
+
+        if (isReported && parseSucceeded) {
+            for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }
@@ -434,13 +468,12 @@ std::string DocumentManager::extractWordAtPosition(const std::string& content, i
     int end = character;
 
     // Move start backward
-    while (start > 0 && (std::isalnum(currentLine[start - 1]) || currentLine[start - 1] == '_')) {
+    while (start > 0 && isWordCharacter(currentLine[start - 1])) {
         start--;
     }
 
     // Move end forward
-    while (end < static_cast<int>(currentLine.length()) &&
-           (std::isalnum(currentLine[end]) || currentLine[end] == '_')) {
+    while (end < static_cast<int>(currentLine.length()) && isWordCharacter(currentLine[end])) {
         end++;
     }
 
@@ -524,7 +557,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
             if (currentLine[i] == ':' && currentLine[i - 1] == ':') {
                 colonPos = i - 1; // Position of the first colon
                 break;
-            } else if (!std::isalnum(currentLine[i]) && currentLine[i] != '_' && !std::isspace(currentLine[i])) {
+            } else if (!isWordCharacter(currentLine[i]) && !std::isspace(static_cast<unsigned char>(currentLine[i]))) {
                 // Found a character that's not part of an identifier, whitespace, or colon
                 break;
             }
@@ -533,7 +566,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
         if (colonPos != -1) {
             // This is a static member access: extract the class name before ::
             int classStart = colonPos - 1;
-            while (classStart >= 0 && (std::isalnum(currentLine[classStart]) || currentLine[classStart] == '_')) {
+            while (classStart >= 0 && isWordCharacter(currentLine[classStart])) {
                 classStart--;
             }
             classStart++;
@@ -951,7 +984,8 @@ std::vector<DocumentManager::SymbolInfo> DocumentManager::getDocumentSymbols(con
     return symbols;
 }
 
-std::string DocumentManager::getVariableType(const std::string& uri, const std::string& varName, int line) const {
+std::string DocumentManager::getVariableType(const std::string& uri, const std::string& varName, int line,
+                                             const std::string& member) const {
     auto doc = getDocument(uri);
     if (!doc || !doc->isParsed) {
         return "";
@@ -961,9 +995,9 @@ std::string DocumentManager::getVariableType(const std::string& uri, const std::
     // Route through the same AST-based ReceiverTypeResolver used by F12 /
     // hover so all four LSP paths agree on what a name's type is.
     ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, /*cursorCol*/ 0);
-    // MYT-533 — every caller looks members up on the result (signature help,
-    // references), so a `T` variable erases to its bound.
-    auto ut = resolver.eraseTypeParameter(resolver.lookupVariableType(varName));
+    // MYT-533 — `member` is looked up on the result, so a `T` variable erases
+    // to its bound.
+    auto ut = resolver.eraseTypeParameter(resolver.lookupVariableType(varName), member);
     if (!ut) return "";
     // Mirror the legacy callers' expectation of an unwrapped base class name
     // (they each strip outer `<...>` themselves; arrays are unwrapped here).

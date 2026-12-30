@@ -1,0 +1,6 @@
+null;int[2] 5;int[][] 0;Int[1] 2;string[] a;Box<Int> 2;Box<String> q;Box<Box<Int>> 3;Box<Int>[] 3;List<Int> 7;other;Box;Int 6
+null;int[2] 10;int[][] 0;Int[1] 2;string[] a;Box<Int> 2;Box<String> q;Box<Box<Int>> 3;Box<Int>[] 3;List<Int> 7;other;Box;Int 6
+T[]2Box<T>Tnono
+paren
+conditional
+less

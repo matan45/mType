@@ -1,4 +1,5 @@
 #include "ExceptionHandler.hpp"
+#include "FrameLayout.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -100,11 +101,6 @@ namespace vm::runtime::utils
         }
     }
 
-    bool ExceptionHandler::isInFinallyBlock(size_t catchIP, size_t currentFinallyOffset) const
-    {
-        return catchIP == currentFinallyOffset;
-    }
-
     void ExceptionHandler::cleanupStack(size_t targetFrameBase)
     {
         // Safety check: don't try to pop more than what's on the stack
@@ -128,11 +124,16 @@ namespace vm::runtime::utils
             // Global scope
             return &program->getGlobalExceptionTable();
         }
+        return tableOf(*program, callStack.back());
+    }
 
-        // Get function name from current call frame.
+    const bytecode::ExceptionTable* ExceptionHandler::tableOf(const bytecode::BytecodeProgram& program,
+                                                              const CallFrame& frame)
+    {
+        // Get function name from the call frame.
         // MYT-197: try O(1) handle-keyed metadata first.
-        bytecode::FunctionNameHandle functionNameHandle = callStack.back().functionName;
-        const auto* funcMetadata = program->getFunctionMeta(functionNameHandle);
+        bytecode::FunctionNameHandle functionNameHandle = frame.functionName;
+        const auto* funcMetadata = program.getFunctionMeta(functionNameHandle);
         if (funcMetadata && funcMetadata->exceptionTable.size() > 0)
         {
             return &funcMetadata->exceptionTable;
@@ -144,8 +145,8 @@ namespace vm::runtime::utils
         // — resolving the handle here is fine.
         if (!funcMetadata || funcMetadata->exceptionTable.size() == 0)
         {
-            const std::string& functionName = program->getFrameName(functionNameHandle);
-            for (const auto& [fname, fmeta] : program->getFunctions())
+            const std::string& functionName = program.getFrameName(functionNameHandle);
+            for (const auto& [fname, fmeta] : program.getFunctions())
             {
                 if (fname.rfind(functionName, 0) == 0 && fname.size() > functionName.size()
                     && (fname[functionName.size()] == '/' || fname[functionName.size()] == '$')
@@ -163,11 +164,11 @@ namespace vm::runtime::utils
         }
 
         // Lambda without metadata - check if originatingLambda has a function name
-        if (callStack.back().originatingLambda)
+        if (frame.originatingLambda)
         {
             bytecode::FunctionNameHandle lambdaFuncHandle =
-                callStack.back().originatingLambda->functionName;
-            const auto* lambdaMetadata = program->getFunctionMeta(lambdaFuncHandle);
+                frame.originatingLambda->functionName;
+            const auto* lambdaMetadata = program.getFunctionMeta(lambdaFuncHandle);
             if (lambdaMetadata)
             {
                 return &lambdaMetadata->exceptionTable;
@@ -175,14 +176,35 @@ namespace vm::runtime::utils
         }
 
         // Fallback to global table
-        return &program->getGlobalExceptionTable();
+        return &program.getGlobalExceptionTable();
     }
 
-    bool ExceptionHandler::isAsyncFrame(const CallFrame& frame) const
+    bool ExceptionHandler::isAsyncFrame(const bytecode::BytecodeProgram& program, const CallFrame& frame)
     {
         // MYT-197: O(1) handle-keyed metadata lookup.
-        const auto* fm = program->getFunctionMeta(frame.functionName);
+        const auto* fm = program.getFunctionMeta(frame.functionName);
         return fm && fm->isAsync;
+    }
+
+    bool ExceptionHandler::isCaught(const errors::UserException& e, size_t currentIP) const
+    {
+        const auto takes = [&e](const bytecode::ExceptionTable& table, size_t ip) {
+            return table.hasCatch(ip, e.getExceptionTypeName(), e.getExceptionValue());
+        };
+        if (callStack.empty())
+        {
+            return takes(program->getGlobalExceptionTable(), currentIP);
+        }
+        size_t ip = currentIP;
+        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        {
+            const bool isLoaded = loadedPrograms && frame->programIndex < loadedPrograms->size();
+            const auto& owner = isLoaded ? *(*loadedPrograms)[frame->programIndex] : *program;
+            if (takes(*tableOf(owner, *frame), ip)) return true;
+            if (isAsyncFrame(owner, *frame)) return false;
+            ip = frame->returnAddress;
+        }
+        return false;
     }
 
     size_t ExceptionHandler::popFrameForSearch()
@@ -207,10 +229,22 @@ namespace vm::runtime::utils
         return callSiteIP;
     }
 
+    void ExceptionHandler::dropOperands()
+    {
+        if (callStack.empty())
+        {
+            return;
+        }
+        const CallFrame& frame = callStack.back();
+        if (const auto locals = localSlotCount(*program, frame))
+        {
+            cleanupStack(frame.localBase + *locals);
+        }
+    }
+
     bool ExceptionHandler::tryHandlerAt(const bytecode::ExceptionTable& table,
                                         size_t ip,
                                         const errors::UserException& e,
-                                        size_t currentFinallyOffset,
                                         std::optional<size_t> unwindFloor,
                                         HandlingResult& result)
     {
@@ -220,46 +254,23 @@ namespace vm::runtime::utils
         {
             return false;
         }
-        if (handler->hasFinallyHandler() && isInFinallyBlock(handler->finallyIP, currentFinallyOffset))
-        {
-            // Already running this finally block: don't jump to it again,
-            // keep unwinding.
-            return false;
-        }
-        if (handler->hasCatchHandler() &&
-            table.isTypeCompatible(e.getExceptionTypeName(), handler->exceptionType, e.getExceptionValue()))
-        {
-            // Jump to the CATCH handler (its type matches the exception),
-            // unwinding to its frame, and push the exception for STORE_LOCAL.
-            unwindCallFrames(handler->catchIP, unwindFloor);
-            stackManager->push(e.getExceptionValue());
-            result.handled = true;
-            result.newInstructionPointer = handler->catchIP;
-            result.jumpedToFinally = false;
-            return true;
-        }
-        if (handler->hasFinallyHandler())
-        {
-            // Jump to the FINALLY handler (no catch, or it did not match):
-            // the exception is rethrown when the finally block ends.
-            result.handled = true;
-            result.newInstructionPointer = handler->finallyIP;
-            result.jumpedToFinally = true;
-            return true;
-        }
-        return false;
+        const size_t handlerIP = handler->hasCatchHandler() ? handler->catchIP : handler->finallyIP;
+        unwindCallFrames(handlerIP, unwindFloor);
+        dropOperands();
+        stackManager->push(e.getExceptionValue());
+        result.handled = true;
+        result.newInstructionPointer = handlerIP;
+        return true;
     }
 
     ExceptionHandler::HandlingResult ExceptionHandler::handleUserException(
         const errors::UserException& e,
         size_t currentIP,
-        size_t currentFinallyOffset,
         std::optional<size_t> unwindFloor)
     {
         HandlingResult result;
         result.handled = false;
         result.newInstructionPointer = currentIP;
-        result.jumpedToFinally = false;
 
         // MYT-643: the frames at and below the floor belong to the code that
         // called into the VM from native code. That code's own loop searches
@@ -273,7 +284,7 @@ namespace vm::runtime::utils
         }
 
         // A handler in the current scope.
-        if (tryHandlerAt(*getExceptionTable(), currentIP, e, currentFinallyOffset, unwindFloor, result))
+        if (tryHandlerAt(*getExceptionTable(), currentIP, e, unwindFloor, result))
         {
             return result;
         }
@@ -287,7 +298,7 @@ namespace vm::runtime::utils
             // Leave the frame on the call stack so VirtualMachineLoop's
             // async-rejection path can turn the uncaught exception into a
             // rejection of the function's Promise.
-            if (isAsyncFrame(callStack.back()))
+            if (isAsyncFrame(*program, callStack.back()))
             {
                 return result;  // handled=false, frame intact
             }
@@ -297,7 +308,7 @@ namespace vm::runtime::utils
             {
                 return result;  // MYT-643: the caller is below the floor
             }
-            if (tryHandlerAt(*getExceptionTable(), callSiteIP, e, currentFinallyOffset, unwindFloor, result))
+            if (tryHandlerAt(*getExceptionTable(), callSiteIP, e, unwindFloor, result))
             {
                 return result;
             }

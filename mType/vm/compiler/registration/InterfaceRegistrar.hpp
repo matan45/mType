@@ -7,6 +7,8 @@
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
+#include "TypeDeclarations.hpp"
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,7 +28,8 @@ namespace vm::compiler::registration
     public:
         InterfaceRegistrar(
             std::shared_ptr<environment::Environment> environment,
-            ::types::TypeSubstitutionService& typeSubstitutionService
+            ::types::TypeSubstitutionService& typeSubstitutionService,
+            TypeDeclarations& typeDeclarations
         );
 
         ~InterfaceRegistrar() = default;
@@ -36,6 +39,11 @@ namespace vm::compiler::registration
 
         // Traverse AST and register all interfaces
         void registerInterfaces(ast::ASTNode* node);
+
+        // MYT-651: `@Throw` on an interface method names exception classes,
+        // which register after interfaces: checked once classes are in, as
+        // FunctionRegistrar::validateThrowAnnotations does for functions.
+        void validateThrowAnnotations(ast::ASTNode* node) const;
 
         // Interface implementation validation (InterfaceRegistrar_Implements.cpp).
         // Needs the class's parent chain linked: methods inherited from base
@@ -89,11 +97,8 @@ namespace vm::compiler::registration
         };
 
         std::shared_ptr<environment::Environment> environment;
-        // MYT-598: the declaration that registered each interface name, as
-        // ClassRegistrar keeps for classes. The same node seen again is a
-        // diamond import; a different node with the name is a redefinition.
-        std::unordered_map<std::string, ast::nodes::classes::InterfaceNode*> firstInterfaceNodeByName;
         ::types::TypeSubstitutionService& typeSubstitutionService;
+        TypeDeclarations& typeDeclarations;  // MYT-598, shared with ClassRegistrar
 
         // Implements-check helpers (InterfaceRegistrar_Implements.cpp)
         RequiredInterface resolveImplementsEntry(
@@ -104,16 +109,28 @@ namespace vm::compiler::registration
             const RequiredInterface& node,
             std::vector<RequiredInterface>& out,
             std::unordered_set<std::string>& seen,
-            int depth
+            size_t depth
         ) const;
-        // MYT-581: by name plus parameter count (without `this`), most-derived
-        // declaring class first. `std::nullopt` arity = by name only, first
-        // overload (used to word the error when no overload has the arity).
+        // Whether a method, whose class's type parameters are bound so in the
+        // scope of the checked class, is the one looked for.
+        using Fits = std::function<bool(const runtimeTypes::klass::MethodDefinition&, const SubstitutionMap&)>;
+        // The overload of the nearest class that fits.
         ImplementingMethod findImplementingMethod(
             const ClassDefPtr& classDef,
             const std::string& methodName,
-            std::optional<size_t> arity
+            const Fits& fits
         ) const;
+        // MYT-750: the overload with the parameter types the interface asks
+        // for. Without one, the first with as many parameters (MYT-581), whose
+        // types the error then shows.
+        ImplementingMethod implementingMethod(
+            const ClassDefPtr& classDef,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature
+        ) const;
+        // MYT-740: a method's own type parameter may not be named like one of
+        // the interface, as in a class.
+        static void rejectShadowingTypeParameters(ast::nodes::classes::InterfaceNode* interfaceNode);
         // MYT-581: same-name methods of one interface must differ in arity.
         void rejectSameArityOverloads(ast::nodes::classes::InterfaceNode* interfaceNode,
                                       const runtimeTypes::klass::InterfaceDefinition& interfaceDef) const;
@@ -166,9 +183,6 @@ namespace vm::compiler::registration
         // The definition an interface declaration stands for (not registered).
         std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> describeInterface(
             ast::nodes::classes::InterfaceNode* interfaceNode) const;
-        // MYT-598: a second declaration that repeats the first exactly.
-        bool sameShape(const runtimeTypes::klass::InterfaceDefinition& first,
-                       const runtimeTypes::klass::InterfaceDefinition& second) const;
 
         // Helper methods
         std::pair<std::string, std::vector<std::string>> parseGenericInterfaceName(

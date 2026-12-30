@@ -1,6 +1,7 @@
 #include "OptimizationService.hpp"
 #include "../optimizer/Optimizer.hpp"
 #include "../optimizer/OptimizationConfig.hpp"
+#include "../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 
 namespace services
 {
@@ -17,6 +18,10 @@ namespace services
         std::unique_ptr<ast::ASTNode> ast,
         std::shared_ptr<environment::Environment> environment)
     {
+        // MYT-376: the passes build new nodes, and leave out the arguments of
+        // annotations that are still expressions.
+        optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
+
         if (!optimizer)
         {
             return ast;

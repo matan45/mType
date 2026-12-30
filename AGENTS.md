@@ -33,11 +33,12 @@ mtype/
 │   ├── errors/                  # Error definitions
 │   │   └── [Various exception types]
 │   ├── optimizer/               # AST optimization passes
-│   │   ├── OptimizationService.cpp/.hpp
+│   │   ├── Optimizer.cpp/.hpp, OptimizationPassManager.cpp/.hpp
 │   │   └── passes/              # Individual optimization passes
+│   │       ├── LombokSynthesisPass.cpp/.hpp
+│   │       ├── StructuralEqualitySynthesisPass.cpp/.hpp
 │   │       ├── ConstantFoldingPass.cpp/.hpp
-│   │       ├── DeadCodeEliminationPass.cpp/.hpp
-│   │       └── UnusedDeclarationEliminationPass.cpp/.hpp
+│   │       └── EscapeAnalysisPass.cpp/.hpp
 │   ├── vm/                      # Virtual Machine components
 │   │   ├── bytecode/            # Bytecode definitions and serialization
 │   │   │   ├── BytecodeProgram.cpp/.hpp
@@ -155,7 +156,7 @@ mtype/
 
 mType has undergone a significant architectural transformation, moving from a tree-walking interpreter to a **bytecode compilation + VM execution** model. This change provides:
 - **Better Performance**: Stack-based VM execution is faster than recursive tree-walking
-- **Optimizations**: AST optimizations before bytecode generation (constant folding, dead code elimination)
+- **Optimizations**: AST optimizations before bytecode generation (constant folding, escape analysis)
 - **Portability**: Compiled bytecode can be distributed and executed independently
 - **Future Capabilities**: Foundation for JIT compilation and advanced optimizations
 
@@ -169,9 +170,10 @@ Lexer (Tokenization)
 Parser (AST Construction)
     ↓
 AST Optimizer (Optional - based on optimization level)
+    ├─ Lombok Synthesis Pass
+    ├─ Structural Equality Synthesis Pass
     ├─ Constant Folding Pass
-    ├─ Dead Code Elimination Pass
-    └─ Unused Declaration Elimination Pass
+    └─ Escape Analysis Pass
     ↓
 Bytecode Compiler
     ↓
@@ -214,11 +216,11 @@ Result
 - Debugger integration support
 - Async/await support via event loop
 
-#### Optimization Service (`optimizer/OptimizationService`)
+#### Optimizer (`optimizer/Optimizer`, `optimizer/OptimizationPassManager`)
 - Configurable optimization levels (Debug, Release)
 - AST-level optimizations before bytecode generation
 - Preserves annotations through optimization passes
-- Dead code elimination respects `@Script` and `@Throw` annotations
+- Code that never runs is no pass's work: the compiler checks it and leaves it out of the bytecode (`vm/compiler/visitors/UnreachableCode`)
 
 ### Removed Components (v0.2.0)
 
@@ -266,7 +268,7 @@ VirtualMachine vm(environment, maxStackDepth);
 - **BytecodeCompiler**: Focused exclusively on translating AST to bytecode
 - **VirtualMachine**: Dedicated to bytecode execution
 - **Instruction Executors**: Each executor handles one category of instructions
-- **OptimizationService**: Manages AST optimization passes
+- **OptimizationPassManager**: Registers and runs the AST optimization passes
 - **ErrorReporter**: Handles all error reporting and formatting
 - **Environment**: Manages variable scoping and symbol tables
 - **TypeRegistry**: Maintains type definitions and relationships

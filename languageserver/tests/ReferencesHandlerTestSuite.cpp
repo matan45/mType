@@ -368,8 +368,8 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
         DocumentManager docMgr;
         docMgr.openDocument(mainUri, mainSrc, 1);
         ReferencesHandler handler(&docMgr, index);
-        handler.handleReferences(mainUri, {1, 0}, true);
-        require(docMgr.getDocument(dogUri) != nullptr, "precondition: Dog.mt was loaded from disk");
+        require(handler.handleReferences(mainUri, {1, 0}, true).front().uri == dogUri,
+                "precondition: Dog.mt was read from disk");
 
         dir.createFile("Dog.mt",
             "class Dog {\n    public function bark(): void {}\n    public function fetch(): void {}\n}\n");
@@ -409,6 +409,36 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(fooCallRefs >= 1, "expected f.value() call to be included");
         require(barCallRefs == 0, "b.value() must not be matched by Foo.value search");
     });
+
+    harness.addTest("MYT-718 bare calls are references of the method, not of a function", []() {
+        const std::string source =
+            "class Base {\n"                                      // line 0
+            "    public function step(): int { return 1; }\n"     // line 1
+            "    public function own(): int { return step(); }\n" // line 2
+            "}\n"                                                 // line 3
+            "class Child extends Base {\n"                        // line 4
+            "    public function run(): int { return step(); }\n" // line 5
+            "}\n"                                                 // line 6
+            "function step(): int { return 2; }\n"                // line 7
+            "int x = step();\n";                                  // line 8
+
+        auto docMgr = makeDocManager("file:///bare.mt", source);
+        ReferencesHandler handler(docMgr.get());
+        const auto linesOf = [&handler](int line, int column) {
+            std::string lines;
+            for (int i = 0; i < 9; ++i) {
+                for (const auto& r : handler.handleReferences("file:///bare.mt", {line, column}, false)) {
+                    if (r.range.start.line == i) lines += std::to_string(i) + " ";
+                }
+            }
+            return lines;
+        };
+        require(linesOf(1, 21) == "2 5 ", "Base.step, got lines " + linesOf(1, 21));
+        require(linesOf(5, 42) == "2 5 ", "from the bare call, got lines " + linesOf(5, 42));
+        require(linesOf(7, 10) == "8 ", "the function, got lines " + linesOf(7, 10));
+    });
+
+    registerMyt756ReferencesHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

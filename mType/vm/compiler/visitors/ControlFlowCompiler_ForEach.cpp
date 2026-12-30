@@ -1,19 +1,24 @@
 #include "ControlFlowCompiler.hpp"
+#include "ElementRead.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "StatementCleanup.hpp"
 #include "ForEachSource.hpp"
+#include "IteratorClose.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../runtime/utils/LoopSource.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
 namespace vm::compiler::visitors
 {
     namespace stdlib = ::constants::stdlib;
+    using runtime::utils::LoopSource;
 
     namespace
     {
@@ -32,12 +37,77 @@ namespace vm::compiler::visitors
             }
             return slot;
         }
+
+        // Pops a value and jumps if it is null.
+        size_t emitIsNullJump(CompilerContext& ctx, ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, node);
+            return ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
+        }
+
+        // Stores the iterator of a list whose class overrides iterator() and
+        // makes the length 0; stores null for any other list.
+        size_t emitOverriddenIterator(CompilerContext& ctx, size_t listSlot, size_t lengthSlot,
+                                      ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, static_cast<uint64_t>(LoopSource::LIST), node);
+            ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
+            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+            const size_t iteratorSlot = lastDeclaredSlot(ctx);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+
+            const size_t indexed = emitIsNullJump(ctx, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
+                           static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.patchJump(indexed);
+            return iteratorSlot;
+        }
+
+        struct IteratorStep
+        {
+            size_t noIterator;  // the array is done: nothing to close
+            size_t atEnd;
+            size_t bodyJump;
+        };
+
+        // What the loop does once its counter is at the length: leave, or take
+        // the next element of an overridden iterator into the loop variable.
+        IteratorStep emitIteratorStep(CompilerContext& ctx, size_t iteratorSlot, size_t loopVarSlot,
+                                      ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            const size_t noIterator = emitIsNullJump(ctx, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_HAS_NEXT, node);
+            const size_t atEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_NEXT, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            return {noIterator, atEnd, ctx.emitter.emitJump(bytecode::OpCode::JUMP)};
+        }
+    }
+
+    // MYT-749: the loop can end before its first round, so nothing its body
+    // finds out holds after it.
+    void ControlFlowCompiler::compileForEachBody(ast::ForEachNode* node)
+    {
+        const types::NullFlowState beforeBody = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Loop);
+        statementCleanup::compileStatement(ctx, node->getBody());
+        const auto jump = ctx.nullNarrowing.exitJump();
+        ctx.nullNarrowing.setState(beforeBody);
+        ctx.nullNarrowing.join(jump.breaks);
     }
 
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
     {
         // MYT-608: what the loop assigns is unknown at its next iteration.
-        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
+        ctx.nullNarrowing.invalidate(types::NullAssignmentScan::keysAssignedIn({node->getBody()}));
         std::string varName = node->getVariableName();
         value::ValueType varType = node->getVariableType();
         const auto& varTypeInfo = node->getVariableTypeInfo();
@@ -51,8 +121,13 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.beginScope();
 
-        // Evaluate collection
-        node->getCollection()->accept(ctx.visitor);
+        foreachSource::requireNonNull(ctx, node->getCollection());
+        {
+            const std::string element = varClassName.empty() ? varTypeInfo.toString() : varClassName;
+            const std::string declared = ::types::TypeConversionUtils::stripNullable(element) + (varNullable ? "?" : "");
+            const ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLoopSource(ctx, node->getCollection(), declared));
+            node->getCollection()->accept(ctx.visitor);
+        }
 
         // Determine if we're iterating over an array or a collection.
         // Array indicators: explicit ARRAY type, the source's shape (an
@@ -121,18 +196,14 @@ namespace vm::compiler::visitors
                 loopVarTypeName = varTypeInfo.toString();
             }
 
-            try {
-                ctx.typeValidator.validateAndExtractIterableElementType(
-                    collectionClassName,
-                    loopVarTypeName,
-                    node->getLocation()
-                );
-            } catch (const errors::TypeException& e) {
-                throw errors::TypeException(e.what(), node->getLocation());
-            }
+            ctx.typeValidator.validateAndExtractIterableElementType(
+                collectionClassName, loopVarTypeName, node->getLocation());
         }
 
+        foreachSource::requireNonNullElement(ctx, collectionClassNameForFastPath, *node);
+
         if (isArrayType) {
+            foreachSource::requireArrayElement(ctx, collectionClassNameForFastPath, node);
             // === ARRAY FAST PATH ===
             // Counter-based iteration with ARRAY_GET.
 
@@ -150,6 +221,7 @@ namespace vm::compiler::visitors
             // Get array length
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_LENGTH, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             // Store length in local
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
@@ -180,7 +252,8 @@ namespace vm::compiler::visitors
             // Get current element
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
+            ElementRead::emit(ctx, ElementRead::elementType(collectionClassNameForFastPath), varNullable, node);
+            foreachSource::convertArrayElement(ctx, collectionClassNameForFastPath, node);
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
             ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
@@ -195,9 +268,7 @@ namespace vm::compiler::visitors
 
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             // `continue` inside the body must jump to the counter increment, not to the
             // top of the body — otherwise the counter never advances and we infinite-loop.
@@ -233,16 +304,19 @@ namespace vm::compiler::visitors
             // === ARRAYLIST FAST PATH ===
             // ArrayList.iterator() snapshots (data, count) into ListIterator.
             // Lower the foreach to that same shape directly: one count/data
-            // snapshot followed by indexed array reads.
+            // snapshot followed by indexed array reads. An object whose class
+            // overrides iterator() is asked for its iterator instead: its
+            // length is 0, and the counter test then falls to emitIteratorStep.
             ctx.variableTracker.declareLocal("__foreach_arraylist__", value::ValueType::OBJECT, collectionClassNameForFastPath);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
             size_t listSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t dataFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::DATA);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(dataFieldIndex), node);
+            FieldAccessEmitter(ctx).emit(bytecode::OpCode::INLINE_GET_FIELD, stdlib::arrayList::DATA,
+                                         collectionClassNameForFastPath, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             ctx.variableTracker.declareLocal("__foreach_arraylist_data__", value::ValueType::ARRAY, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -250,15 +324,18 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t countFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::COUNT);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(countFieldIndex), node);
+            FieldAccessEmitter(ctx).emit(bytecode::OpCode::INLINE_GET_FIELD, stdlib::arrayList::COUNT,
+                                         collectionClassNameForFastPath, node);
 
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
             size_t lengthSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+
+            const size_t iteratorSlot = emitOverriddenIterator(ctx, listSlot, lengthSlot, node);
+            const IteratorClose iteratorClose(ctx, iteratorSlot, node);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
@@ -273,26 +350,28 @@ namespace vm::compiler::visitors
             size_t loopStart = ctx.program.getCurrentOffset();
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(lengthSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LT, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GE, node);
 
-            size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+            size_t indexedJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+
+            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
+            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+            size_t loopVarSlot = lastDeclaredSlot(ctx);
+
+            const IteratorStep step = emitIteratorStep(ctx, iteratorSlot, loopVarSlot, node);
+            ctx.emitter.patchJump(indexedJump);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
 
-            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
-            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t loopVarSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.patchJump(step.bodyJump);
 
-            size_t continueTarget = ctx.program.getCurrentOffset();
-            ctx.loopManager.enterLoop(loopStart, continueTarget);
+            iteratorClose.enterLoop(loopStart, ctx.program.getCurrentOffset());
 
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             size_t incrementStart = ctx.program.getCurrentOffset();
             for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
@@ -310,42 +389,21 @@ namespace vm::compiler::visitors
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
 
-            ctx.emitter.patchJump(exitJump);
+            ctx.emitter.patchJump(step.atEnd);
 
             for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
                 ctx.emitter.patchJump(breakJump);
             }
 
-            ctx.loopManager.exitLoop();
+            iteratorClose.finish(step.noIterator);
         }
         else {
             // === ITERATOR PATH ===
             // Use GET_ITERATOR, ITERATOR_HAS_NEXT, ITERATOR_NEXT opcodes.
             // Collection is already on the stack from node->getCollection()->accept().
-            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, node);
-
-            // Determine if collection is a known non-nullable variable
-            bool iteratorNonNull = false;
-            if (auto* collectionVar = dynamic_cast<ast::VariableNode*>(node->getCollection()))
-            {
-                const std::string& collVarName = collectionVar->getName();
-                if (ctx.nullNarrowing.isNarrowedNonNull(collVarName))
-                {
-                    iteratorNonNull = true;
-                }
-                else if (ctx.variableTracker.existsInFunction(collVarName))
-                {
-                    iteratorNonNull = !ctx.variableTracker.getLocalNullableByName(collVarName);
-                }
-                else if (ctx.globalRegistry.exists(collVarName))
-                {
-                    iteratorNonNull = !ctx.globalRegistry.isNullable(collVarName);
-                }
-                if (iteratorNonNull)
-                {
-                    ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-                }
-            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR,
+                                         static_cast<uint64_t>(untypedSource ? LoopSource::UNTYPED : LoopSource::ITERABLE),
+                                         node);
 
             // Store iterator in local variable (STORE_LOCAL re-pushes — POP it)
             ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
@@ -353,6 +411,7 @@ namespace vm::compiler::visitors
             size_t iteratorSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            const IteratorClose iteratorClose(ctx, iteratorSlot, node);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -360,10 +419,6 @@ namespace vm::compiler::visitors
             size_t loopStart = ctx.program.getCurrentOffset();
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_HAS_NEXT, node);
-            if (iteratorNonNull)
-            {
-                ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-            }
 
             // Jump if false (no more elements)
             size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
@@ -371,10 +426,6 @@ namespace vm::compiler::visitors
             // Get next element
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_NEXT, node);
-            if (iteratorNonNull)
-            {
-                ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-            }
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
             ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
@@ -383,15 +434,11 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            // Enter loop context
-            size_t continueTarget = ctx.program.getCurrentOffset();
-            ctx.loopManager.enterLoop(loopStart, continueTarget);
+            iteratorClose.enterLoop(loopStart, ctx.program.getCurrentOffset());
 
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
-            if (node->getBody()) {
-                statementCleanup::compileStatement(ctx, node->getBody());
-            }
+            compileForEachBody(node);
 
             // `continue` inside the body re-runs the hasNext check at loopStart.
             for (size_t continueJump : ctx.loopManager.getContinueJumps()) {
@@ -403,7 +450,6 @@ namespace vm::compiler::visitors
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
 
-            // Patch exit jump
             ctx.emitter.patchJump(exitJump);
 
             // `break` lands here so it still falls through to ITERATOR_CLOSE — otherwise
@@ -412,11 +458,7 @@ namespace vm::compiler::visitors
                 ctx.emitter.patchJump(breakJump);
             }
 
-            // Cleanup: Close the iterator
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
-
-            ctx.loopManager.exitLoop();
+            iteratorClose.finish();
         }
 
         ctx.variableTracker.endScope();

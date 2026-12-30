@@ -1,14 +1,41 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../MethodSignature.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../utils/EqualsOverload.hpp"
+#include "../utils/FrameLayout.hpp"
+#include "../utils/NativeObjectMethods.hpp"
 
 namespace vm::runtime
 {
+    // MYT-726: the nearest ancestor of `cls` that has the method, and that
+    // ancestor's name; {nullptr, ""} when none does. Only the direct parent was
+    // asked, so super.m() failed for a method a grandparent declares.
+    std::pair<std::shared_ptr<runtimeTypes::klass::MethodDefinition>, std::string>
+    ObjectInstanceHelper::findSuperMethod(const runtimeTypes::klass::ClassDefinition& cls,
+                                          const std::string& methodName, size_t argCount) const {
+        // MYT-721: the compiler names the overload it chose, after the class
+        // that declares it ("Parent::m/int", "Parent::m"). The lookup walks up
+        // from the parent by itself.
+        const std::string parentName = ::types::TypeConversionUtils::extractBaseTypeName(cls.getParentClassName());
+        if (parentName.empty()) {
+            return {nullptr, std::string()};
+        }
+        const auto parent = environment->getClassRegistry()->findClass(parentName);
+        if (!parent) {
+            throw errors::RuntimeException("Parent class not found: " + parentName);
+        }
+        const auto& found = parent->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
+        return {found.method, found.definingClassName};
+    }
+
     void ObjectInstanceHelper::handleSuperInvoke(const bytecode::BytecodeProgram::Instruction& instr) {
         // Compiler emits: (classNameIndex, methodNameIndex, argCount)
         // operand[0] = current class name (the class whose method we're executing)
@@ -47,103 +74,108 @@ namespace vm::runtime
             throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
         }
 
-        std::string parentClassName = classDef->getParentClassName();
+        const auto [method, ownerName] = findSuperMethod(*classDef, methodName, argCount);
 
-        // Strip generic type arguments, e.g., "BaseContainer<T>" -> "BaseContainer".
-        std::string baseParentClassName = parentClassName;
-        size_t genericStart = parentClassName.find('<');
-        if (genericStart != std::string::npos) {
-            baseParentClassName = parentClassName.substr(0, genericStart);
+        // An `equals(Point other)` does not run on another object (EqualsOverload).
+        const bool runsObjectEquals = utils::EqualsOverload::rejects(
+            methodName, {method, ownerName, std::string()}, *instanceRaw, args.span(), environment);
+        const MethodBody body = method && !runsObjectEquals ? findMethodBody(*method, ownerName) : MethodBody{};
+
+        // MYT-726: Object's own toString / equals / hashCode run natively, as a
+        // call on the object does (lib/Object.mt's bodies when it is imported).
+        if (!body.function && (!method || runsObjectEquals || ownerName == "Object")) {
+            value::Value result;
+            if (utils::NativeObjectMethods::tryInvoke(thisValue, *instanceRaw,
+                                                      runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),
+                                                      args.span(), environment, vm, context.program, result)) {
+                context.stackManager->push(std::move(result));
+                return;
+            }
         }
-
-        auto parentClass = environment->getClassRegistry()->findClass(baseParentClassName);
-        if (!parentClass) {
-            throw errors::RuntimeException("Parent class not found: " + baseParentClassName);
-        }
-
-        auto method = parentClass->findMethod(methodName, argCount);
         if (!method) {
-            throw errors::RuntimeException("Method not found in parent class " + baseParentClassName + ": " + methodName +
-                                         " with " + std::to_string(argCount) + " arguments");
+            throw errors::RuntimeException("Method not found in parent class " +
+                                         ::types::TypeConversionUtils::extractBaseTypeName(classDef->getParentClassName()) +
+                                         ": " + runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName) + " with " + std::to_string(argCount) + " arguments");
         }
 
+        if (!body.function) {
+            throw errors::RuntimeException("Parent method '" + body.qualifiedName + "' has no bytecode.");
+        }
+
+        enterSuperMethod(body, ownerName, thisValue, args.span());
+    }
+
+    ObjectInstanceHelper::MethodBody ObjectInstanceHelper::findMethodBody(
+        const runtimeTypes::klass::MethodDefinition& method, const std::string& ownerName) const {
         // Use MethodSignature to build the mangled name; eliminates manual
         // signature building and 'this' confusion for overloaded methods.
-        auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
-        std::string qualifiedName = signature.toMangledName(baseParentClassName, false);
+        auto signature = vm::MethodSignature::fromMethodDefinition(&method);
+        MethodBody body{signature.toMangledName(ownerName, false), nullptr, context.program,
+                        context.callStack.back().programIndex};
+        body.function = context.program->getFunction(body.qualifiedName);
 
-        auto funcMetadata = context.program->getFunction(qualifiedName);
-        size_t targetProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
-        const bytecode::BytecodeProgram* targetProgram = context.program;
-
-        if (!funcMetadata) {
-            const auto& loaded = vm->getLoadedPrograms();
-            for (size_t i = 0; i < loaded.size(); ++i) {
-                auto libFunc = loaded[i]->getFunction(qualifiedName);
-                if (libFunc) {
-                    funcMetadata = libFunc;
-                    targetProgramIndex = i;
-                    targetProgram = loaded[i];
-                    break;
-                }
+        const auto& loaded = vm->getLoadedPrograms();
+        for (size_t i = 0; i < loaded.size() && !body.function; ++i) {
+            if (auto function = loaded[i]->getFunction(body.qualifiedName)) {
+                body = {body.qualifiedName, function, loaded[i], i};
             }
         }
+        return body;
+    }
 
-        if (funcMetadata) {
-            size_t frameBase = context.stackManager->size();
+    void ObjectInstanceHelper::enterSuperMethod(const MethodBody& body, const std::string& ownerName,
+                                                const value::Value& thisValue, std::span<const value::Value> args) {
+        size_t frameBase = context.stackManager->size();
 
-            // MYT-208: push receiver Value preserving the storage tag.
-            context.stackManager->push(thisValue);
-
-            for (size_t i = 0; i < argCount; ++i) {
-                context.stackManager->push(args[i]);
-            }
-
-            CallFrame frame;
-            frame.returnAddress = context.instructionPointer;
-            frame.frameBase = frameBase;
-            frame.localBase = frameBase;
-            // MYT-197: intern on the target program.
-            frame.functionName = targetProgram->internFrameName(qualifiedName);
-            // MYT-208: tag-branch `this` ownership for the parent method frame.
-            if (value::isStackObject(thisValue))
-            {
-                frame.thisInstanceRaw = instanceRaw;
-            }
-            else
-            {
-                frame.thisInstance = currentFrame.thisInstance;
-            }
-            frame.definingClassName = baseParentClassName;
-            frame.programIndex = targetProgramIndex;
-
-            context.pushCallFrame(std::move(frame));
-            context.stats.functionCalls++;
-
-            if (targetProgram != context.program) {
-                context.program = targetProgram;
-            }
-
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc) {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                } else {
-                    auto methodStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (methodStartLoc) {
-                        errors::SourceLocation errorsLoc(methodStartLoc->filename, methodStartLoc->line, methodStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                    } else {
-                        debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errors::SourceLocation());
-                    }
-                }
-            }
-
-            context.instructionPointer = funcMetadata->startOffset - 1;
-        } else {
-            throw errors::RuntimeException("Parent method '" + qualifiedName + "' has no bytecode.");
+        // MYT-208: push receiver Value preserving the storage tag.
+        context.stackManager->push(thisValue);
+        for (const value::Value& arg : args) {
+            context.stackManager->push(arg);
         }
+        utils::reserveLocals(*context.stackManager, *body.function, 1 + args.size());
+
+        CallFrame frame;
+        frame.returnAddress = context.instructionPointer;
+        frame.frameBase = frameBase;
+        frame.localBase = frameBase;
+        // MYT-197: intern on the target program.
+        frame.functionName = body.program->internFrameName(body.qualifiedName);
+        // MYT-208: tag-branch `this` ownership for the parent method frame.
+        frame.thisInstanceRaw = context.callStack.back().thisInstanceRaw;
+        frame.thisInstance = context.callStack.back().thisInstance;
+        frame.definingClassName = ownerName;
+        frame.programIndex = body.programIndex;
+
+        context.pushCallFrame(std::move(frame));
+        context.stats.functionCalls++;
+        context.program = body.program;
+
+        profiler::ProfilerHookHelper::onFunctionEntry(body.qualifiedName);
+        context.instructionPointer = body.function->startOffset - 1;
+    }
+
+    // MYT-212: the slot that `super.name` means, the nearest ancestor's own one.
+    // A lookup by name on the instance would find the field that hides it.
+    size_t ObjectInstanceHelper::findSuperFieldSlot(const std::string& currentClassName,
+                                                    const std::string& fieldName) const {
+        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
+        if (!classDef) {
+            throw errors::RuntimeException("Current class not found: " + currentClassName);
+        }
+        if (!classDef->hasParentClass()) {
+            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
+        }
+        auto ancestor = classDef->getParentClass();
+        for (size_t depth = 0; ancestor && depth < constants::security::MAX_INHERITANCE_DEPTH;
+             ++depth, ancestor = ancestor->getParentClass()) {
+            if (!ancestor->getField(fieldName)) continue;
+            const size_t slot = ancestor->getOwnFieldIndex(fieldName);
+            if (slot == SIZE_MAX) {
+                throw errors::RuntimeException("Field '" + fieldName + "' has no indexed slot in " + ancestor->getName());
+            }
+            return slot;
+        }
+        throw errors::RuntimeException("Field '" + fieldName + "' not found in parent class chain of " + currentClassName);
     }
 
     void ObjectInstanceHelper::handleSuperGetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -158,43 +190,7 @@ namespace vm::runtime
         }
 
         auto* instance = context.callStack.back().getThisInstanceRaw();
-
-        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
-        if (!classDef) {
-            throw errors::RuntimeException("Current class not found: " + currentClassName);
-        }
-
-        if (!classDef->hasParentClass()) {
-            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
-        }
-
-        // MYT-212: walk parent chain for the first ancestor that declares the
-        // field, then read its OWN slot. The previous code called
-        // instance->getFieldValue(name), which routes via the instance's
-        // runtime class (Child) and so returned the most-derived (shadowed)
-        // value — exactly what super.x is supposed to skip.
-        auto parent = classDef->getParentClass();
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> owner;
-        auto current = parent;
-        int depth = 0;
-        while (current && depth < 20) {
-            if (current->getField(memberName)) {
-                owner = current;
-                break;
-            }
-            current = current->getParentClass();
-            ++depth;
-        }
-        if (!owner) {
-            throw errors::RuntimeException("Field '" + memberName + "' not found in parent class chain of " + currentClassName);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(memberName);
-        if (slot == SIZE_MAX) {
-            throw errors::RuntimeException("Field '" + memberName + "' has no indexed slot in " + owner->getName());
-        }
-
-        context.stackManager->push(instance->getFieldByIndex(slot));
+        context.stackManager->push(instance->getFieldByIndex(findSuperFieldSlot(currentClassName, memberName)));
     }
 
     void ObjectInstanceHelper::handleSuperSetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -209,40 +205,7 @@ namespace vm::runtime
         }
 
         auto* instance = context.callStack.back().getThisInstanceRaw();
-
-        auto classDef = environment->getClassRegistry()->findClass(currentClassName);
-        if (!classDef) {
-            throw errors::RuntimeException("Current class not found: " + currentClassName);
-        }
-
-        if (!classDef->hasParentClass()) {
-            throw errors::RuntimeException("Class " + classDef->getName() + " has no parent class");
-        }
-
-        value::Value assignValue = context.stackManager->pop();
-
-        // MYT-212: write to parent's OWN slot (see handleSuperGetField for rationale).
-        auto parent = classDef->getParentClass();
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> owner;
-        auto current = parent;
-        int depth = 0;
-        while (current && depth < 20) {
-            if (current->getField(memberName)) {
-                owner = current;
-                break;
-            }
-            current = current->getParentClass();
-            ++depth;
-        }
-        if (!owner) {
-            throw errors::RuntimeException("Field '" + memberName + "' not found in parent class chain of " + currentClassName);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(memberName);
-        if (slot == SIZE_MAX) {
-            throw errors::RuntimeException("Field '" + memberName + "' has no indexed slot in " + owner->getName());
-        }
-
-        instance->setFieldByIndex(slot, assignValue);
+        const size_t slot = findSuperFieldSlot(currentClassName, memberName);
+        instance->setFieldByIndex(slot, context.stackManager->pop());
     }
 }

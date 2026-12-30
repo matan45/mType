@@ -1,0 +1,9 @@
+<Project Name="TwinLoop" Version="1.0.0">
+  <Source>
+    <Include>src/TwinLoop.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="TwinLoopLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

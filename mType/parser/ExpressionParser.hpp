@@ -19,6 +19,8 @@ namespace parser
     private:
         TokenStream& tokenStream;
         ParseContext& context;
+        // In `case (Int) x -> ...` the `->` ends the label: `x` is no lambda.
+        bool readsMatchLabel = false;
 
         void expectToken(token::TokenType type);
         bool tryConsumeToken(token::TokenType type);
@@ -30,7 +32,7 @@ namespace parser
 
         // Public precedence-climbing entry points (called from other parsers)
         std::unique_ptr<ASTNode> parseExpression();
-        std::unique_ptr<ASTNode> parseTernary();  // LambdaParser uses this to skip the assignment level
+        std::unique_ptr<ASTNode> parseTernary();  // no assignment and no lambda: a match label
         std::unique_ptr<ASTNode> parseUnary();
         std::unique_ptr<ASTNode> parsePostfix();
         std::unique_ptr<ASTNode> parsePrimary();
@@ -39,10 +41,18 @@ namespace parser
         std::vector<std::unique_ptr<ASTNode>> parseArguments();
         std::vector<std::string> parseGenericTypeArguments();
 
+        // A type and `name ->` come next: the type pattern of a match case,
+        // not the comparison `Name < ...`. True as well for one that is not
+        // allowed: `Int? n ->`, and `int[] ->` without a name.
+        bool isTypePatternStart() const;
+
     private:
         // Assignment + precedence ladder
         std::unique_ptr<ASTNode> parseAssignment();
+        std::unique_ptr<ASTNode> parseAssignedValue(const SourceLocation& assignmentLocation);
         std::unique_ptr<ASTNode> parseLambda();
+        std::unique_ptr<ASTNode> parseAsyncLambda();
+        std::unique_ptr<ASTNode> parseConditional(bool lambdaBranches);
         std::unique_ptr<ASTNode> parseLogicalOr();
         std::unique_ptr<ASTNode> parseLogicalAnd();
         std::unique_ptr<ASTNode> parseBitwiseOr();
@@ -74,6 +84,8 @@ namespace parser
                                                         const std::string& methodName,
                                                         const std::vector<std::string>& typeArgs);
         bool isPostfixOperator(token::TokenType type) const noexcept;
+        // `<Int, T[]>` in front of the `(` of a call; none for anything else.
+        std::vector<std::string> parseCallTypeArguments();
         bool isGenericFunctionCall();
 
         // Literal / primary (absorbed from LiteralParser)

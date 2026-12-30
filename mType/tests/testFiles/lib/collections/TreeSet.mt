@@ -45,6 +45,7 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
     }
 
     // False when an equal element is already present.
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("TreeSet.add: element cannot be null");
@@ -56,6 +57,7 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
         return true;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("TreeSet.remove: element cannot be null");
@@ -63,6 +65,7 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
         return this.map.remove(item);
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("TreeSet.contains: element cannot be null");
@@ -70,19 +73,23 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
         return this.map.containsKey(item);
     }
 
+    @Override
     public function size(): int {
         return this.map.size();
     }
 
+    @Override
     public function clear(): void {
         this.map.clear();
     }
 
     // Ascending order.
+    @Override
     public function toArray(): T[] {
         return this.map.getKeys();
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return this.map.iterator();
     }
@@ -125,6 +132,7 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
     }
 
     // For the set algebra in AbstractSet (see AbstractSet.newEmptySet).
+    @Override
     protected function newEmptySet(): Set<T> {
         return new TreeSet<T>(this.comparator);
     }

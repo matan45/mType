@@ -4,6 +4,7 @@
 #include "LifecycleCodegen.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../imports/ImportEditBuilder.hpp"
+#include "../utils/ImportPathResolver.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
@@ -16,7 +17,6 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../analysis/InterfaceConformance.hpp"
-#include "../analysis/InterfaceHierarchyWalker.hpp"
 #include "../analysis/MemberHits.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include <algorithm>
@@ -27,6 +27,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace {
@@ -224,59 +225,8 @@ std::string trimTypeBaseName(const std::string& name) {
     return generic == std::string::npos ? name : name.substr(0, generic);
 }
 
-std::string renderType(
-    const types::UnifiedTypePtr& type,
-    const std::unordered_map<std::string, std::string>& substitutions)
-{
-    if (!type) return "void";
-    // MYT-496 — structural: registered types now keep their generic
-    // arguments, so `List<T>` must substitute to `List<String>` too.
-    return mtype::lsp::analysis::substituteTypeName(type->toString(), substitutions);
-}
-
-std::string methodSignatureKey(
-    const MethodSignature& sig,
-    const std::unordered_map<std::string, std::string>& substitutions)
-{
-    std::stringstream key;
-    key << sig.name << "(";
-    for (size_t i = 0; i < sig.parameters.size(); ++i) {
-        if (i > 0) key << ",";
-        key << renderType(sig.parameters[i].second, substitutions);
-    }
-    key << ")";
-    return key.str();
-}
-
-struct RequiredMethod {
-    const MethodSignature* signature = nullptr;
-    std::unordered_map<std::string, std::string> substitutions;
-};
-
-// Hierarchy traversal delegates to analysis::walkInterfaceHierarchy so the
-// implement-interface-methods quick fix and DocumentManager's missing-
-// methods diagnostic stay in lock-step. The walker substitutes parent
-// generic args recursively (so `Child<T> extends Parent<List<T>>` viewed
-// as `Child<int>` resolves to `Parent<List<int>>`), which matches the
-// compiler-side InterfaceRegistrar; the previous local implementation
-// only substituted at the leaf, dropping coverage on multi-level chains.
-void collectInterfaceMethods(
-    const std::string& interfaceName,
-    const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
-    const ::types::TypeSubstitutionService& subst,
-    std::vector<RequiredMethod>& out,
-    std::unordered_set<std::string>& emitted)
-{
-    mtype::lsp::analysis::walkInterfaceHierarchy(interfaceName, registry, subst,
-        [&](const runtimeTypes::klass::InterfaceDefinition& iface,
-            const std::unordered_map<std::string, std::string>& substitutions) {
-            for (const auto& sig : iface.getMethodSignatures()) {
-                const std::string key = methodSignatureKey(sig, substitutions);
-                if (emitted.insert(key).second) {
-                    out.push_back(RequiredMethod{&sig, substitutions});
-                }
-            }
-        });
+std::string typeNameOrVoid(const types::UnifiedTypePtr& type) {
+    return type ? type->toString() : "void";
 }
 
 std::vector<const ast::nodes::classes::ClassNode*> getTopLevelClasses(const Document* doc) {
@@ -293,20 +243,13 @@ std::vector<const ast::nodes::classes::ClassNode*> getTopLevelClasses(const Docu
     return classes;
 }
 
-std::optional<Position> findClassClosingBrace(const std::string& content, int classLine) {
-    std::istringstream stream(content);
-    std::string line;
-    int lineNumber = 0;
+std::optional<Position> findClassClosingBrace(const Document& doc, int classLine) {
+    if (!doc.tokenOffsets) return std::nullopt;
     int depth = 0;
     bool inClass = false;
 
-    while (std::getline(stream, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (lineNumber < classLine) {
-            ++lineNumber;
-            continue;
-        }
-
+    for (int lineNumber = classLine; lineNumber < doc.tokenOffsets->lineCount(); ++lineNumber) {
+        const std::string_view line = doc.tokenOffsets->lineText(lineNumber);
         for (int col = 0; col < static_cast<int>(line.size()); ++col) {
             if (line[col] == '{') {
                 ++depth;
@@ -318,7 +261,6 @@ std::optional<Position> findClassClosingBrace(const std::string& content, int cl
                 }
             }
         }
-        ++lineNumber;
     }
 
     return std::nullopt;
@@ -339,7 +281,7 @@ std::optional<ClassTarget> findClassTarget(
     for (const auto* cls : getTopLevelClasses(doc)) {
         if (!cls) continue;
         const int declLine = cls->getLocation().getLine() - 1;
-        auto close = findClassClosingBrace(doc->content, declLine);
+        auto close = findClassClosingBrace(*doc, declLine);
         if (!close) continue;
 
         const bool matches = declarationLineOnly
@@ -382,68 +324,52 @@ std::unordered_set<std::string> collectClassGenericParams(
     return params;
 }
 
-// MYT-594 — `ownerArgs` maps the declaring class's type parameters into the
-// implementing class's scope (empty for the class's own methods).
-bool existingMethodMatches(
-    const runtimeTypes::klass::MethodDefinition& method,
-    const MethodSignature& sig,
-    const std::unordered_map<std::string, std::string>& substitutions,
-    const mtype::lsp::analysis::TypeArgMap& ownerArgs)
-{
-    if (method.getName() != sig.name) return false;
-    if (method.getParameters().size() != sig.parameters.size()) return false;
-
-    const auto& existingUnifiedParams = method.getUnifiedParameters();
-    if (existingUnifiedParams.size() == sig.parameters.size()) {
-        for (size_t i = 0; i < sig.parameters.size(); ++i) {
-            if (!existingUnifiedParams[i].second) continue;
-            const std::string expected = renderType(sig.parameters[i].second, substitutions);
-            const std::string existing = mtype::lsp::analysis::substituteTypeName(
-                existingUnifiedParams[i].second->toString(), ownerArgs);
-            if (existing != expected) {
-                return false;
-            }
-        }
-    }
-
-    return true;
-}
-
 // MYT-594 — a method the class inherits satisfies the interface too, so it is
 // not offered as a stub; an inherited ABSTRACT method does not, for a concrete
 // class (same rule as the missing-method diagnostic).
 bool classHasMethod(
     const mtype::lsp::analysis::TypeHierarchy& hierarchy,
     const runtimeTypes::klass::ClassDefinition& cls,
-    const RequiredMethod& required)
+    const MethodSignature& required)
 {
-    if (!required.signature) return true;
-    return mtype::lsp::analysis::classChainProvides(hierarchy, cls, required.signature->name,
+    return mtype::lsp::analysis::classChainProvides(hierarchy, cls, required.name,
         [&required](const runtimeTypes::klass::MethodDefinition& method,
                     const mtype::lsp::analysis::TypeArgMap& ownerArgs) {
-            return existingMethodMatches(method, *required.signature, required.substitutions, ownerArgs);
+            return mtype::lsp::analysis::overloadHasParametersOf(method, required, ownerArgs);
         });
 }
 
 std::string buildMethodStub(
-    const RequiredMethod& required,
+    const MethodSignature& sig,
     std::unordered_set<std::string>& referencedTypes)
 {
-    const auto& sig = *required.signature;
+    std::unordered_set<std::string> usedNames;
+    std::string typeParameters;
+    for (const auto& parameter : sig.genericParameters) {
+        typeParameters += (typeParameters.empty() ? "" : ", ") + parameter.toString();
+        for (const auto& bound : parameter.constraints) extractTypeNames(bound, usedNames);
+    }
+
     std::stringstream methodBuilder;
-    methodBuilder << "public function " << sig.name << "(";
+    methodBuilder << "public function ";
+    if (sig.isAsync) methodBuilder << "async ";
+    if (!typeParameters.empty()) methodBuilder << "<" << typeParameters << "> ";
+    methodBuilder << sig.name << "(";
 
     for (size_t i = 0; i < sig.parameters.size(); ++i) {
         if (i > 0) methodBuilder << ", ";
-        const std::string typeName = renderType(sig.parameters[i].second, required.substitutions);
+        const std::string typeName = typeNameOrVoid(sig.parameters[i].second);
         methodBuilder << typeName << " " << sig.parameters[i].first;
-        extractTypeNames(typeName, referencedTypes);
+        extractTypeNames(typeName, usedNames);
     }
 
-    const std::string returnTypeName = renderType(sig.returnType, required.substitutions);
+    const std::string returnTypeName = typeNameOrVoid(sig.returnType);
     methodBuilder << "): " << returnTypeName;
-    extractTypeNames(returnTypeName, referencedTypes);
+    extractTypeNames(returnTypeName, usedNames);
 
+    // A type parameter is no type to import.
+    for (const auto& parameter : sig.genericParameters) usedNames.erase(parameter.name);
+    referencedTypes.insert(usedNames.begin(), usedNames.end());
     return methodBuilder.str();
 }
 
@@ -588,7 +514,6 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     const Diagnostic& diagnostic
 ) {
     std::vector<CodeAction> actions;
-    if (!workspaceIndex_) return actions;
 
     auto doc = documentManager_->getDocument(uri);
     if (!doc) return actions;
@@ -596,28 +521,11 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     const std::string identifier = missingIdentifier(doc->content, diagnostic);
     if (identifier.empty()) return actions;
 
-    // Short-block until the initial workspace scan is populated. Without
-    // this, an early code action that fires before the async scan
-    // finishes would see an empty index and offer no quick fix.
-    workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
-
-    // MYT-441 — nearest declaration first, ranked before the cap.
-    auto matches = workspaceIndex_->findByName(identifier, /*maxResults=*/5, uri);
-    if (matches.empty()) return actions;
-
     // MYT-441 — one builder for every import edit: alias spelling, merging
     // into an existing import of the same file, nothing when already visible.
     const imports::ImportEditBuilder builder(*doc, projectConfig_);
-    const std::string referencingPath = UriUtils::uriToFilePath(uri);
-
-    for (const auto& match : matches)
+    for (const auto& symbolPath : declaringFiles(uri, diagnostic, identifier))
     {
-        const std::string symbolPath = UriUtils::uriToFilePath(match.fileUri);
-        if (symbolPath == referencingPath)
-        {
-            continue; // self-import would be nonsense
-        }
-
         auto importEdits = builder.edits({identifier}, symbolPath);
         if (importEdits.empty()) continue;
 
@@ -634,6 +542,41 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     }
 
     return actions;
+}
+
+std::vector<std::string> CodeActionHandler::declaringFiles(
+    const std::string& uri,
+    const Diagnostic& diagnostic,
+    const std::string& identifier
+) const {
+    std::vector<std::string> files;
+    const std::string referencingPath = UriUtils::uriToFilePath(uri);
+    const auto add = [&](const std::string& path) {
+        const std::string normalized = utils::normalizeImportPath(path);
+        const bool known = std::any_of(files.begin(), files.end(), [&normalized](const std::string& file) {
+            return utils::normalizeImportPath(file) == normalized;
+        });
+        if (!known && path != referencingPath) files.push_back(path); // self-import would be nonsense
+    };
+
+    // MYT-718 — the file the diagnostic itself names (it may lie outside the
+    // workspace the index covers).
+    if (diagnostic.data && diagnostic.data->is_object()) {
+        const std::string named = diagnostic.data->value("importFile", "");
+        if (!named.empty()) add(named);
+    }
+    if (!workspaceIndex_) return files;
+
+    // Short-block until the initial workspace scan is populated. Without
+    // this, an early code action that fires before the async scan
+    // finishes would see an empty index and offer no quick fix.
+    workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
+
+    // MYT-441 — nearest declaration first, ranked before the cap.
+    for (const auto& match : workspaceIndex_->findByName(identifier, /*maxResults=*/5, uri)) {
+        add(UriUtils::uriToFilePath(match.fileUri));
+    }
+    return files;
 }
 
 std::vector<CodeAction> CodeActionHandler::generatePrimitiveInGenericFixes(
@@ -935,22 +878,22 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
         return actions;
     }
 
-    std::vector<RequiredMethod> requiredMethods;
+    std::unordered_set<std::string> classTypeParameters;
+    for (const auto& parameter : target->node->getGenericParameters()) {
+        classTypeParameters.insert(parameter.name);
+    }
+
+    std::vector<MethodSignature> requiredMethods;
     std::unordered_set<std::string> emittedMethodKeys;
     ::types::TypeSubstitutionService subst;
     for (const auto& interfaceName : implementedInterfaces) {
-        collectInterfaceMethods(
-            interfaceName,
-            interfaceRegistry,
-            subst,
-            requiredMethods,
-            emittedMethodKeys);
+        mtype::lsp::analysis::collectInterfaceSignatures(interfaceName, interfaceRegistry,
+            requiredMethods, emittedMethodKeys, subst, classTypeParameters);
     }
 
     const mtype::lsp::analysis::TypeHierarchy hierarchy(*doc->environment);
-    std::vector<RequiredMethod> missingMethods;
+    std::vector<MethodSignature> missingMethods;
     for (const auto& required : requiredMethods) {
-        if (!required.signature) continue;
         if (!classHasMethod(hierarchy, *classDef, required)) {
             missingMethods.push_back(required);
         }

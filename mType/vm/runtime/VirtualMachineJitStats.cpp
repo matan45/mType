@@ -4,6 +4,8 @@
 #include <iostream>
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitCompiler.hpp"
+#include "../jit/JitFrameExtent.hpp"
+#include "../jit/JitJoinState.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/LoopProfiler.hpp"
 #include "../jit/OSRManager.hpp"
@@ -12,6 +14,22 @@
 
 namespace vm::runtime
 {
+    namespace
+    {
+        void printBailoutReasons(const jit::JitCompiler::BailoutReasonCounts& counts)
+        {
+            const char* heading = "  Function bailout reasons:\n";
+            for (size_t i = 0; i < counts.size(); ++i)
+            {
+                if (counts[i] == 0) continue;
+                std::cout << heading << "    "
+                          << jit::osrBailoutReasonName(static_cast<jit::OSRBailoutReason>(i))
+                          << ": " << counts[i] << "\n";
+                heading = "";
+            }
+        }
+    }
+
     void VirtualMachine::printJitStats() const
     {
         std::cout << "\n=== JIT Statistics ===\n";
@@ -40,10 +58,10 @@ namespace vm::runtime
         std::cout << "  Hot threshold:          " << jitProfiler->getHotThreshold() << " calls\n";
         const auto& hotFuncs = jitProfiler->getHotFunctions();
         std::cout << "  Hot functions:          " << hotFuncs.size() << "\n";
-        for (const auto& name : hotFuncs)
+        for (const auto& [programId, name] : hotFuncs)
         {
-            uint32_t calls = jitProfiler->getInvocationCount(name);
-            bool compiled = jitCodeCache && jitCodeCache->contains(name);
+            uint32_t calls = jitProfiler->getInvocationCount(programId, name);
+            bool compiled = jitCodeCache && jitCodeCache->contains(programId, name);
             std::cout << "    - " << name << " (" << calls << " calls)"
                       << (compiled ? " [compiled]" : " [bailout]") << "\n";
         }
@@ -56,6 +74,13 @@ namespace vm::runtime
         {
             std::cout << "  Successful compiles:    " << jitCompiler->getCompileCount() << "\n";
             std::cout << "  Bailouts:               " << jitCompiler->getBailoutCount() << "\n";
+            // Zero unless the emitter has a bug: two paths reached one
+            // instruction with different operand stacks, or none reached it.
+            if (const uint64_t joins = jit::inconsistentJoinCount(); joins != 0)
+                std::cout << "  Inconsistent joins:     " << joins << "\n";
+            // Likewise: emitted code reached outside its frame.
+            if (const uint64_t escapes = jit::frameEscapeCount(); escapes != 0)
+                std::cout << "  Frame escapes:          " << escapes << "\n";
             auto printOpcodeBailouts = [](const char* label,
                                           const std::array<uint64_t, 256>& counts)
             {
@@ -75,6 +100,7 @@ namespace vm::runtime
                               << ": " << counts[i] << "\n";
                 }
             };
+            printBailoutReasons(jitCompiler->getFunctionBailoutReasons());
             printOpcodeBailouts("  Function bailout opcodes:",
                                 jitCompiler->getFunctionBailoutOpcodes());
             printOpcodeBailouts("  OSR bailout opcodes:",
@@ -174,7 +200,7 @@ namespace vm::runtime
         for (const auto& [id, profile] : profiles)
         {
             if (!profile.osrFailed) continue;
-            std::cout << "    - offset 0x" << std::hex << id.jumpBackOffset
+            std::cout << "    - offset 0x" << std::hex << id.offset()
                       << std::dec << ": "
                       << jit::osrBailoutReasonName(profile.bailoutReason);
             if (profile.bailoutReason == jit::OSRBailoutReason::UNSUPPORTED_OPCODE ||

@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include "../../../ast/ASTNode.hpp"
+#include "../../../token/TokenType.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -26,5 +27,24 @@ namespace vm::compiler::visitors
         static void requireNonNull(CompilerContext& ctx, ast::ASTNode* value,
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
+
+        // The same for `array[i] = value`, a literal null too. What takes null
+        // is then the element of the array: the array is an `Apple?[]`.
+        static void requireNonNullElement(CompilerContext& ctx, ast::ASTNode* value,
+                                          const std::string& elementTypeName, const ast::SourceLocation& location);
+
+        // Throws a TypeException when `operand` may be null: for the operators
+        // that read its value, every binary one but `==`, `!=` and the `+` of a
+        // string.
+        static void requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, token::TokenType op);
+        // The same for an operator given as it is written: "!", "++".
+        static void requireNonNullOperand(CompilerContext& ctx, ast::ASTNode* operand, const std::string& symbol);
+
+        // The same for a value known by its type: `valueTypeName` is nullable.
+        static void requireNonNullType(CompilerContext& ctx, const std::string& valueTypeName,
+                                       const std::string& targetTypeName, const ast::SourceLocation& location);
+
+    private:
+        [[noreturn]] static void reject(const std::string& target, const ast::SourceLocation& location);
     };
 }

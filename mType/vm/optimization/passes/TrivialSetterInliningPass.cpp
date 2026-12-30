@@ -1,6 +1,7 @@
 #include "TrivialSetterInliningPass.hpp"
 #include "../base/BytecodeOptimizationContext.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 #include <cstdint>
 #include <string>
@@ -24,7 +25,7 @@ namespace vm::optimization::passes
 
         // Phase 1: Detect trivial setter methods
         // Pattern: LOAD_LOCAL 0, LOAD_LOCAL 1, SET_FIELD X, PUSH_NULL, RETURN_VALUE
-        std::unordered_map<std::string, uint64_t> trivialSetters;
+        std::unordered_map<std::string, bytecode::BytecodeProgram::Instruction> trivialSetters;  // its field instruction
 
         for (const auto& [name, meta] : functions)
         {
@@ -46,7 +47,7 @@ namespace vm::optimization::passes
                 i3.opcode == OpCode::PUSH_NULL &&
                 i4.opcode == OpCode::RETURN_VALUE)
             {
-                trivialSetters[name] = i2.inlineOperands[0];
+                trivialSetters[name] = i2;
             }
         }
 
@@ -58,7 +59,9 @@ namespace vm::optimization::passes
 
         for (const auto& cls : classes)
         {
-            classParent[cls.name] = cls.parentClassName;
+            // MYT-498: metadata keeps the extends clause ("Base<Tag>"); the
+            // walk below compares class names ("Base").
+            classParent[cls.name] = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
             for (const auto& method : cls.instanceMethods)
             {
                 classMethods[cls.name].insert(method.name);
@@ -76,7 +79,7 @@ namespace vm::optimization::passes
             {
                 if (cls.name == className) continue;
 
-                std::string parent = cls.parentClassName;
+                std::string parent = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
                 bool isSubclass = false;
                 while (!parent.empty())
                 {
@@ -119,7 +122,7 @@ namespace vm::optimization::passes
 
             auto& mutableInstr = program.getMutableInstruction(ip);
             mutableInstr.opcode = OpCode::INLINE_SET_FIELD;
-            mutableInstr.setSingleOperand(it->second);
+            mutableInstr.copyOperandsFrom(it->second);  // [field, declaring class?]
             recordTransformation();
             context.setModified(true);
         }

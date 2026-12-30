@@ -1,0 +1,6 @@
+forName == getClass(): true
+spacing ignored: true
+open != closed: true
+type argument: true
+type arguments repeat: true
+name: Box<Int>

@@ -7,104 +7,75 @@
 #include "../errors/ObjectException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/executors/TypeExecutor.hpp"
-#include "../reflection/ReflectionHandle.hpp"
+#include "../reflection/core/Assignability.hpp"
+#include "../reflection/core/ClassMirrors.hpp"
+#include "../reflection/core/ProgramCatalog.hpp"
+#include "../reflection/core/ReflectionContext.hpp"
+#include "../reflection/core/TypeMirrorFactory.hpp"
 #include "../types/UnifiedType.hpp"
 
 namespace services
 {
-    namespace
-    {
-        std::shared_ptr<runtimeTypes::klass::ObjectInstance>
-        asObjectInstance(const value::Value& v, const char* apiName)
-        {
-            if (value::isStackObject(v))
-            {
-                auto* raw = value::asObjectInstanceRaw(v);
-                if (!raw)
-                {
-                    throw errors::ObjectException(
-                        "Value is a null object", "", apiName);
-                }
-                return std::shared_ptr<runtimeTypes::klass::ObjectInstance>(
-                    raw, [](runtimeTypes::klass::ObjectInstance*) {});
-            }
-            if (!value::isObject(v))
-            {
-                throw errors::ObjectException(
-                    "Value is not an object", "", apiName);
-            }
-            auto instance = value::asObject(v);
-            if (!instance)
-            {
-                throw errors::ObjectException(
-                    "Value is a null object", "", apiName);
-            }
-            return instance;
-        }
-    }
-
+    // MYT-543: getClass, classOf and getGenericArguments return the canonical
+    // Class mirror straight from the reflection core: the same object
+    // language-side Class::forName returns, with no script call.
+    // MYT-547: getClass answers every value as language-side getClass() does
+    // (objects, value objects, primitives as their box class, arrays,
+    // lambdas): one code path (MYT-42).
     api::Class ScriptAPI::getClass(const value::Value& object)
     {
-        auto instance = asObjectInstance(object, "ScriptAPI::getClass");
-
-        // Reconstruct the canonical parameterized name using the same
-        // helper the bytecode INSTANCEOF op uses — this guarantees the
-        // string we pass to Class.forName lines up with what the language
-        // side would produce (e.g. "Box<Int>" with ", " spacing).
-        std::string canonicalName =
-            vm::runtime::TypeExecutor::reconstructObjectFullType(instance.get());
-        if (canonicalName.empty())
+        if (value::isNullType(object) || value::isVoid(object))
         {
-            canonicalName = instance->getClassDefinition()->getName();
+            throw errors::ObjectException("Value is a null object", "", "ScriptAPI::getClass");
         }
-
-        // Route through the same reflection path as language-side
-        // Class.forName — same ReflectionHandleRegistry, same interning,
-        // same handle identity.
-        value::Value raw = callStaticMethod(
-            "Class", "forName", { value::Value(canonicalName) });
-        return api::Class(std::move(raw));
+        return api::Class(reflection::ClassMirrors::mirrorOfValue(environment, object));
     }
 
     api::Class ScriptAPI::classOf(const std::string& typeName)
     {
-        value::Value raw = callStaticMethod(
-            "Class", "forName", { value::Value(typeName) });
-        return api::Class(std::move(raw));
+        auto& context = reflection::ReflectionContext::of(*environment);
+        const int64_t handle = reflection::TypeMirrorFactory::forName(context, environment, typeName);
+        return api::Class(context.mirrorOf(environment, handle));
     }
 
     std::vector<api::Class> ScriptAPI::getGenericArguments(const value::Value& object)
     {
-        // Route through the language surface: Class.getTypeArguments()
-        // returns Class[] via the same __reflect_getTypeArguments native
-        // that powers the language path, so identity is preserved.
-        api::Class cls = getClass(object);
-        value::Value argsArray = callMethod(cls.asValue(), "getTypeArguments", {});
-
-        // Class.getTypeArguments() always returns a Class[] — at the VM
-        // level a shared_ptr<NativeArray> with object elements. Anything
-        // else is an internal invariant violation and must fail loudly
-        // rather than silently return an empty vector.
-        if (!value::isNativeArray(argsArray))
+        if (!value::isAnyObject(object) || value::asObjectInstanceRaw(object) == nullptr)
         {
-            throw errors::ObjectException(
-                "Class.getTypeArguments() returned an unexpected value shape "
-                "(expected NativeArray)",
-                "Class", "ScriptAPI::getGenericArguments");
+            throw errors::ObjectException("Value is not an object", "", "ScriptAPI::getGenericArguments");
         }
-        auto array = value::asNativeArray(argsArray);
-        if (!array)
-        {
-            throw errors::ObjectException(
-                "Class.getTypeArguments() returned a null array",
-                "Class", "ScriptAPI::getGenericArguments");
-        }
+        auto& context = reflection::ReflectionContext::of(*environment);
+        const api::Class cls = getClass(object);
+        const int64_t handle = context.resolveMirror(environment, cls.asValue(), reflection::HandleType::CLASS).handle;
 
         std::vector<api::Class> result;
-        result.reserve(array->size());
-        for (size_t i = 0; i < array->size(); ++i)
+        auto reified = context.getReifiedType(handle);
+        if (!reified)
         {
-            result.emplace_back(array->get(i));
+            return result;  // an open or non-generic class has no type arguments
+        }
+        for (const auto& argument : reified->getTypeArguments())
+        {
+            if (!argument)
+            {
+                throw errors::RuntimeException("Invalid null type argument in reified type");
+            }
+            // A nested closed form (List<Int> in Map<String, List<Int>>) gets
+            // its own closed handle, as Class.getTypeArguments() does.
+            const int64_t argumentHandle = reflection::TypeMirrorFactory::handleFor(context, argument, environment);
+            result.emplace_back(context.mirrorOf(environment, argumentHandle));
+        }
+        return result;
+    }
+
+    std::vector<api::Class> ScriptAPI::findClassesWithAnnotation(const std::string& annotationName)
+    {
+        auto& context = reflection::ReflectionContext::of(*environment);
+        std::vector<api::Class> result;
+        for (const auto& classDef :
+             reflection::ProgramCatalog::classesWithAnnotation(environment, std::nullopt, annotationName))
+        {
+            result.emplace_back(context.mirrorOf(environment, context.getOrCreateClassHandle(classDef)));
         }
         return result;
     }
@@ -121,39 +92,12 @@ namespace services
 
     bool ScriptAPI::isInstanceOf(const value::Value& object, const api::Class& cls)
     {
-        // Hot-path implementation — read the Class's `_nativeHandle`
-        // field directly and resolve the canonical name through
-        // ReflectionHandleRegistry. No VM round-trip, no bytecode
-        // invocation. For closed handles (parameterized types) we use
-        // the reified UnifiedType's canonical string; for open handles
-        // we use the ClassDefinition's raw name.
-        auto instance = asObjectInstance(cls.asValue(), "ScriptAPI::isInstanceOf");
-        value::Value handleVal = instance->getFieldValue("_nativeHandle");
-        if (!value::isInt(handleVal))
-        {
-            throw errors::ObjectException(
-                "Class._nativeHandle is missing or not an int",
-                "Class", "ScriptAPI::isInstanceOf");
-        }
-        int64_t handle = value::asInt(handleVal);
-
-        auto& registry = reflection::ReflectionHandleRegistry::instance();
-        std::string name;
-        auto reified = registry.getReifiedType(handle);
-        if (reified)
-        {
-            name = reified->toCanonicalString();
-        }
-        else
-        {
-            auto classDef = registry.getClass(handle);
-            if (!classDef)
-            {
-                throw errors::RuntimeException(
-                    "ScriptAPI::isInstanceOf: invalid class handle");
-            }
-            name = classDef->getName();
-        }
-        return isInstanceOf(object, name);
+        // MYT-543: only the canonical Class mirror is accepted; a mirror kept
+        // across a rebuild (or from another interpreter) fails with the
+        // context's stale-handle error (MYT-540).
+        auto& context = reflection::ReflectionContext::of(*environment);
+        const int64_t handle = context.resolveMirror(environment, cls.asValue(), reflection::HandleType::CLASS).handle;
+        // MYT-544: Class.isInstance's rule (a type parameter tests its bounds).
+        return reflection::Assignability::isInstance(context, handle, object, environment);
     }
 }

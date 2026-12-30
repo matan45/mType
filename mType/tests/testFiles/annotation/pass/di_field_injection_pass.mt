@@ -78,7 +78,7 @@ class Container {
         for (int i = 0; i < fields.length; i = i + 1) {
             Field f = fields[i];
             if (f.hasAnnotation("Inject")) {
-                string key = f.getType();
+                string key = f.getType().getName();  // MYT-546: getType() is a Class
                 Annotation? q = f.getAnnotation("Qualifier");
                 if (q != null) {
                     key = q.getString("name");

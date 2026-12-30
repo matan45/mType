@@ -1,0 +1,7 @@
+Box<Num>: [Holder<Num>,I<Num>]
+Box<Num> erased: [Holder,I]
+Box: [Holder,I]
+Item: [Holder<Num>]
+I<Num>: [J<Num>]
+I: [J]
+same object: true

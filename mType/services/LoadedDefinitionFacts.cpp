@@ -12,10 +12,16 @@
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
+#include "../vm/compiler/registration/TypeParameterFacts.hpp"
 #include "../vm/compiler/visitors/TrivialConstructorMarker.hpp"
 
 namespace services
 {
+    namespace
+    {
+        constexpr const char* kObjectClass = "Object";
+    }
+
     namespace
     {
         using runtimeTypes::klass::ClassDefinition;
@@ -68,6 +74,13 @@ namespace services
                 // parent whose default constructor is trivially empty.
                 restore(::types::TypeConversionUtils::extractBaseTypeName(classMeta.parentClassName));
 
+                // MYT-719: with an ancestor still missing the field indices are
+                // unknown, and what its constructor does too.
+                if (classDef->hasUnresolvedAncestor())
+                {
+                    return;
+                }
+
                 // As at compile time, the rule applies to a declared parent.
                 const bool parentAllows =
                     classMeta.parentClassName.empty() ||
@@ -107,7 +120,13 @@ namespace services
         method.setReturnNullable(metadata.returnNullable);
         method.setParameterNullable(metadata.parameterNullable);  // MYT-596
         method.setMutatesThis(metadata.mutatesThis);  // MYT-631
-        method.setTypeParameterNamesKnown(false);  // MYT-630: not recorded in MethodMetadata
+        // MYT-545 (format v19): the facts the source registrar sets. The type
+        // parameters are recorded now, so MYT-630's checks apply as from source.
+        method.setIsAsync(metadata.isAsync);
+        method.setSynthetic(metadata.isSynthetic);
+        method.setGenericTypeParameters(typeParameters(metadata.typeParameters, metadata.typeParameterBounds));
+        method.setTypeParameterNamesKnown(true);
+        method.setLinkName(metadata.linkName);
         // MYT-612: the declared types, as ClassRegistrar sets them; none when
         // a record is untyped (written before MYT-612).
         method.setReturnType(::types::RecordedType::valueType(metadata.returnType));
@@ -156,6 +175,29 @@ namespace services
         return parameters;
     }
 
+    LoadedDefinitionFacts::Parameters LoadedDefinitionFacts::constructorParameters(
+        const Program::ConstructorMetadata& metadata)
+    {
+        Parameters parameters;
+        for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
+        {
+            // ParameterType::toString: one `?` stands for the nullable flag; a
+            // parameterized type has its own before it ("Box<Int>??").
+            std::string name = metadata.parameterTypes[i];
+            const bool nullable = !name.empty() && name.back() == '?';
+            if (nullable)
+            {
+                name.pop_back();
+            }
+            auto type = ::types::RecordedType::parameterType(name);
+            if (type.className) type.className = name;
+            if (type.arrayElementTypeName) type.arrayElementTypeName = name;
+            type.nullable = nullable;
+            parameters.emplace_back(parameterName(metadata.parameterNames, i), std::move(type));
+        }
+        return parameters;
+    }
+
     runtimeTypes::klass::MethodSignature LoadedDefinitionFacts::interfaceMethod(
         const Program::InterfaceMethodSignature& metadata)
     {
@@ -173,11 +215,31 @@ namespace services
             signature.parameters.emplace_back(parameterName(metadata.parameterNames, i),
                                               typeOf(metadata.parameterTypes[i]));
         }
-        for (const auto& typeParameter : metadata.genericTypeParameters)
-        {
-            signature.genericParameters.push_back(ast::GenericTypeParameter(typeParameter));
-        }
+        signature.genericParameters =
+            typeParameters(metadata.genericTypeParameters, metadata.genericTypeParameterBounds);  // MYT-545
+        signature.isAsync = metadata.isAsync;  // MYT-651 (format v20)
         return signature;
+    }
+
+    std::vector<ast::GenericTypeParameter> LoadedDefinitionFacts::typeParameters(
+        const std::vector<std::string>& names, const std::vector<std::vector<std::string>>& bounds)
+    {
+        return vm::compiler::registration::recordedTypeParameters(names, bounds);
+    }
+
+    void LoadedDefinitionFacts::applyConstructor(runtimeTypes::klass::ConstructorDefinition& constructor,
+                                                 const Program::ConstructorMetadata& metadata)
+    {
+        constructor.setLinkName(metadata.linkName);  // MYT-545
+    }
+
+    void LoadedDefinitionFacts::applyClass(runtimeTypes::klass::ClassDefinition& classDef,
+                                           const Program::ClassMetadata& metadata)
+    {
+        // MYT-545: anything but PRIVATE (1) reads as the default, PUBLIC.
+        classDef.setVisibility(metadata.visibility == static_cast<uint8_t>(ast::VisibilityModifier::PRIVATE)
+                                   ? ast::VisibilityModifier::PRIVATE
+                                   : ast::VisibilityModifier::PUBLIC);
     }
 
     ast::AccessModifier LoadedDefinitionFacts::constructorAccess(const Program::ConstructorMetadata& metadata)
@@ -207,6 +269,15 @@ namespace services
     void LoadedDefinitionFacts::linkParent(runtimeTypes::klass::ClassDefinition& child,
                                            const std::string& recordedParent, const ClassLookup& findClass)
     {
+        // MYT-548: no recorded parent is the implicit Object, as from source
+        // (ClassRegistrar::linkSingleClass). A loaded class had none:
+        // getSuperclass() was null and Object's methods were not inherited.
+        if (recordedParent.empty())
+        {
+            if (child.getName() == kObjectClass) return;
+            if (auto object = findClass(kObjectClass)) child.setParentClass(object);
+            return;
+        }
         const auto [baseName, typeArguments] = ::types::TypeSubstitutionService().parseGenericTypeName(recordedParent);
         auto parent = findClass(baseName);
         if (!parent)

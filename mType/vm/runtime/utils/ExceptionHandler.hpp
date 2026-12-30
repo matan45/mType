@@ -26,7 +26,6 @@ namespace vm::runtime::utils
         struct HandlingResult {
             bool handled;               // Was exception handled by a catch/finally block?
             size_t newInstructionPointer; // Where to resume execution (if handled)
-            bool jumpedToFinally;       // True if jumped to FINALLY (needs re-throw after), false if jumped to CATCH
         };
 
         explicit ExceptionHandler(const bytecode::BytecodeProgram*& programRef,
@@ -36,10 +35,13 @@ namespace vm::runtime::utils
         ~ExceptionHandler() = default;
 
         /**
-         * Handle a user exception by searching for matching catch blocks
+         * Handle a user exception by searching for a matching catch block or
+         * a finally block. When there is one, the frames above it are gone,
+         * and the exception is the only operand of its frame: the CATCH or
+         * FINALLY there takes it. (A finally block keeps it in a local and
+         * throws it again when it ends.)
          * @param e The user exception to handle
          * @param currentIP Current instruction pointer where exception occurred
-         * @param currentFinallyOffset Offset of currently executing finally block (SIZE_MAX if none)
          * @param unwindFloor MYT-643: for a loop that native code started
          *        (an interop call), the call-stack depth when it started. The
          *        search neither pops nor looks at the frames at and below it:
@@ -50,8 +52,12 @@ namespace vm::runtime::utils
          */
         HandlingResult handleUserException(const errors::UserException& e,
                                           size_t currentIP,
-                                          size_t currentFinallyOffset,
                                           std::optional<size_t> unwindFloor = std::nullopt);
+
+        // MYT-757: whether a catch block of a running call will take `e`, in
+        // the end: a finally block only passes it on, and so does a native
+        // call. In an async function it becomes the rejection of its promise.
+        bool isCaught(const errors::UserException& e, size_t currentIP) const;
 
     private:
         const bytecode::BytecodeProgram*& program;  // Reference to executionCtx->program for cross-library support
@@ -68,23 +74,25 @@ namespace vm::runtime::utils
          * Returns function/lambda/global exception table based on call stack
          */
         const bytecode::ExceptionTable* getExceptionTable() const;
+        static const bytecode::ExceptionTable* tableOf(const bytecode::BytecodeProgram& program,
+                                                       const CallFrame& frame);
 
         void unwindCallFrames(size_t targetIP, std::optional<size_t> unwindFloor);
-        bool isInFinallyBlock(size_t catchIP, size_t currentFinallyOffset) const;
         void cleanupStack(size_t targetFrameBase);
-        bool isAsyncFrame(const CallFrame& frame) const;
+        // Drops what the interrupted expressions of the top frame left on the
+        // operand stack, above its locals.
+        void dropOperands();
+        static bool isAsyncFrame(const bytecode::BytecodeProgram& program, const CallFrame& frame);
 
         // Pops the top frame while searching for a handler; returns its
         // return address (the call site to search in the caller's table).
         size_t popFrameForSearch();
 
-        // Looks for a handler for `e` at `ip` in `table`. A catch unwinds to
-        // its frame and pushes the exception; a finally is only pointed at.
-        // True when `result` says where to continue.
+        // Looks for a handler for `e` at `ip` in `table`: unwinds to its frame
+        // and pushes the exception. True when `result` says where to continue.
         bool tryHandlerAt(const bytecode::ExceptionTable& table,
                           size_t ip,
                           const errors::UserException& e,
-                          size_t currentFinallyOffset,
                           std::optional<size_t> unwindFloor,
                           HandlingResult& result);
     };

@@ -14,7 +14,8 @@ Annotations attach metadata to declarations. mType ships several built-in annota
 | `@Override` | Declares the method overrides a parent method (compile-time check). |
 | `@Throw(exceptions = [...])` | Declares the checked exceptions a method may throw. |
 | `@Script` | Marks a class for embedding from C++ (FFN / native interop). |
-| `@Retention(...)` | Sets the lifetime of a user-defined annotation: `SOURCE`, `CLASS`, or `RUNTIME`. |
+| `@Retention(...)` | Sets the lifetime of a user-defined annotation: `SOURCE` (stripped at compile time) or `RUNTIME` (kept for reflection). Without it, an annotation is kept. |
+| `@Inherited` | On an annotation declaration: a class annotation of that type is also seen on subclasses through reflection. |
 | `@Target([...])` | Restricts where a user-defined annotation can be applied: `CLASS`, `METHOD`, `FIELD`, `PARAMETER`, etc. |
 | `@Getter` / `@Setter` | Generate `getX()` / `setX(value)` accessors for every field. |
 | `@ToString` | Generate a structural `toString()`. |
@@ -22,6 +23,7 @@ Annotations attach metadata to declarations. mType ships several built-in annota
 | `@EqualsAndHashCode` | Request structural `equals()` / `hashCode()`. |
 | `@Data` | Bundle of `@Getter` + `@Setter` + `@ToString` + `@EqualsAndHashCode` + a required-args constructor. |
 | `@Builder` | Generate a fluent companion builder and a static `builder()` factory. |
+| `@Proxyable` | On an interface (experimental): generate its proxy class, for [`Proxy::newProxyInstance`](../stdlib/reflect.md#interface-proxies-experimental). |
 | `@Test`, `@BeforeAll`, `@AfterAll`, `@BeforeEach`, `@AfterEach` | Lifecycle annotations from the [`mtest`](../stdlib/mtest.md) framework. |
 
 ## `@Throw`
@@ -108,18 +110,40 @@ class Child extends Parent {
 
 If the method does **not** override anything, the compiler raises an error.
 
+On an interface method, `@Override` says the method redeclares one of an interface it extends (directly or not): one with the same name and parameter count must exist there.
+
+```mtype
+interface Shape {
+    function area(): int;
+}
+
+interface Square extends Shape {
+    @Override
+    function area(): int;
+}
+```
+
 ## Boilerplate Synthesis (Lombok-style)
 
 These compile-time markers tell the compiler to generate common boilerplate —
 accessors, constructors, `toString`, `equals`/`hashCode`, and builders — directly
 into the class before bytecode generation. The generated members behave exactly
-like hand-written ones (they participate in dispatch, overriding, and reflection
-as ordinary members), but they are marked synthetic so reflection's
-`getDeclaredMethods()` filters them out by default.
+like hand-written ones: they participate in dispatch and overriding, and
+reflection lists them as ordinary members. Only the structural
+`equals`/`hashCode` are marked synthetic, so `getDeclaredMethods()` leaves them
+out; `getDeclaredMethod("equals", 1)` still finds them.
+
+Synthesis covers every file of the program, not just the one being run: a class
+declared in an imported file gets its members, and so does every file of a
+project or `.mtcLib` build. A class may extend a class from another file; its
+builder and all-args constructor include the inherited fields.
 
 Generation always **skips a member you already declared** — write your own
 `getName()` or constructor and the matching synthesis is suppressed for it.
-Abstract, `value`, and generic classes are skipped entirely.
+`value` classes are skipped entirely. On an abstract class every annotation but
+`@Builder` works, and its subclasses inherit the members. A generated
+constructor or builder setter takes null only for a field declared nullable
+(`Apple? note`).
 
 ### `@Getter` / `@Setter`
 
@@ -204,13 +228,26 @@ print(p1.equals(p2));   // true — structural equality
 print(p1.toString());   // Pair(a=1, b=2)
 ```
 
+That constructor calls no constructor of a parent class. In a class whose parent
+has only constructors with parameters it is left out when the class has another
+one, written or from `@AllArgsConstructor` or `@Builder`; without another one it
+is a compile error.
+
 `equals`/`hashCode` are produced by the structural-equality optimizer pass, so
 two instances with equal fields compare equal and hash alike (suitable for
-`HashMap`/`HashSet` keys). Opting in with `@Data` / `@EqualsAndHashCode` covers
+`HashMap`/`HashSet` keys). Both must be of the same class: an object never equals
+one of a subclass, in either direction. Opting in with `@Data` / `@EqualsAndHashCode` covers
 primitive (`int`/`float`/`bool`/`string`) and object/class-typed fields —
 object fields compare via their own `equals`/`hashCode`. Parameterized-generic
-fields (e.g. `List<T>`, arrays) are not covered and fall back to reference
-equality.
+fields (e.g. `List<T>`, arrays) are not covered: such a class keeps `Object`'s
+default `equals`/`hashCode`.
+
+The default compares two objects of the same class field by field, inherited
+(also `private`) and redeclared fields included, and hashes the same fields. A
+subclass of a class with generated methods never inherits a pair that would
+ignore its own fields: it gets its own, or the default. `super.equals(other)`,
+`super.hashCode()` and `super.toString()` reach the nearest ancestor that
+declares them, or the default.
 
 ### `@Builder`
 
@@ -230,11 +267,23 @@ Config c = Config::builder()
 
 `@Builder` emits a companion `ConfigBuilder` class with one fluent setter per
 field plus `build()`, and a static `Config::builder()` factory. It also ensures
-an all-args constructor exists for `build()` to call.
+an all-args constructor exists for `build()` to call. On an abstract class it is
+a compile error: put it on the concrete subclasses, whose builders include the
+inherited fields.
 
-> These markers are compile-time only (no `@Retention`); they are not visible to
-> runtime reflection. Synthesis is implemented in the compiler, not in mType
-> source — the language has no runtime metaprogramming.
+The builder of a generic class takes its type arguments at `builder`:
+
+```mtype
+@Builder
+class Entry<K, V> { public K key; public V value; }
+
+Entry<Apple, Int> e = Entry::builder<Apple, Int>().key(new Apple()).value(5).build();
+```
+
+> These markers drive compile-time synthesis, implemented in the compiler, not in
+> mType source: the language has no runtime metaprogramming. They carry no
+> `@Retention`, so like any annotation without one they stay on the class and
+> reflection sees them (`Class::forName("Config").hasAnnotation("Builder")`).
 
 ## User-Defined Annotations
 
@@ -295,40 +344,77 @@ values, including for `float[]` parameters. A single `Class` value can be used
 where a `Class[]` parameter is expected. Empty array literals are accepted and
 typed from the declared annotation parameter.
 
+An interface method and its parameters take annotations as a class method and
+its parameters do (MYT-651): they are checked against `@Target` (`METHOD` and
+`PARAMETER`), the defaults are filled in, and reflection lists them
+(`Method.getAnnotations()`, `Parameter.getAnnotations()`), also from a `.mtc`
+or a `.mtcLib`.
+
+```mtype
+interface Repository {
+    @Timeout(ms = 100)
+    function find(@Logged int id): string;
+}
+```
+
 Arbitrary object instances are not valid annotation parameter values. Use
 compile-time-representable values such as primitives, strings, `Class`, and
 `Class[]`.
 
 ## Reading Annotations at Runtime
 
-`@Retention(RUNTIME)` annotations can be inspected via reflection:
+Reflection sees every annotation except those declared `@Retention(SOURCE)`, which the compiler strips. An annotation declared without `@Retention` is kept, like `@Retention(RUNTIME)`. The samples below are test fixtures (`mType/tests/testFiles/docExamples/annotations/`); the `//` comments are their output.
 
-```mtype
+```mtype fixture=annotations/retention.mt
 import * from "lib/reflect/Class.mt";
-import * from "lib/reflect/Method.mt";
-import * from "lib/reflect/Annotation.mt";
 
-Class c = Class::forName("Service");
-Method m = c.getDeclaredMethod("ping", 0);
-Annotation? t = m.getAnnotation("Timeout");
-if (t != null) {
-    print(t.getInt("ms"));
-}
+@Retention(SOURCE)
+annotation Draft { }
+
+@Retention(RUNTIME)
+annotation Ready { }
+
+annotation Plain { }
+
+@Draft
+@Ready
+@Plain
+class Doc { }
+
+Class c = Class::forName("Doc");
+print(c.hasAnnotation("Draft"));   // false: SOURCE is stripped at compile time
+print(c.hasAnnotation("Ready"));   // true
+print(c.hasAnnotation("Plain"));   // true: no @Retention is kept too
 ```
 
-Array parameters can be read through typed accessors on `Annotation`:
+Parameters are read through typed accessors on `Annotation` (`getInt`, `getStringArray`, `getClassValues`, ...; see [Reflection](../stdlib/reflect.md#annotations)). An omitted parameter reads as its default:
 
-```mtype
+```mtype fixture=annotations/arrayParameters.mt
+import * from "lib/reflect/Class.mt";
+
+annotation Uses {
+    Class[] types;
+    int[] weights;
+    float[] ratios = [1, 2.5];
+    string[] names;
+    string? optional = null;
+}
+
+class A { }
+
+class B { }
+
+@Uses(types = [A, B], weights = [3, 5], names = ["left", "right"])
+class Target { }
+
 Annotation? uses = Class::forName("Target").getAnnotation("Uses");
 if (uses != null) {
-    string[] typeNames = uses.getClassNames("types");
-    int[] weights = uses.getIntArray("weights");
-    float[] ratios = uses.getFloatArray("ratios");
-    bool[] flags = uses.getBoolArray("flags");
-    string[] names = uses.getStringArray("names");
-
-    print(typeNames[0]);              // A
-    print(uses.isNull("optional"));   // true
+    Class[] types = uses.getClassValues("types");
+    print(types[0].getName() + " " + uses.getClassNames("types")[1]);   // A B
+    print(uses.getIntArray("weights")[1]);                              // 5
+    print(uses.getFloatArray("ratios")[1]);                             // 2.5: the default
+    print(uses.getStringArray("names")[0]);                             // left
+    print(uses.isNull("optional"));                                     // true
 }
 ```
 

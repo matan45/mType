@@ -1,0 +1,8 @@
+item: T typeParameter=true
+label: Num nullable=true
+convert: U, T -> U
+convert generic: true, U is its own: true
+fallback is Box's T: true
+count: int generic=false
+ctor: Num
+interface: Holder (Holder<T>)

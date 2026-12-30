@@ -1,7 +1,12 @@
 #pragma once
 #include "ValueType.hpp"
+#include <cstddef>
+#include <functional>
+#include <memory>
 #include <string>
 #include <optional>
+#include <utility>
+#include <vector>
 #include "../errors/TypeResolutionException.hpp"
 
 namespace value {
@@ -19,7 +24,24 @@ namespace value {
         // distinguish `int[]` from `string[]` instead of collapsing both to
         // "array".
         std::optional<std::string> arrayElementTypeName;
-        bool nullable = false;                     // Whether this parameter accepts null
+        // MYT-744: set for a lambda argument. It takes the type of the
+        // parameter it is passed to, and itself only says how many parameters
+        // it has.
+        std::optional<size_t> lambdaParameterCount;
+        // Set for an array literal argument: the types of its elements. It is
+        // built as the array type of the parameter it is passed to.
+        std::shared_ptr<const std::vector<ParameterType>> literalElements;
+        // MYT-750: set for an argument typed by a type parameter: its bounds. It
+        // fits what one of them fits.
+        std::shared_ptr<const std::vector<std::string>> bounds;
+        // MYT-752: set for a call, or a `new K<>(...)`, whose type arguments are
+        // not written: the type it has where another one than its own is
+        // expected, "" when it has none that fits. `box(new Dog())` is a
+        // Box<Dog>, and a Box<Animal> for a parameter of that type.
+        using TypeForTarget = std::function<std::string(const std::string& target)>;
+        std::shared_ptr<const TypeForTarget> typeForTarget;
+        // Whether this parameter accepts null; for an argument, whether it may be null.
+        bool nullable = false;
 
         // Default constructor for basic types
         explicit ParameterType(ValueType type)
@@ -51,6 +73,33 @@ namespace value {
         static ParameterType forArray(const std::string& fullArrayTypeName) {
             ParameterType param(ValueType::ARRAY);
             param.arrayElementTypeName = fullArrayTypeName;
+            return param;
+        }
+
+        static ParameterType forLambda(size_t parameterCount) {
+            ParameterType param(ValueType::LAMBDA);
+            param.lambdaParameterCount = parameterCount;
+            return param;
+        }
+
+        // `arrayTypeName` is what the literal is built as without a parameter.
+        static ParameterType forArrayLiteral(const std::string& arrayTypeName, std::vector<ParameterType> elements) {
+            ParameterType param = forArray(arrayTypeName);
+            param.literalElements = std::make_shared<const std::vector<ParameterType>>(std::move(elements));
+            return param;
+        }
+
+        // The argument as the type it has by itself, and so its elements.
+        ParameterType withoutTarget() const {
+            ParameterType param = *this;
+            param.typeForTarget = nullptr;
+            if (literalElements) {
+                std::vector<ParameterType> elements;
+                for (const auto& element : *literalElements) {
+                    elements.push_back(element.withoutTarget());
+                }
+                param.literalElements = std::make_shared<const std::vector<ParameterType>>(std::move(elements));
+            }
             return param;
         }
 
@@ -142,6 +191,7 @@ namespace value {
                    interfaceName == other.interfaceName &&
                    className == other.className &&
                    arrayElementTypeName == other.arrayElementTypeName &&
+                   lambdaParameterCount == other.lambdaParameterCount &&
                    nullable == other.nullable;
         }
 

@@ -1,9 +1,11 @@
 #include "InlineAnalysis.hpp"
+#include "CalleeTypeParameters.hpp"
 #include <unordered_set>
 #include <cctype>
 #include <cstdint>
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
+#include "../jit/JitSupportedOpcodes.hpp"
 #include "../jit/ic/InlineCacheTypes.hpp"
 #include "../../constants/StdlibContract.hpp"
 #include <string>
@@ -32,85 +34,18 @@ namespace vm::optimization
                baseName == ::constants::stdlib::hashSet::NAME;
     }
 
-    // MYT-621: whether a creation's type arguments name a type parameter of
-    // the callee: `new Box<T>()` in a method of Holder<T> or in a generic
-    // method. Such an argument is bound at run time against the top call
-    // frame (utils::resolveCreationTypeArgs). An inlined body has no frame of
-    // its own (the MYT-601 hazard), so the caller's bindings would be used and
-    // the object would record the caller's T: `isClassOf Box<Int>` and casts
-    // on it answered for the wrong type. True also when the callee's class is
-    // not in this program, where its type parameters cannot be read.
-    static bool createsWithCalleeTypeParameter(const BytecodeProgram& program,
-                                               const BytecodeProgram::FunctionMetadata& callee,
-                                               const BytecodeProgram::Instruction& instr)
-    {
-        const std::string& className =
-            program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
-        const size_t open = className.find('<');
-        if (open == std::string::npos)
-        {
-            return false;
-        }
-
-        std::unordered_set<std::string> typeParameters(callee.genericTypeParameters.begin(),
-                                                       callee.genericTypeParameters.end());
-        const size_t scope = callee.name.find("::");
-        std::string owner = scope == std::string::npos ? std::string() : callee.name.substr(0, scope);
-        for (int depth = 0; !owner.empty() && depth < 64; ++depth)
-        {
-            owner = owner.substr(0, owner.find('<'));
-            const BytecodeProgram::ClassMetadata* ownerMeta = nullptr;
-            for (const auto& classMeta : program.getClasses())
-            {
-                if (classMeta.name == owner)
-                {
-                    ownerMeta = &classMeta;
-                    break;
-                }
-            }
-            if (!ownerMeta)
-            {
-                return true;  // a class of another program: its parameters are unknown here
-            }
-            typeParameters.insert(ownerMeta->genericParameters.begin(), ownerMeta->genericParameters.end());
-            owner = ownerMeta->parentClassName;
-        }
-        if (typeParameters.empty())
-        {
-            return false;
-        }
-
-        std::string identifier;
-        for (size_t i = open; i <= className.size(); ++i)
-        {
-            const char c = i < className.size() ? className[i] : '\0';
-            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
-            {
-                identifier += c;
-                continue;
-            }
-            if (!identifier.empty() && typeParameters.count(identifier) > 0)
-            {
-                return true;
-            }
-            identifier.clear();
-        }
-        return false;
-    }
-
     // Scan callee bytecode for any opcode that disqualifies F-b inlining.
     // Order matches the Decision enum preference — the first disqualifying
     // opcode wins.
     //
     // F-b (MYT-164) unlocks internal control flow (JUMP/JUMP_IF_FALSE/TRUE/
-    // JUMP_BACK/JUMP_IF_FALSE_OR_POP/JUMP_IF_TRUE_OR_POP) via per-frame
+    // JUMP_IF_NULL/JUMP_BACK/JUMP_IF_FALSE_OR_POP/JUMP_IF_TRUE_OR_POP) via per-frame
     // localJumpLabels in tryEmitInlinedMethodCall, and unlocks nested inline
     // for a single CALL_METHOD (the recursive path in tryEmitInlinedMethodCall
     // enforces INLINE_DEPTH_LIMIT = 2; a non-inlineable nested site simply
-    // falls through to emitCallMethodOpGeneric). JUMP_IF_NULL stays blocked
-    // until its primitive emitter lands; the other CALL_* / INVOKE / LAMBDA_*
-    // opcodes stay blocked — their return-value paths are not wired through
-    // the inline operand-stack contract.
+    // falls through to emitCallMethodOpGeneric). The other CALL_* / INVOKE /
+    // LAMBDA_* opcodes stay blocked — their return-value paths are not wired
+    // through the inline operand-stack contract.
     static InlineDecision scanCalleeOpcodes(
         const BytecodeProgram& program,
         const BytecodeProgram::FunctionMetadata& callee,
@@ -122,16 +57,12 @@ namespace vm::optimization
             const auto& instr = program.getInstruction(ip);
             switch (instr.opcode)
             {
-                // MYT-164: JUMP_IF_NULL has no JIT emitter in F-b's reach; keep
-                // it on the bailout list until a primitive emitter is wired.
-                case OpCode::JUMP_IF_NULL:
-                    return InlineDecision::HAS_INTERNAL_JUMPS;
-
                 case OpCode::TRY_BEGIN:
                 case OpCode::TRY_END:
                 case OpCode::CATCH:
                 case OpCode::FINALLY:
                 case OpCode::THROW:
+                case OpCode::RETHROW:
                     return InlineDecision::HAS_TRY_CATCH;
 
                 case OpCode::AWAIT:
@@ -187,16 +118,6 @@ namespace vm::optimization
                         return InlineDecision::INLINE_VALUE_REQUIRES_MATERIALISATION;
                     break;
 
-                // MYT-185: STRING_BUILD has no JIT emitter. The emission loop
-                // in tryEmitInlinedMethodCall silently skips unknown opcodes
-                // (emitObjectOps's default case), leaving the compile-time
-                // stackDepth/slotTypes out of sync with runtime state. Any
-                // callee containing STRING_BUILD (e.g. `return a + ":" + b`
-                // where the compiler fuses concats into a single build) must
-                // bail to the generic slow path until a JIT handler lands.
-                case OpCode::STRING_BUILD:
-                    return InlineDecision::HAS_UNSUPPORTED_OPCODE;
-
                 // MYT-601: an inlined body has no call frame of its own, so a
                 // type parameter would resolve against the caller's frame
                 // (INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM), and bindings staged
@@ -208,11 +129,20 @@ namespace vm::optimization
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 
                 // MYT-570: see createsNativeStoreCollection.
-                // MYT-621: see createsWithCalleeTypeParameter.
+                // MYT-621: see CalleeTypeParameters.
                 case OpCode::NEW_OBJECT:
                 case OpCode::NEW_STACK:
                     if (createsNativeStoreCollection(program, instr) ||
-                        createsWithCalleeTypeParameter(program, callee, instr))
+                        CalleeTypeParameters::namedBy(program, callee, instr))
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+                    break;
+
+                case OpCode::NEW_ARRAY:
+                    if (instr.numOperands() > 1)  // marked: names a type parameter
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+                    break;
+                case OpCode::NEW_ARRAY_MULTI:
+                    if (CalleeTypeParameters::namedBy(program, callee, instr))
                         return InlineDecision::HAS_UNSUPPORTED_OPCODE;
                     break;
 
@@ -258,7 +188,11 @@ namespace vm::optimization
                 // jumps, so all the standard eligibility checks downstream
                 // pass without further special-casing.
 
+                // MYT-185, MYT-738: an opcode without an emitter, as
+                // LAMBDA. The generic call runs the callee instead.
                 default:
+                    if (!vm::jit::canInlineOpcode(instr.opcode))
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
                     break;
             }
         }
@@ -358,6 +292,16 @@ namespace vm::optimization
     {
         if (!entry.shape || !entry.funcMetadata)
             return InlineDecision::UNKNOWN_SHAPE;
+
+        // MYT-719: a library method called from the main program, or the other
+        // way round. Its offsets and constant-pool indices belong to its own
+        // program, and the emitter reads the caller's.
+        if (entry.program && entry.program != &program)
+            return InlineDecision::CALLEE_IN_OTHER_PROGRAM;
+
+        // An inlined body has no place for the argument's class check.
+        if (entry.checksArgument)
+            return InlineDecision::ARGUMENT_NEEDS_CHECK;
 
         const auto* callee = static_cast<const BytecodeProgram::FunctionMetadata*>(
             entry.funcMetadata);
@@ -481,6 +425,9 @@ namespace vm::optimization
             case InlineDecision::CALLEE_NATIVE:              return "CALLEE_NATIVE";
             case InlineDecision::CALLEE_NOT_FOUND:           return "CALLEE_NOT_FOUND";
             case InlineDecision::HAS_UNSUPPORTED_OPCODE:     return "HAS_UNSUPPORTED_OPCODE";
+            case InlineDecision::CALLEE_IN_OTHER_PROGRAM:    return "CALLEE_IN_OTHER_PROGRAM";
+            case InlineDecision::ARGUMENT_NEEDS_CHECK:       return "ARGUMENT_NEEDS_CHECK";
+            case InlineDecision::CALLER_TOO_BIG:             return "CALLER_TOO_BIG";
         }
         return "UNKNOWN";
     }

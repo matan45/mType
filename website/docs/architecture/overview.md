@@ -22,7 +22,7 @@ Lexer / Parser  →  AST  →  Optimizer  →  Bytecode Compiler  →  .mtc
 | **Lexer** | `mType/lexer/` | Tokenization, source-location tracking, bracket balancing. |
 | **Parser** | `mType/parser/` | Builds the AST. Sub-parsers per construct (class, interface, expression, statement, lambda, type). |
 | **AST** | `mType/ast/` | Node types for every construct, plus the visitor scaffolding. |
-| **Optimizer** | `mType/optimizer/` | Pluggable AST passes — constant folding, dead code elimination, unused decl elimination. |
+| **Optimizer** | `mType/optimizer/` | Pluggable AST passes — member synthesis, constant folding, escape analysis. |
 | **Bytecode Compiler** | `mType/vm/compiler/` | AST → stack-based bytecode + class metadata. |
 | **VM** | `mType/vm/runtime/` | Stack-based execution engine with specialized instruction executors. |
 | **JIT** | `mType/vm/jit/` | AsmJit-backed x86-64 compilation of hot paths (scaffolding present). |

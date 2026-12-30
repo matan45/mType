@@ -18,10 +18,7 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t typeIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-        popType(s);
-
-        Gp sizeVal = cc.new_gp64();
-        cc.mov(sizeVal, Mem(s.stackBase, (s.stackDepth - 1) * 8));
+        Gp sizeVal = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
@@ -31,7 +28,8 @@ namespace vm::jit
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
 
         InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_array),
+        const auto helper = instr.numOperands() > 1 ? jit_new_array_typeparam : jit_new_array;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(helper),
                   FuncSignature::build<int64_t, value::Value*, JitContext*,
                       uint32_t, int64_t, uint64_t>());
         inv->set_arg(0, dest);
@@ -50,9 +48,8 @@ namespace vm::jit
 
     // MYT-146: NEW_ARRAY_MULTI. Operands: [typeIdx, totalDims, specifiedDims].
     // Dimension sizes are on the operand stack (specifiedDims of them), with
-    // dim_0 deepest and dim_last on top. Box each into ctx->callArgs[0..N-1],
-    // call helper, push the resulting boxed array as the first dimension-slot's
-    // replacement.
+    // dim_0 deepest and dim_last on top. They are the arguments of the helper;
+    // the array replaces the first of them.
     static bool emitNewArrayMulti(JitEmissionState& s,
                                    const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -64,12 +61,7 @@ namespace vm::jit
                                    ? static_cast<uint32_t>(instr.inlineOperands[2])
                                    : totalDims;
 
-        // emitBoxCallArgs takes the top `specifiedDims` slots in order and
-        // preserves dim_0-deepest → callArgs[0] semantics.
-        emitBoxCallArgs(s, specifiedDims);
-        // Pop the size slots (all primitive INT — emitPopAndDestroyArgs is a
-        // no-op for unboxed slots apart from decrementing stackDepth).
-        emitPopAndDestroyArgs(s, specifiedDims);
+        emitCallArguments(s, specifiedDims);
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
@@ -101,29 +93,47 @@ namespace vm::jit
         return true;
     }
 
-    static bool emitArrayGet(JitEmissionState& s, bool alias = false)
+    // MYT-749: raises when the element just read into `slot` is null; its index
+    // is still in the slot above. One compare on the way through.
+    static void emitUnsetElementCheck(JitEmissionState& s, int slot)
+    {
+        auto& cc = s.cc;
+        Label isSet = cc.new_label();
+        cc.cmp(byte_ptr(s.boxedBase, static_cast<int32_t>(slot * JitEmissionState::VALUE_SIZE)),
+               static_cast<int32_t>(value::ValueType::NULL_TYPE));
+        cc.jne(isSet);
+        Gp index = cc.new_gp64();
+        cc.mov(index, Mem(s.stackBase, (slot + 1) * 8));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_raise_unset_element),
+                  FuncSignature::build<int64_t, JitContext*, uint64_t, int64_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, ip);
+        inv->set_arg(2, index);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
+        cc.bind(isSet);
+    }
+
+    static bool emitArrayGet(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+        // Leaves the index in its raw slot too, whatever it was read from.
+        Gp indexVal = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
         popType(s);
-        popType(s);
-
-        Gp indexVal = cc.new_gp64();
-        cc.mov(indexVal, Mem(s.stackBase, (s.stackDepth - 1) * 8));
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
 
-        // MYT-303: ARRAY_GET_ALIAS routes to jit_array_get_alias so SoA-object
-        // arrays demote before the result is captured by a local; the cheap
-        // non-SoA case is a single null-check inside the helper.
-        const auto helper = alias ? reinterpret_cast<uint64_t>(jit_array_get_alias)
-                                  : reinterpret_cast<uint64_t>(jit_array_get);
         Gp ip = cc.new_gp64();
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
-        cc.invoke(Out(inv), helper,
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_array_get),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*,
                       int64_t, JitContext*, uint64_t>());
         inv->set_arg(0, dest);
@@ -136,18 +146,10 @@ namespace vm::jit
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);
-
-        // Mirror the boxed result to stackBase so ADD_INT and other primitive
-        // ops can read it from the unboxed stack.
-        Gp unboxAddr = cc.new_gp64();
-        cc.lea(unboxAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
-        InvokeNode* unbox;
-        cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                  FuncSignature::build<int64_t, const value::Value*>());
-        unbox->set_arg(0, unboxAddr);
-        Gp unboxed = cc.new_gp64();
-        unbox->set_ret(0, unboxed);
-        cc.mov(Mem(s.stackBase, (s.stackDepth - 2) * 8), unboxed);
+        if (instr.hasOperands())
+        {
+            emitUnsetElementCheck(s, s.stackDepth - 2);
+        }
 
         s.stackDepth--;
         s.slotTypes.push_back(SlotType::BOXED);
@@ -159,13 +161,11 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         SlotType valType = popType(s);
-        popType(s);
+        SlotType indexType = popType(s);
         popType(s);
 
         Gp valAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
-
-        Gp indexVal = cc.new_gp64();
-        cc.mov(indexVal, Mem(s.stackBase, (s.stackDepth - 2) * 8));
+        Gp indexVal = emitOperandPayload(s, s.stackDepth - 2, indexType, SlotType::INT);
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 3) * valueSize)));
 
@@ -221,8 +221,7 @@ namespace vm::jit
         {
             case OpCode::NEW_ARRAY:         return emitNewArray(s, instr);
             case OpCode::NEW_ARRAY_MULTI:   return emitNewArrayMulti(s, instr);
-            case OpCode::ARRAY_GET:         return emitArrayGet(s);
-            case OpCode::ARRAY_GET_ALIAS:   return emitArrayGet(s, /*alias=*/true);
+            case OpCode::ARRAY_GET:         return emitArrayGet(s, instr);
             case OpCode::ARRAY_SET:         return emitArraySet(s);
             case OpCode::ARRAY_LENGTH:      return emitArrayLength(s);
             default:                        return false;

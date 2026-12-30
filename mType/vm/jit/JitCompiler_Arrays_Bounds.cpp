@@ -17,11 +17,8 @@ namespace vm::jit::detail
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t fieldNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
+        Gp idx = emitOperandPayload(s, s.stackDepth - 1, popType(s), SlotType::INT);
         popType(s);
-        popType(s);
-
-        Gp idx = cc.new_gp64();
-        cc.mov(idx, Mem(s.stackBase, (s.stackDepth - 1) * 8));
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
         Gp dest = cc.new_gp64();
@@ -45,20 +42,10 @@ namespace vm::jit::detail
         inv->set_arg(4, fnIdx);
         inv->set_arg(5, s.ctxPtr);
         inv->set_arg(6, ip);
-        // MYT-608: SoA element access is bounds-checked too.
+        // MYT-608: element field access is bounds-checked too.
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);
-
-        Gp unboxAddr = cc.new_gp64();
-        cc.lea(unboxAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
-        InvokeNode* unbox;
-        cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                  FuncSignature::build<int64_t, const value::Value*>());
-        unbox->set_arg(0, unboxAddr);
-        Gp unboxed = cc.new_gp64();
-        unbox->set_ret(0, unboxed);
-        cc.mov(Mem(s.stackBase, (s.stackDepth - 2) * 8), unboxed);
 
         s.stackDepth -= 2;
         s.slotTypes.push_back(SlotType::BOXED);
@@ -73,13 +60,11 @@ namespace vm::jit::detail
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t fieldNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         SlotType valType = popType(s);
-        popType(s);
+        SlotType indexType = popType(s);
         popType(s);
 
         Gp newValAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
-
-        Gp idx = cc.new_gp64();
-        cc.mov(idx, Mem(s.stackBase, (s.stackDepth - 2) * 8));
+        Gp idx = emitOperandPayload(s, s.stackDepth - 2, indexType, SlotType::INT);
         Gp arrAddr = cc.new_gp64();
         cc.lea(arrAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 3) * valueSize)));
         Gp pPtr = cc.new_gp64();

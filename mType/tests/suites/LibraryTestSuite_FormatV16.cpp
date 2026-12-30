@@ -1,4 +1,6 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
+#include "../testFramework/LibraryStubConsumer.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,12 +21,7 @@
 #include "../../project/mtclib/MtcLibFormat.hpp"
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../services/ImportManager.hpp"
-#include "../../services/OptimizationService.hpp"
-#include "../../lexer/Lexer.hpp"
-#include "../../parser/Parser.hpp"
 #include "../../types/RecordedType.hpp"
-#include "../../vm/compiler/BytecodeCompiler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
 
@@ -68,7 +65,7 @@ namespace tests::testSuite
             std::string mtcPath;
 
             explicit CompiledFixture(const char* source = kSource)
-                : dir(fs::temp_directory_path() / ("format_v16_" + fs::path(source).stem().string()))
+                : dir(tests::testFramework::TestTempDir::path() / ("format_v16_" + fs::path(source).stem().string()))
             {
                 require(fs::exists(source), std::string("fixture not found at: ") + source);
                 fs::create_directories(dir);
@@ -241,38 +238,6 @@ namespace tests::testSuite
                 }
             }
         }
-
-        // Consumer source compiled against a library's stubs, as ProjectBuilder
-        // compiles a project that depends on a .mtcLib. The error text, or ""
-        // when it compiles.
-        std::string compileAgainstStubs(const BytecodeProgram& libraryProgram, const std::string& consumerPath)
-        {
-            require(fs::exists(consumerPath), "consumer not found at: " + consumerPath);
-            environment::EnvironmentBuilder envBuilder;
-            auto env = envBuilder.build();
-            project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(libraryProgram, env);
-
-            auto importManager = std::make_unique<services::ImportManager>();
-            importManager->setCurrentFilePath(consumerPath);
-            services::ImportManager* imports = importManager.get();
-            lexer::Lexer lex(consumerPath);
-            parser::Parser parser(lex, std::move(importManager));
-            try
-            {
-                auto ast = parser.parseProgram();
-                env->setImportManager(imports);
-                imports->resolveAllImports(ast.get());
-                services::OptimizationService optimizer;
-                ast = optimizer.applyOptimizations(std::move(ast), env);
-                vm::compiler::BytecodeCompiler compiler(env, true);
-                compiler.compile(ast.get());
-            }
-            catch (const std::exception& e)
-            {
-                return e.what();
-            }
-            return "";
-        }
     }
 
     void LibraryTestSuite::setupFormatV16Tests()
@@ -420,7 +385,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 const char* const source = "mType/tests/testFiles/library/pass/myt612LambdaManyLocals.mt";
                 require(fs::exists(source), std::string("fixture not found at: ") + source);
-                const fs::path dir = fs::temp_directory_path() / "myt612_lambda_mtc";
+                const fs::path dir = tests::testFramework::TestTempDir::path() / "myt612_lambda_mtc";
                 fs::create_directories(dir);
                 const std::string mtcPath = (dir / "myt612LambdaManyLocals.mtc").string();
                 {
@@ -569,6 +534,9 @@ namespace tests::testSuite
                 auto nested = RecordedType::unifiedType("Map<String, List<Box?>>[]");
                 require(nested != nullptr, "a nested parameterized array reads");
                 require(nested->isArray(), "Map<...>[] is an array");
+                requireEq(std::string("Map<String, List<Box?>>[]"), typeText(nested), "a type argument keeps its `?`");
+                requireEq(std::string("Pair<Box<A?>?, B>"), typeText(RecordedType::unifiedType("Pair<Box<A?>?, B>?")),
+                          "the outermost `?` is recorded on its own");
                 require(RecordedType::unifiedType("Box<Int") == nullptr, "an unbalanced record is untyped");
                 require(RecordedType::parameterType("Box[]").basicType == value::ValueType::ARRAY,
                         "an array parameter keeps its precise form");

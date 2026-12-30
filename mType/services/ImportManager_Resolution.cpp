@@ -1,11 +1,37 @@
 #include "ImportManager.hpp"
+#include <algorithm>
 #include <cstddef>
+#include <map>
 #include <filesystem>
+#include "../ast/nodes/statements/ImportNode.hpp"
 #include "../errors/FileException.hpp"
+#include "ScriptFileKind.hpp"
 
 namespace services
 {
     namespace fs = std::filesystem;
+
+    namespace
+    {
+        // Component-by-component prefix check. Using iterator comparison
+        // defeats /projectroot-evil/file kinds of bypass that a string
+        // find() would accept.
+        bool isWithin(const fs::path& canonicalFile, const std::string& root)
+        {
+            fs::path canonicalRoot;
+            try
+            {
+                canonicalRoot = fs::canonical(root);
+            }
+            catch (const std::filesystem::filesystem_error&)
+            {
+                canonicalRoot = fs::absolute(root).lexically_normal();
+            }
+            const auto [rootEnd, ignored] = std::mismatch(canonicalRoot.begin(), canonicalRoot.end(),
+                                                          canonicalFile.begin(), canonicalFile.end());
+            return rootEnd == canonicalRoot.end();
+        }
+    }
 
     void ImportManager::forgetResolvedPaths()
     {
@@ -36,6 +62,43 @@ namespace services
             allowedRoots.push_back(root);
             forgetResolvedPaths();
         }
+    }
+
+    void ImportManager::trustDirectory(const std::string& directory)
+    {
+        trustedDirectories.push_back(directory);
+        forgetResolvedPaths();
+    }
+
+    std::string ImportManager::getProjectRoot() const
+    {
+        return allowedRoots.empty() ? std::string() : allowedRoots.front();
+    }
+
+    std::vector<std::string> ImportManager::searchDirectories() const
+    {
+        std::vector<std::string> directories;
+        for (const auto& path : searchPaths)
+        {
+            directories.push_back((fs::path(baseDirectory) / path).string());
+        }
+        return directories;
+    }
+
+    std::vector<std::string> ImportManager::aliasDirectories() const
+    {
+        std::vector<std::string> directories;
+        for (const auto& [name, target] : std::map<std::string, std::string>(pathAliases.begin(), pathAliases.end()))
+        {
+            directories.push_back((fs::path(baseDirectory) / target).string());
+        }
+        return directories;
+    }
+
+    void ImportManager::allowDeclaredDirectories()
+    {
+        for (const auto& directory : searchDirectories()) addAllowedRoot(directory);
+        for (const auto& directory : aliasDirectories()) addAllowedRoot(directory);
     }
 
     std::string ImportManager::getCurrentFilePath() const
@@ -78,6 +141,21 @@ namespace services
         return resolved;
     }
 
+    std::string ImportManager::resolveImportPath(const ast::ImportNode& import)
+    {
+        try
+        {
+            const std::string resolved = resolvePath(import.getFilePath());
+            requireSourceFile(resolved);
+            return resolved;
+        }
+        catch (errors::ScriptException& e)
+        {
+            e.setLocation(import.getLocation());
+            throw;
+        }
+    }
+
     std::string ImportManager::resolvePathUncached(const std::string& path)
     {
         std::string resolvedPath = path;
@@ -114,8 +192,11 @@ namespace services
         // rejected by enforceWithinProjectRoot.
         if (!filePath.is_relative())
         {
-            filePath = normalizeFilePath(filePath, false);
+            // Refused before it is looked for: what exists outside the root
+            // is nobody's business.
+            filePath = normalizeFilePath(filePath, true);
             enforceWithinProjectRoot(filePath, path);
+            if (!fs::exists(filePath)) throw errors::FileException("File does not exist: " + path);
             return filePath.string();
         }
 
@@ -177,20 +258,7 @@ namespace services
             }
         }
 
-        // Fall back to original resolution (may throw if file doesn't exist).
-        if (!currentFilePath.empty())
-        {
-            fs::path currentFileDir = fs::path(currentFilePath).parent_path();
-            filePath = currentFileDir / filePath;
-        }
-        else
-        {
-            filePath = fs::path(baseDirectory) / filePath;
-        }
-
-        filePath = normalizeFilePath(filePath, false);
-        enforceWithinProjectRoot(filePath, path);
-        return filePath.string();
+        throw errors::FileException("File does not exist: " + path);
     }
 
     void ImportManager::enforceWithinProjectRoot(const fs::path& resolved,
@@ -216,40 +284,14 @@ namespace services
             canonicalResolved = fs::absolute(resolved).lexically_normal();
         }
 
-        for (const auto& root : allowedRoots)
+        const auto contains = [&canonicalResolved](const std::string& root)
         {
-            fs::path canonicalRoot;
-            try
-            {
-                canonicalRoot = fs::canonical(root);
-            }
-            catch (const std::filesystem::filesystem_error&)
-            {
-                canonicalRoot = fs::absolute(root).lexically_normal();
-            }
-
-            // Component-by-component prefix check. Using iterator comparison
-            // defeats /projectroot-evil/file kinds of bypass that a string
-            // find() would accept.
-            auto rootIt = canonicalRoot.begin();
-            auto rootEnd = canonicalRoot.end();
-            auto pathIt = canonicalResolved.begin();
-            auto pathEnd = canonicalResolved.end();
-
-            bool isWithin = true;
-            for (; rootIt != rootEnd; ++rootIt, ++pathIt)
-            {
-                if (pathIt == pathEnd || *pathIt != *rootIt)
-                {
-                    isWithin = false;
-                    break;
-                }
-            }
-
-            if (isWithin)
-            {
-                return;
-            }
+            return isWithin(canonicalResolved, root);
+        };
+        if (std::any_of(allowedRoots.begin(), allowedRoots.end(), contains) ||
+            std::any_of(trustedDirectories.begin(), trustedDirectories.end(), contains))
+        {
+            return;
         }
 
         throw errors::FileException(

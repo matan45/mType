@@ -35,7 +35,6 @@ namespace ast::nodes::statements
         void setFinallyBlock(std::unique_ptr<ASTNode> block);
 
         bool hasCatchBlocks() const;
-        bool hasFinallyBlock() const;
         size_t getCatchBlockCount() const;
 
         value::Value accept(ASTVisitor<value::Value>& visitor) override;

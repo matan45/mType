@@ -3,7 +3,7 @@ class Base {}
 class Derived extends Base {}
 
 Derived? d = null;
-Base b = (Base)d;
+Base? b = (Base)d;
 print(b == null);
 
 // Expected output:

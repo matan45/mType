@@ -4,7 +4,8 @@
 #include <deque>
 #include <unordered_map>
 #include <vector>
-#include "AstChildren.hpp"
+#include "ValuePath.hpp"
+#include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -54,30 +55,6 @@ namespace vm::compiler::analysis
                    dynamic_cast<SwitchNode*>(node) || isCallable(node);
         }
 
-        // The variable a member path starts at: `p` for `p.x` and `p.a.b`.
-        std::string rootVariable(ASTNode* object)
-        {
-            while (auto* member = dynamic_cast<MemberAccessNode*>(object))
-            {
-                object = member->getObject();
-            }
-            auto* variable = dynamic_cast<VariableNode*>(object);
-            return variable ? variable->getName() : "";
-        }
-
-        // The fields a member path goes through, outermost first: {a, b} for
-        // `p.a.b`.
-        std::vector<std::string> fieldPath(ASTNode* object)
-        {
-            std::vector<std::string> path;
-            while (auto* member = dynamic_cast<MemberAccessNode*>(object))
-            {
-                path.insert(path.begin(), member->getMemberName());
-                object = member->getObject();
-            }
-            return path;
-        }
-
         // The nodes from `body` down to `lambda`, the lambda excluded; empty
         // when the lambda is not under `body` or a node kind is unknown.
         struct AncestorFinder
@@ -101,7 +78,7 @@ namespace vm::compiler::analysis
                     return;
                 }
                 open.push_back(node);
-                if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     unknownNode = true;
                 }
@@ -228,7 +205,7 @@ namespace vm::compiler::analysis
                     walkFor(forNode);
                     return;
                 }
-                if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
+                if (!ast::utils::AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     unknownNode = true;
                 }
@@ -341,7 +318,7 @@ namespace vm::compiler::analysis
             // MYT-612: `p.x = v` and `p.x++` write a new value object into p.
             void storeThroughValueClass(ASTNode* object)
             {
-                const std::string root = rootVariable(object);
+                const std::string root = ValuePath::of(object).root;
                 if (!root.empty() && isValueClassVariable && isValueClassVariable(root))
                 {
                     store(resolve(root));
@@ -351,11 +328,11 @@ namespace vm::compiler::analysis
             // MYT-631: `p.bump()` writes p's changed value object back into p.
             void storeThroughValueCall(MethodCallNode* call)
             {
-                const std::string root = rootVariable(call->getObject());
-                if (!root.empty() && changesValueClassVariable &&
-                    changesValueClassVariable(root, fieldPath(call->getObject()), call->getMethodName()))
+                const ValuePath path = ValuePath::of(call->getObject());
+                if (!path.root.empty() && changesValueClassVariable &&
+                    changesValueClassVariable(path.root, path.fields, call->getMethodName()))
                 {
-                    store(resolve(root));
+                    store(resolve(path.root));
                 }
             }
 

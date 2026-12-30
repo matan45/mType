@@ -1,4 +1,7 @@
 #include "ModifiersTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -84,6 +87,18 @@ namespace tests::testSuite
                         errorPath + "protectedConstructorExternal.mt",
                         TestType::ERROR_EXPECTED);
 
+        // ===== MYT-543: CONSTRUCTOR ACCESS IS CHECKED AT COMPILE TIME =====
+        addOutputVerificationTest("MYT-543 Constructor Access Allowed Where The Runtime Allows It",
+                        passPath + "constructorAccessCompileTime.mt");
+        addTestFromFile("MYT-543 Private Constructor In A Function Never Called",
+                        errorPath + "privateConstructorNeverCalled.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access private constructor 'Sealed constructor' of class 'Sealed' from global scope");
+        addTestFromFile("MYT-543 Protected Constructor From An Unrelated Class",
+                        errorPath + "protectedConstructorFromUnrelatedClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access protected constructor 'Base constructor' of class 'Base' from class 'Stranger'");
+
         // ===== ERROR TESTS - INTERFACE RESTRICTIONS =====
         addTestFromFile("Interface - Private Method Not Allowed",
                         errorPath + "interfacePrivateMethod.mt",
@@ -115,5 +130,20 @@ namespace tests::testSuite
                         errorPath + "myt623ProtectedOverrideFromSibling.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access protected method 'secret' of class 'Left' from class 'Right'");
+
+        // === MYT-751: the constructor of the parent that a class cannot use ===
+        addOutputVerificationTest("MYT-751 Constructors Of The Parent",
+                        passPath + "myt751ParentConstructorAccess.mt");
+        addMtcRoundTripTest("MYT-751 Constructors Of The Parent (.mtc)",
+                        passPath + "myt751ParentConstructorAccess.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"myt751PrivateParentConstructor", "every constructor of 'Base' is private"},
+                 {"myt751PrivateParentNoConstructor", "every constructor of 'Base' is private"},
+                 {"myt751PrivateParentWithoutArguments", "the constructor of 'Base' without parameters is private"},
+                 {"myt751PrivateParentOverload", "Cannot access private constructor"}})
+        {
+            addTestFromFile("MYT-751 " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
     }
 }

@@ -1,0 +1,9 @@
+Int -> int: 41
+int -> float: 2.5
+int -> Int: 5
+int -> Object: 5
+lambda -> IntOp: 12
+Dog -> Animal: rex
+T field: 9
+Base slot: via Base, Mid slot: mid
+Base mirror reads: via Base, Mid mirror reads: mid

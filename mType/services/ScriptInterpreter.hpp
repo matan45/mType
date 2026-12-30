@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <functional>
+#include <map>
 #include <vector>
 #include <unordered_map>
 #include "../value/ValueType.hpp"
@@ -13,6 +14,7 @@
 #include "../vm/runtime/LibraryLoader.hpp"
 #include "../project/mtclib/TransitiveDependencyLoader.hpp"
 #include "../diagnostics/Diagnostic.hpp"
+#include "CompiledFile.hpp"
 
 #include "../environment/registry/NativeRegistry.hpp"
 
@@ -32,9 +34,17 @@ namespace services
     class OptimizationService;
     class NativeFunctionRegistry;
     class ImportResolver;
+    class ParsedFiles;
     class BytecodeService;
+    struct ImportConfig;
+    struct LibraryImports;
     class ScriptAPI;
     class ExecutionStrategy;
+}
+
+namespace project
+{
+    struct ProjectConfig;
 }
 
 namespace services
@@ -54,6 +64,9 @@ namespace services
         std::unique_ptr<ScriptAPI> scriptAPI;
         std::unique_ptr<ExecutionStrategy> executionStrategy;
         std::unique_ptr<vm::bytecode::BytecodeProgram> cachedBytecodeProgram;  // Keep compiled program alive for C++ API calls
+        // MYT-719: loadFromProgram(p, false) registered the program; its
+        // definitions are completed once its libraries are loaded.
+        bool definitionsPending = false;
         std::unique_ptr<vm::runtime::LibraryLoader> libraryLoader;  // Library loading support
         std::shared_ptr<project::mtclib::TransitiveDependencyLoader> transitiveDependencyLoader;
 
@@ -66,6 +79,7 @@ namespace services
 
         // Constructor helper
         void initializeServices();
+        void createCompiler();
 
         // MYT-310 — cached so parseScriptFile() can configure the
         // per-script ImportManager with the same search paths / aliases
@@ -73,6 +87,28 @@ namespace services
         std::vector<std::string> pendingSearchPaths_;
         std::unordered_map<std::string, std::string> pendingAliases_;
         std::string pendingProjectRoot_;
+
+        // MYT-757 (ScriptInterpreter_Packages.cpp): the project that
+        // tryLoadAmbientProject found, and why a package of it cannot be used.
+        std::unique_ptr<project::ProjectConfig> ambientProject;
+        std::map<std::string, std::string> packageProblems;
+
+        using Libraries = std::vector<project::mtclib::MtcLibProgram>;
+        // The compiled packages of the ambient project that can be used.
+        Libraries findPackages();
+        // What the program in the file was compiled with: beside the file, in
+        // the project above it, and where libraries are installed.
+        Libraries librariesOf(const vm::bytecode::BytecodeProgram& program, const std::string& file);
+        // The same places for a library that the program loads as it runs.
+        void lookForLibrariesOf(const std::string& programFile);
+        // What an `import lib` in the script may name.
+        LibraryImports libraryImports() const;
+        // Compiles the script as a build of the project does, against an
+        // environment of its own: what runs is the compiled program.
+        vm::bytecode::BytecodeProgram compileWithPackages(const std::string& filename, const Libraries& packages);
+        void runWithLibraries(vm::bytecode::BytecodeProgram program, Libraries libraries);
+        void loadWithLibraries(vm::bytecode::BytecodeProgram program, Libraries libraries);
+        void loadLibraries(Libraries libraries);
 
         void runCachedStaticInitializers();
 
@@ -91,28 +127,32 @@ namespace services
 
         // MYT-310 — walk upward from the script's directory looking for an
         // ambient .mtproj; if found, merge workspace + mt_modules + <Alias>
-        // entries (via ProjectBuilder::buildMergedAliases) and call
+        // entries (project::mergedAliases) and call
         // applyImportConfig. Returns true when a project was found and
         // applied. Failures are swallowed (logged to stderr) so a broken
         // .mtproj does not block scripts that don't depend on its aliases.
         bool tryLoadAmbientProject(const std::string& scriptPath);
         void parseAndRegisterClasses(const std::string& filename);
 
-        // Bytecode compilation and execution
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile);
-        void compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                          const std::vector<std::string>& searchPaths,
-                          const std::unordered_map<std::string, std::string>& aliases);
+        // Bytecode compilation and execution. The first form also resolves
+        // imports through the project tryLoadAmbientProject() found, if any.
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile);
+        CompiledFile compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                   const ImportConfig& config);
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,
-                             bool runStaticInitializers = true);  // Load from in-memory program
+                             bool runStaticInitializers = true);  // Load from in-memory program; false: libraries
+                                                                  // follow, then runStaticInitializersForLoadedPrograms()
         void runFromProgram(vm::bytecode::BytecodeProgram program);   // Load and execute in-memory program
         void loadLibrary(const std::string& mtcLibPath);             // Load a .mtcLib library
         void loadLibraryWithDependencies(const std::string& mtcLibPath);  // Load with transitive deps
         void unloadLibrary(const std::string& libraryName);              // Unload a loaded library
         void loadLibrariesWithDependencies(const std::vector<std::string>& paths);  // Batch load with transitive deps
         void addLibrarySearchPath(const std::string& path);              // Add search path for dep resolution
+        // MYT-757: loads the libraries that the program loadFromProgram(p, false)
+        // took was compiled with; `programFile` is the file it came from.
+        void loadLibrariesOfProgram(const std::string& programFile);
         void runStaticInitializersForLoadedPrograms();
 
         // Execution mode control

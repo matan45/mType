@@ -90,13 +90,13 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        uint32_t paramNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
+        uint32_t typeIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         SlotType srcType = popType(s);
         Gp srcAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, srcType);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
         Gp idx = cc.new_gp64();
-        cc.mov(idx, static_cast<int64_t>(paramNameIndex));
+        cc.mov(idx, static_cast<int64_t>(typeIndex));
         // MYT-601: the cast-site IP gives a failed cast the interpreter's
         // source location.
         Gp ipReg = cc.new_gp64();
@@ -113,21 +113,15 @@ namespace vm::jit
         // MYT-601: a failed cast is stashed on pendingException; leave the
         // compiled code instead of running on with the uncast value.
         emitPendingExceptionExit(s);
+        clearSlotHint(s, s.stackDepth - 1);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
     }
 
-    namespace
-    {
-        bool castCanYieldPrimitive(const std::string& targetType)
-        {
-            return targetType == "int" || targetType == "Int" || targetType == "float" || targetType == "Float" ||
-                   targetType == "bool" || targetType == "Bool" || targetType == "string" || targetType == "String";
-        }
-    }
-
-    bool emitCastOp(JitEmissionState& s,
-                    const bytecode::BytecodeProgram::Instruction& instr)
+    // CAST and CHECK_TYPE: `helper` converts the top of the stack to the type
+    // the instruction names.
+    static bool emitConversionOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr,
+                                 decltype(&jit_cast) helper)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
@@ -145,7 +139,7 @@ namespace vm::jit
         Gp ipReg = cc.new_gp64();
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_cast),
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(helper),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*, JitContext*,
                       const vm::bytecode::BytecodeProgram*, uint32_t, uint64_t>());
         inv->set_arg(0, dest);
@@ -159,20 +153,21 @@ namespace vm::jit
         // MYT-608: a failed cast leaves the compiled code with the
         // interpreter's ClassCastException pending.
         emitStatusExit(s, status);
-        // MYT-611: only a cast to a primitive or its box can leave a
-        // primitive, so only those refresh the primitive stack's copy of the
-        // slot; a class or interface target leaves an object (one helper call
-        // less per cast).
-        if (castCanYieldPrimitive(s.program.getConstantPool().getString(typeIndex)))
-        {
-            emitMirrorBoxedPayload(s, s.stackDepth - 1);
-        }
-        else
-        {
-            clearSlotHint(s, s.stackDepth - 1);
-        }
+        clearSlotHint(s, s.stackDepth - 1);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
+    }
+
+    bool emitCastOp(JitEmissionState& s,
+                    const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        return emitConversionOp(s, instr, jit_cast);
+    }
+
+    bool emitCheckTypeOp(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        return emitConversionOp(s, instr, jit_check_type);
     }
 
     // Structural-equality fused opcodes — direct call to the JIT helper that
@@ -224,7 +219,6 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         if (instr.numOperands() < 2) { s.compileFailed = true; return true; }
-        const uint64_t classNameIdx = instr.inlineOperands[0];
         const uint64_t fieldCount = instr.inlineOperands[1];
         if (instr.numOperands() < 2 + fieldCount)
         {
@@ -234,12 +228,6 @@ namespace vm::jit
         const uint64_t* slotsPtr = s.program.materializeStableOperandSlice(
             instr, 2, static_cast<size_t>(fieldCount));
 
-        // Class-name string lives in the ConstantPool; storage is stable for
-        // the program's lifetime, so a c_str() pointer survives until the
-        // helper returns.
-        const std::string& className =
-            s.program.getConstantPool().getString(classNameIdx);
-
         // Stack: ..., this (depth-2), other (depth-1).
         Gp thisAddr = cc.new_gp64();
         cc.lea(thisAddr, Mem(s.boxedBase,
@@ -248,9 +236,6 @@ namespace vm::jit
         cc.lea(otherAddr, Mem(s.boxedBase,
             static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
 
-        Gp classNameImm = cc.new_gp64();
-        cc.mov(classNameImm, reinterpret_cast<uint64_t>(className.c_str()));
-
         Gp slotsImm = cc.new_gp64();
         cc.mov(slotsImm, reinterpret_cast<uint64_t>(slotsPtr));
 
@@ -258,13 +243,12 @@ namespace vm::jit
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_struct_eq_int),
                   FuncSignature::build<int64_t, const value::Value*,
-                                        const value::Value*, const char*,
-                                        uint64_t, const uint64_t*>());
+                                        const value::Value*, uint64_t,
+                                        const uint64_t*>());
         inv->set_arg(0, thisAddr);
         inv->set_arg(1, otherAddr);
-        inv->set_arg(2, classNameImm);
-        inv->set_arg(3, fieldCount);
-        inv->set_arg(4, slotsImm);
+        inv->set_arg(2, fieldCount);
+        inv->set_arg(3, slotsImm);
         inv->set_ret(0, result);
 
         s.stackDepth--;

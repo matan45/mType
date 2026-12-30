@@ -41,7 +41,7 @@ class Widget implements Drawable, Resizable {
 Class widgetClass = Class::forName("Widget");
 print("Widget.isInterface=" + widgetClass.isInterface());
 
-string[] ifs = widgetClass.getInterfaces();
+string[] ifs = widgetClass.getInterfaceNames();
 print("interface count=" + ifs.length);
 bool hasDrawable = false;
 bool hasResizable = false;

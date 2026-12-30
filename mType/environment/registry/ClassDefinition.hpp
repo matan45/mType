@@ -8,16 +8,20 @@
 #include <string>
 #include <vector>
 
+#include <utility>
 #include "ConstructorDefinition.hpp"
+#include "DefinitionOrigin.hpp"
 #include "FieldDefinition.hpp"
 #include "MethodDefinition.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
+#include "../../ast/VisibilityModifier.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "../../constants/SecurityConstants.hpp"
 #include "../../types/UnifiedType.hpp"
 
-namespace vm
+namespace environment
 {
-    class MethodSignature; // Forward declaration
+    class Environment; // Forward declaration
 }
 
 namespace runtimeTypes::klass
@@ -98,13 +102,18 @@ namespace runtimeTypes::klass
 
         // NEW: Value class modifier for value types (copy semantics, lightweight)
         bool valueClass;
-        std::unordered_set<std::string> abstractMethods; // Track which methods are abstract
 
         // NEW: Annotations for this class
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
 
+        // MYT-545: the top-level visibility (`private class X` is file-local).
+        ast::VisibilityModifier visibility = ast::VisibilityModifier::PUBLIC;
+
     public:
         const std::string& getName() const { return name; }
+
+        ast::VisibilityModifier getVisibility() const { return visibility; }
+        void setVisibility(ast::VisibilityModifier modifier) { visibility = modifier; }
 
         explicit ClassDefinition(const std::string& n)
             : name(n), isGenericClass(false), finalClass(false), abstractClass(false), valueClass(false)
@@ -131,7 +140,21 @@ namespace runtimeTypes::klass
         bool hasStaticField(const std::string& fieldName) const;
         bool hasStaticMethod(const std::string& methodName) const;
         ConstructorDefinition* findConstructor(size_t argCount) const;
+        // For an instruction that names none (the class had one of this arity
+        // when it was compiled): the constructor that fits the values best
+        // (MYT-721: exact types and classes first, then a conversion; the
+        // first declared on a tie, or when none fits).
         ConstructorDefinition* findConstructorByTypes(std::span<const value::Value> args) const;
+        // The constructor a host means: the one with the parameter types it
+        // gives ("int,Apple"), or, with none given, the one that fits the
+        // values best. Throws when several fit equally well.
+        ConstructorDefinition* findConstructorNamed(const std::string& types, std::span<const value::Value> args) const;
+        // MYT-721: the constructor the compiler chose, named by its
+        // getTypeSignature(); nullptr when the class has none like it.
+        ConstructorDefinition* findConstructorBySignature(const std::string& signature) const;
+        // The one an instruction means: by `signature`, or by the values when null.
+        ConstructorDefinition* selectConstructor(std::span<const value::Value> args, const std::string* signature) const;
+        size_t countConstructors(size_t argCount) const;
 
         // Getter methods for AST node integration
         const std::string& getClassName() const;
@@ -151,6 +174,8 @@ namespace runtimeTypes::klass
         const std::vector<std::string>& getInstanceMethodOrder() const;
         const std::vector<std::string>& getStaticMethodOrder() const;
         const std::vector<std::shared_ptr<ConstructorDefinition>>& getConstructors() const;
+        // Whether `super()` finds one: a class that declares none has it.
+        bool hasConstructorWithoutParameters() const;
 
         // Setter/adder methods for AST node integration
         void addInstanceField(const std::string& name, std::shared_ptr<FieldDefinition> field);
@@ -185,36 +210,15 @@ namespace runtimeTypes::klass
         std::vector<std::shared_ptr<MethodDefinition>> getAllInstanceMethodOverloads(
             const std::string& methodName) const;
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloads(const std::string& methodName) const;
+        // MYT-550: the compiler-synthesized overloads of `methodName` (MYT-274), declared here.
+        std::vector<std::shared_ptr<MethodDefinition>> getSyntheticInstanceMethodOverloads(
+            const std::string& methodName) const;
 
         // Get all overloads including inherited methods from parent classes
         std::vector<std::shared_ptr<MethodDefinition>> getAllInstanceMethodOverloadsInHierarchy(
             const std::string& methodName) const;
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloadsInHierarchy(
             const std::string& methodName) const;
-
-        // Find method by signature (with type parameters)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignature(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-
-        // Find method by signature in hierarchy (searches parent classes)
-        std::shared_ptr<MethodDefinition> findInstanceMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodBySignatureInHierarchy(
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const;
-
-        // Find method by type signature string
-        std::shared_ptr<MethodDefinition> findInstanceMethodByTypeSignature(
-            const std::string& methodName,
-            const std::string& typeSignature) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
-            const std::string& methodName,
-            const std::string& typeSignature) const;
 
         // NEW: Generic-related methods
         bool isGeneric() const { return isGenericClass; }
@@ -256,6 +260,8 @@ namespace runtimeTypes::klass
 
         // NEW: Inheritance-related methods
         bool isSubclassOf(const std::string& className) const;
+        // More ancestors than the walks up the chain visit.
+        bool isInheritanceTooDeep() const;
 
         // Parent class management
         const std::string& getParentClassName() const { return parentClassName; }
@@ -263,6 +269,14 @@ namespace runtimeTypes::klass
         bool hasParentClass() const { return !parentClassName.empty(); }
 
         std::shared_ptr<ClassDefinition> getParentClass() const { return parentClass.lock(); }
+
+        // MYT-745: the library (after a rebuild, the program) that declared
+        // the class is no longer loaded. Its objects may live on; what they can
+        // still do: vm::runtime::utils::UnloadedClass.
+        bool isUnloaded() const noexcept { return unloaded; }
+        // From now on the class owns its parent, as no registry does: call it
+        // while that is registered.
+        void markUnloaded();
 
         void setParentClass(std::shared_ptr<ClassDefinition> parent)
         {
@@ -273,10 +287,24 @@ namespace runtimeTypes::klass
             {
                 parentClassName = parent->getName();
             }
-            // Phase 3b: gaining a parent flips the trivially-skippable answer
-            // unconditionally to false. Invalidate to recompute lazily.
-            initTriviallySkippableCached = false;
+            // MYT-719: the field layout, the field count and the resolved
+            // methods come from the parent chain.
+            invalidateInheritedCaches();
         }
+
+        // MYT-719: drops everything computed from the parent chain, so it is
+        // recomputed lazily. Descendants are the caller's (ParentRelinker).
+        void invalidateInheritedCaches() const
+        {
+            fieldIndexMapBuilt = false;
+            totalFieldCountCached = false;
+            instanceMethodCache.clear();
+            fieldsToInitializeKnown = false;
+        }
+
+        // MYT-719: a class of the chain records a parent that is not linked
+        // (its library is not loaded yet): the inherited layout is unknown.
+        bool hasUnresolvedAncestor() const;
 
         // Generic type substitution management
         const std::unordered_map<std::string, std::string>& getParentTypeSubstitutionMap() const
@@ -325,15 +353,6 @@ namespace runtimeTypes::klass
         std::shared_ptr<MethodDefinition> findMethodInHierarchy(const std::string& methodName, size_t argCount) const;
         std::shared_ptr<MethodDefinition> findInstanceMethodInHierarchy(const std::string& methodName,
                                                                         size_t argCount) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodInHierarchy(const std::string& methodName,
-                                                                      size_t argCount) const;
-
-        // NEW: MethodSignature-based lookups (recommended over argCount-based methods)
-        // These eliminate confusion about implicit 'this' parameter counting
-        std::shared_ptr<MethodDefinition> findInstanceMethod(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findStaticMethod(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findInstanceMethodInHierarchy(const vm::MethodSignature& signature) const;
-        std::shared_ptr<MethodDefinition> findStaticMethodInHierarchy(const vm::MethodSignature& signature) const;
 
         // PERFORMANCE: Cached method lookup result containing method, defining class, and qualified name
         struct MethodLookupResult {
@@ -344,14 +363,55 @@ namespace runtimeTypes::klass
 
         // PERFORMANCE: Cached instance method lookup - O(1) for repeated calls
         // Returns the method, defining class, and pre-built qualified name in a single traversal
-        MethodLookupResult findInstanceMethodCached(const std::string& methodName, size_t argCount) const;
+        // MYT-549: without copying the result (a shared_ptr and two strings):
+        // the cached entry itself, whose `method` is null when nothing
+        // matches. Entries are never removed, so the reference stays valid as
+        // long as the class. Throws when the class has several overloads with
+        // that many parameters: a name does not choose between them.
+        const MethodLookupResult& findInstanceMethodCachedEntry(const std::string& methodName, size_t argCount) const;
 
-        // Signature-aware cached instance method lookup for compiler-emitted
-        // call names. If callName contains a type signature, the exact overload
-        // is selected; otherwise this falls back to arg-count lookup.
-        MethodLookupResult findInstanceMethodForCallNameCached(
+        // The method this class runs for a compiled call. The call is named
+        // after a declaration, "Bag::put/T": the class or interface that
+        // declares the method, and its parameter types as declared there
+        // (MYT-750). A host may leave the class out ("put/Apple") or give the
+        // name alone, as above. The cached entry, as above.
+        const MethodLookupResult& findInstanceMethodForCallNameCached(
             const std::string& callName,
-            size_t argCount) const;
+            size_t argCount,
+            const environment::Environment& environment) const;
+
+        // The method the compiler checks such a call against. An abstract one
+        // declares its parameters as well as any other does; the lookup above
+        // is for running a method and passes over it.
+        MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount,
+                                                         const environment::Environment& environment) const;
+
+        // This class's static method `methodName` with these parameter types, as a call names them.
+        std::shared_ptr<MethodDefinition> findStaticMethodByTypeSignature(
+            const std::string& methodName, const std::string& typeSignature) const;
+
+        // The one that a compiled call names, "Math::max/int,int$static".
+        std::shared_ptr<MethodDefinition> findStaticMethodForCallName(const std::string& callName) const;
+
+        // The same for a name a host gives: "max", or "max/int,int" where the
+        // class has several with that many parameters (the name alone throws).
+        std::shared_ptr<MethodDefinition> findStaticMethodNamed(const std::string& name, size_t argCount) const;
+
+        // The class as seen from inside itself: "Pair<K,V>", or "Pair" when it
+        // has no type parameters.
+        std::string selfType() const;
+
+        // MYT-499: for each ancestor, nearest first, its type parameters as
+        // this class binds them (`Leaf extends Shelf<Apple>`, `Shelf<E> extends
+        // Tray<E>`: {E: Apple}, {T: Apple}).
+        std::vector<std::unordered_map<std::string, std::string>> ancestorTypeBindings() const;
+
+        // MYT-550: the instance method this class runs for `declared` (an
+        // instance method of this class, an ancestor or an interface it
+        // implements), found as for a compiled call. `method` is null when
+        // there is none.
+        MethodLookupResult findOverrideOf(const MethodDefinition& declared, const std::string& declaringType,
+                                          const environment::Environment& environment) const;
 
         // Polymorphic field lookup (search in parent classes)
         std::shared_ptr<FieldDefinition> getFieldInHierarchy(const std::string& fieldName) const;
@@ -378,16 +438,6 @@ namespace runtimeTypes::klass
         bool isValueClass() const { return valueClass; }
         void setValueClass(bool isValue) { valueClass = isValue; }
 
-        // Abstract method management
-        void addAbstractMethod(const std::string& methodName) { abstractMethods.insert(methodName); }
-        void removeAbstractMethod(const std::string& methodName) { abstractMethods.erase(methodName); }
-        bool isMethodAbstract(const std::string& methodName) const { return abstractMethods.count(methodName) > 0; }
-        const std::unordered_set<std::string>& getAbstractMethods() const { return abstractMethods; }
-
-        // Check if all abstract methods from parent are implemented
-        std::vector<std::string> getUnimplementedAbstractMethods() const;
-        bool hasAllAbstractMethodsImplemented() const;
-
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const
         {
@@ -402,13 +452,14 @@ namespace runtimeTypes::klass
         bool hasAnnotation(const std::string& annotationName) const;
         std::shared_ptr<ast::nodes::annotations::AnnotationNode> getAnnotation(const std::string& annotationName) const;
 
-        // Reflection support: get modifier flags as bitmask
-        // FINAL=16, ABSTRACT=32, VALUE=64
+        // Reflection support: get modifier flags as bitmask (lib/reflect/Modifier.mt)
+        // PUBLIC=1 or PRIVATE=2 (the top-level visibility), FINAL=16,
+        // ABSTRACT=32, VALUE=256. MYT-546: VALUE was 64, ASYNC's bit.
         int getModifierFlags() const {
-            int flags = 0;
+            int flags = visibility == ast::VisibilityModifier::PRIVATE ? 2 : 1;
             if (finalClass) flags |= 16;
             if (abstractClass) flags |= 32;
-            if (valueClass) flags |= 64;
+            if (valueClass) flags |= 256;
             return flags;
         }
 
@@ -416,6 +467,9 @@ namespace runtimeTypes::klass
         void buildFieldIndexMap() const;
         size_t getFieldIndex(const std::string& fieldName) const;
         size_t getIndexedFieldCount() const;
+        // Whether objects of the two classes hold the same fields in the same
+        // slots. Two versions of a reloaded class need not.
+        bool hasFieldsOf(const ClassDefinition& other) const;
         const std::unordered_map<std::string, size_t>& getFieldIndexMap() const;
 
         // Phase 4 (allocation perf): reverse of getFieldIndex — O(1) index-to-name
@@ -432,43 +486,33 @@ namespace runtimeTypes::klass
 
         // Phase 2 (allocation perf): set of this-class instance field names
         // that every constructor of this class definitely assigns before any
-        // read. initializeObjectFields() consults this to skip redundant
+        // read. getFieldsToInitialize() consults this to skip redundant
         // default-init writes. Populated by ClassCompiler after constructor
         // AST analysis; empty set means "do full default-init" (safe fallback).
-        bool shouldSkipDefaultInit(const std::string& fieldName) const
-        {
-            return skipDefaultInitFields.count(fieldName) > 0;
-        }
         void setSkipDefaultInitFields(std::unordered_set<std::string> fields)
         {
             skipDefaultInitFields = std::move(fields);
-            // Phase 3b: invalidate the trivially-skippable cache when the
-            // skip set changes. The next isInitTriviallySkippable() call
-            // recomputes lazily.
-            initTriviallySkippableCached = false;
+            fieldsToInitializeKnown = false;
         }
         const std::unordered_set<std::string>& getSkipDefaultInitFields() const
         {
             return skipDefaultInitFields;
         }
 
-        // Phase 3b: true when every instance field of THIS class (and its
-        // parent chain) can be skipped at default-init time — i.e. every
-        // non-final field is in skipDefaultInitFields, and the parent class
-        // (if any) is also trivially skippable. Lets the alloc hot path
-        // bypass the per-field walk in initializeObjectFields entirely.
-        //
-        // Lazily computed on first call and cached. Cache is invalidated by
-        // setSkipDefaultInitFields (called from ClassCompiler after AST
-        // analysis); other mutations to the field set (parent reassignment,
-        // late field addition) should also call invalidateInitSkipCache to
-        // keep this honest. Defined out-of-line in ClassDefinition.cpp so
-        // the parent-class walk doesn't pull additional headers here.
-        bool isInitTriviallySkippable() const;
-        void invalidateInitSkipCache() const noexcept
+        struct InitialField
         {
-            initTriviallySkippableCached = false;
-        }
+            size_t slot;
+            std::shared_ptr<FieldDefinition> field;
+        };
+
+        // The fields that a new object needs a value in before its constructor
+        // runs, parents' first; computed once. Empty when the constructors
+        // assign every field.
+        const std::vector<InitialField>& getFieldsToInitialize() const;
+
+        // MYT-556: the library and source file the class came from.
+        const DefinitionOrigin& getOrigin() const { return origin; }
+        void setOrigin(DefinitionOrigin value) { origin = std::move(value); }
 
     private:
         // PERFORMANCE: Method resolution cache - avoids repeated hierarchy traversals
@@ -493,43 +537,36 @@ namespace runtimeTypes::klass
         // Phase 2 (allocation perf): fields whose default-init NEW_OBJECT can skip.
         std::unordered_set<std::string> skipDefaultInitFields;
 
-        // Phase 3b: lazily-computed flag for "every instance field of this
-        // class and its parent chain can be skipped at default-init time".
-        // Drives the alloc fast-path in ObjectInstanceHelper::initializeObjectFields.
-        mutable bool initTriviallySkippable = false;
-        mutable bool initTriviallySkippableCached = false;
+        mutable std::vector<InitialField> fieldsToInitialize;
+        mutable bool fieldsToInitializeKnown = false;
 
-        // Depth protection for interface and class inheritance chains
-        static constexpr int MAX_INTERFACE_DEPTH = 20;
-        static constexpr int MAX_INHERITANCE_DEPTH = 20;
+        // MYT-556: last, so the hot fields above keep their offsets.
+        DefinitionOrigin origin;
+        bool unloaded = false;
+        std::shared_ptr<ClassDefinition> parentOfUnloaded;
+
+        // Bounds the walks up the ancestors.
+        static constexpr size_t MAX_INHERITANCE_DEPTH = constants::security::MAX_INHERITANCE_DEPTH;
 
         // Single-level check: this class's own implements-list (normalized +
-        // base-name match) plus transitive interface-extends resolution.
+        // base-name match) plus the interfaces those extend.
         // The public registry overload walks the parent chain over this.
         bool implementsInterfaceOwnLevel(const std::string& interfaceName,
                                          std::shared_ptr<InterfaceRegistry> registry) const;
 
-        // Helper method for transitive interface checking with depth protection
-        // Requires InterfaceRegistry for complete transitive resolution
-        bool implementsInterfaceTransitive(const std::string& interfaceName,
-                                           std::unordered_set<std::string>& visited,
-                                           int depth,
-                                           std::shared_ptr<InterfaceRegistry> registry) const;
+        // An interface of the implements-list extends `interfaceName` (a base
+        // name), directly or not.
+        bool extendsThroughInterfaces(const std::string& interfaceName, const InterfaceRegistry& registry) const;
 
-        // Helper methods for implementsInterfaceTransitive
         static std::string extractBaseTypeName(const std::string& typeName);
         static std::string normalizeGenericTypeName(const std::string& typeName);
-        bool checkDirectInterfaceMatch(const std::string& interfaceName,
-                                       const std::string& implementedInterface,
-                                       std::unordered_set<std::string>& visited,
-                                       std::shared_ptr<InterfaceRegistry> registry) const;
 
         // Template helper for traversing parent class hierarchy
         template <typename Func>
         std::shared_ptr<MethodDefinition> traverseHierarchyForMethod(Func findFunc) const
         {
             auto current = parentClass.lock();
-            int depth = 0;
+            size_t depth = 0;
 
             while (current && depth < MAX_INHERITANCE_DEPTH)
             {

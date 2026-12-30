@@ -16,8 +16,8 @@ for (int i = 0; i < probe.length; i++) {
     print(probe[i] + ": " + counts.getOrDefault(new String(probe[i]), new Int(0)).getValue());
 }
 print("distinct words: " + counts.size());
-Int last = counts.merge(new String("cat"), new Int(10), (a, b) -> new Int(a.getValue() * b.getValue()));
-print("merge returns the stored value: " + last.getValue());
+Int? last = counts.merge(new String("cat"), new Int(10), (a, b) -> new Int(a.getValue() * b.getValue()));
+if (last != null) { print("merge returns the stored value: " + last.getValue()); }
 
 // Expected output:
 // the: 3

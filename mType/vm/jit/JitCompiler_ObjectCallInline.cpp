@@ -1,12 +1,16 @@
 #include "JitEmissionState.hpp"
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <unordered_set>
 #include "JitCompiler_Objects.hpp"
 #include "JitCompiler_ControlFlow.hpp"
+#include "JitCompiler_Joins.hpp"
 #include "JitCompiler.hpp"
+#include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../optimization/InlineAnalysis.hpp"
 #include "../optimization/analysis/DataFlowAnalyzer.hpp"
@@ -69,53 +73,6 @@ namespace vm::jit
         {
             return JitEmissionState::MAX_OP_STACK + 1;
         }
-    }
-
-    void emitBoxCallArgs(JitEmissionState& s, size_t argCount, size_t destStartSlot)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            int stackIdx = s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i);
-            SlotType argType = (stackIdx >= 0 && stackIdx < static_cast<int>(s.slotTypes.size()))
-                             ? s.slotTypes[stackIdx] : SlotType::INT;
-            Gp destAddr = cc.new_gp64();
-            cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
-                                  + static_cast<int32_t>((i + destStartSlot) * valueSize)));
-
-            if (s.usesBoxedTypes && isBoxedSlotType(argType))
-            {
-                Gp srcAddr = cc.new_gp64();
-                cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
-                InvokeNode* cpInv;
-                cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                          FuncSignature::build<void, value::Value*, const value::Value*>());
-                cpInv->set_arg(0, destAddr);
-                cpInv->set_arg(1, srcAddr);
-            }
-            else
-            {
-                emitBox(s, destAddr, stackIdx, argType);
-            }
-        }
-    }
-
-    void emitPopAndDestroyArgs(JitEmissionState& s, size_t argCount)
-    {
-        // popType pops from top-to-bottom, so match with top-to-bottom indices
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (s.usesBoxedTypes && isBoxedSlotType(at))
-            {
-                // i=0 is the topmost arg (at stackDepth-1), i=1 is next, etc.
-                int idx = s.stackDepth - 1 - static_cast<int>(i);
-                emitValueDestroy(s, idx);
-            }
-        }
-        s.stackDepth -= static_cast<int>(argCount);
     }
 
     InlineEmitStateSnapshot snapshotEmitStateForInline(const JitEmissionState& s)
@@ -190,6 +147,7 @@ namespace vm::jit
     {
         (void)stackBaselineIdx;
         auto& cc = s.cc;
+        noteInlinedCallee(s);
 
         // Push the callee's owner class onto ctx->inlinedCallingClassNames so
         // private/protected field-access checks inside the inlined body are
@@ -213,28 +171,17 @@ namespace vm::jit
             push->set_arg(1, nameReg);
         }
 
-        for (size_t ip = callee.startOffset;
-             ip < callee.startOffset + callee.instructionCount && !s.compileFailed;
-             ++ip)
+        s.inlineBudget -= std::min(s.inlineBudget, callee.instructionCount);
+        const size_t calleeEnd = callee.startOffset + callee.instructionCount;
+        s.inlineStack.back().backwardTargets =
+            collectBackwardTargets(s.program, callee.startOffset, callee.startOffset, calleeEnd);
+        for (size_t ip = callee.startOffset; ip < calleeEnd && !s.compileFailed; ++ip)
         {
-            auto& topFrame = s.inlineStack.back();
-            auto lit = topFrame.localJumpLabels.find(ip);
-            if (lit != topFrame.localJumpLabels.end())
-            {
-                // Match emitCodegenLoop / emitOSRCodegenLoop's behavior: flush
-                // hints, bind, invalidate hints, clear arrayInfoCache when not
-                // a back-edge target. Do NOT touch stackDepth/slotTypes — the
-                // bytecode-compiler emits jumps that converge to a consistent
-                // depth on both paths. Resetting them broke short-circuit
-                // operators (JUMP_IF_TRUE_OR_POP / JUMP_IF_FALSE_OR_POP target
-                // labels land mid-expression with one value still on stack;
-                // the reset drove stackDepth negative).
-                reconcileShortCircuitMerge(s, ip);
-                flushAllHints(s);
-                cc.bind(lit->second);
-                invalidateAllHints(s);
-                s.arrayInfoCache.clear();
-            }
+            if (!checkOpStackFloor(s)) break;  // MYT-646
+            const auto& jumpLabels = s.inlineStack.back().localJumpLabels;
+            auto lit = jumpLabels.find(ip);
+            if (lit != jumpLabels.end()) bindJoin(s, ip, lit->second);
+            if (s.unreachable) continue;
 
             dropDeadHints(s);
             const auto& cinstr = s.program.getInstruction(ip);
@@ -242,13 +189,11 @@ namespace vm::jit
             if (cinstr.opcode == OpCode::PROFILE_ENTER)
                 continue;  // no-op inside an inline frame
 
-            bool handled = false;
-            if (emitCoreOps(s, cinstr)) handled = true;
-            else if (emitArithmeticOps(s, cinstr)) handled = true;
-            else if (emitControlFlowOps(s, cinstr, onExit)) handled = true;
-            else { emitObjectOps(s, cinstr); handled = true; }
-            (void)handled;
+            emitInstruction(s, cinstr, onExit);
         }
+
+        finishJoins(s);
+        s.unreachable = false;  // the caller goes on after the callee
 
         // Fall-through pop (paired with the push above). Reachable only when
         // the body has no terminating RETURN_VALUE — a degenerate case whose
@@ -303,6 +248,18 @@ namespace vm::jit
             return false;
         }
         if (callee->parameterCount != argCount)
+        {
+            recordDecision(optimization::InlineDecision::UNKNOWN_SHAPE);
+            return false;
+        }
+
+        // An inlined call checks no access: another class's method is pasted
+        // only where the call has run, and passed the check, before.
+        const std::string& callerName = s.inlineStack.empty()
+            ? s.currentCompilingFn : s.inlineStack.back().calleeMeta->name;
+        const auto* site = s.program.findCachedState(s.currentIP);
+        if (JitCallerClass::ofFunction(callerName) != JitCallerClass::ofFunction(funcName) &&
+            !(site && site->cachedFuncMetadata))
         {
             recordDecision(optimization::InlineDecision::UNKNOWN_SHAPE);
             return false;
@@ -379,8 +336,10 @@ namespace vm::jit
             return false;
         }
 
-        auto decision = optimization::checkFunctionInlineEligibility(
-            s.program, *callee, s.currentCompilingFn, s.inlineStack.size());
+        const auto decision = s.inlineBudget == 0
+            ? optimization::InlineDecision::CALLER_TOO_BIG
+            : optimization::checkFunctionInlineEligibility(
+                s.program, *callee, s.currentCompilingFn, s.inlineStack.size());
         recordDecision(decision);
         if (decision != optimization::InlineDecision::INLINE)
             return false;
@@ -476,7 +435,7 @@ namespace vm::jit
             && !s.currentCompilingFn.empty()
             && s.codeCache)
         {
-            s.codeCache->registerInlineEdge(calleeHandle, s.currentCompilingFn);
+            s.codeCache->registerInlineEdge(s.program.id(), calleeHandle, s.currentCompilingFn);
         }
         return true;
     }

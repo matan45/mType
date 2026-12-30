@@ -1,9 +1,12 @@
 #include "ImportResolver.hpp"
+#include "BestEffortLexer.hpp"
 #include "EnvironmentMerge.hpp"
 #include "SymbolRegistrationVisitor.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
 #include "../utils/UriUtils.hpp"
+#include "../imports/ImportStatements.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
 #include "../../../mType/parser/Parser.hpp"
 #include "../../../mType/services/ImportManager.hpp"
@@ -20,11 +23,9 @@
 #include "../../../mType/ast/nodes/expressions/StringNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../mType/ast/utils/ReflectionDeclarations.hpp"
 #include <filesystem>
-#include <fstream>
 #include <iterator>
-#include <regex>
-#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -38,17 +39,7 @@ std::string normalizePath(const std::string& path) {
     return utils::normalizeImportPath(path);
 }
 
-bool readFile(const std::string& path, std::string& out) {
-    std::ifstream file(path);
-    if (!file.is_open()) return false;
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    out = buffer.str();
-    return true;
-}
-
-// Equal apart from `\r`: a text-mode read turns CRLF into LF, while an
-// editor buffer keeps the file's CRLF.
+// Equal apart from `\r`: an editor may use other line ends than the file has.
 bool sameText(const std::string& a, const std::string& b) {
     size_t i = 0;
     size_t j = 0;
@@ -68,8 +59,7 @@ const ast::nodes::statements::ProgramNode* asProgram(const ast::ASTNode* node) {
     return dynamic_cast<const ast::nodes::statements::ProgramNode*>(node);
 }
 
-// The import statements of a parsed file. Multi-line imports and
-// `import lib` forms come out right, unlike the line regex below.
+// The import statements of a parsed file.
 std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
     std::vector<ImportSpec> specs;
     const auto* program = asProgram(root);
@@ -80,6 +70,7 @@ std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
         ImportSpec spec;
         spec.path = importNode->getFilePath();
         spec.library = importNode->isLibraryImport();
+        spec.location = importNode->getLocation();
         spec.names = importNode->getImportedSymbols();
         // The compiler registers both the original and the alias.
         for (const auto& originalToAlias : importNode->getSymbolAliases()) {
@@ -90,21 +81,16 @@ std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
     return specs;
 }
 
-// Fallback for a document whose current content doesn't parse: a line
-// regex. It misses multi-line and library imports, so callers treat the
-// result as incomplete.
-std::vector<ImportSpec> regexImportSpecs(const std::string& content) {
+// Fallback for a document whose current content doesn't parse. The tokens may
+// stop at a lexer error, so callers treat the result as incomplete. (Those of
+// `doc` are still the previous content's.)
+std::vector<ImportSpec> typedImportSpecs(const Document& doc) {
     std::vector<ImportSpec> specs;
-    static const std::regex importRegex("import\\s+.*\\s+from\\s+\"([^\"]+)\"");
-    std::istringstream stream(content);
-    std::string line;
-    while (std::getline(stream, line)) {
-        std::smatch match;
-        if (std::regex_search(line, match, importRegex)) {
-            ImportSpec spec;
-            spec.path = match[1].str();
-            specs.push_back(std::move(spec));
-        }
+    const auto tokens = analysis::lexBestEffort(doc.uri, doc.content).tokens;
+    for (auto& imported : imports::scanImportedPaths(tokens, doc.content)) {
+        ImportSpec spec;
+        spec.path = std::move(imported.path);
+        specs.push_back(std::move(spec));
     }
     return specs;
 }
@@ -172,11 +158,23 @@ void ImportResolver::setProjectConfig(std::shared_ptr<ProjectConfigProvider> con
 }
 
 void ImportResolver::clearCache() {
-    cache_.clear();
+    projects_.clear();
+    project_ = nullptr;
 }
 
 void ImportResolver::invalidate(const std::string& filePath) {
-    cache_.erase(normalizePath(filePath));
+    forget(normalizePath(filePath));
+}
+
+void ImportResolver::forget(const std::string& path) {
+    for (auto& [projectFile, project] : projects_) project.entries.erase(path);
+}
+
+void ImportResolver::enterProjectOf(const std::string& filePath) {
+    const auto rules = projectConfig_ ? projectConfig_->configFor(filePath) : noProject_;
+    ProjectFiles& project = projects_[rules->getProjectFile()];
+    if (project.rules != rules) project = ProjectFiles{rules, {}};  // new, or read again
+    project_ = &project;
 }
 
 void ImportResolver::fileChangedOnDisk(const std::string& filePath, bool existenceChanged) {
@@ -187,14 +185,15 @@ void ImportResolver::fileChangedOnDisk(const std::string& filePath, bool existen
     }
 }
 
-void ImportResolver::setOpenBuffer(const std::string& filePath, const std::string& content) {
+bool ImportResolver::setOpenBuffer(const std::string& filePath, const std::string& content) {
     const std::string key = normalizePath(filePath);
-    auto [it, inserted] = openBuffers_.try_emplace(key, content);
-    if (!inserted) {
-        if (it->second == content) return; // same text: the cached parse still holds
-        it->second = content;
-    }
-    cache_.erase(key);
+    const auto open = openBuffers_.find(key);
+    if (open != openBuffers_.end() && open->second == content) return false; // the cached parse still holds
+    std::string before;
+    const bool isOther = !readSource(key, before) || !sameText(before, content);
+    openBuffers_.insert_or_assign(key, content);
+    forget(key);
+    return isOther;
 }
 
 bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
@@ -204,10 +203,10 @@ bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
         return false;
     }
     std::string disk;
-    const bool unsaved = !readFile(key, disk) || !sameText(disk, it->second);
+    const bool unsaved = !utils::readFileText(key, disk) || !sameText(disk, it->second);
     openBuffers_.erase(it);
     if (unsaved) {
-        cache_.erase(key);
+        forget(key);
     }
     return unsaved;
 }
@@ -217,17 +216,18 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     if (!doc || !doc->environment) {
         return summary;
     }
+    enterProjectOf(UriUtils::uriToFilePath(doc->uri));
 
     // After a failed parse the retained last-good AST still names the
-    // imports the line regex can't see (multi-line, `import lib`), and the
-    // regex adds what was typed since. Duplicates are harmless: `visited`
+    // imports after the error and the `import lib` ones, and the tokens add
+    // what was typed since. Duplicates are harmless: `visited`
     // and `typeNames` are sets. Either way the list may be off, so the
     // summary is incomplete.
     bool complete = astIsCurrent && !doc->ast.empty();
     auto specs = doc->ast.empty() ? std::vector<ImportSpec>{}
                                   : collectImportSpecs(doc->ast.front().get());
     if (!complete) {
-        auto typed = regexImportSpecs(doc->content);
+        auto typed = typedImportSpecs(*doc);
         specs.insert(specs.end(), std::make_move_iterator(typed.begin()),
                      std::make_move_iterator(typed.end()));
     }
@@ -240,6 +240,15 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         complete = mergeImport(spec, docPath, target, visited) && complete;
     }
     summary.complete = complete;
+    mergeImplicitReflection(*doc, astIsCurrent, target, visited, summary);
+    if (astIsCurrent) {
+        reportMissingProxyLibrary(*doc, docPath, visited, summary);
+        reportDuplicateTypes(*doc, docPath, visited, summary);
+        reportDuplicateFunctions(*doc, docPath, visited, summary);
+        reportUnknownLibrary(*doc, summary);
+        reportCircularImport(*doc, docPath, summary);
+    }
+    summary.files = std::move(visited);
     return summary;
 }
 
@@ -258,31 +267,23 @@ bool ImportResolver::mergeImport(const ImportSpec& spec, const std::string& from
 
 bool ImportResolver::mergeFile(const std::string& path, MergeTarget& target,
                                std::unordered_set<std::string>& visited) {
-    // Mark before recursing so import cycles terminate.
-    if (!visited.insert(path).second) {
+    bool complete = true;
+    forEachImportedFile(path, visited, [&](const std::string&, const FileEntry* entry) {
+        complete = entry && entry->selfComplete && complete;
+        if (!entry) return true; // unreadable or unparsable: merge the others
+        analysis::registerAll(*entry->env, *target.env);
+        for (const auto& [name, location] : entry->locations) {
+            target.locations[name] = location;
+        }
+        target.typeNames.insert(entry->typeNames.begin(), entry->typeNames.end());
         return true;
-    }
-    const FileEntry* entry = loadEntry(path);
-    if (!entry) {
-        return false; // unreadable or unparsable
-    }
-
-    analysis::registerAll(*entry->env, *target.env);
-    for (const auto& [name, location] : entry->locations) {
-        target.locations[name] = location;
-    }
-    target.typeNames.insert(entry->typeNames.begin(), entry->typeNames.end());
-
-    bool complete = entry->selfComplete;
-    for (const auto& nested : entry->nestedPaths) {
-        complete = mergeFile(nested, target, visited) && complete;
-    }
+    });
     return complete;
 }
 
 const ImportResolver::FileEntry* ImportResolver::loadEntry(const std::string& path) {
-    auto it = cache_.find(path);
-    if (it != cache_.end()) {
+    auto it = project_->entries.find(path);
+    if (it != project_->entries.end()) {
         return &it->second;
     }
     // Failures aren't cached, so a broken import is retried once fixed.
@@ -290,7 +291,7 @@ const ImportResolver::FileEntry* ImportResolver::loadEntry(const std::string& pa
     if (!entry) {
         return nullptr;
     }
-    return &cache_.emplace(path, std::move(*entry)).first->second;
+    return &project_->entries.emplace(path, std::move(*entry)).first->second;
 }
 
 bool ImportResolver::readSource(const std::string& path, std::string& out) const {
@@ -299,7 +300,7 @@ bool ImportResolver::readSource(const std::string& path, std::string& out) const
         out = it->second; // the editor's unsaved text wins over disk
         return true;
     }
-    return readFile(path, out);
+    return utils::readFileText(path, out);
 }
 
 std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::string& path) const {
@@ -311,7 +312,8 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
         auto fileReader = std::make_unique<MemoryFileReader>();
         fileReader->setContent(path, content);
         lexer::Lexer lexer(path, std::move(fileReader));
-        parser::Parser parser(lexer, std::make_unique<services::ImportManager>());
+        parser::Parser parser(lexer, std::make_unique<services::ImportManager>(),
+                              parser::ImportAliasMode::AsWritten);
         auto program = parser.parseProgram();
         if (!program) {
             return std::nullopt;
@@ -324,6 +326,12 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
         entry.locations = visitor.getSymbolLocations();
         collectDeclaredTypeNames(program.get(), entry.typeNames);
         scanTopLevel(program.get(), entry.declaredNames, entry.closureOpaque);
+        if (const auto* parsed = asProgram(program.get())) {
+            entry.getClassCall = parsed->getFirstGetClassCall();
+            entry.reflectionLibrary = ast::utils::declaresReflectionClass(*parsed);
+            entry.types = ast::utils::declaredTypes(*parsed);
+            entry.functions = analysis::declaredFunctions(*parsed);
+        }
 
         for (const auto& spec : collectImportSpecs(program.get())) {
             entry.typeNames.insert(spec.names.begin(), spec.names.end());
@@ -332,7 +340,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
             if (nested.empty()) {
                 entry.selfComplete = false;
             } else {
-                entry.nestedPaths.push_back(nested);
+                entry.nestedImports.push_back({nested, spec.path, spec.location});
             }
         }
         return entry;
@@ -343,41 +351,32 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
 
 std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrough(
     const std::string& fromFilePath, const std::string& importPath) {
+    enterProjectOf(fromFilePath);
     const std::string path = resolveTarget(fromFilePath, importPath);
     if (path.empty()) {
         return std::nullopt;
     }
     std::unordered_set<std::string> names;
     std::unordered_set<std::string> visited{normalizePath(fromFilePath)};
-    if (!collectVisibleNames(path, names, visited)) {
-        return std::nullopt;
-    }
-    return names;
+    bool certain = true;
+    forEachImportedFile(path, visited, [&](const std::string&, const FileEntry* entry) {
+        certain = entry && entry->selfComplete && !entry->closureOpaque;
+        if (certain) names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
+        return certain;
+    });
+    return certain ? std::optional(std::move(names)) : std::nullopt;
 }
 
-bool ImportResolver::collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
-                                         std::unordered_set<std::string>& visited) {
-    if (!visited.insert(path).second) {
-        return true;  // already counted (or the importing file itself)
-    }
-    const FileEntry* entry = loadEntry(path);
-    if (!entry || !entry->selfComplete || entry->closureOpaque) {
-        return false;
-    }
-    names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
-    for (const auto& nested : entry->nestedPaths) {
-        if (!collectVisibleNames(nested, names, visited)) {
-            return false;
-        }
-    }
-    return true;
+std::string ImportResolver::importedFile(const std::string& fromFilePath, const std::string& importPath) const {
+    const auto rules = projectConfig_ ? projectConfig_->configFor(fromFilePath) : noProject_;
+    return utils::resolveImportFile(*rules, fromFilePath, importPath);
 }
 
 std::string ImportResolver::resolveTarget(const std::string& fromFilePath,
                                           const std::string& importPath) const {
     // Shared with the import-edit builder (MYT-441), so a quick fix finds the
     // statement that already imports a file the way resolution does.
-    return utils::resolveImportFile(projectConfig_.get(), fromFilePath, importPath);
+    return utils::resolveImportFile(*project_->rules, fromFilePath, importPath);
 }
 
 } // namespace mtype::lsp

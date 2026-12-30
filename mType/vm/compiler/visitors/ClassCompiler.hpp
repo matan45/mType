@@ -3,6 +3,7 @@
 #include "MethodCompilerHelper.hpp"
 #include "ParameterValidator.hpp"
 #include "../overload/OverloadResolutionHelper.hpp"
+#include "../types/ThisCallChain.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -20,6 +21,9 @@
 
 namespace vm::compiler::visitors
 {
+    class InstanceCallee;
+    class ValueFieldWriteBack;
+
     /**
      * Compiles class-related nodes to bytecode
      * Handles: classes, fields, object creation, member access, method calls
@@ -42,11 +46,20 @@ namespace vm::compiler::visitors
         // MYT-612: the parts of compileMemberAssignment.
         void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
         void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
-        void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
+        // `valueFirst`: see ValueFieldWriteBack::emitValueFirst.
+        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst,
+                                               ValueFieldWriteBack& writeBack);
+        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, ValueFieldWriteBack* valueFirst);
+        // `receiver.field` with the receiver on top of the stack.
+        void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
+        void noteMemberStore(ast::MemberAssignmentNode* node);
         value::Value compileMethodCall(ast::MethodCallNode* node);
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);
         value::Value compileSuperMethodCall(ast::SuperMethodCallNode* node);
+        // Throws when `super.m()` chose a private method.
+        void requireSuperAccess(const std::string& parentType, const std::string& callName,
+                                const ast::SuperMethodCallNode* node) const;
         value::Value compileSuperMemberAccess(ast::SuperMemberAccessNode* node);
         value::Value compileSuperMemberAssignment(ast::SuperMemberAssignmentNode* node);
 
@@ -59,33 +72,90 @@ namespace vm::compiler::visitors
         // Helper methods for compileNew
         std::vector<std::string> parseAndValidateGenericTypeArguments(const std::string& fullClassName,
                                                                        const ast::SourceLocation& location);
-        void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
-                                  const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                  const std::unordered_map<std::string, std::string>& genericTypeBindings);
+        // What `new` makes: "Box<Int>", {T: Int}, and the constructor it runs,
+        // null when the class declares none.
+        struct NewObject
+        {
+            std::string type;
+            const runtimeTypes::klass::ConstructorDefinition* constructor = nullptr;
+            std::unordered_map<std::string, std::string> bindings;
+        };
+        NewObject newObject(const ast::NewNode& node, const runtimeTypes::klass::ClassDefinition& classDef,
+                            const std::vector<std::string>& typeArguments);
+        // The same for `new Box<>(...)`.
+        NewObject newDiamond(const ast::NewNode& node, const runtimeTypes::klass::ClassDefinition& classDef);
+        // The constructor of `classDef` that a call with these arguments runs,
+        // checked against them; `bindings` are the class's type arguments.
+        const runtimeTypes::klass::ConstructorDefinition* selectConstructor(
+            const runtimeTypes::klass::ClassDefinition& classDef,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::unordered_map<std::string, std::string>& bindings, const ast::SourceLocation& location);
+        // MYT-721: the arguments of a constructor, converted to its parameters'
+        // types (boxed, unboxed, widened); shared by `new`, `super(...)` and
+        // `this(...)`. Class and constructor are null when they are not known.
+        void emitConstructorArguments(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                      const runtimeTypes::klass::ClassDefinition* classDef,
+                                      const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                      const std::unordered_map<std::string, std::string>& bindings);
+        // Selects and checks the constructor of `target` that `super(...)` or
+        // `this(...)` calls and emits the arguments and the call.
+        // `targetType` is the class as written ("Crate<Int>").
+        // Returns the constructor, nullptr when `target` declares none.
+        const runtimeTypes::klass::ConstructorDefinition* emitConstructorDelegation(
+            bytecode::OpCode opcode, ast::ASTNode* node,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType);
+        types::ThisCallChain thisCalls;
+        void emitNewObjectBytecode(ast::NewNode* node, const NewObject& created);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
+        // The type an instance call is checked and resolved on; "" when it is
+        // not known. Object for its methods on a receiver that is no class.
+        std::string instanceReceiverType(const ast::MethodCallNode& node) const;
+        void validateInstanceCall(ast::MethodCallNode* node, const std::string& receiverType,
+                                  const InstanceCallee& callee);
+        // The call itself, with the receiver and the arguments on the stack.
+        void emitInstanceCall(ast::MethodCallNode* node, const InstanceCallee& callee, const std::string& callName,
+                              bool receiverMayBeNull);
         // MYT-631: compileInstanceMethodCall, with the receiver written back
         // when the call changes a value object held in a variable, a field
         // or an array element (ValueFieldWriteBack::emitCall).
         void compileInstanceCallWithWriteBack(ast::MethodCallNode* node);
+        // MYT-547: `x.getClass()` -> CALL __reflect_getClassMirror(x)
+        // (types::GetClassIntrinsic); `super.getClass()` -> the same on this.
+        void compileGetClassCall(ast::MethodCallNode* node);
+        bool tryCompileSuperGetClass(ast::SuperMethodCallNode* node);
+        void requireAccessibleSuperField(const std::string& memberName, const ast::SourceLocation& location) const;
+
+        // The name an instance call compiles to: the mangled overload of the
+        // receiver's class, or the plain name when only the run knows it.
+        std::string resolveInstanceCallName(ast::MethodCallNode* node, const std::string& receiverType);
 
         // MYT-534: compile-time "method exists" check for an instance-call
-        // receiver. Skipped when the receiver is typed by a type parameter
-        // declared in an enclosing class/method/function scope, whatever its
-        // spelling (Item, Elem, T1): such a call dispatches by name on the
-        // receiver's runtime class, exactly like a call on `T`.
+        // receiver. One typed by a type parameter declared in an enclosing
+        // class/method/function scope, whatever its spelling (Item, Elem, T1),
+        // is checked against the parameter's bounds and Object.
         void validateReceiverMethodExists(const std::string& objectClassName,
                                           const std::string& methodName,
                                           size_t argCount,
                                           const ast::SourceLocation& location);
-
-        // Helper method for auto-boxing method arguments
-        bool tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType);
+        void validateTypeParameterMethod(const std::string& typeParameter,
+                                         const std::string& methodName,
+                                         size_t argCount,
+                                         const ast::SourceLocation& location);
+        // A call on a primitive runs the method of its box class: checked
+        // against that class when the program has it, and named by it.
+        std::string primitiveCallName(ast::MethodCallNode* node);
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
+        void requireNonNullCallReceiver(const ast::MethodCallNode& node);
+        // A plain `.` needs a receiver that is not null, an element of an
+        // `Int?[]` too (MYT-749). `access`: "access" or "assign".
+        void requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,
+                                         const std::string& fieldName, const ast::SourceLocation& location);
 
         // MYT-606: compiles a value stored into `receiverType`'s field; an
         // array literal takes the field's element type.

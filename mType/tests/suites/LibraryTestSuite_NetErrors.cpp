@@ -228,9 +228,9 @@ namespace tests::testSuite
                                   netPass + "myt644RejectionThroughInterop.mt");
         addOutputVerificationTest("MYT-644 network rejections classified by compiled code",
                                   netPass + "myt644RejectionWarm.mt");
-        addTestFromFile("MYT-644 an uncaught network rejection reports its class, message and await",
+        addTestFromFile("MYT-644 an uncaught network rejection reports its class, message and place",
                         netError + "myt644RejectionUncaught.mt", TestType::ERROR_EXPECTED,
-                        "myt644RejectionUncaught.mt:7:1: User exception thrown: ConnectionException: socket not connected");
+                        "TcpSocket.mt:35:20: User exception thrown: ConnectionException: socket not connected");
 
         // === MYT-644: await of a promise rejected with text only ===
         addInterpreterCallbackTest("MYT-644 a text-only rejection is caught as a RuntimeException",
@@ -243,6 +243,8 @@ namespace tests::testSuite
         // === MYT-644: loopback sockets (127.0.0.1, port 0) ===
         addOutputVerificationTest("MYT-644 loopback echo on a port the system picked",
                                   netPass + "myt644LoopbackEcho.mt");
+        addOutputVerificationTest("MYT-750 a consumer with another accept",
+                                  netPass + "consumerWithTwoAccepts.mt");
         addOutputVerificationTest("MYT-644 a refused connection is a ConnectionException",
                                   netPass + "myt644LoopbackRefused.mt");
         addOutputVerificationTest("MYT-644 a receive timeout is a TimeoutException",

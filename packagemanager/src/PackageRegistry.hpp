@@ -37,5 +37,6 @@ namespace packagemanager
     private:
         std::string registryRoot;
         std::unordered_map<std::string, std::string> gitSources; // name -> source URI
+        std::unordered_map<std::string, std::vector<SemVer>> remoteVersions; // name -> tags, asked for once
     };
 }

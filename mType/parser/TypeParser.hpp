@@ -69,6 +69,20 @@ namespace parser
         /// @brief Parse type information and convert to GenericType (for new generic system)
         [[nodiscard]] static std::shared_ptr<ast::GenericType> parseGenericType(TokenStream& stream);
 
+        /// @brief The type up to a `?` after it, for places where that `?` may
+        /// begin a conditional (`x isClassOf Q ? [] : b`);
+        /// parseNullableSuffix() takes it otherwise.
+        [[nodiscard]] static std::shared_ptr<ast::GenericType> parseNonNullType(TokenStream& stream);
+
+        /// @brief Consume the `?` after `type` and make it nullable (a primitive cannot be)
+        static void parseNullableSuffix(TokenStream& stream, ast::GenericType& type);
+
+        /// @brief Refuse `void` for something that holds a value: only a function returns it.
+        /// `place` names it: "A parameter"
+        static void requireValueType(ValueType type, const std::string& place, const errors::SourceLocation& location);
+        static void requireValueType(const ast::GenericType& type, const std::string& place,
+                                     const errors::SourceLocation& location);
+
         /// @brief Parse type with class name for object types (legacy method)
         [[nodiscard]] static std::pair<ValueType, std::string> parseTypeWithClassName(TokenStream& stream);
 
@@ -111,5 +125,13 @@ namespace parser
     private:
         // Helper for qualified name parsing (Class::member)
         static std::string parseQualifiedName(TokenStream& stream);
+
+        // `nesting` counts the `<...>` and `[]` of the whole type: the code
+        // that walks a type recurses once per level.
+        static std::shared_ptr<ast::GenericType> parseNestedGenericType(TokenStream& stream, int& nesting);
+        // The `?[]` of `Int?[]` is left when `takesNullableElements` is false.
+        static std::shared_ptr<ast::GenericType> parseNestedNonNullType(TokenStream& stream, int& nesting,
+                                                                        bool takesNullableElements = true);
+        static void countNesting(const TokenStream& stream, int& nesting);
     };
 }

@@ -32,7 +32,7 @@ namespace vm::runtime
             if (existing->polyCachedDeoptCount >= 1) return;
         }
 
-        MethodInlineCache& cache = icTable.getMethodIC(ip);
+        MethodInlineCache& cache = icTable.getMethodIC(context.program->siteKey(ip));
         if (cache.state != ICState::POLYMORPHIC) return;
 
         // All-or-nothing per-entry guards. A site with ANY ValueObject /
@@ -42,7 +42,7 @@ namespace vm::runtime
         for (uint8_t i = 0; i < cache.entryCount; ++i)
         {
             const auto& e = cache.entries[i];
-            if (e.receiverIsValueObject) return;
+            if (e.receiverIsValueObject || e.checksArgument) return;
             if (e.protocolFastKind != MethodProtocolFastKind::NONE) return;
             auto* fm = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(e.funcMetadata);
             if (!fm || fm->isNative || fm->startOffset == 0) return;

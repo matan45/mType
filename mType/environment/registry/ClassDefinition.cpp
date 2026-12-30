@@ -1,4 +1,5 @@
 #include "ClassDefinition.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include "../../value/ValueShim.hpp"
@@ -8,44 +9,6 @@ namespace runtimeTypes::klass
     bool ClassDefinition::hasField(const std::string& fieldName) const
     {
         return instanceFields.find(fieldName) != instanceFields.end();
-    }
-
-    bool ClassDefinition::isInitTriviallySkippable() const
-    {
-        if (initTriviallySkippableCached) return initTriviallySkippable;
-
-        // A class is trivially-skippable iff:
-        //   1. It has no parent class. The existing alloc-path comment
-        //      (ObjectInstanceHelper.cpp:313-317) notes that parent fields
-        //      stay fully default-init even when the compiler proved the
-        //      parent's constructor assigns them, because a child constructor
-        //      may read this.<parent_field> before super(). We honor that
-        //      conservative invariant — no parent means no such hazard.
-        //   2. Every own non-final instance field is in skipDefaultInitFields
-        //      (the compiler proved each constructor assigns it before any
-        //      read). Final fields are handled by the existing isFinal
-        //      early-continue in initializeObjectFields.
-        bool result = true;
-        if (getParentClass())
-        {
-            result = false;
-        }
-        else
-        {
-            for (const auto& [name, fieldDef] : instanceFields)
-            {
-                if (fieldDef->isFinal()) continue;
-                if (skipDefaultInitFields.count(name) == 0)
-                {
-                    result = false;
-                    break;
-                }
-            }
-        }
-
-        initTriviallySkippable = result;
-        initTriviallySkippableCached = true;
-        return result;
     }
 
     bool ClassDefinition::hasMethod(const std::string& methodName) const
@@ -63,70 +26,10 @@ namespace runtimeTypes::klass
         return staticMethods.find(methodName) != staticMethods.end();
     }
 
-    ConstructorDefinition* ClassDefinition::findConstructor(size_t argCount) const
+    void ClassDefinition::markUnloaded()
     {
-        for (const auto& constructor : constructors) {
-            if (constructor->getParameterCount() == argCount) {
-                return constructor.get();
-            }
-        }
-        return nullptr;
-    }
-
-    ConstructorDefinition* ClassDefinition::findConstructorByTypes(std::span<const value::Value> args) const
-    {
-        size_t argCount = args.size();
-
-        for (const auto& constructor : constructors) {
-            if (constructor->getParameterCount() != argCount) {
-                continue;
-            }
-
-            const auto& params = constructor->getParametersWithTypes();
-            bool allMatch = true;
-
-            for (size_t i = 0; i < argCount; ++i) {
-                const auto& arg = args[i];
-                const auto& paramType = params[i].second;
-
-                value::ValueType argType;
-                if (value::isInt(arg)) {
-                    argType = value::ValueType::INT;
-                } else if (value::isFloat(arg)) {
-                    argType = value::ValueType::FLOAT;
-                } else if (value::isBool(arg)) {
-                    argType = value::ValueType::BOOL;
-                } else if (value::isAnyString(arg)) {
-                    // MYT-317: STRING_INLINE classifies as STRING for overload resolution.
-                    argType = value::ValueType::STRING;
-                } else if (value::isVoid(arg) || value::isNullType(arg)) {
-                    argType = value::ValueType::VOID;
-                } else {
-                    argType = value::ValueType::OBJECT;
-                }
-
-                if (argType != paramType.basicType) {
-                    // Auto-box primitives to their Object wrapper class.
-                    if (paramType.basicType == value::ValueType::OBJECT && paramType.className.has_value()) {
-                        const std::string& expectedClass = paramType.className.value();
-                        if ((expectedClass == "Int" && argType == value::ValueType::INT) ||
-                            (expectedClass == "Float" && argType == value::ValueType::FLOAT) ||
-                            (expectedClass == "Bool" && argType == value::ValueType::BOOL) ||
-                            (expectedClass == "String" && argType == value::ValueType::STRING)) {
-                            continue;
-                        }
-                    }
-                    allMatch = false;
-                    break;
-                }
-            }
-
-            if (allMatch) {
-                return constructor.get();
-            }
-        }
-
-        return findConstructor(argCount);
+        unloaded = true;
+        parentOfUnloaded = parentClass.lock();
     }
 
     const std::string& ClassDefinition::getClassName() const
@@ -179,15 +82,22 @@ namespace runtimeTypes::klass
         return constructors;
     }
 
+    bool ClassDefinition::hasConstructorWithoutParameters() const
+    {
+        return constructors.empty() || std::any_of(constructors.begin(), constructors.end(), [](const auto& constructor) {
+            return constructor->getParameterCount() == 0;
+        });
+    }
+
     void ClassDefinition::addInstanceField(const std::string& name, std::shared_ptr<FieldDefinition> field)
     {
+        if (field && field->getDeclaringClassName().empty()) field->setDeclaringClassName(getName());  // MYT-545
         if (instanceFields.find(name) == instanceFields.end())
         {
             instanceFieldOrder.push_back(name);
         }
         instanceFields[name] = field;
-        // Phase 3b: invalidate trivially-skippable cache on field set change.
-        initTriviallySkippableCached = false;
+        fieldsToInitializeKnown = false;
     }
 
     void ClassDefinition::addInstanceMethod(const std::string& name, std::shared_ptr<MethodDefinition> method)
@@ -195,6 +105,7 @@ namespace runtimeTypes::klass
         // MYT-274: compiler-synthesized methods are routed into a separate map
         // so they don't perturb the user-method unordered_map's bucket layout
         // (which would change reflection iteration order).
+        if (method && method->getDeclaringClassName().empty()) method->setDeclaringClassName(getName());  // MYT-545
         if (method && method->isSynthetic())
         {
             syntheticInstanceMethods[name].push_back(method);
@@ -210,6 +121,7 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addStaticField(const std::string& name, std::shared_ptr<FieldDefinition> field)
     {
+        if (field && field->getDeclaringClassName().empty()) field->setDeclaringClassName(getName());  // MYT-545
         if (staticFields.find(name) == staticFields.end())
         {
             staticFieldOrder.push_back(name);
@@ -219,6 +131,7 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addStaticMethod(const std::string& name, std::shared_ptr<MethodDefinition> method)
     {
+        if (method && method->getDeclaringClassName().empty()) method->setDeclaringClassName(getName());  // MYT-545
         auto [it, inserted] = staticMethods.try_emplace(name);
         if (inserted)
         {
@@ -229,6 +142,10 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addConstructor(std::shared_ptr<ConstructorDefinition> constructor)
     {
+        if (constructor && constructor->getDeclaringClassName().empty())
+        {
+            constructor->setDeclaringClassName(getName());  // MYT-545
+        }
         constructors.push_back(constructor);
     }
 

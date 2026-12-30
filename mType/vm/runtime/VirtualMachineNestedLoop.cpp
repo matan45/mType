@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 #include "utils/ExceptionHandler.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 
@@ -28,18 +29,14 @@ namespace vm::runtime
     // native call, the outer loop's own handler finds that catch. (The
     // search used to unwind those frames too, and the entry points put a
     // copy of the whole call stack back.)
-    bool VirtualMachine::runNestedLoop(size_t targetDepth, bool stopOnAwait,
-                                       bool countInstructions,
+    bool VirtualMachine::runNestedLoop(size_t targetDepth, bool countInstructions,
                                        std::optional<std::exception_ptr>& escaped)
     {
+        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& currentProgram = executionCtx->program;
         const bool debugActive = isDebugActive();
-        while (callStack.size() > targetDepth)
+        while (callStack.size() > targetDepth && instructionPointer < currentProgram->getInstructionCount())
         {
-            if (instructionPointer >= currentProgram->getInstructionCount() || (stopOnAwait && suspendedByAwait))
-            {
-                break;
-            }
             const auto& instr = currentProgram->getInstruction(instructionPointer);
             if (debugActive)
             {
@@ -51,8 +48,14 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
+                debugStopAtException(e);
                 auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset, targetDepth);
+                    e, instructionPointer, targetDepth);
+                if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
+                {
+                    continue;
+                }
                 // With the floor a handled exception stays above it; the size
                 // test only guards that.
                 if (!handlerResult.handled || callStack.size() <= targetDepth)
@@ -61,11 +64,13 @@ namespace vm::runtime
                     return false;
                 }
                 instructionPointer = handlerResult.newInstructionPointer;
-                if (handlerResult.jumpedToFinally)
-                {
-                    enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                }
                 continue;
+            }
+            catch (errors::ScriptException& e)
+            {
+                utils::FrameTrace(*this).describe(e);
+                escaped.emplace(std::current_exception());
+                return false;
             }
             if (countInstructions)
             {
@@ -79,7 +84,7 @@ namespace vm::runtime
     VirtualMachine::NestedEntry VirtualMachine::captureNestedEntry() const noexcept
     {
         return NestedEntry{instructionPointer, callStack.size(), stackManager->size(),
-                           currentFinallyOffset, executionCtx ? executionCtx->program : program};
+                           executionCtx ? executionCtx->program : program};
     }
 
     void VirtualMachine::popFramesTo(size_t depth) noexcept
@@ -100,33 +105,37 @@ namespace vm::runtime
             stackManager->pop();
         }
         instructionPointer = entry.ip;
-        currentFinallyOffset = entry.finallyOffset;
         if (executionCtx)
         {
             executionCtx->program = entry.executionProgram;
         }
-        // A finally block of a popped frame was running with an exception
-        // pending. Left set, the next TRY_BEGIN / TRY_END at that depth
-        // (ownsPendingException) would rethrow it in unrelated code.
-        if (pendingException != nullptr && pendingFinallyDepth != SIZE_MAX &&
-            pendingFinallyDepth > entry.depth)
-        {
-            clearPendingException();
-        }
     }
 
-    std::vector<CallFrame> VirtualMachine::callStackPrefix(size_t depth) const
+    bool VirtualMachine::runNestedLoopNoThrow(size_t targetDepth, std::optional<std::exception_ptr>& escaped)
     {
-        return std::vector<CallFrame>(callStack.begin(),
-                                      callStack.begin() + static_cast<std::ptrdiff_t>(depth));
+        try
+        {
+            return runNestedLoop(targetDepth, /*countInstructions=*/false, escaped);
+        }
+        catch (...)
+        {
+            escaped.emplace(std::current_exception());
+            return false;
+        }
     }
 
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,
                                               std::optional<std::exception_ptr>& escaped)
     {
+        // The debugger runs without compiled code: this call is one the
+        // interpreter makes itself (the toString() of a concatenation). It
+        // stops there like in any other; this loop has no hook, for its speed.
+        if (isDebugActive()) return runNestedLoopNoThrow(savedCallStackDepth, escaped);
+
         // executionCtx->program, re-read on every instruction via the
         // reference, so an executor that switches program (a cross-library
         // CALL) is honoured by the next instruction fetch.
+        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& jitCurrentProgram = executionCtx->program;
         while (callStack.size() > savedCallStackDepth)
         {
@@ -143,11 +152,17 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
-                if (tryDispatchInScopeJitUserException(
-                        e, savedCallStackDepth, jitCurrentProgram))
+                utils::FrameTrace(*this).describe(e);
+                if (tryDispatchInScopeJitUserException(e, savedCallStackDepth))
                 {
                     continue;
                 }
+                escaped.emplace(std::current_exception());
+                return false;
+            }
+            catch (errors::ScriptException& e)
+            {
+                utils::FrameTrace(*this).describe(e);
                 escaped.emplace(std::current_exception());
                 return false;
             }

@@ -1,5 +1,6 @@
 #include "VariableTracker.hpp"
 #include <cstdint>
+#include <algorithm>
 #include  <iostream>
 namespace vm::compiler::variables
 {
@@ -38,7 +39,22 @@ namespace vm::compiler::variables
         local.className = className;
         local.isNullable = isNullable;
         local.isFinal = isFinal;
+        local.declaration = nextDeclaration++;
         locals.push_back(local);
+    }
+
+    void VariableTracker::declareCapture(const LocalVariable& captured)
+    {
+        declareLocal(captured.name, captured.type, captured.className, captured.isNullable, captured.isFinal);
+        locals.back().declaration = captured.declaration;
+        locals.back().openType = captured.openType;
+    }
+
+    const VariableTracker::LocalVariable* VariableTracker::findLocalByName(const std::string& name) const
+    {
+        const auto found = std::find_if(locals.rbegin(), locals.rend(),
+                                        [&](const LocalVariable& local) { return local.name == name; });
+        return found == locals.rend() ? nullptr : &*found;
     }
 
     bool VariableTracker::releaseLastLocal(const std::string& name)
@@ -51,6 +67,27 @@ namespace vm::compiler::variables
         locals.pop_back();
         nextLocalSlot--;
         return true;
+    }
+
+    void VariableTracker::markLastLocalInferred()
+    {
+        locals.back().isInferred = true;
+    }
+
+    void VariableTracker::setLastLocalOpenType(const std::string& openType)
+    {
+        locals.back().openType = openType;
+    }
+
+    void VariableTracker::hideInferredLocals()
+    {
+        for (LocalVariable& local : locals)
+        {
+            if (local.isInferred && local.scopeDepth == currentScopeDepth)
+            {
+                local.name.clear();
+            }
+        }
     }
 
     bool VariableTracker::isLocalFinal(const std::string& name, size_t startSlot) const

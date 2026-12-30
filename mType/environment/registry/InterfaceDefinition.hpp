@@ -1,7 +1,10 @@
 #pragma once
 #include <cstddef>
 #include <string>
+#include <utility>
+#include "DefinitionOrigin.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
+#include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../types/UnifiedType.hpp"
 #include "../../value/ValueType.hpp"
 #include <vector>
@@ -10,11 +13,6 @@
 // Forward declarations
 namespace runtimeTypes::klass {
     class ClassDefinition;
-}
-
-namespace ast::nodes::expressions {
-    class LambdaNode;
-    class LambdaInterfaceInvocationNode;
 }
 
 namespace runtimeTypes::klass {
@@ -29,9 +27,21 @@ namespace runtimeTypes::klass {
         // (their unified types drop it).
         std::vector<bool> parameterNullable;
         std::vector<ast::GenericTypeParameter> genericParameters;
+        // MYT-651: `function async m()`, the method's retained annotations, and
+        // each parameter's retained annotations, parallel to `parameters`
+        // (no `this` slot).
+        bool isAsync = false;
+        std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
+        std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
 
         bool isParameterNullable(size_t index) const {
             return index < parameterNullable.size() && parameterNullable[index];
+        }
+
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>&
+        getParameterAnnotations(size_t index) const {
+            static const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> none;
+            return index < parameterAnnotations.size() ? parameterAnnotations[index] : none;
         }
     };
     
@@ -43,6 +53,8 @@ namespace runtimeTypes::klass {
         std::vector<std::string> extendsInterfaces; // Interface inheritance
         bool isGenericInterface;
         bool finalInterface; // NEW: Final modifier to prevent extension
+        // MYT-545: the declaration's retained annotations (`@X interface I`).
+        std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
 
     public:
         const std::string& getName() const { return name; }
@@ -67,32 +79,6 @@ namespace runtimeTypes::klass {
             }
             return false;
         }
-
-        /**
-     * Check if this is a functional interface (SAM - Single Abstract Method)
-     * Must have exactly one method total (including inherited methods)
-     */
-        bool isFunctionalInterface() const {
-            return methodSignatures.size() == 1 && extendsInterfaces.empty();
-        }
-
-        /**
-         * Get the single method signature for functional interface
-         * Returns nullptr if not a functional interface
-         */
-        const MethodSignature* getFunctionalMethod() const {
-            if (isFunctionalInterface()) {
-                return &methodSignatures[0];
-            }
-            return nullptr;
-        }
-    
-        /**
-         * Create anonymous class from lambda for this interface
-         */
-        std::shared_ptr<ClassDefinition> createLambdaImplementation(
-            ast::nodes::expressions::LambdaNode* lambda,
-            const std::string& fullInterfaceName = "") const;
 
         // Interface inheritance support
         void addExtendedInterface(const std::string& interfaceName) {
@@ -140,18 +126,27 @@ namespace runtimeTypes::klass {
         bool isFinal() const { return finalInterface; }
         void setFinal(bool isFinal) { finalInterface = isFinal; }
 
-    private:
-        // Helper method to convert UnifiedType to ValueType
-        value::ValueType convertUnifiedTypeToValueType(const ::types::UnifiedTypePtr& type) const;
+        // MYT-545: annotations, with ClassDefinition's lookup API.
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const
+        {
+            return annotations;
+        }
+        void addAnnotation(std::shared_ptr<ast::nodes::annotations::AnnotationNode> annotation)
+        {
+            annotations.push_back(std::move(annotation));
+        }
+        std::shared_ptr<ast::nodes::annotations::AnnotationNode> getAnnotation(const std::string& annotationName) const
+        {
+            for (const auto& a : annotations) if (a && a->getName() == annotationName) return a;
+            return nullptr;
+        }
+        bool hasAnnotation(const std::string& annotationName) const { return getAnnotation(annotationName) != nullptr; }
 
-        // Helper methods for createLambdaImplementation
-        std::string createAnonymousClassName(ast::nodes::expressions::LambdaNode* lambda) const;
-        std::vector<std::pair<std::string, value::ValueType>> mapLambdaParameters(
-            ast::nodes::expressions::LambdaNode* lambda,
-            const MethodSignature* samMethod) const;
-        std::shared_ptr<ast::nodes::expressions::LambdaInterfaceInvocationNode> createLambdaInvocationNode(
-            std::shared_ptr<ast::nodes::expressions::LambdaNode> lambdaSharedPtr,
-            const MethodSignature* samMethod,
-            const std::vector<std::pair<std::string, value::ValueType>>& methodParams) const;
+        // MYT-556: the library and source file the interface came from.
+        const DefinitionOrigin& getOrigin() const { return origin; }
+        void setOrigin(DefinitionOrigin value) { origin = std::move(value); }
+
+    private:
+        DefinitionOrigin origin;
     };
 }

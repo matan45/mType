@@ -6,7 +6,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../value/StringPool.hpp"
+#include "../../../value/StringValue.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime {
@@ -54,8 +54,8 @@ bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val, Operan
         }
         return value::asBool(fieldValue);
     }
-    if (value::isObject(val)) {
-        const auto& obj = value::asObject(val);
+    if (value::isAnyObject(val)) {
+        const auto* obj = value::asObjectInstanceRaw(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null Bool object");
         const value::Value& fieldValue = obj->getFieldByIndex(0);
         if (!value::isBool(fieldValue)) {
@@ -86,8 +86,8 @@ std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& va
         if (value::isAnyString(fieldValue)) return std::string(value::asStringView(fieldValue));
         throw errors::RuntimeException("String value object 'value' field is not a string");
     }
-    if (value::isObject(val)) {
-        const auto& obj = value::asObject(val);
+    if (value::isAnyObject(val)) {
+        const auto* obj = value::asObjectInstanceRaw(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null String object");
         const value::Value& fieldValue = obj->getFieldByIndex(0);
         if (value::isAnyString(fieldValue)) return std::string(value::asStringView(fieldValue));
@@ -137,7 +137,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
 }
 
 std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::getIntClass() {
-    if (!cachedIntClass_) {
+    if (!cachedIntClass_ || cachedIntClass_->isUnloaded()) {
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw errors::RuntimeException("Class registry not available for Int boxing");
@@ -151,7 +151,7 @@ std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::g
 }
 
 std::shared_ptr<runtimeTypes::klass::ClassDefinition> PrimitiveMethodExecutor::getFloatClass() {
-    if (!cachedFloatClass_) {
+    if (!cachedFloatClass_ || cachedFloatClass_->isUnloaded()) {
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw errors::RuntimeException("Class registry not available for Float boxing");
@@ -195,13 +195,7 @@ void PrimitiveMethodExecutor::handleInvokeStringConcat() {
     std::string arg = unboxStringFromValue(argValue, Operand::Argument);
     std::string receiver = unboxStringFromValue(receiverValue);
     std::string result = std::move(receiver) + arg;
-    // Try the global StringPool first.
-    value::InternedString interned = value::StringPool::getInstance().intern(result);
-    if (!interned.empty()) {
-        context.stackManager->push(value::Value(std::move(interned)));
-    } else {
-        context.stackManager->push(value::Value(std::move(result)));
-    }
+    context.stackManager->push(value::stringValue(std::move(result)));
 }
 
 } // namespace vm::runtime

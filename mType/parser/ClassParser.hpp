@@ -8,6 +8,7 @@
 #include "../ast/AccessModifier.hpp"
 #include "../ast/GenericTypeParameter.hpp"
 #include "../ast/nodes/classes/ClassNode.hpp"
+#include "../ast/nodes/classes/FieldNode.hpp"
 #include "../ast/nodes/classes/MethodNode.hpp"
 #include "../errors/SourceLocation.hpp"
 #include "../token/TokenType.hpp"
@@ -53,6 +54,10 @@ namespace parser
             const std::string& className,
             std::unordered_set<std::string>& declaredStaticMethodSignatures,
             std::unordered_set<std::string>& declaredInstanceMethodSignatures);
+        static void requireNewFieldName(const ast::nodes::classes::ClassNode& classNode,
+                                        const ast::nodes::classes::FieldNode& field);
+        static void requireNewConstructorSignature(const ast::nodes::classes::ClassNode& classNode,
+                                                   const ast::nodes::classes::ConstructorNode& constructor);
         [[nodiscard]] std::string buildMethodSignature(const ast::nodes::classes::MethodNode* methodNode) const;
         bool isMethodDeclaration(token::TokenType currentToken) const;
 
@@ -75,6 +80,9 @@ namespace parser
         std::tuple<ast::AccessModifier, bool, bool> parseFieldModifiers();
         std::unique_ptr<ASTNode> parseFieldDeclaration(ast::AccessModifier accessModifier, bool isStatic, bool isFinal);
         std::unique_ptr<ASTNode> parseInitialValue();
+
+        static void requireThisCallFirst(const ConstructorNode& constructor,
+                                         const std::vector<SourceLocation>& thisCalls);
 
         // Object creation (from ObjectCreationParser)
         std::unique_ptr<ASTNode> parseArrayCreation(const std::string& className);

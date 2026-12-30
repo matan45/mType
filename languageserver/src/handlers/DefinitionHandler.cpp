@@ -1,5 +1,6 @@
 #include "DefinitionHandler.hpp"
-#include <algorithm>
+#include "../utils/UriUtils.hpp"
+#include <cctype>
 
 namespace mtype::lsp {
 
@@ -10,24 +11,16 @@ static std::string pathToUri(const std::string& path) {
         return path;
     }
 
-    std::string result = path;
-
-    // Convert backslashes to forward slashes
-    std::replace(result.begin(), result.end(), '\\', '/');
-
-    // Check if it's an absolute Windows path (e.g., C:/...)
-    if (result.length() >= 2 && result[1] == ':') {
-        // Convert drive letter to lowercase
-        result[0] = std::tolower(result[0]);
-        // Add file:/// prefix
-        result = "file:///" + result;
+    // An absolute Windows path (C:/...), with the drive letter in lower case.
+    if (path.length() >= 2 && path[1] == ':') {
+        std::string result = path;
+        result[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(result[0])));
+        return UriUtils::filePathToUri(result);
     }
-    // Check if it's already an absolute Unix path (starts with /)
-    else if (result.length() >= 1 && result[0] == '/') {
-        result = "file://" + result;
+    if (!path.empty() && path[0] == '/') {
+        return UriUtils::filePathToUri(path);
     }
-
-    return result;
+    return path;
 }
 
 std::optional<Location> DefinitionHandler::handleDefinition(const std::string& uri, const Position& position) {

@@ -4,7 +4,12 @@
 #include "ScriptAPI.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
+#include "../project/PackageLinker.hpp"
+#include "../vm/compiler/BytecodeCompiler.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include <filesystem>
+#include <utility>
+#include <vector>
 
 namespace services
 {
@@ -116,35 +121,61 @@ namespace services
         return classDef->implementsInterface(interfaceName, interfaceRegistry);
     }
 
-    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
-    {
-        bytecodeService->compileToFile(sourceFile, outputFile);
-    }
-
-    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                          const std::vector<std::string>& searchPaths,
-                                          const std::unordered_map<std::string, std::string>& aliases)
+    CompiledFile ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
     {
         ImportConfig config;
-        config.searchPaths = searchPaths;
-        config.aliases = aliases;
-        bytecodeService->compileToFile(sourceFile, outputFile, config);
+        if (!pendingProjectRoot_.empty())
+        {
+            // MYT-718: the root itself comes first, as a direct run resolves
+            // from it too. The source file's folder still wins over both, and
+            // --compile keeps accepting imports from outside the project.
+            const std::filesystem::path root(pendingProjectRoot_);
+            config.searchPaths.push_back(root.string());
+            for (const auto& path : pendingSearchPaths_)
+            {
+                config.searchPaths.push_back((root / path).string());
+            }
+            config.aliases = pendingAliases_;
+        }
+        if (ambientProject)
+        {
+            const Libraries packages = findPackages();
+            std::vector<diagnostics::Diagnostic> warnings;
+            project::PackageLinker::registerSymbols(packages, environment, warnings);
+            for (auto& warning : warnings) compiler->addWarning(std::move(warning));
+            config.libraryImports = libraryImports();
+            config.libraries = project::PackageLinker::references(packages);
+        }
+        return compileToFile(sourceFile, outputFile, config);
+    }
+
+    CompiledFile ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                                  const ImportConfig& config)
+    {
+        std::vector<diagnostics::Diagnostic> warnings;
+        const CompiledFile compiled = bytecodeService->compileToFile(sourceFile, outputFile, config, warnings);
+        for (auto& warning : warnings) compiler->addWarning(std::move(warning));
+        return compiled;
     }
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)
     {
-        bytecodeService->runCompiledBytecode(bytecodeFile);
+        auto program = BytecodeService::readCompiled(bytecodeFile);
+        Libraries libraries = librariesOf(program, bytecodeFile);
+        runWithLibraries(std::move(program), std::move(libraries));
     }
 
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
     {
-        cachedBytecodeProgram = bytecodeService->loadCompiledBytecodeWithoutExecuting(bytecodeFile);
-        runCachedStaticInitializers();
+        auto program = BytecodeService::readCompiledOrLibrary(bytecodeFile);
+        Libraries libraries = librariesOf(program, bytecodeFile);
+        loadWithLibraries(std::move(program), std::move(libraries));
     }
 
     void ScriptInterpreter::loadFromProgram(vm::bytecode::BytecodeProgram program, bool runStaticInitializers)
     {
-        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program));
+        definitionsPending = !runStaticInitializers;
+        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program), definitionsPending);
         if (runStaticInitializers)
         {
             runCachedStaticInitializers();
@@ -155,7 +186,8 @@ namespace services
     {
         // Load + execute an already-deserialized bytecode program; the
         // cached unique_ptr keeps it alive past the call.
-        cachedBytecodeProgram = bytecodeService->runFromProgram(std::move(program));
+        bytecodeService->runFromProgram(std::move(program), cachedBytecodeProgram);
+        definitionsPending = false;
     }
 
     void ScriptInterpreter::loadLibrary(const std::string& mtcLibPath)
@@ -164,6 +196,7 @@ namespace services
             libraryLoader = std::make_unique<vm::runtime::LibraryLoader>();
         }
         libraryLoader->loadLibrary(mtcLibPath, *vm, environment);
+        bytecodeService->getPendingAnnotationChecks()->recheck(environment);
     }
 
     void ScriptInterpreter::unloadLibrary(const std::string& libraryName)
@@ -191,6 +224,12 @@ namespace services
 
     void ScriptInterpreter::runStaticInitializersForLoadedPrograms()
     {
+        if (definitionsPending && cachedBytecodeProgram)
+        {
+            // MYT-719: the libraries are loaded; a parent still missing stays missing.
+            definitionsPending = false;
+            bytecodeService->completeDefinitions(*cachedBytecodeProgram, BytecodeService::MissingParent::REJECT);
+        }
         if (vm)
         {
             vm->runStaticInitializersForLoadedPrograms();

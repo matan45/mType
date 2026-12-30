@@ -1,5 +1,7 @@
 #include "BytecodeProgram.hpp"
+#include "BytecodeFormatVersion.hpp"
 #include "BytecodeIOHelper.hpp"
+#include "SealedBlock.hpp"
 #include <sstream>
 #include <iomanip>
 #include <iostream>
@@ -8,29 +10,17 @@ namespace vm::bytecode
 {
     namespace
     {
-        // .mtc format version. MUST match the value in BytecodeProgram_SerializeRead.cpp;
-        // the reader rejects any other version with a "recompile" diagnostic.
-        //
-        // History:
-        //   8: MYT-202 compile-time fused superinstructions
-        //   9: MYT-B1 dead lambda opcodes removed (LAMBDA_INVOKE / CLOSURE /
-        //      LOAD_UPVALUE / STORE_UPVALUE / CLOSE_UPVALUE) — opcode numbering
-        //      shifted, so prior .mtc files reference the wrong numeric op for
-        //      every entry past the deletions.
-        //   10: MYT-290 serialized static-initializer function list.
-        //   11: Serialized top-level local names for debugger variable inspection.
-        //   12: MYT-375 typed annotation array payloads.
-        //   13: MYT-375 annotation schema default value type.
-        //   14: MYT-380 serialized per-function local-variable names for debugger inspection.
-        //   15: MYT-606 INT_TO_FLOAT (the unused TYPE_CONVERT slot) is emitted at
-        //       int-to-float stores and mixed comparisons; older .mtc files lack
-        //       those conversions, so they must be recompiled.
-        //   16: MYT-611 facts a loaded program used to lose: function
-        //       parameter types, nullability, async flag and type parameters;
-        //       field and return nullability; constructor access and trivial
-        //       (copy-only) constructors; and a record for the implicit
-        //       constructor of a class that declares none.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
+        // MYT-743 (v22): the names that are not the table key: an overload is
+        // also stored under its bare name (registerTopLevelFunction). A flag
+        // byte says which of the two follow; an empty overload name is none.
+        void writeFunctionNames(std::ostream& out, const std::string& key,
+                                const BytecodeProgram::FunctionMetadata& func) {
+            const bool ownName = func.name != key;
+            const bool overloadName = !func.mangledName.empty() && func.mangledName != key;
+            BytecodeIOHelper::writePrimitive(out, static_cast<uint8_t>((ownName ? 1 : 0) | (overloadName ? 2 : 0)));
+            if (ownName) BytecodeIOHelper::writeString(out, func.name);
+            if (overloadName) BytecodeIOHelper::writeString(out, func.mangledName);
+        }
     }
 
     std::string BytecodeProgram::disassemble() const {
@@ -85,13 +75,16 @@ namespace vm::bytecode
     }
 
     void BytecodeProgram::serialize(std::ostream& out) const {
-        uint32_t magic = 0x4D545950;  // "MTYP"
-        out.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+        BytecodeIOHelper::writePrimitive(out, BYTECODE_MAGIC);
+        BytecodeIOHelper::writePrimitive(out, BYTECODE_FORMAT_VERSION);
+        std::ostringstream body;
+        writeBody(body);
+        SealedBlock::write(out, std::move(body).str());
+    }
 
-        uint32_t version = BYTECODE_FORMAT_VERSION;
-        out.write(reinterpret_cast<const char*>(&version), sizeof(version));
-
-        out.write(reinterpret_cast<const char*>(&entryPoint), sizeof(entryPoint));
+    // BytecodeProgram::readBody reads what this writes.
+    void BytecodeProgram::writeBody(std::ostream& out) const {
+        BytecodeIOHelper::writePrimitive(out, entryPoint);
 
         writeConstantPool(out);
         writeInstructions(out);
@@ -104,12 +97,16 @@ namespace vm::bytecode
         writeAnnotationDeclarations(out);
         // MYT-290: static-initializer function names.
         BytecodeIOHelper::writeStringVector(out, staticInitializerFunctions);
+        lambdaInterfaceTable.write(out);
         // Top-level local names enable debugger variable inspection.
         BytecodeIOHelper::writeStringVector(out, topLevelLocalNames);
-
-        size_t len = sourceFilePath.size();
-        out.write(reinterpret_cast<const char*>(&len), sizeof(len));
-        out.write(sourceFilePath.data(), len);
+        BytecodeIOHelper::writeString(out, sourceFilePath);
+        BytecodeIOHelper::writePrimitive(out, libraries.size());
+        for (const auto& library : libraries) {
+            BytecodeIOHelper::writeString(out, library.name);
+            BytecodeIOHelper::writeString(out, library.version);
+            BytecodeIOHelper::writePrimitive(out, library.sourceHash);
+        }
     }
 
     void BytecodeProgram::writeConstantPool(std::ostream& out) const {
@@ -171,6 +168,7 @@ namespace vm::bytecode
             size_t len = name.size();
             out.write(reinterpret_cast<const char*>(&len), sizeof(len));
             out.write(name.data(), len);
+            writeFunctionNames(out, name, func);
 
             // MYT-368: instructionCount is maintained as a strict invariant
             // in memory by replaceInstructions / removeInstructions (see
@@ -205,6 +203,7 @@ namespace vm::bytecode
             BytecodeIOHelper::writePrimitiveVector(out, func.parameterNullable);
             BytecodeIOHelper::writePrimitive(out, func.isAsync);
             BytecodeIOHelper::writeStringVector(out, func.genericTypeParameters);
+            BytecodeIOHelper::writeStringVectorList(out, func.genericTypeParameterBounds);  // MYT-752 (v23)
 
             const auto& exceptionTable = func.exceptionTable;
             size_t entryCount = exceptionTable.size();

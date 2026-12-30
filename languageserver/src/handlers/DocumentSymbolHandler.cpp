@@ -19,9 +19,12 @@ namespace {
 
 // Range helpers live in utils/DeclarationRanges so the workspace type
 // graph (MYT-432) reports exactly the ranges the outline shows.
-using utils::declRange;
-using utils::nameRange;
-using utils::singleLineFallback;
+using utils::DeclarationRanges;
+
+void placeSymbol(DocumentSymbol& sym, const DeclarationRanges::Ranges& ranges) {
+    sym.selectionRange = ranges.name;
+    sym.range = ranges.whole;
+}
 
 // Build a comma-free modifier-prefix detail string. e.g., "static async".
 std::string joinModifiers(std::initializer_list<std::pair<bool, const char*>> mods) {
@@ -35,13 +38,11 @@ std::string joinModifiers(std::initializer_list<std::pair<bool, const char*>> mo
 }
 
 DocumentSymbol buildField(const ast::nodes::classes::FieldNode* node,
-                          const Document* doc) {
+                          const DeclarationRanges& ranges) {
     DocumentSymbol sym;
     sym.name = node->getName();
     sym.kind = SymbolKind::Field;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), sym.name);
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), sym.name));
 
     std::string mods = joinModifiers({
         {node->getIsStatic(), "static"},
@@ -52,13 +53,11 @@ DocumentSymbol buildField(const ast::nodes::classes::FieldNode* node,
 }
 
 DocumentSymbol buildMethod(const ast::nodes::classes::MethodNode* node,
-                           const Document* doc) {
+                           const DeclarationRanges& ranges) {
     DocumentSymbol sym;
     sym.name = node->getName();
     sym.kind = SymbolKind::Method;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), sym.name);
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), sym.name));
 
     std::string mods = joinModifiers({
         {node->getIsStatic(), "static"},
@@ -72,26 +71,22 @@ DocumentSymbol buildMethod(const ast::nodes::classes::MethodNode* node,
 }
 
 DocumentSymbol buildConstructor(const ast::nodes::classes::ConstructorNode* node,
-                                const Document* doc,
+                                const DeclarationRanges& ranges,
                                 const std::string& className) {
     DocumentSymbol sym;
     sym.name = className;
     sym.kind = SymbolKind::Constructor;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), "constructor");
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), "constructor"));
     sym.detail = "(" + std::to_string(node->getParameterCount()) + ")";
     return sym;
 }
 
 DocumentSymbol buildClass(const ast::nodes::classes::ClassNode* node,
-                          const Document* doc) {
+                          const DeclarationRanges& ranges) {
     DocumentSymbol sym;
     sym.name = node->getClassName();
     sym.kind = SymbolKind::Class;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), sym.name);
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), sym.name));
 
     std::string mods = joinModifiers({
         {node->isAbstract(), "abstract"},
@@ -106,30 +101,28 @@ DocumentSymbol buildClass(const ast::nodes::classes::ClassNode* node,
     // outline view, grouped-by-kind reads better anyway.)
     for (const auto& ctor : node->getConstructors()) {
         if (auto* c = dynamic_cast<ast::nodes::classes::ConstructorNode*>(ctor.get())) {
-            sym.children.push_back(buildConstructor(c, doc, sym.name));
+            sym.children.push_back(buildConstructor(c, ranges, sym.name));
         }
     }
     for (const auto& field : node->getFields()) {
         if (auto* f = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get())) {
-            sym.children.push_back(buildField(f, doc));
+            sym.children.push_back(buildField(f, ranges));
         }
     }
     for (const auto& method : node->getMethods()) {
         if (auto* m = dynamic_cast<ast::nodes::classes::MethodNode*>(method.get())) {
-            sym.children.push_back(buildMethod(m, doc));
+            sym.children.push_back(buildMethod(m, ranges));
         }
     }
     return sym;
 }
 
 DocumentSymbol buildInterface(const ast::nodes::classes::InterfaceNode* node,
-                              const Document* doc) {
+                              const DeclarationRanges& ranges) {
     DocumentSymbol sym;
     sym.name = node->getName();
     sym.kind = SymbolKind::Interface;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), sym.name);
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), sym.name));
 
     if (node->isFinal()) sym.detail = std::string("final");
 
@@ -142,28 +135,24 @@ DocumentSymbol buildInterface(const ast::nodes::classes::InterfaceNode* node,
             DocumentSymbol child;
             child.name = fn->getName();
             child.kind = SymbolKind::Method;
-            child.selectionRange = nameRange(doc->content, doc->tokens, fn->getLocation(), child.name);
-            Range childFallback = singleLineFallback(doc->content, child.selectionRange);
-            child.range = declRange(doc->content, doc->tokens, fn->getLocation(), childFallback);
+            placeSymbol(child, ranges.of(fn->getLocation(), child.name));
             std::string arity = "(" + std::to_string(fn->getParameterCount()) + ")";
             child.detail = fn->getIsAsync() ? std::string("async ") + arity : arity;
             sym.children.push_back(std::move(child));
         } else if (auto* mn = dynamic_cast<const ast::nodes::classes::MethodNode*>(m)) {
             // Defensive — some interface parsers may emit MethodNodes.
-            sym.children.push_back(buildMethod(mn, doc));
+            sym.children.push_back(buildMethod(mn, ranges));
         }
     }
     return sym;
 }
 
 DocumentSymbol buildFunction(const ast::nodes::functions::FunctionNode* node,
-                             const Document* doc) {
+                             const DeclarationRanges& ranges) {
     DocumentSymbol sym;
     sym.name = node->getName();
     sym.kind = SymbolKind::Function;
-    sym.selectionRange = nameRange(doc->content, doc->tokens, node->getLocation(), sym.name);
-    Range fallback = singleLineFallback(doc->content, sym.selectionRange);
-    sym.range = declRange(doc->content, doc->tokens, node->getLocation(), fallback);
+    placeSymbol(sym, ranges.of(node->getLocation(), sym.name));
 
     std::string arity = "(" + std::to_string(node->getParameterCount()) + ")";
     sym.detail = node->getIsAsync() ? std::string("async ") + arity : arity;
@@ -190,16 +179,17 @@ std::vector<DocumentSymbol> DocumentSymbolHandler::handleDocumentSymbol(
             doc->ast[0].get());
         if (!program) return out;
 
+        const DeclarationRanges ranges(doc->content, doc->tokens);
         for (const auto& stmt : program->getStatements()) {
             ast::ASTNode* node = stmt.get();
             if (!node) continue;
 
             if (auto* cls = dynamic_cast<ast::nodes::classes::ClassNode*>(node)) {
-                out.push_back(buildClass(cls, doc));
+                out.push_back(buildClass(cls, ranges));
             } else if (auto* iface = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node)) {
-                out.push_back(buildInterface(iface, doc));
+                out.push_back(buildInterface(iface, ranges));
             } else if (auto* fn = dynamic_cast<ast::nodes::functions::FunctionNode*>(node)) {
-                out.push_back(buildFunction(fn, doc));
+                out.push_back(buildFunction(fn, ranges));
             }
             // Unknown top-level statements (imports, top-level expressions,
             // AssignmentNode-style variable decls) are skipped silently —

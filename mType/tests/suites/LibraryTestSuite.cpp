@@ -1,5 +1,8 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
+#include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../services/ScriptInterpreter.hpp"
@@ -24,6 +27,8 @@
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
+#include "../../reflection/core/TypeMirrorFactory.hpp"
+#include "../../reflection/core/ReflectionContext.hpp"
 #include "../../version/Version.hpp"
 #include <sstream>
 #include <stdexcept>
@@ -41,9 +46,98 @@ namespace tests::testSuite
 
     namespace
     {
+        void require(bool cond, const std::string& msg);
+
+        // Built and run in the temporary folder.
+        std::string projects() { return TempTestFiles::copyOf("library/projects"); }
+
+        // MYT-538: library/projects/reflect-lib built as ReflectLib.mtcLib and
+        // reflect-consumer run in this process against it; App.`method` must
+        // print `expected`.
+        void requireReflectConsumerPrints(ScriptInterpreter& interp, const std::string& method,
+                                          const std::string& expected)
+        {
+            const std::filesystem::path consumerRoot = projects() + "reflect-consumer";
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(
+                projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            const std::string output = runConsumerInProcess(
+                interp, (consumerRoot / "ReflectConsumer.mtproj").string(), library, "App", method, {});
+            require(output.find(expected) != std::string::npos,
+                    "App." + method + " should print '" + expected + "', printed:\n" + output);
+        }
+
         void require(bool cond, const std::string& msg)
         {
             if (!cond) throw std::runtime_error(msg);
+        }
+
+        // MYT-663: another library with a Vector2 and a Measurable of its own:
+        // `lib`, registered in `env` first, keeps the names, and the aliases
+        // name the other library's definitions.
+        void requireAliasKeepsLibrariesApart(const project::mtclib::MtcLibProgram& lib,
+                                             const std::shared_ptr<environment::Environment>& env)
+        {
+            using Provider = project::mtclib::LibrarySymbolProvider;
+            const std::string other = "OtherMath";
+            Provider::registerLibrarySymbols(lib.bytecodeProgram, env, {"Vector2"}, {{"Vector2", "OtherVector"}}, other);
+            const auto otherVector = env->findClass("OtherVector");
+            require(otherVector != nullptr && otherVector != env->findClass("Vector2"),
+                    "OtherVector should be OtherMath's class");
+            require(otherVector->getOrigin().library == other &&
+                        env->findClass("Vector2")->getOrigin().library == lib.metadata.name,
+                    "Vector2 should stay the first library's");
+
+            Provider::registerLibrarySymbols(lib, env, {"Measurable"}, {{"Measurable", "Sized"}});
+            Provider::registerLibrarySymbols(lib.bytecodeProgram, env, {"Measurable"}, {{"Measurable", "OtherSized"}},
+                                             other);
+            const auto measurable = env->findInterface("Measurable");
+            require(measurable != nullptr && measurable == env->findInterface("Sized"),
+                    "Measurable and Sized should be one interface");
+            require(env->findInterface("OtherSized") != nullptr && env->findInterface("OtherSized") != measurable,
+                    "OtherSized should be OtherMath's interface");
+        }
+
+        // MYT-549: a resolved target names its program by index. An empty
+        // program is loaded before ReflectLib (so the library is program 2),
+        // LibGreeter.greet is resolved, the empty program is unloaded (the
+        // library becomes program 1): the target must be stale, and the next
+        // resolution and the name-based entry must find program 1.
+        void checkResolvedTargetAfterIndexShift(ScriptInterpreter& interp)
+        {
+            const std::filesystem::path consumerRoot = projects() + "reflect-consumer";
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(
+                projects() + "reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            auto config = project::ProjectConfigParser().parse((consumerRoot / "ReflectConsumer.mtproj").string());
+            require(config != nullptr, "cannot parse ReflectConsumer.mtproj");
+            interp.loadFromProgram(project::ProjectBuilder().compileToProgram(*config), false);
+            auto vm = interp.getVM();
+            vm::bytecode::BytecodeProgram empty;
+            vm->addLoadedProgram(&empty);
+            interp.addLibrarySearchPath(consumerRoot.string());
+            interp.loadLibrariesWithDependencies({library.string()});
+            interp.runStaticInitializersForLoadedPrograms();
+
+            const value::Value greeter = interp.callStaticMethod("LibGreeter", "create", {});
+            const auto* instance = value::asObjectInstanceRaw(greeter);
+            require(instance != nullptr, "LibGreeter.create should return the object");
+            const auto before = vm->resolveInstanceTarget(*instance->getClassDefinition(), "greet", 0);
+            require(before.programIndex == 2, "greet should resolve to program 2, got " +
+                    std::to_string(before.programIndex));
+
+            require(vm->removeLoadedProgram(&empty), "the empty program should unload");
+            require(!vm->isCurrent(before), "unloading a program must invalidate resolved targets");
+            const auto after = vm->resolveInstanceTarget(*instance->getClassDefinition(), "greet", 0);
+            require(after.programIndex == 1 && after.program == before.program,
+                    "greet should resolve to the same program, now index 1, got " +
+                    std::to_string(after.programIndex));
+            const value::Value viaTarget = vm->invokeResolved(after, greeter, {});
+            const value::Value viaName = interp.callMethod(greeter, "greet", {});
+            require(value::isAnyString(viaTarget) && value::asStringView(viaTarget) == "lib greeter",
+                    "invokeResolved should run LibGreeter.greet");
+            require(value::isAnyString(viaName) && value::asStringView(viaName) == "lib greeter",
+                    "callMethod should run LibGreeter.greet");
         }
 
         void requireEq(const std::string& expected, const std::string& actual, const std::string& context)
@@ -71,9 +165,38 @@ namespace tests::testSuite
     {
         setupSerializationTests();
         setupFormatV16Tests();
+        setupFormatV19Tests();
+        setupFormatV20Tests();
+        setupDamagedFileTests();
+        setupMainExtendsLibTests();
+        setupWaitTests();
+        setupGenericArgumentTests();
+        setupFunctionCallTests();
+        setupNullableParameterTests();
+        setupOverloadBoundTests();
+        setupSharedProgramTests();
+        setupCachedSiteTests();
+        setupFieldAccessTests();
+        setupNullElementTests();
+        setupOpenValueTests();
+        setupDiamondTests();
+        setupOldObjectTests();
+        setupStaticFieldTests();
+        setupAsyncUnloadTests();
+        setupLoadInitializerTests();
+        setupKindClashTests();
+        setupSameNameTests();
+        setupOtherCodeTests();
+        setupRebuildTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
+        setupLargeDeclarationTests();
+        setupBuildParsingTests();
+        setupPackageTests();
+        setupPackageVersionTests();
+        setupProjectRunTests();
+        setupSameCodeTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();
@@ -270,6 +393,7 @@ namespace tests::testSuite
                 replacement.push_back(r);
                 prog.replaceInstructions(2, 2, replacement);
                 prog.updateFunctionOffsets(2 + 2, -1);
+                prog.patchJump(0, 5);  // as the optimizer does; a loaded file is checked
 
                 // In-memory invariant: instructionCount == number of
                 // instructions actually living in [startOffset, startOffset+count).
@@ -400,7 +524,7 @@ namespace tests::testSuite
                 require(fs::exists(sourcePath),
                     "fixture not found at: " + sourcePath);
 
-                fs::path tempDir = fs::temp_directory_path() / "myt286";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "myt286";
                 fs::create_directories(tempDir);
                 std::string outPath = (tempDir / "rtsCameraStyleEmptyCtor.mtc").string();
                 if (fs::exists(outPath)) fs::remove(outPath);
@@ -468,6 +592,7 @@ namespace tests::testSuite
                 // Wipe the entire body — replace 3 instructions with none.
                 prog.replaceInstructions(1, 3, {});
                 prog.updateFunctionOffsets(1 + 3, -3);
+                prog.patchJump(0, 1);
                 require(prog.getInstructionCount() == 2,
                     "Array should be JUMP + HALT only");
 
@@ -606,6 +731,7 @@ namespace tests::testSuite
                 two[1].opcode = OpCode::NOP;
                 prog.replaceInstructions(2, 1, two);
                 prog.updateFunctionOffsets(2 + 1, +1);
+                prog.patchJump(0, 5);
 
                 require(prog.getInstructionCount() == 6, "array grew by 1");
 
@@ -808,7 +934,7 @@ namespace tests::testSuite
                 require(fs::exists(sourcePath),
                     "fixture not found at: " + sourcePath);
 
-                fs::path tempDir = fs::temp_directory_path() / "myt368";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "myt368";
                 fs::create_directories(tempDir);
                 std::string outPath = (tempDir / "rtsHudStyleManyFieldsCtor.mtc").string();
                 if (fs::exists(outPath)) fs::remove(outPath);
@@ -979,7 +1105,6 @@ namespace tests::testSuite
                 MtcLibDependency dep;
                 dep.name = "base";
                 dep.versionConstraint = "^1.0.0";
-                dep.contentHash = 99;
                 lib.dependencies.push_back(dep);
 
                 MtcLibExport exp;
@@ -1009,7 +1134,7 @@ namespace tests::testSuite
                 // Verify header
                 require(std::memcmp(deserialized.header.magic, "MTCLIB", 6) == 0,
                     "Magic should be MTCLIB");
-                require(deserialized.header.version == 1, "Version should be 1");
+                require(deserialized.header.version == 3, "Version should be 3");
 
                 // Verify metadata
                 requireEq("testlib", deserialized.metadata.name, "Library name");
@@ -1068,12 +1193,12 @@ namespace tests::testSuite
                 // A depends on B, B depends on C
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"B", "1.0", 0});
+                a.dependencies.push_back({"B", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "1.0", 0});
+                b.dependencies.push_back({"C", "1.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;
@@ -1106,12 +1231,12 @@ namespace tests::testSuite
 
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"B", "1.0", 0});
+                a.dependencies.push_back({"B", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"A", "1.0", 0});
+                b.dependencies.push_back({"A", "1.0"});
                 libs["B"] = std::move(b);
 
                 DependencyResolver resolver;
@@ -1132,12 +1257,12 @@ namespace tests::testSuite
                 // A needs C v1.0, B needs C v2.0
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"C", "1.0", 0});
+                a.dependencies.push_back({"C", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "2.0", 0});
+                b.dependencies.push_back({"C", "2.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;
@@ -1163,12 +1288,12 @@ namespace tests::testSuite
                 // A and B both depend on C v1.0 (same version = no conflict)
                 MtcLibProgram a;
                 a.metadata.name = "A";
-                a.dependencies.push_back({"C", "1.0", 0});
+                a.dependencies.push_back({"C", "1.0"});
                 libs["A"] = std::move(a);
 
                 MtcLibProgram b;
                 b.metadata.name = "B";
-                b.dependencies.push_back({"C", "1.0", 0});
+                b.dependencies.push_back({"C", "1.0"});
                 libs["B"] = std::move(b);
 
                 MtcLibProgram c;
@@ -1199,7 +1324,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(mtprojPath), "MathLib.mtproj not found at: " + mtprojPath);
 
                 // Parse project config
@@ -1277,7 +1402,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_registry";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_registry";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_demolib" / "1.2.3");
 
@@ -1305,7 +1430,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_range";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_range";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_demolib" / "1.2.3");
 
@@ -1331,7 +1456,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_highest";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_highest";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
 
                 // Three versions on disk; resolve() with no constraint should pick 2.0.0
@@ -1362,7 +1487,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempDir = fs::temp_directory_path() / "_mtype_resolver_test_flat";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_flat";
                 if (fs::exists(tempDir)) fs::remove_all(tempDir);
                 fs::create_directories(tempDir);
 
@@ -1390,7 +1515,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempProject = fs::temp_directory_path() / "_mtype_linker_test_missing";
+                fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_linker_test_missing";
                 if (fs::exists(tempProject)) fs::remove_all(tempProject);
                 fs::create_directories(tempProject);
 
@@ -1441,7 +1566,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path proj = fs::temp_directory_path() / "_mtype_pb_test_mtmod_skip";
+                fs::path proj = tests::testFramework::TestTempDir::path() / "_mtype_pb_test_mtmod_skip";
                 if (fs::exists(proj)) fs::remove_all(proj);
                 fs::create_directories(proj / "mt_modules" / "@myt323_srcdep");
                 fs::create_directories(proj / "src");
@@ -1493,7 +1618,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path proj = fs::temp_directory_path() / "_mtype_pb_test_mtmod_miss";
+                fs::path proj = tests::testFramework::TestTempDir::path() / "_mtype_pb_test_mtmod_miss";
                 if (fs::exists(proj)) fs::remove_all(proj);
                 fs::create_directories(proj / "src");
                 // NO mt_modules → dep falls through to LibraryLinker.
@@ -1546,7 +1671,7 @@ namespace tests::testSuite
                 // Without the pin, resolution would target the range. With the
                 // pin, it lands on 0.0.1 — failure mode at deserialize is OK; we
                 // only need to assert which path was attempted.
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_linker_test_pin";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_linker_test_pin";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_lockedlib" / "0.0.1");
 
@@ -1599,7 +1724,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(mtprojPath), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser parser;
@@ -1648,7 +1773,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1692,7 +1817,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1731,13 +1856,13 @@ namespace tests::testSuite
                 fs::remove_all(outputDir);
             });
 
-        addCallbackTest("Import with alias registers under alias name",
+        addCallbackTest("Import with alias registers under both names",
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
                 // Build MathLib
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1769,9 +1894,10 @@ namespace tests::testSuite
                 require(env->findClass("Vec2") != nullptr, "Vec2 (alias for Vector2) should be registered");
                 require(env->findClass("Math") != nullptr, "Math (alias for MathUtils) should be registered");
 
-                // Original names should NOT be registered
-                require(env->findClass("Vector2") == nullptr, "Vector2 should NOT be registered (aliased to Vec2)");
-                require(env->findClass("MathUtils") == nullptr, "MathUtils should NOT be registered (aliased to Math)");
+                // MYT-663: and under its own name, the one the class reports
+                // and the library's own bytecode uses: one definition.
+                require(env->findClass("Vector2") == env->findClass("Vec2"), "Vector2 and Vec2 should be one class");
+                require(env->findClass("MathUtils") == env->findClass("Math"), "MathUtils and Math should be one class");
 
                 // Cleanup
                 fs::remove(libPath);
@@ -1784,7 +1910,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Build MathLib twice (simulating two different libs with same class names)
-                std::string mtprojPath = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string mtprojPath = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser parser;
                 auto config = parser.parse(mtprojPath);
 
@@ -1815,8 +1941,12 @@ namespace tests::testSuite
                 require(env->findClass("MathVector") != nullptr, "MathVector should be registered");
                 require(env->findClass("PhysicsVector") != nullptr, "PhysicsVector should be registered");
 
-                // Original name should NOT exist
-                require(env->findClass("Vector2") == nullptr, "Vector2 original should NOT be registered");
+                // MYT-663: one library, so one class under three names
+                require(env->findClass("Vector2") != nullptr, "Vector2 should be registered");
+                require(env->findClass("Vector2") == env->findClass("MathVector") &&
+                            env->findClass("Vector2") == env->findClass("PhysicsVector"),
+                        "the aliases should name the one Vector2");
+                requireAliasKeepsLibrariesApart(lib, env);
 
                 // Cleanup
                 fs::remove(libPath);
@@ -1835,7 +1965,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
                 require(libConfig != nullptr, "Failed to parse MathLib.mtproj");
@@ -1872,7 +2002,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
 
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
                 require(libConfig != nullptr, "Failed to parse MathLib.mtproj");
@@ -1910,7 +2040,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build MathLib to .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -1976,7 +2106,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // Step 1: Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -1990,14 +2120,14 @@ namespace tests::testSuite
                     (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
 
                 // Step 2: Copy to consumer/libs/
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
 
                 // Step 3: Build consumer as library (tests compile-time linking via buildLibrary)
                 // buildLibrary internally calls compileToProgram which resolves <Dependencies>
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -2032,7 +2162,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build MathLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2048,7 +2178,7 @@ namespace tests::testSuite
                     (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
 
                 // === Step 2: Copy .mtcLib to consumer/libs/ ===
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2074,7 +2204,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -2119,7 +2249,7 @@ namespace tests::testSuite
 #endif
 
                 // === Step 6: Verify output ===
-                std::string expectedPath = "mType/tests/testFiles/library/projects/consumer/Consumer.expected";
+                std::string expectedPath = projects() + "consumer/Consumer.expected";
                 require(fs::exists(expectedPath), "Consumer.expected not found");
 
                 std::ifstream expectedFile(expectedPath);
@@ -2170,7 +2300,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build StaticFinalLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/staticfinal-lib/StaticFinalLib.mtproj";
+                std::string libMtproj = projects() + "staticfinal-lib/StaticFinalLib.mtproj";
                 require(fs::exists(libMtproj), "StaticFinalLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2188,7 +2318,7 @@ namespace tests::testSuite
 
                 // === Step 2: Copy .mtcLib to consumer's MtcPathResolver search path ===
                 // Place it where dependency resolution will find it (mirrors mathlib test).
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/staticfinal-consumer/libs";
+                std::string consumerLibsDir = projects() + "staticfinal-consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/StaticFinalLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2213,7 +2343,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/staticfinal-consumer/StaticFinalConsumer.mtproj";
+                std::string consumerMtproj = projects() + "staticfinal-consumer/StaticFinalConsumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse StaticFinalConsumer.mtproj");
 
@@ -2299,7 +2429,7 @@ namespace tests::testSuite
                 namespace fs = std::filesystem;
 
                 // === Step 1: Build StaticFinalLib .mtcLib ===
-                std::string libMtproj = "mType/tests/testFiles/library/projects/staticfinal-lib/StaticFinalLib.mtproj";
+                std::string libMtproj = projects() + "staticfinal-lib/StaticFinalLib.mtproj";
                 require(fs::exists(libMtproj), "StaticFinalLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2319,7 +2449,7 @@ namespace tests::testSuite
                 // Use a tiny non-DLL file with .dll extension — ProjectBuilder
                 // selects by extension and copies bytes verbatim, so a real PE
                 // binary isn't needed for the copy test (we're not loading it).
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/staticfinal-consumer/libs";
+                std::string consumerLibsDir = projects() + "staticfinal-consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/StaticFinalLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
@@ -2349,7 +2479,7 @@ namespace tests::testSuite
                 }
 
                 // === Step 4: Build consumer exe ===
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/staticfinal-consumer/StaticFinalConsumer.mtproj";
+                std::string consumerMtproj = projects() + "staticfinal-consumer/StaticFinalConsumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse StaticFinalConsumer.mtproj");
 
@@ -2418,7 +2548,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2460,7 +2590,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2501,7 +2631,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2744,7 +2874,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 require(fs::exists(libMtproj), "MathLib.mtproj not found");
 
                 project::ProjectConfigParser configParser;
@@ -2804,7 +2934,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2871,7 +3001,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2955,7 +3085,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Step 1: Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -2968,12 +3098,12 @@ namespace tests::testSuite
                 require(libResult.success, "MathLib build failed");
 
                 // Step 2: Copy MathLib to consumer/libs/ and build Consumer
-                std::string consumerLibsDir = "mType/tests/testFiles/library/projects/consumer/libs";
+                std::string consumerLibsDir = projects() + "consumer/libs";
                 fs::create_directories(consumerLibsDir);
                 std::string destLib = consumerLibsDir + "/MathLib.mtcLib";
                 fs::copy_file(libPath, destLib, fs::copy_options::overwrite_existing);
 
-                std::string consumerMtproj = "mType/tests/testFiles/library/projects/consumer/Consumer.mtproj";
+                std::string consumerMtproj = projects() + "consumer/Consumer.mtproj";
                 auto consumerConfig = configParser.parse(consumerMtproj);
                 require(consumerConfig != nullptr, "Failed to parse Consumer.mtproj");
 
@@ -3028,6 +3158,68 @@ namespace tests::testSuite
                 } catch (...) {}
             });
 
+        // MYT-540: unloading a library drops the reflection entries of its
+        // classes; a handle to one fails as stale, also after a reload, and
+        // never resolves to the reloaded class.
+        addCallbackTest("MYT-540 unloadLibrary drops the reflection handles of the removed classes",
+            "",
+            [](ScriptAPI&) {
+                namespace fs = std::filesystem;
+                using namespace project::mtclib;
+
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
+                project::ProjectConfigParser configParser;
+                auto libConfig = configParser.parse(libMtproj);
+                fs::path libOutputDir = fs::path(libConfig->projectRoot) / libConfig->output.directory;
+                fs::create_directories(libOutputDir);
+                std::string libPath = (libOutputDir / (libConfig->name + ".mtcLib")).string();
+                project::ProjectBuilder libBuilder;
+                require(libBuilder.buildLibrary(*libConfig, libPath).success, "MathLib build failed");
+
+                environment::EnvironmentBuilder envBuilder;
+                auto env = envBuilder.build();
+                auto vm = std::make_shared<vm::runtime::VirtualMachine>(env);
+                TransitiveDependencyLoader loader;
+                loader.loadLibraryWithDependencies(libPath, *vm, env);
+
+                auto natives = env->getNativeRegistry();
+                const auto simpleName = natives->findNativeFunction("__reflect_getSimpleName");
+                // MYT-555: __reflect_forName is no longer registered (lib/reflect
+                // calls its Mirror twin); the id comes from the lookup it wraps.
+                auto forName = [&](const std::string& typeName) {
+                    return value::Value(reflection::TypeMirrorFactory::forName(
+                        reflection::ReflectionContext::of(*env), env, typeName));
+                };
+                const value::Value handle = forName("Vector2");
+                require(value::isInt(handle), "forName(Vector2) should give a handle");
+                const value::Value name = invokeNative(simpleName, env, vm, { handle });
+                require(value::isAnyString(name) && std::string(value::asStringView(name)) == "Vector2",
+                        "the handle should name Vector2");
+                auto& context = reflection::ReflectionContext::of(*env);
+                const size_t live = context.liveHandleCount();
+
+                loader.unloadLibrary("MathLib", *vm, env);
+                require(context.liveHandleCount() < live, "MYT-540: unloading MathLib must drop Vector2's entry");
+                auto staleError = [&]() {
+                    try { invokeNative(simpleName, env, vm, { handle }); }
+                    catch (const std::exception& e) { return std::string(e.what()); }
+                    return std::string();
+                };
+                require(staleError().find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-540: a handle to an unloaded class should fail as unloaded, got: " + staleError());
+
+                loader.loadLibraryWithDependencies(libPath, *vm, env);
+                const value::Value again = forName("Vector2");
+                require(value::asInt(again) != value::asInt(handle), "the reloaded Vector2 should get a new handle");
+                require(staleError().find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-540: the old handle must stay rejected after the reload, got: " + staleError());
+
+                try {
+                    fs::remove(libPath);
+                    fs::remove_all(libOutputDir);
+                } catch (...) {}
+            });
+
         addCallbackTest("unloadLibrary allows re-load after unload",
             "",
             [](ScriptAPI&) {
@@ -3035,7 +3227,7 @@ namespace tests::testSuite
                 using namespace project::mtclib;
 
                 // Build MathLib
-                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                std::string libMtproj = projects() + "mathlib/MathLib.mtproj";
                 project::ProjectConfigParser configParser;
                 auto libConfig = configParser.parse(libMtproj);
 
@@ -3156,6 +3348,88 @@ namespace tests::testSuite
     void LibraryTestSuite::setupReflectionTests()
     {
         addOutputVerificationTest("Library type reflection", passPath + "reflectionLibraryType.mt");
+
+        // === MYT-538: reflection metadata of classes loaded from a .mtc ===
+        // Each fixture runs from source and from a .mtc compiled from it.
+        addOutputVerificationTest("MYT-538 Reflect Constructor Access (source)",
+                                  passPath + "myt538ReflectCtorAccess.mt");
+        addMtcRoundTripTest("MYT-538 Reflect Constructor Access (.mtc)",
+                            passPath + "myt538ReflectCtorAccess.mt");
+        addOutputVerificationTest("MYT-538 Invoke Class-Typed Parameter (source)",
+                                  passPath + "myt538InvokeClassParam.mt");
+        addMtcRoundTripTest("MYT-538 Invoke Class-Typed Parameter (.mtc)",
+                            passPath + "myt538InvokeClassParam.mt");
+        addOutputVerificationTest("MYT-538 Reflect Async And Synthetic (source)",
+                                  passPath + "myt538ReflectAsyncSynthetic.mt");
+        // MYT-545 (format v19): method metadata records async and synthetic.
+        addMtcRoundTripTest("MYT-545 Reflect Async And Synthetic (.mtc)",
+                            passPath + "myt538ReflectAsyncSynthetic.mt");
+        // MYT-546: member types as Class, from source and from a .mtc.
+        addOutputVerificationTest("MYT-546 Member Types (source)", passPath + "myt546MemberTypesMtc.mt");
+        addMtcRoundTripTest("MYT-546 Member Types (.mtc)", passPath + "myt546MemberTypesMtc.mt");
+
+        // === MYT-549: reflective calls across a .mtcLib boundary ===
+        // The interop entries (invokeMethod, invokeStaticMethod, createObject)
+        // used to look the target up in the main program only and run it on
+        // the caller's program: library code invoking a main-program method
+        // ran the wrong program's bytecode, and main-program code invoking a
+        // library method said "has no bytecode". They now resolve the target
+        // in every loaded program, and the frame carries the callee's program.
+        addInterpreterCallbackTest("MYT-549 Reflective invoke from a library into the main program", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libCallsMain", "c: main greeter"); });
+        addInterpreterCallbackTest("MYT-549 Reflective invoke from the main program into a library", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLib", "d: lib greeter"); });
+        addInterpreterCallbackTest("MYT-549 Reflective construction of a library class", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainConstructsLib", "e: 42"); });
+        addInterpreterCallbackTest("MYT-721 The constructor chosen for a library class runs", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "mainPicksLibConstructor", "m: derived / base / int 3");
+            });
+        addInterpreterCallbackTest("MYT-549 Reflective static invoke into a library", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLibStatic", "f: hey!"); });
+        addInterpreterCallbackTest("MYT-549 Try/catch inside a reflectively invoked library method", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "libTargetCatches", "g: caught divide by zero / ok 1");
+            });
+        addInterpreterCallbackTest("MYT-549 Resolved target after a program index shift", "",
+            [](ScriptInterpreter& interp) { checkResolvedTargetAfterIndexShift(interp); });
+        // MYT-648: fixed by MYT-548 (LoadedDefinitionFacts::linkParent links Object).
+        addInterpreterCallbackTest("MYT-648 A library class converts to Object in the consumer", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libClassIsObject", "h: true"); });
+        addInterpreterCallbackTest("MYT-648 A library object passed to an Object parameter", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "libObjectAsParam", "i: lib greeter / an Object parameter");
+            });
+        addInterpreterCallbackTest("MYT-648 A library object in Object arrays and returned as Object", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libObjectInContainers", "j: true true true"); });
+        addInterpreterCallbackTest("MYT-648 Abstract, generic, value and subclass library classes convert to Object", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "libKindsAreObject", "k: true true true true true");
+            });
+
+        addInterpreterCallbackTest("MYT-724 A promise is an Object parameter of a library", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "promiseAsLibObject", "m: [Promise:fulfilled] true");
+            });
+
+        // MYT-719: more in LibraryTestSuite_MainExtendsLib.cpp.
+        addInterpreterCallbackTest("MYT-719 A main-program subclass of a library class", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "mainSubclassOfLib",
+                                             "l: main child of lib greeter / super LibGreeter / inherited 6");
+            });
+        addInterpreterCallbackTest("MYT-726 Equality of a main-program subclass of a library class", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "mainSubclassEquality",
+                                             "n: true false false / true false false / true");
+            });
     }
 
     // =========================================================================

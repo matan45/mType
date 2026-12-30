@@ -34,6 +34,9 @@ namespace errors
         int getLine() const { return line; }
         int getColumn() const { return column; }
 
+        // False for the default: an error raised with no place.
+        bool isKnown() const { return filename != "<unknown>"; }
+
         // Setters for deserialization
         void setFilename(const std::string& file) { filename = file; }
         void setLine(int l) { line = l; }

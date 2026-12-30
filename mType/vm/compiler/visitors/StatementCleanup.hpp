@@ -1,14 +1,16 @@
 #pragma once
 #include "CompilerContext.hpp"
+#include "UnreachableCode.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include <cstddef>
+#include <memory>
+#include <vector>
 
 namespace vm::compiler::visitors::statementCleanup
 {
-    // Returns true if `node` is a top-level call expression used as a
-    // statement (FunctionCallNode or MethodCallNode). Such calls leave their
-    // return value on the operand stack and require a trailing POP at
-    // statement position.
+    // Returns true if `node` is an expression used as a statement: a call, an
+    // await, `new X()`, or a value nobody reads. It leaves its value on the
+    // operand stack and requires a trailing POP at statement position.
     bool isExpressionStatement(ast::ASTNode* node);
 
     // Emit the trailing POP needed to keep the operand stack clean after a
@@ -34,4 +36,10 @@ namespace vm::compiler::visitors::statementCleanup
     // While it compiles, ctx.currentStatement is `stmt`, so a member
     // assignment knows its value is unused (ValueFieldWriteBack).
     void compileStatement(CompilerContext& ctx, ast::ASTNode* stmt);
+
+    // Compiles the statements of a file, a block or a case. Those behind a
+    // return, throw, break or continue are checked and leave no code; the
+    // functions and classes declared there are compiled as everywhere.
+    void compileStatements(CompilerContext& ctx, const std::vector<std::unique_ptr<ast::ASTNode>>& statements,
+                           UnreachableCode::Locals unreachableLocals = UnreachableCode::Locals::TAKEN_BACK);
 }

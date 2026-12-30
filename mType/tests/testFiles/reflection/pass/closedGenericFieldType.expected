@@ -1,0 +1,10 @@
+value: Int same=true name=T
+spare: Int nullable=true
+items: Int[] same=true
+next: Box<Int> same=true
+list: List<Int> same=true
+count: int
+open value: T typeParameter=true
+open next: Box
+instance view: Int
+other arguments: String

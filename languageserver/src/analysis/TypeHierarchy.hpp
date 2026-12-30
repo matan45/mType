@@ -2,6 +2,8 @@
 
 #include "MemberHits.hpp"
 
+#include "../../../mType/constants/SecurityConstants.hpp"
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -48,18 +50,20 @@ namespace mtype::lsp::analysis
     //
     // `Object` is the implicit root of every class chain. A registry `Object`
     // (declared or imported) wins; otherwise implicitObjectClass() stands in.
-    // Interfaces do not reach Object (the compiler rejects `iface.toString()`).
-    // MYT-496 — neither do arrays: any array spelling ("Foo[]", "Box<Int>[]")
-    // resolves to implicitArrayClass(), a root whose only member is `length`.
+    // The built-in Promise is a class under Object too (implicitPromiseClass()).
+    // Interfaces and arrays have no parent class: any array spelling ("Foo[]",
+    // "Box<Int>[]") resolves to implicitArrayClass(), a root whose only own
+    // member is `length` (MYT-496). Their methods() still list Object's, which
+    // the compiler accepts on every receiver (MYT-723), getClass() included
+    // (MYT-547: also when lib/Object.mt, which does not declare it, is the
+    // registry Object), typed Class.
     //
     // Walks are bounded by kMaxDepth and guarded against cycles.
     class TypeHierarchy
     {
     public:
-        // MYT-425 AC. Deliberately looser than the engine's 20-level lookup
-        // guard (ClassDefinition MAX_INHERITANCE_DEPTH) — the LSP must not
-        // hide members of a deep-but-valid hierarchy the parser accepted.
-        static constexpr int kMaxDepth = 32;
+        // As deep as the compiler lets a hierarchy be.
+        static constexpr int kMaxDepth = static_cast<int>(constants::security::MAX_INHERITANCE_DEPTH);
 
         // Return false to stop the walk.
         using ClassVisitor = std::function<bool(const ClassLink&)>;
@@ -127,12 +131,14 @@ namespace mtype::lsp::analysis
                                 const std::vector<std::string>& args) const;
         std::pair<std::string, TypeArgMap> parentLink(const runtimeTypes::klass::ClassDefinition& cls,
                                                       const TypeArgMap& typeArgs) const;
-        void appendClassMethods(const std::string& receiverType, MemberScope scope,
-                                std::vector<MethodHit>& out,
-                                std::unordered_set<std::string>& seen) const;
-        static void appendInterfaceMethods(const InterfaceLink& link, int depth,
-                                           std::vector<MethodHit>& out,
-                                           std::unordered_set<std::string>& seen);
+        struct MethodList;
+        void collectMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const;
+        void appendClassMethods(const std::string& receiverType, MemberScope scope, MethodList& out) const;
+        static void appendInterfaceMethods(const InterfaceLink& link, int depth, MethodList& out);
+        // Object's methods are callable on every receiver (MYT-723: interfaces
+        // and arrays too), getClass() always among them (MYT-547): ranked
+        // last, unless the walk already found them.
+        void appendObjectMethods(MethodList& out) const;
 
         std::shared_ptr<environment::registry::ClassRegistry> classes_;
         std::shared_ptr<runtimeTypes::klass::InterfaceRegistry> interfaces_;

@@ -2,29 +2,36 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "CaseSubject.hpp"
+#include "ElementRead.hpp"
+#include "OpenValueCheck.hpp"
 #include "StatementCleanup.hpp"
+#include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
-#include "../../../errors/TypeException.hpp"
-#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../ast/utils/Reachability.hpp"
 
-// Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612, which
-// added the case-label check). A switch whose cases are all string literals
-// lowers to one SWITCH_STRING table; any other switch compares the stored
-// value with each case in turn (EQ, JUMP_IF_TRUE).
+// Switch statements (moved out of ControlFlowCompiler.cpp by MYT-612). A
+// switch whose cases are all string literals lowers to one SWITCH_STRING
+// table; any other switch compares the stored value with each case in turn
+// (CaseSubject::emitComparison, JUMP_IF_TRUE).
 namespace vm::compiler::visitors
 {
     namespace
     {
-        bool isPrimitiveType(value::ValueType type)
+        // The labels of the cases, without `default`.
+        std::vector<ast::ASTNode*> labelsOf(const ast::SwitchNode& node)
         {
-            return type == value::ValueType::INT || type == value::ValueType::FLOAT ||
-                   type == value::ValueType::BOOL || type == value::ValueType::STRING;
-        }
-
-        bool isNumericType(value::ValueType type)
-        {
-            return type == value::ValueType::INT || type == value::ValueType::FLOAT;
+            std::vector<ast::ASTNode*> labels;
+            for (const auto& caseNode : node.getCases())
+            {
+                if (auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode.get()))
+                {
+                    labels.push_back(regularCase->getValue());
+                }
+            }
+            return labels;
         }
 
         // The number of string-literal cases when every non-default case is
@@ -54,15 +61,20 @@ namespace vm::compiler::visitors
         // Capture the entry offset before the switch expression so compileBreak
         // can resolve break targets by nesting order (MYT-382). This is the
         // smallest possible offset for the switch, which is strictly safe.
-        ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset());
-
-        validateCaseLabels(node);
+        ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset(), ctx.loopManager.getCurrentStackScopeDepth());
 
         // Compile switch expression
+        ElementRead::setTakesNull(node->getExpression(), true);
         node->getExpression()->accept(ctx.visitor);
+        CaseSubject(ctx, node).requireComparable(labelsOf(*node));
+        validation::DuplicateCaseCheck::requireDistinct(*node);
 
+        // The cases share one scope.
+        ctx.variableTracker.beginScope();
+        ctx.nullNarrowing.enterJump(types::NullNarrowingTracker::Jump::Kind::Switch);
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
-        if (stringCaseCount > 0)
+        // Two operands a case, after the default target and the count.
+        if (stringCaseCount > 0 && 2 + 2 * stringCaseCount <= constants::security::MAX_OPERANDS_PER_INSTR)
         {
             compileStringSwitch(node, stringCaseCount);
         }
@@ -70,38 +82,9 @@ namespace vm::compiler::visitors
         {
             compileValueSwitch(node);
         }
+        ctx.nullNarrowing.join(ctx.nullNarrowing.exitJump().breaks);
+        ctx.variableTracker.endScope();
         return std::monostate{};
-    }
-
-    // MYT-612: a case label of a primitive type must be comparable with a
-    // switch expression of a primitive type (the same types, or int with
-    // float), as for `==`. `case 1:` on a bool switch compiled and matched
-    // only through the run-time rule `true == 1`, which is gone.
-    void ControlFlowCompiler::validateCaseLabels(ast::SwitchNode* node) const
-    {
-        const value::ValueType switchType = ctx.typeInference.inferExpressionType(node->getExpression());
-        if (!isPrimitiveType(switchType))
-        {
-            return;
-        }
-        for (const auto& caseNode : node->getCases())
-        {
-            auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode.get());
-            if (!regularCase)
-            {
-                continue;
-            }
-            const value::ValueType caseType = ctx.typeInference.inferExpressionType(regularCase->getValue());
-            if (!isPrimitiveType(caseType) || caseType == switchType ||
-                (isNumericType(caseType) && isNumericType(switchType)))
-            {
-                continue;
-            }
-            throw errors::TypeException(
-                "Switch case value of type " + ::types::TypeConversionUtils::getTypeDisplayName(caseType) +
-                " cannot match a switch on " + ::types::TypeConversionUtils::getTypeDisplayName(switchType),
-                regularCase->getLocation());
-        }
     }
 
     void ControlFlowCompiler::compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount)
@@ -111,6 +94,7 @@ namespace vm::compiler::visitors
         size_t defaultCaseIndex = SIZE_MAX;
         const size_t switchOffset = emitStringSwitchTable(node, stringCaseCount, targetOperandByCase,
                                                           defaultCaseIndex);
+        const types::NullFlowState selected = enterCases();  // no label but a literal
 
         for (size_t i = 0; i < cases.size(); ++i)
         {
@@ -127,12 +111,13 @@ namespace vm::compiler::visitors
                                          static_cast<uint64_t>(bodyStart));
             }
 
-            compileCaseBody(cases[i].get());
+            compileCaseBody(cases[i].get(), selected);
         }
 
         const size_t endOffset = ctx.program.getCurrentOffset();
         if (defaultCaseIndex == SIZE_MAX)
         {
+            ctx.nullNarrowing.join(selected);
             auto& switchInstr = ctx.program.getMutableInstruction(switchOffset);
             switchInstr.setOperandAt(0, static_cast<uint64_t>(endOffset));
         }
@@ -175,6 +160,7 @@ namespace vm::compiler::visitors
             ++stringOrdinal;
         }
 
+        OpenValueCheck::convertTo(ctx, value::ValueType::STRING, node->getExpression(), true);
         const size_t switchOffset = ctx.program.getCurrentOffset();
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWITCH_STRING, operands, node);
         return switchOffset;
@@ -186,24 +172,22 @@ namespace vm::compiler::visitors
         size_t defaultBodyStart = SIZE_MAX;
         size_t defaultCaseIndex = SIZE_MAX;
 
-        ctx.variableTracker.beginScope();
-        const size_t switchValueSlot = storeSwitchValue(node);
-        const std::vector<size_t> caseBodyStarts = emitCaseComparisons(node, switchValueSlot, defaultCaseIndex);
+        CaseSubject subject(ctx, node);
+        subject.store(labelsOf(*node));
+        const std::vector<CaseEntry> entries = emitCaseComparisons(node, subject, defaultCaseIndex);
 
         size_t jumpToDefaultOrEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
+        const types::NullFlowState noLabelFits = enterCases();
 
         // Second pass: compile case bodies
         for (size_t i = 0; i < cases.size(); ++i) {
-            if (caseBodyStarts[i] != SIZE_MAX) {
-                ctx.emitter.patchJump(caseBodyStarts[i]);
-            }
-
             if (i == defaultCaseIndex) {
                 defaultBodyStart = ctx.program.getCurrentOffset();
+                compileCaseBody(cases[i].get(), noLabelFits);
+            } else {
+                ctx.emitter.patchJump(entries[i].jump);
+                compileCaseBody(cases[i].get(), entries[i].state);
             }
-
-            // Compile case statements
-            compileCaseBody(cases[i].get());
         }
 
         size_t implicitEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
@@ -213,6 +197,9 @@ namespace vm::compiler::visitors
         if (defaultBodyStart != SIZE_MAX) {
             ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, static_cast<uint64_t>(defaultBodyStart), node);
         }
+        else {
+            ctx.nullNarrowing.join(noLabelFits);
+        }
 
         // Patch all break jumps
         ctx.emitter.patchJump(implicitEndJump);
@@ -221,62 +208,45 @@ namespace vm::compiler::visitors
         }
 
         ctx.switchManager.exitSwitch();
-        ctx.variableTracker.endScope();
     }
 
-    // Stores the switch value (already on the stack) in a hidden local and
-    // returns its frame-relative slot.
-    size_t ControlFlowCompiler::storeSwitchValue(ast::SwitchNode* node)
-    {
-        ctx.variableTracker.declareLocal("$switch_val", value::ValueType::VOID);
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        size_t switchValueSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-        if (ctx.functionFrameManager.isInFunction()) {
-            switchValueSlot -= ctx.functionFrameManager.currentFrame().localStartSlot;
-        }
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                     static_cast<uint64_t>(switchValueSlot), node);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-        return switchValueSlot;
-    }
-
-    // First pass: one comparison and conditional jump per case. Returns the
-    // jump of each case (SIZE_MAX for the default case).
-    std::vector<size_t> ControlFlowCompiler::emitCaseComparisons(ast::SwitchNode* node, size_t switchValueSlot,
-                                                                 size_t& defaultCaseIndex)
+    // First pass: one comparison and conditional jump per case. The default
+    // case has none.
+    std::vector<ControlFlowCompiler::CaseEntry> ControlFlowCompiler::emitCaseComparisons(
+        ast::SwitchNode* node, const CaseSubject& subject, size_t& defaultCaseIndex)
     {
         const auto& cases = node->getCases();
-        std::vector<size_t> caseBodyStarts;
+        std::vector<CaseEntry> entries(cases.size());
         for (size_t i = 0; i < cases.size(); ++i) {
             if (dynamic_cast<ast::DefaultCaseNode*>(cases[i].get())) {
                 defaultCaseIndex = i;
-                caseBodyStarts.push_back(SIZE_MAX);
             } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(cases[i].get())) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                                             static_cast<uint64_t>(switchValueSlot), regularCase);
-                regularCase->getValue()->accept(ctx.visitor);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, regularCase);
-                size_t jumpToCaseBody = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
-                caseBodyStarts.push_back(jumpToCaseBody);
+                subject.emitComparison(regularCase->getValue(), regularCase);
+                entries[i] = {ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE), ctx.nullNarrowing.state()};
             }
         }
-        return caseBodyStarts;
+        return entries;
     }
 
-    void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode)
+    // The state after every label; the first case has none above it.
+    types::NullFlowState ControlFlowCompiler::enterCases()
     {
-        const std::vector<std::unique_ptr<ast::ASTNode>>* statements = nullptr;
-        if (auto* defaultCase = dynamic_cast<ast::DefaultCaseNode*>(caseNode)) {
-            statements = &defaultCase->getStatements();
-        } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode)) {
-            statements = &regularCase->getStatements();
-        }
+        types::NullFlowState selected = ctx.nullNarrowing.state();
+        ctx.nullNarrowing.setState(types::NullFlowState::unreachable());
+        return selected;
+    }
+
+    void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected)
+    {
+        ctx.nullNarrowing.join(selected);
+        const auto* statements = ast::utils::statementsOf(caseNode);
         if (!statements) {
             return;
         }
 
-        for (const auto& stmt : *statements) {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, *statements, UnreachableCode::Locals::STAY);
+        // A variable declared with a type is known in the cases that follow
+        // (DefiniteAssignmentPass checks its reads there).
+        ctx.variableTracker.hideInferredLocals();
     }
 }

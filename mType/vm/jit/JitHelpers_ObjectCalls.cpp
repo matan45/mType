@@ -1,15 +1,18 @@
 #include "JitHelpers.hpp"
+#include "JitActivation.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
+#include "../runtime/utils/ClasslessObjectMethods.hpp"
+#include "../runtime/utils/LambdaObjectMethods.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/ValueObject.hpp"
@@ -33,17 +36,57 @@ namespace vm::jit
         auto* receiver = value::asObjectInstanceRaw(receiverValue);
         if (!receiver) return false;
 
-        auto* storage = receiver->getSpecializedCollection();
-        if (!storage) return false;
+        if (!receiver->getSpecializedCollection()) return false;
 
         // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp).
         const std::string methodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
         value::Value result;
-        if (!storage->invoke(methodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
-                             ctx->environment, result))
+        if (!value::NativeStoreCall::tryInvoke(*receiver, methodName,
+                                               std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                                               ctx->environment, result))
         {
             return false;
+        }
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
+    }
+
+    bool tryLambdaCall(JitContext* ctx, const std::string& rawMethodName, size_t argCount)
+    {
+        const value::Value& receiver = ctx->callArgs[0];
+        if (!value::isLambda(receiver) || !ctx->vm) return false;
+
+        const bool answered = vm::runtime::utils::LambdaObjectMethods::isObjectCall(rawMethodName) &&
+            vm::runtime::utils::LambdaObjectMethods::tryInvoke(
+                receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                ctx->vm->getEnvironment(), ctx->returnValue);
+        if (!answered)
+        {
+            ctx->returnValue = ctx->vm->invokeLambda(value::asLambda(receiver),
+                                                     std::span<value::Value>(ctx->callArgs + 1, argCount));
+        }
+        ctx->hasReturnValue = true;
+        return true;
+    }
+
+    bool tryClasslessObjectMethodCall(JitContext* ctx,
+                                  const std::string& rawMethodName,
+                                  size_t argCount)
+    {
+        const value::Value& receiver = ctx->callArgs[0];
+        if (!vm::runtime::utils::ClasslessObjectMethods::accepts(receiver)) return false;
+
+        const auto env = ctx->vm ? ctx->vm->getEnvironment() : nullptr;
+        value::Value result;
+        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
+                receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount), env, result))
+        {
+            // Unreachable from compiled code today: the compiler resolves a
+            // call on an array or a promise against Object's methods.
+            vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                env, "RuntimeException", vm::runtime::utils::ClasslessObjectMethods::notFoundMessage(receiver, rawMethodName));
         }
         ctx->returnValue = std::move(result);
         ctx->hasReturnValue = true;
@@ -70,30 +113,26 @@ namespace vm::jit
                 objectValue = vm::runtime::utils::autoBoxPrimitive(objectValue, ctx->vm->getEnvironment());
             }
 
-            if (value::isLambda(objectValue))
+            const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, methodName, argCount))
             {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
+                return;
             }
 
-            const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
+            // MYT-654, MYT-724: an array or a promise has no class to
+            // dispatch through; it answers the Object methods as the
+            // interpreter does (ObjectExecutor::invokeClasslessObjectMethod).
+            if (tryClasslessObjectMethodCall(ctx, methodName, argCount))
+            {
+                return;
+            }
 
             if (trySpecializedCollectionCall(ctx, methodName, argCount))
             {
                 return;
             }
 
-            std::vector<value::Value> args;
-            for (size_t i = 1; i <= argCount; i++)
-            {
-                args.push_back(ctx->callArgs[i]);
-            }
+            const std::span<value::Value> args(ctx->callArgs + 1, argCount);
 
             // STACK_OBJECT receivers go through the Value-receiver overload so VM
             // dispatch tag-branches frame.thisInstance vs thisInstanceRaw correctly.
@@ -136,24 +175,6 @@ namespace vm::jit
                 }
             }
 
-            // LAMBDA receiver. Mirrors ObjectExecutor::handleCallMethod's
-            // invokeLambdaMethod route. Without this branch, an inlined
-            // lambda receiver routes to the throw below, the exception lands
-            // in ctx->pendingException, and every subsequent jit_call_method_ic
-            // becomes a silent no-op — turning the OSR'd outer loop into an
-            // infinite spin (stream_pipeline_hot regression).
-            if (value::isLambda(objectValue))
-            {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
-            }
-
             // MYT-615: a null receiver is the script's NullPointerException,
             // as in the interpreter (jit_call_method_ic raises it with the
             // call's location; this path has no instruction offset).
@@ -167,7 +188,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -186,12 +207,7 @@ namespace vm::jit
 
         if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
         {
-            try {
-                throw errors::RuntimeException(
-                    "JIT: native recursion depth exceeded in direct function dispatch");
-            } catch (...) {
-                ctx->pendingException = std::current_exception();
-            }
+            raisePendingException(ctx, "JIT: native recursion depth exceeded in direct function dispatch");
             return;
         }
 
@@ -207,23 +223,13 @@ namespace vm::jit
         frame.thisInstance = nullptr;
         ctx->vm->pushCallFrame(std::move(frame));
 
-        JitContext nestedCtx{};
-        nestedCtx.args = ctx->callArgs;
-        nestedCtx.argCount = args.argCount;
-        nestedCtx.hasReturnValue = false;
-        nestedCtx.program = args.calleeProgram;
-        nestedCtx.stackManager = ctx->stackManager;
-        nestedCtx.environment = ctx->environment;
-        nestedCtx.vm = ctx->vm;
-        nestedCtx.jitCodeCache = ctx->jitCodeCache;
-        nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = ctx->callingClassName;
+        JitContext nestedCtx = JitContext::calledFrom(*ctx, args.calleeProgram, args.frameName, args.argCount);
 
         ctx->vm->incrementJitNativeDepth();
         try {
-            fn(&nestedCtx);
+            runCompiled(fn, nestedCtx);
         } catch (...) {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();

@@ -1,5 +1,6 @@
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include "../../../ast/GenericType.hpp"
@@ -48,25 +49,33 @@ namespace vm::compiler::visitors
     }
 
     void TypedArgumentCompiler::compile(CompilerContext& ctx, const Arguments& arguments,
-                                        const std::vector<std::string>& parameterTypes)
+                                        const std::vector<types::ExpectedParameter>& parameters, bool widens)
     {
         for (size_t i = 0; i < arguments.size(); ++i)
         {
-            const std::string parameterType = i < parameterTypes.size() ? parameterTypes[i] : "";
-            {
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(arguments[i].get(), parameterType));
-                arguments[i]->accept(ctx.visitor);
-            }
-            if (!parameterType.empty())
-            {
-                NumericWidening::widenTo(ctx, parameterType, arguments[i].get());
-            }
+            compileOne(ctx, arguments[i].get(), i < parameters.size() ? parameters[i] : types::ExpectedParameter{},
+                       widens);
         }
     }
 
-    std::vector<std::string> TypedArgumentCompiler::constructorParameters(const ClassPtr& classDef, size_t argCount)
+    void TypedArgumentCompiler::compileOne(CompilerContext& ctx, ast::ASTNode* argument,
+                                           const types::ExpectedParameter& parameter, bool widens)
     {
-        return classDef ? singleMatch(classDef->getConstructors(), argCount, false) : std::vector<std::string>{};
+        {
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(ctx, argument, parameter));
+            ctx.typeInference.keepNullness(argument);
+            ctx.typeInference.goDownTo(argument);
+            argument->accept(ctx.visitor);
+        }
+        if (parameter.type.empty() || BoxUnboxing::boxTo(ctx, parameter.type, argument))
+        {
+            return;
+        }
+        BoxUnboxing::unboxTo(ctx, parameter.type, argument);  // MYT-649
+        if (widens)
+        {
+            NumericWidening::widenTo(ctx, parameter.type, argument);
+        }
     }
 
     std::vector<std::string> TypedArgumentCompiler::methodParameters(const ClassPtr& classDef, const std::string& name,

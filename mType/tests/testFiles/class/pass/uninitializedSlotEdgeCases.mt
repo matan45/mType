@@ -4,7 +4,7 @@
 class Object {}
 
 interface ObjSupplier {
-    function get(): Object;
+    function get(): Object?;
 }
 
 class Container {

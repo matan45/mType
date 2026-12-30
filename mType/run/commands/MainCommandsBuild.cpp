@@ -7,13 +7,47 @@
 #include "../../project/WorkspaceBuilder.hpp"
 #include "../../project/WorkspaceConfigParser.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <vector>
 
 namespace runMain::commands
 {
+    namespace
+    {
+        // What main() reads from anywhere in the command line.
+        bool isGlobalFlag(const std::string& arg)
+        {
+            return arg == "--no-color" || arg.starts_with("--color=") || arg == "--no-jit" || isJitThresholdFlag(arg);
+        }
+
+        // Says where each compiled file is.
+        void reportFiles(const std::vector<project::BuiltFile>& files)
+        {
+            for (const auto& file : files)
+            {
+                if (file.output.empty())
+                {
+                    std::cout << "No .mtc for " << file.source << ": the files that import it have it\n";
+                    continue;
+                }
+                std::cout << "Written: " << file.output << " (" << file.compiled.instructions << " instructions, "
+                          << file.compiled.classes << " classes)\n";
+            }
+        }
+
+        void reportCounts(const project::BuildResult& result)
+        {
+            std::cout << "  Compiled: " << result.filesCompiled << " files\n";
+            const auto written = std::count_if(result.files.begin(), result.files.end(),
+                                               [](const auto& file) { return !file.output.empty(); });
+            if (written > 0) std::cout << "  Written:  " << written << " .mtc\n";
+        }
+    }
+
     std::optional<int> handleBuildCommand(int argc, char* argv[])
     {
         if (argc < 2 || std::string(argv[1]) != "--build")
@@ -44,6 +78,11 @@ namespace runMain::commands
             else if (arg[0] != '-')
             {
                 configPath = arg;
+            }
+            else if (!isGlobalFlag(arg))
+            {
+                std::cerr << "Error: --build has no option '" << arg << "'; it takes --lib, --exe and --gui.\n";
+                return 1;
             }
         }
 
@@ -124,6 +163,8 @@ namespace runMain::commands
 
                 auto result = builder.build(*wsConfig);
 
+                reportFiles(result.files);
+                runMain::reportWarnings(result.warnings);
                 std::cout << "\nWorkspace build " << (result.success ? "succeeded" : "failed") << "\n";
                 std::cout << "  Projects: " << result.projectsBuilt << " built";
                 if (result.projectsFailed > 0)
@@ -217,8 +258,10 @@ namespace runMain::commands
                     result = builder.build(*config);
                 }
 
+                reportFiles(result.files);
+                runMain::reportWarnings(result.warnings);
                 std::cout << "\nBuild " << (result.success ? "succeeded" : "failed") << "\n";
-                std::cout << "  Compiled: " << result.filesCompiled << " files\n";
+                reportCounts(result);
                 if (result.filesFailed > 0)
                 {
                     std::cout << "  Failed:   " << result.filesFailed << " files\n";

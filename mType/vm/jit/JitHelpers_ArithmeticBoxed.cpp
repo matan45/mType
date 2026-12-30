@@ -4,7 +4,7 @@
 #include <string>
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../runtime/utils/CheckedArithmetic.hpp"
@@ -45,14 +45,14 @@ namespace vm::jit
                 std::optional<vm::runtime::VmToStringInvoker> invoker;
                 if (ctx->vm) invoker.emplace(*ctx->vm);
                 const auto* calls = invoker ? &*invoker : nullptr;
-                *result = value::StringPool::getInstance().intern(
+                *result = value::stringValue(
                     vm::runtime::utils::ValueConcat::toString(*left, calls) +
                     vm::runtime::utils::ValueConcat::toString(*right, calls));
                 return kJitOk;
             }
             catch (...)
             {
-                ctx->pendingException = std::current_exception();
+                keepPendingException(ctx);
                 return kJitFault;
             }
         }
@@ -87,6 +87,24 @@ namespace vm::jit
                             JitContext* ctx, uint64_t ip)
     {
         return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Mod, ctx, ip);
+    }
+
+    int64_t jit_string_build(value::Value* operands, uint64_t count, JitContext* ctx)
+    {
+        try
+        {
+            std::optional<vm::runtime::VmToStringInvoker> invoker;
+            if (ctx->vm) invoker.emplace(*ctx->vm);
+            value::Value text = vm::runtime::utils::ValueConcat::join({operands, count}, invoker ? &*invoker : nullptr);
+            for (uint64_t i = 1; i < count; ++i) operands[i] = value::Value{};
+            operands[0] = std::move(text);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            keepPendingException(ctx);
+            return kJitFault;
+        }
     }
 
     int64_t jit_generic_unary(value::Value* slot, int64_t op, JitContext* ctx, uint64_t ip)

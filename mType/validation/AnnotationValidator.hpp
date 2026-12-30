@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../errors/SourceLocation.hpp"
 #include "../environment/Environment.hpp"
@@ -33,6 +34,36 @@ namespace validation
          */
         static void validateClassAnnotations(
             std::shared_ptr<ClassDefinition> classDefinition,
+            std::shared_ptr<Environment> environment);
+
+        /**
+         * @brief MYT-719: whether validateClassAnnotations needs a definition
+         * that no loaded program has: an annotation type, an exception class
+         * a `@Throw` names (or its ancestor), or an interface an `@Override`
+         * could implement
+         *
+         * True for a compiled program whose library is not loaded yet; the
+         * compiler has checked its annotations.
+         */
+        static bool needsUnloadedDefinition(
+            const ClassDefinition& classDefinition,
+            const Environment& environment);
+
+        /**
+         * @brief MYT-545: validate the annotations on an interface declaration
+         *
+         * Each is checked as a CLASS-target use (an interface is a type, as in
+         * Java's TYPE target); duplicates are rejected; `@Script` and
+         * `@EntryPoint`, which need a class body, are rejected.
+         *
+         * MYT-651: each method's annotations are checked as METHOD uses and
+         * its parameters' as PARAMETER uses (duplicates, @Target, defaults);
+         * `@Override` must redeclare a method of an extended interface.
+         *
+         * @throws TypeException on an invalid annotation
+         */
+        static void validateInterfaceAnnotations(
+            const InterfaceDefinition& interfaceDefinition,
             std::shared_ptr<Environment> environment);
 
         /**
@@ -95,6 +126,17 @@ namespace validation
             const SourceLocation& location);
 
         /**
+         * @brief Validate @Builder annotation on a class
+         *
+         * The class must not be abstract: `build()` creates one.
+         *
+         * @throws TypeException if the class is abstract
+         */
+        static void validateBuilderAnnotation(
+            const ClassDefinition& classDefinition,
+            const SourceLocation& location);
+
+        /**
          * @brief Validate @Throw annotation on a method or function
          *
          * Checks that:
@@ -131,53 +173,23 @@ namespace validation
             const char* hostKindLabel);
 
     private:
-        /**
-         * @brief Find a matching method in the parent class hierarchy
-         *
-         * @param method The method to search for
-         * @param parentClass The parent class to search in
-         * @return Pointer to matching parent method, or nullptr if not found
-         */
-        static std::shared_ptr<MethodDefinition> findMatchingMethodInParent(
-            const MethodDefinition* method,
-            std::shared_ptr<ClassDefinition> parentClass);
+        // needsUnloadedDefinition for the annotations of one declaration.
+        static bool namesUnloadedDefinition(
+            const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+            const Environment& environment);
 
-        /**
-         * @brief Find a matching method signature in implemented interfaces
-         *
-         * @param method The method to search for
-         * @param containingClass The class implementing the interfaces
-         * @param environment The environment containing interface registry
-         * @return true if a matching interface method is found
-         */
-        static bool findMatchingMethodInInterfaces(
-            const MethodDefinition* method,
-            std::shared_ptr<ClassDefinition> containingClass,
-            std::shared_ptr<Environment> environment);
+        // One parameter's annotations: duplicates, then each as a PARAMETER use.
+        static void validateParameterAnnotations(
+            const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+            const std::shared_ptr<Environment>& environment);
 
-        /**
-         * @brief Check if two method signatures match
-         *
-         * Compares method names, parameter counts, and parameter types.
-         *
-         * @param method1 First method
-         * @param method2 Second method
-         * @return true if signatures match
-         */
-        static bool methodSignaturesMatch(
-            const MethodDefinition* method1,
-            const MethodDefinition* method2);
-
-        /**
-         * @brief Generate descriptive error message for invalid @Override
-         *
-         * @param methodName The method with invalid @Override annotation
-         * @param className The containing class name
-         * @return Formatted error message
-         */
-        static std::string generateOverrideErrorMessage(
-            const std::string& methodName,
-            const std::string& className);
+        // MYT-651: `@Override` on an interface method needs a method of the
+        // same name and parameter count in an extended interface.
+        static void validateInterfaceOverride(
+            const MethodSignature& signature,
+            const InterfaceDefinition& interfaceDefinition,
+            const std::shared_ptr<Environment>& environment,
+            const SourceLocation& location);
 
         /**
          * @brief Parse comma-separated exception class names from annotation parameter

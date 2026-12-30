@@ -14,6 +14,8 @@
  *   [ 4-byte magic: "MTEX" ]
  */
 
+#include "../diagnostics/DiagnosticRenderer.hpp"
+#include "../diagnostics/ExceptionConverter.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include <cstddef>
 #include "../vm/bytecode/BytecodeProgram.hpp"
@@ -21,7 +23,9 @@
 #include "../value/NativeArray.hpp"
 #include "../gc/GC.hpp"
 #include "../plugin/PluginLoader.hpp"
+#include "../util/ExecutablePath.hpp"
 
+#include <cstdlib>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -31,16 +35,6 @@
 #include <string>
 #include <filesystem>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <unistd.h>
-#include <climits>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#endif
-
 #include <bit>
 static_assert(std::endian::native == std::endian::little,
               "MTEX binary format assumes little-endian byte order for the blob size field");
@@ -49,32 +43,12 @@ static const char FOOTER_MAGIC[4] = { 'M', 'T', 'E', 'X' };
 
 static std::string getExecutablePath()
 {
-#ifdef _WIN32
-    char buf[MAX_PATH];
-    DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    if (len == 0 || len == MAX_PATH)
+    const auto path = util::executablePath();
+    if (!path)
     {
         throw std::runtime_error("Failed to determine executable path");
     }
-    return std::string(buf, len);
-#elif defined(__APPLE__)
-    char buf[PATH_MAX];
-    uint32_t size = sizeof(buf);
-    if (_NSGetExecutablePath(buf, &size) != 0)
-    {
-        throw std::runtime_error("Failed to determine executable path");
-    }
-    return std::string(buf);
-#else
-    char buf[PATH_MAX];
-    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-    if (len <= 0)
-    {
-        throw std::runtime_error("Failed to determine executable path");
-    }
-    buf[len] = '\0';
-    return std::string(buf);
-#endif
+    return path->string();
 }
 
 static std::vector<char> readAppendedBytecode(const std::string& exePath)
@@ -127,33 +101,13 @@ static std::vector<char> readAppendedBytecode(const std::string& exePath)
     return blob;
 }
 
-static void loadSidecarLibraries(
-    const std::string& exePath,
-    services::ScriptInterpreter& interpreter)
+// MYT-733: a built program runs with the JIT, as `mType script.mt` does.
+// MTYPE_NO_JIT (any value but "" and "0") turns it off, like --no-jit: a
+// variable, because every argument belongs to the program.
+static bool jitWanted()
 {
-    namespace fs = std::filesystem;
-
-    fs::path exeDir = fs::path(exePath).parent_path();
-    fs::path libsDir = exeDir / "libs";
-
-    if (!fs::exists(libsDir) || !fs::is_directory(libsDir)) {
-        return;  // No libs directory — nothing to load
-    }
-
-    // Add exe directory as a search path for transitive dependency resolution
-    interpreter.addLibrarySearchPath(exeDir.string());
-
-    // Collect and sort library paths for deterministic discovery across platforms
-    std::vector<std::string> libs;
-    for (const auto& entry : fs::directory_iterator(libsDir)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".mtcLib") {
-            libs.push_back(entry.path().string());
-        }
-    }
-    std::sort(libs.begin(), libs.end());
-
-    // Load all libraries with transitive dependency resolution
-    interpreter.loadLibrariesWithDependencies(libs);
+    const char* value = std::getenv("MTYPE_NO_JIT");
+    return !value || std::string(value).empty() || std::string(value) == "0";
 }
 
 static std::string findEntryPointClass(
@@ -210,13 +164,15 @@ int main(int argc, char* argv[])
 
         // Boot interpreter: load main program; defer static init until sidecars are loaded.
         services::ScriptInterpreter interpreter;
+        interpreter.getVM()->setJitEnabled(jitWanted());
         interpreter.loadFromProgram(std::move(program), false);
 
-        // Load .mtcLib files from libs/ directory next to the exe
-        // (must happen after main program is set so loadedPrograms[0] = main)
-        loadSidecarLibraries(exePath, interpreter);
+        // The libraries it was built with, from libs/ beside the exe (after the
+        // main program is set, so loadedPrograms[0] = main).
+        interpreter.loadLibrariesOfProgram(exePath);
 
-        // Run static field initializers before invoking the entry point.
+        // Complete the main program's classes against the libraries (MYT-719),
+        // then run static field initializers before invoking the entry point.
         interpreter.runStaticInitializersForLoadedPrograms();
 
         // Find @EntryPoint class
@@ -231,9 +187,10 @@ int main(int argc, char* argv[])
             argsArray->set(i, value::Value(std::string(argv[i + 1])));
         }
 
-        // Call static main(args)
+        // Call static main(args); the class may have other methods called main.
         value::Value argsValue = argsArray;
-        interpreter.callStaticMethod(entryClass, "main", { argsValue });
+        const bool isTyped = env->findClass(entryClass)->findStaticMethodNamed("main/string[]", 1) != nullptr;
+        interpreter.callStaticMethod(entryClass, isTyped ? "main/string[]" : "main", { argsValue });
 
         // Run GC cleanup
         if (gc::GC::isInitialized())
@@ -244,7 +201,9 @@ int main(int argc, char* argv[])
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Error: " << e.what() << std::endl;
+        // As `mType script.mt` reports it.
+        diagnostics::DiagnosticRenderer(diagnostics::DiagnosticRenderer::defaultOptions())
+            .render(diagnostics::fromException(e));
         return 1;
     }
 

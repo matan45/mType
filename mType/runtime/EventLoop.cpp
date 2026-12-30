@@ -233,6 +233,44 @@ namespace runtime
         return true; // More work might be available
     }
 
+    bool EventLoop::runUntil(const std::function<bool()>& done)
+    {
+        const auto waitingTask = currentTask;
+        while (!done())
+        {
+            if (!canProgress())
+            {
+                currentTask = waitingTask;
+                return false;
+            }
+            tick();
+        }
+        currentTask = waitingTask;
+        return true;
+    }
+
+    bool EventLoop::isRunning(size_t taskId) const
+    {
+        return currentTask && currentTask->taskId == taskId && currentTask->state == TaskState::RUNNING;
+    }
+
+    bool EventLoop::canProgress() const
+    {
+        if (!readyQueue.empty() || !delayedTasks.empty() || !pendingCompletions.empty())
+        {
+            return true;
+        }
+        for (const auto& [taskId, task] : suspendedTasks)
+        {
+            if (task->waitingOn && !task->waitingOn->isPending())
+            {
+                return true;
+            }
+        }
+        std::lock_guard<std::mutex> lock(inbox->mutex);
+        return !inbox->callbacks.empty() || !inbox->completed.empty();
+    }
+
     void EventLoop::stop()
     {
         shouldStop = true;
@@ -259,6 +297,7 @@ namespace runtime
             if (task->state == TaskState::SUSPENDED)
             {
                 // Don't mark as completed, task is in suspendedTasks map
+                currentTask = nullptr;
                 return;
             }
 
@@ -278,6 +317,7 @@ namespace runtime
         {
             task->state = TaskState::FAILED;
             task->errorMessage = e.what();
+            task->failure = std::current_exception();
 
             // Reject the promise
             if (task->resultPromise)

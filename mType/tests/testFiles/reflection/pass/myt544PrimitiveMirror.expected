@@ -1,0 +1,13 @@
+int true true
+float bool string void
+void is primitive: true
+int is interface: false
+int is array: false
+int is value class: false
+int modifiers: public final abstract
+int from int: true
+int from float: false
+Object from int: false
+int methods: 0
+int superclass is null: true
+int is not null: false

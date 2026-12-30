@@ -1,0 +1,5 @@
+get: Cannot access private field. Call setAccessible(true) first.
+set: Cannot access private field. Call setAccessible(true) first.
+invoke: Cannot invoke non-public method 'hidden' without setting accessible to true
+newInstance: Cannot invoke non-public constructor without setting accessible to true
+after setAccessible: 99 42

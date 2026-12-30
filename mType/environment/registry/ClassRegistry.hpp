@@ -3,6 +3,7 @@
 #include "InheritanceTracker.hpp"
 #include "ClassDefinition.hpp"
 #include "../../types/ReifiedTypeRegistry.hpp"
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -23,10 +24,19 @@ namespace environment::registry
     private:
         std::unique_ptr<InheritanceTracker> inheritanceTracker;
         std::shared_ptr<::types::ReifiedTypeRegistry> reifiedTypeRegistry;
+        uint64_t revision = nextRevision();
+
+        static uint64_t nextRevision() noexcept;  // starts at 1
+        using Registry<ClassDefinition>::registerItem;  // registerClass, which changes the revision
 
     public:
         ClassRegistry();
         ~ClassRegistry() = default;
+
+        // MYT-738: changes whenever a name may mean another class, or none. It
+        // is unique in the process, so what was looked up in one registry is
+        // never taken for current in another.
+        [[nodiscard]] uint64_t getRevision() const noexcept { return revision; }
 
         // Override removeItem to handle cache invalidation
         void removeItem(const std::string& name) override;
@@ -40,7 +50,9 @@ namespace environment::registry
         // Inheritance relationship management (delegated to InheritanceTracker)
         // Virtual so TypeCatalog can invalidate its subtype cache when edges change.
         virtual void registerInheritance(const std::string& childName, const std::string& parentName);
-        [[nodiscard]] bool wouldCreateCycle(const std::string& childName, const std::string& parentName) const;
+        // MYT-719: a class gained its parent after it was registered
+        // (ParentRelinker). Virtual so TypeCatalog can drop its subtype cache.
+        virtual void onParentsRelinked() {}
         [[nodiscard]] std::vector<std::shared_ptr<ClassDefinition>> getInheritanceChain(const std::string& className) const;
         [[nodiscard]] std::vector<std::string> getChildClasses(const std::string& parentName) const;
         [[nodiscard]] std::string getParentClass(const std::string& childName) const;

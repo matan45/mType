@@ -1,6 +1,7 @@
 #include "TrivialGetterInliningPass.hpp"
 #include "../base/BytecodeOptimizationContext.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 #include <cstdint>
 #include <string>
@@ -24,7 +25,7 @@ namespace vm::optimization::passes
 
         // Phase 1: Detect trivial getter methods
         // Pattern: LOAD_LOCAL 0, GET_FIELD X, RETURN_VALUE
-        std::unordered_map<std::string, uint64_t> trivialGetters;
+        std::unordered_map<std::string, bytecode::BytecodeProgram::Instruction> trivialGetters;  // its field instruction
 
         for (const auto& [name, meta] : functions)
         {
@@ -63,10 +64,10 @@ namespace vm::optimization::passes
                         }
                     }
                     if (foundField) break;
-                    currentClass = foundCls->parentClassName;
+                    currentClass = ::types::TypeConversionUtils::extractBaseTypeName(foundCls->parentClassName);
                 }
                 if (fieldIsPublic) {
-                    trivialGetters[name] = i1.inlineOperands[0];
+                    trivialGetters[name] = i1;
                 }
             }
         }
@@ -79,7 +80,9 @@ namespace vm::optimization::passes
 
         for (const auto& cls : classes)
         {
-            classParent[cls.name] = cls.parentClassName;
+            // MYT-498: metadata keeps the extends clause ("Base<Tag>"); the
+            // walk below compares class names ("Base").
+            classParent[cls.name] = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
             for (const auto& method : cls.instanceMethods)
             {
                 classMethods[cls.name].insert(method.name);
@@ -97,7 +100,7 @@ namespace vm::optimization::passes
             {
                 if (cls.name == className) continue;
 
-                std::string parent = cls.parentClassName;
+                std::string parent = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
                 bool isSubclass = false;
                 while (!parent.empty())
                 {
@@ -140,7 +143,7 @@ namespace vm::optimization::passes
 
             auto& mutableInstr = program.getMutableInstruction(ip);
             mutableInstr.opcode = OpCode::INLINE_GET_FIELD;
-            mutableInstr.setSingleOperand(it->second);
+            mutableInstr.copyOperandsFrom(it->second);  // [field, declaring class?]
             recordTransformation();
             context.setModified(true);
         }

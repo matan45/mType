@@ -26,7 +26,7 @@ struct LexedTokens {
 
 // Never throws. Stateless, so safe on the workspace indexer's threads.
 // The tokens' stringValue views die with the lexer when this returns: read
-// a token's text from `content` (utils::tokenText), not from the token.
+// a token's text from `content` (utils::TokenOffsets), not from the token.
 LexedTokens lexBestEffort(const std::string& uri, const std::string& content);
 
 // Appends `diagnostic` unless `diagnostics` already holds the same report:

@@ -7,6 +7,7 @@
 #include "SocketRegistry.hpp"
 #include "NetErrors.hpp"
 
+#include "../constants/StdlibContract.hpp"
 #include "../runtime/EventLoop.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -32,10 +33,10 @@ namespace net
     {
         struct ServerCallbacks
         {
-            value::Value onConnection;
-            value::Value onError;
-            bool hasOnConnection = false;
-            bool hasOnError = false;
+            // Null when not set. Held through the VM's NativeCallbacks, so a
+            // library is not unloaded while the server can call its code.
+            std::shared_ptr<const value::Value> onConnection;
+            std::shared_ptr<const value::Value> onError;
         };
 
         std::mutex g_serverCallbackMutex;
@@ -49,17 +50,20 @@ namespace net
             return it->second;
         }
 
-        void setOnConnection(int handle, value::Value cb)
+        std::shared_ptr<const value::Value> keepCallback(const environment::NativeContext& ctx, const value::Value& cb)
+        {
+            return ctx.vm ? ctx.vm->getNativeCallbacks().keep(cb) : std::make_shared<const value::Value>(cb);
+        }
+
+        void setOnConnection(int handle, std::shared_ptr<const value::Value> cb)
         {
             std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
             g_serverCallbacks[handle].onConnection = std::move(cb);
-            g_serverCallbacks[handle].hasOnConnection = true;
         }
-        void setOnError(int handle, value::Value cb)
+        void setOnError(int handle, std::shared_ptr<const value::Value> cb)
         {
             std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
             g_serverCallbacks[handle].onError = std::move(cb);
-            g_serverCallbacks[handle].hasOnError = true;
         }
         void clearCallbacks(int handle)
         {
@@ -87,7 +91,8 @@ namespace net
                 if (!inst) return;
                 try {
                     const value::Value oneArg[] = { arg };
-                    vm->invokeMethod(inst, "accept", std::span<const value::Value>(oneArg));
+                    vm->invokeMethod(inst, constants::stdlib::asyncConsumer::ACCEPT_CALL,
+                                     std::span<const value::Value>(oneArg));
                 }
                 catch (const std::exception& e) {
                     std::cerr << "[net] server callback threw: " << e.what() << std::endl;
@@ -121,8 +126,8 @@ namespace net
 #endif
                 loop->post([env, vm, handle, clientHandle]() {
                     auto cbs = getCallbacks(handle);
-                    if (cbs.hasOnConnection && vm)
-                        invokeCallback(vm.get(), cbs.onConnection,
+                    if (cbs.onConnection && vm)
+                        invokeCallback(vm.get(), *cbs.onConnection,
                                        makeTcpSocketInstance(*env, clientHandle));
                 });
             };
@@ -138,10 +143,10 @@ namespace net
             return [vm, loop, handle, env](const std::string& errMsg) {
                 loop->post([vm, handle, errMsg, env]() {
                     auto cbs = getCallbacks(handle);
-                    if (cbs.hasOnError && vm)
+                    if (cbs.onError && vm)
                     {
                         auto error = makeNetError(env, errMsg);
-                        invokeCallback(vm.get(), cbs.onError,
+                        invokeCallback(vm.get(), *cbs.onError,
                                        error ? error->instance : value::Value(errMsg));
                     }
                 });
@@ -235,7 +240,7 @@ namespace net
     {
         validateArgCount(args, 2, "__net_tcpserver_onConnection");
         setOnConnection(static_cast<int>(extractInt(args[0], "__net_tcpserver_onConnection")),
-                        args[1]);
+                        keepCallback(ctx, args[1]));
         return std::monostate{};
     }
 
@@ -243,7 +248,8 @@ namespace net
                                                      std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__net_tcpserver_onError");
-        setOnError(static_cast<int>(extractInt(args[0], "__net_tcpserver_onError")), args[1]);
+        setOnError(static_cast<int>(extractInt(args[0], "__net_tcpserver_onError")),
+                   keepCallback(ctx, args[1]));
         return std::monostate{};
     }
 

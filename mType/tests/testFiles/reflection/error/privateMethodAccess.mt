@@ -13,9 +13,9 @@ Class secretClass = Class::forName("Secret");
 Method hiddenMethod = secretClass.getDeclaredMethod("hidden", 0);
 
 Secret obj = new Secret();
-int[] emptyArgs = new int[0];
+Object[] emptyArgs = new Object[0];
 
-// accessible is false by default — this should throw RuntimeException
-int result = __reflect_invokeMethod(obj, hiddenMethod.getNativeHandle(), emptyArgs, hiddenMethod.isAccessible());
+// accessible is false by default: IllegalAccessException
+Object result = hiddenMethod.invoke(obj, emptyArgs);
 
 print("Should not reach here");

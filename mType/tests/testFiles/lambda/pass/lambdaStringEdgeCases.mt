@@ -10,7 +10,7 @@ interface Function<T, R> {
 print("=== String Edge Cases Test ===");
 
 // Lambda handling null and empty strings
-Function<String, String> safeToUpper = s -> {
+Function<String?, String> safeToUpper = s -> {
     if (s == null) {
         return new String("NULL");
     }
@@ -25,7 +25,7 @@ print("Null: " + safeToUpper.apply(null));
 print("Empty: " + safeToUpper.apply(new String("")));
 
 // Lambda with string concatenation edge cases
-Function<String, String> safeConcat = s -> {
+Function<String?, String> safeConcat = s -> {
     if (s == null) {
         return new String("Value is null");
     }
@@ -37,7 +37,7 @@ print(safeConcat.apply(null));
 print(safeConcat.apply(new String("")));
 
 // Lambda with string length checks
-Function<String, Int> categorizeLength = s -> {
+Function<String?, Int> categorizeLength = s -> {
     if (s == null) {
         return new Int(-1);
     }
@@ -60,7 +60,7 @@ print("Category null: " + categorizeLength.apply(null).getValue());
 print("Category '': " + categorizeLength.apply(new String("")).getValue());
 
 // Lambda with string comparison
-Function<String, Bool> isValidName = name -> {
+Function<String?, Bool> isValidName = name -> {
     if (name == null) {
         return new Bool(false);
     }
@@ -79,7 +79,7 @@ print("Valid '': " + isValidName.apply(new String("")).getValue());
 print("Valid 'A': " + isValidName.apply(new String("A")).getValue());
 
 // Lambda with whitespace-like handling
-Function<String, String> normalize = s -> {
+Function<String?, String> normalize = s -> {
     if (s == null) {
         return new String("");
     }

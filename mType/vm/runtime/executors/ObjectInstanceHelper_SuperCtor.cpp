@@ -1,10 +1,10 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
 {
@@ -16,6 +16,7 @@ namespace vm::runtime
 
         const std::string& currentClassName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
+        const std::string* signature = constructorSignature(*context.program, instr);
 
         // MYT-196: small-buffer-optimized args buffer.
         value::SmallArgsBuffer args(argCount);
@@ -62,7 +63,7 @@ namespace vm::runtime
             throw errors::RuntimeException("Parent class not found: " + baseParentClassName);
         }
 
-        auto parentConstructor = parentClass->findConstructorByTypes(args.span());
+        auto parentConstructor = parentClass->selectConstructor(args.span(), signature);
         if (!parentConstructor) {
             throw errors::RuntimeException("No constructor found in parent class " + baseParentClassName +
                                          " with " + std::to_string(argCount) + " arguments");
@@ -100,6 +101,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
+            utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;
@@ -128,21 +130,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc) {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (ctorStartLoc) {
-                        errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                    } else {
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                    }
-                }
-            }
+            profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {
@@ -158,6 +146,7 @@ namespace vm::runtime
 
         const std::string& currentClassName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
+        const std::string* signature = constructorSignature(*context.program, instr);
 
         // MYT-196: small-buffer-optimized args buffer.
         value::SmallArgsBuffer args(argCount);
@@ -181,7 +170,7 @@ namespace vm::runtime
             throw errors::RuntimeException("Current class not found: " + currentClassName);
         }
 
-        auto targetConstructor = classDef->findConstructorByTypes(args.span());
+        auto targetConstructor = classDef->selectConstructor(args.span(), signature);
         if (!targetConstructor) {
             throw errors::RuntimeException("No constructor found in class " + currentClassName +
                                          " with " + std::to_string(argCount) + " arguments");
@@ -217,6 +206,7 @@ namespace vm::runtime
             for (size_t i = 0; i < argCount; ++i) {
                 context.stackManager->push(args[i]);
             }
+            utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
             CallFrame frame;
             frame.returnAddress = context.instructionPointer;
@@ -243,21 +233,7 @@ namespace vm::runtime
                 context.program = targetProgram;
             }
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc) {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (ctorStartLoc) {
-                        errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                    } else {
-                        debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                    }
-                }
-            }
+            profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
 
             context.instructionPointer = funcMetadata->startOffset - 1;
         } else {

@@ -12,6 +12,7 @@ namespace mtype::lsp
 {
     struct Document;
     class ProjectConfigProvider;
+    class ProjectImports;
 }
 
 namespace mtype::lsp::imports
@@ -19,7 +20,7 @@ namespace mtype::lsp::imports
     // The `@alias/...` spelling of `symbolFilePath` when a project alias
     // directory contains it, through the LONGEST such directory (ties: the
     // alias name), with the `.mt` the parser requires. "" otherwise.
-    std::string aliasImportSpelling(const ProjectConfigProvider& config, const std::string& symbolFilePath);
+    std::string aliasImportSpelling(const ProjectImports& rules, const std::string& symbolFilePath);
 
     // A project alias and its directory, canonicalized once.
     struct AliasDirectory
@@ -51,7 +52,8 @@ namespace mtype::lsp::imports
     class ImportEditBuilder
     {
     public:
-        ImportEditBuilder(const Document& doc, std::shared_ptr<ProjectConfigProvider> config);
+        // `config` may be null: no project then.
+        ImportEditBuilder(const Document& doc, const std::shared_ptr<ProjectConfigProvider>& config);
 
         // How an import of `symbolPath` (a file path) is spelled from this document.
         std::string spellingFor(const std::string& symbolPath) const;
@@ -65,8 +67,8 @@ namespace mtype::lsp::imports
         int newImportLine() const;
 
         const Document& doc_;
-        std::shared_ptr<ProjectConfigProvider> config_;
         std::string docPath_;
+        std::shared_ptr<const ProjectImports> rules_;  // of the document's project
         std::vector<ImportStatement> statements_;
         mutable std::optional<std::vector<std::string>> resolvedFiles_;  // per statement; "" for `lib`
         mutable std::optional<std::vector<AliasDirectory>> aliasDirectories_;

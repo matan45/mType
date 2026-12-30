@@ -141,6 +141,8 @@ median of 7):
 - `LinkedHashMap` is written in mType; for `Int` keys it is slower than
   `HashMap`, whose `Int`/`Float`/`Bool`/`String` keys run on a native store
   (benchmark below).
+- A key may be an instance of a subclass of `K`: `HashMap<Animal, V>` takes a
+  `Dog`, which is found again by its own `equals` and `hashCode`.
 - `TreeMap<K, V>` is also a `SortedMap<K, V>`: `firstKey()`, `lastKey()`
   (throw when empty), `floorKey`, `ceilingKey`, `lowerKey`, `higherKey`
   (`K?`). Construct with a comparator or `TreeMap::natural<K, V>()`.

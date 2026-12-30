@@ -20,7 +20,7 @@ namespace vm::compiler::variables
         // Variable registration
         void registerGlobal(const std::string& name, value::ValueType type,
                           const std::string& className = "", int scopeDepth = 0,
-                          bool isNullable = false);
+                          bool isNullable = false, bool isFinal = false);
 
         // Variable lookup
         bool exists(const std::string& name) const;
@@ -28,6 +28,7 @@ namespace vm::compiler::variables
         std::string getClassName(const std::string& name) const;
         int getScopeDepth(const std::string& name) const;
         bool isNullable(const std::string& name) const;
+        bool isFinal(const std::string& name) const;
 
         // Check if variable is in scope
         bool isInScope(const std::string& name, int currentScopeDepth) const;
@@ -47,5 +48,6 @@ namespace vm::compiler::variables
         std::unordered_map<std::string, std::string> globalVariableClassNames;  // For OBJECT types
         std::unordered_map<std::string, int> globalVariableScopes;  // Track scope depth where global var was declared
         std::unordered_map<std::string, bool> globalVariableNullable;  // Track nullable status
+        std::unordered_set<std::string> finalGlobals;
     };
 }

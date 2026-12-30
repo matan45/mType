@@ -1,0 +1,5 @@
+element: Cannot call method 'getClass' on null object
+parameter: Cannot call method 'getClass' on null object
+as Exception: Cannot call method 'getClass' on null object
+not null: Fruit
+safe call: true

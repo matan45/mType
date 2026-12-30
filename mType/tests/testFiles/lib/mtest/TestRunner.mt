@@ -2,11 +2,11 @@
 //
 // Usage:
 //   TestRunner r = new TestRunner();
-//   r.addClass("CalculatorTest");
+//   r.addClass("CalculatorTest");   // or r.discover();
 //   await r.run();   // returns ArrayList<TestSuiteResult>
 //
-// Discovery is explicit: callers enumerate suite class names. mType lacks a
-// "scan all loaded classes" native, so auto-discovery is a separate concern.
+// Suites are named with addClass(), or found with discover() (MYT-556): every
+// concrete class of the program that declares a @Test method, by name.
 //
 // Within a suite the runner partitions declared methods by annotation, then
 // executes @BeforeAll, each @Test (with @BeforeEach / @AfterEach around it),
@@ -21,6 +21,7 @@ import * from "../reflect/Method.mt";
 import * from "../reflect/Constructor.mt";
 import * from "../reflect/Annotation.mt";
 import * from "../exceptions/Exception.mt";
+import * from "../exceptions/InvocationTargetException.mt";
 import * from "./TestResult.mt";
 import * from "./TestSuiteResult.mt";
 import * from "./AssertionFailedException.mt";
@@ -40,6 +41,33 @@ public class TestRunner {
     public function addClass(string className): TestRunner {
         this._classNames.add(new String(className));
         return this;
+    }
+
+    // MYT-556: adds every concrete class of the program (the main program,
+    // then each loaded library) that declares a @Test method, by name; a
+    // class already added with addClass() is not added again. Opt-in: run()
+    // runs only the classes added.
+    public function discover(): TestRunner {
+        Library[] libraries = Library::getLoaded();
+        for (Library library : libraries) {
+            Class[] classes = library.getClasses();
+            for (Class cls : classes) {
+                if (!cls.isAbstract() && !this._hasClass(cls.getName()) &&
+                    this._collect(cls.getDeclaredMethods(), "Test").length > 0) {
+                    this.addClass(cls.getName());
+                }
+            }
+        }
+        return this;
+    }
+
+    function _hasClass(string className): bool {
+        for (int i = 0; i < this._classNames.size(); i = i + 1) {
+            if (this._classNames.get(i).getValue() == className) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function setVerbose(bool v): TestRunner {
@@ -99,35 +127,17 @@ public class TestRunner {
         Method[] afterEach  = this._collect(allMethods, "AfterEach");
         Method[] tests      = this._collect(allMethods, "Test");
 
-        // mType's Method.invoke requires a non-null Object for the receiver,
-        // so "static" @BeforeAll / @AfterAll hooks are routed through a shared
-        // bootstrap instance rather than a true static context. Any state
-        // they set on `this` is visible only within hook runs, not to the
-        // fresh per-test instances created below. Suites that need
-        // shared-across-tests state should keep it in static fields (and
-        // accept the v1 caveat that hooks see it via the bootstrap `this`).
-        // Static-vs-instance enforcement is deliberately not performed —
-        // see v1 limitations in Mtest.mt.
-        Object bootstrap;
-        try {
-            bootstrap = this._newInstance(cls);
-        } catch (Exception e) {
-            for (int i = 0; i < tests.length; i = i + 1) {
-                TestResult r = new TestResult(className, tests[i].getName());
-                r.markFailed("suite constructor threw: " + e.getMessage());
-                suiteResult.addResult(r);
-            }
-            return suiteResult;
-        }
-
-        String beforeAllFailure = await this._invokeAll(beforeAll, bootstrap);
+        // MYT-550: @BeforeAll / @AfterAll are static methods, as in JUnit:
+        // Method.invoke runs a static method on a null receiver. A
+        // non-static one fails the suite's tests (see _invokeAll).
+        String beforeAllFailure = await this._invokeAll(beforeAll, null);
         if (beforeAllFailure.getValue() != "") {
             for (int i = 0; i < tests.length; i = i + 1) {
                 TestResult r = new TestResult(className, tests[i].getName());
                 r.markFailed("BeforeAll failed: " + beforeAllFailure.getValue());
                 suiteResult.addResult(r);
             }
-            await this._invokeAll(afterAll, bootstrap);
+            await this._invokeAll(afterAll, null);
             return suiteResult;
         }
 
@@ -136,8 +146,22 @@ public class TestRunner {
             suiteResult.addResult(result);
         }
 
-        await this._invokeAll(afterAll, bootstrap);
+        await this._invokeAll(afterAll, null);
         return suiteResult;
+    }
+
+    // MYT-552: what a test, hook or suite constructor threw through
+    // Method.invoke / Constructor.newInstance (the cause of the
+    // InvocationTargetException); any other exception as it is. One level:
+    // the runner's own reflective call.
+    function _thrownBy(Exception e): Exception {
+        if (e isClassOf InvocationTargetException) {
+            Exception? cause = e.getCause();
+            if (cause != null) {
+                return cause;
+            }
+        }
+        return e;
     }
 
     // Reflectively construct a fresh suite instance. Propagates any exception
@@ -169,10 +193,14 @@ public class TestRunner {
 
     // Invoke a set of hook methods in declaration order. Returns "" on full
     // success, or the first exception's message (prefixed with method name)
-    // on failure so the caller can annotate dependent results.
-    function async _invokeAll(Method[] hooks, Object instance): Promise<String> {
+    // on failure so the caller can annotate dependent results. A null
+    // `instance` runs static hooks (@BeforeAll / @AfterAll).
+    function async _invokeAll(Method[] hooks, Object? instance): Promise<String> {
         for (int i = 0; i < hooks.length; i = i + 1) {
             Method m = hooks[i];
+            if (instance == null && !m.isStatic()) {
+                return new String(m.getName() + ": @BeforeAll and @AfterAll methods must be static");
+            }
             try {
                 Object[] noArgs = new Object[0];
                 if (m.isAsync()) {
@@ -180,7 +208,8 @@ public class TestRunner {
                 } else {
                     m.invoke(instance, noArgs);
                 }
-            } catch (Exception e) {
+            } catch (Exception thrown) {
+                Exception e = this._thrownBy(thrown);
                 return new String(m.getName() + ": " + e.getMessage());
             }
         }
@@ -217,8 +246,8 @@ public class TestRunner {
         Object instance;
         try {
             instance = this._newInstance(cls);
-        } catch (Exception e) {
-            result.markFailed("suite constructor threw: " + e.getMessage());
+        } catch (Exception thrown) {
+            result.markFailed("suite constructor threw: " + this._thrownBy(thrown).getMessage());
             return result;
         }
 
@@ -231,6 +260,7 @@ public class TestRunner {
 
         bool threw = false;
         bool assertionFailure = false;
+        bool expectedMatched = false;
         string failureMsg = "";
         string actualExcName = "";
         try {
@@ -240,15 +270,19 @@ public class TestRunner {
             } else {
                 testMethod.invoke(instance, noArgs);
             }
-        } catch (AssertionFailedException afe) {
-            threw = true;
-            assertionFailure = true;
-            failureMsg = afe.getMessage();
-            actualExcName = "AssertionFailedException";
-        } catch (Exception e) {
+        } catch (Exception thrown) {
+            // MYT-552: a synchronous test's exception arrives wrapped in an
+            // InvocationTargetException; classify what the test threw.
+            Exception e = this._thrownBy(thrown);
             threw = true;
             failureMsg = e.getMessage();
-            actualExcName = ExceptionName::of(e);
+            if (e isClassOf AssertionFailedException) {
+                assertionFailure = true;
+                actualExcName = "AssertionFailedException";
+            } else {
+                actualExcName = ExceptionName::of(e);
+                expectedMatched = expected != "" && ExceptionName::matches(e, expected);
+            }
         }
 
         String afterFailure = await this._invokeAll(afterEach, instance);
@@ -260,7 +294,7 @@ public class TestRunner {
                 result.markFailedWithActual(
                     "unexpected " + actualExcName + ": " + failureMsg,
                     actualExcName);
-            } else if (expected == "Exception" || actualExcName == expected) {
+            } else if (expected == "Exception" || expectedMatched) {
                 result.markPassed();
             } else {
                 result.markFailedWithActual(

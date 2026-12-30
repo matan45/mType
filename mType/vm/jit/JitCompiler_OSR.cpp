@@ -3,9 +3,10 @@
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_set>
+#include "JitCompiler_Joins.hpp"
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
+#include "LoopLocals.hpp"
 #include "codegen/OSREntryCodegen.hpp"
 #include "../bytecode/OpCode.hpp"
 
@@ -24,6 +25,8 @@ namespace vm::jit
         bool usesBoxedTypes;
         size_t localStride;
         std::unordered_map<size_t, SlotType> localTypes;
+        bool returnsVoid;
+        JitFrameExtent extent;
     };
 
     static OSRFrame setupOSRFrame(Compiler& cc,
@@ -31,7 +34,7 @@ namespace vm::jit
                                    const std::vector<LocalSlotInfo>& localSlotInfos,
                                    size_t localCount,
                                    size_t loopStartOffset, size_t loopEndOffset,
-                                   Gp ctxPtr)
+                                   Gp ctxPtr, bool needsBoxedMode)
     {
         // MYT-251: use the single source of truth in JitEmissionState (was
         // a local 64 here that could silently drift from the emitters' bound
@@ -45,7 +48,9 @@ namespace vm::jit
         constexpr size_t MAX_OP_STACK = JitEmissionState::MAX_OP_STACK;
         constexpr size_t valueSize = sizeof(value::Value);
 
-        bool usesBoxedTypes = scanOpcodesForBoxedTypes(program, loopStartOffset, loopEndOffset + 1);
+        bool usesBoxedTypes = needsBoxedMode ||
+            scanOpcodesForBoxedTypes(program, loopStartOffset, loopEndOffset + 1);
+        const auto* enclosing = program.functionAround(loopStartOffset);
         if (!usesBoxedTypes)
         {
             for (const auto& ls : localSlotInfos)
@@ -68,22 +73,13 @@ namespace vm::jit
         // an uninitialized boxedBase. Class methods are registered in the
         // same function table by mangled name (see MethodCompilerHelper.cpp
         // ::registerFunction call sites), so this scan covers them too.
-        if (!usesBoxedTypes)
+        if (!usesBoxedTypes && enclosing)
         {
-            for (const auto& [name, fm] : program.getFunctions())
+            for (const auto& t : enclosing->parameterTypes)
             {
-                if (fm.instructionCount == 0) continue;
-                const size_t fnEnd = fm.startOffset + fm.instructionCount;
-                if (loopStartOffset >= fm.startOffset && loopStartOffset < fnEnd)
+                if (t != "int" && t != "float" && t != "bool")
                 {
-                    for (const auto& t : fm.parameterTypes)
-                    {
-                        if (t != "int" && t != "float" && t != "bool")
-                        {
-                            usesBoxedTypes = true;
-                            break;
-                        }
-                    }
+                    usesBoxedTypes = true;
                     break;
                 }
             }
@@ -103,12 +99,20 @@ namespace vm::jit
         Mem stackArea = cc.new_stack(MAX_OP_STACK * 8, 8);
         Gp stackBase = cc.new_gp64("stackBase");
         cc.lea(stackBase, stackArea);
+        JitFrameExtent extent(localCount, localStride);
+        extent.setLocals(localsArea, localsBase);
+        extent.setOperands(stackArea, stackBase);
 
         Gp boxedBase = cc.new_gp64("boxedBase");
         if (usesBoxedTypes)
         {
             Mem boxedArea = cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8);
             cc.lea(boxedBase, boxedArea);
+            extent.setBoxed(boxedArea, boxedBase);
+        }
+        else
+        {
+            extent.setArguments(cc.new_stack(static_cast<uint32_t>(MAX_OP_STACK * valueSize), 8));
         }
 
         Gp progPtr = cc.new_gp64("progPtr");
@@ -116,10 +120,10 @@ namespace vm::jit
             cc.mov(progPtr, reinterpret_cast<uint64_t>(&program));
 
         if (usesBoxedTypes)
-            emitMemoryInit(cc, localsBase, reservedLocals, boxedBase, MAX_OP_STACK);
+            emitMemoryInit(cc, extent, localsBase, boxedBase);
 
         return {localsBase, stackBase, boxedBase, progPtr,
-                usesBoxedTypes, localStride, {}};
+                usesBoxedTypes, localStride, {}, enclosing && enclosing->returnType == "void", std::move(extent)};
     }
 
     static void emitOSRPrologue(Compiler& cc, const OSRFrame& frame, Gp ctxPtr,
@@ -137,18 +141,6 @@ namespace vm::jit
         entryInfo.localStride = frame.localStride;
         entryInfo.usesBoxedTypes = frame.usesBoxedTypes;
         codegen::OSREntryCodegen::emitStateLoad(cc, entryInfo, localSlotInfos, localTypes);
-
-        if (!frame.usesBoxedTypes)
-        {
-            std::unordered_set<size_t> capturedSlots;
-            for (const auto& ls : localSlotInfos)
-                capturedSlots.insert(ls.slot);
-            for (size_t i = 0; i < localCount; ++i)
-            {
-                if (capturedSlots.find(i) == capturedSlots.end())
-                    cc.mov(qword_ptr(frame.localsBase, static_cast<int32_t>(i * 8)), 0);
-            }
-        }
     }
 
     static void emitOSRCodegenLoop(JitEmissionState& s,
@@ -158,16 +150,12 @@ namespace vm::jit
     {
         for (size_t ip = loopStartOffset; ip <= loopEndOffset && !s.compileFailed; ++ip)
         {
+            if (s.lambdas.skipBody(ip)) continue;
+            if (!checkOpStackFloor(s)) break;  // MYT-646
             auto labelIt = s.labels.find(ip);
             if (labelIt != s.labels.end())
             {
-                // MYT-211: see emitCodegenLoop in JitCompiler_Core.cpp.
-                reconcileShortCircuitMerge(s, ip);
-                flushAllHints(s);
-                s.cc.bind(labelIt->second);
-                invalidateAllHints(s);
-                if (s.backEdgeTargets.find(ip) == s.backEdgeTargets.end())
-                    s.arrayInfoCache.clear();
+                if (!bindJoin(s, ip, labelIt->second)) continue;
 
                 // MYT-254 (defense-in-depth): at every back-edge target (top
                 // of every loop iteration), check whether a JIT helper has
@@ -190,29 +178,19 @@ namespace vm::jit
                 }
             }
 
+            if (s.unreachable) continue;
+
             dropDeadHints(s);
             const auto& instr = program.getInstruction(ip);
             s.currentIP = ip;
-
-            uint8_t opByte = static_cast<uint8_t>(instr.opcode);
-
-            if (emitCoreOps(s, instr)) continue;
-            if (emitArithmeticOps(s, instr)) continue;
-            if (emitControlFlowOps(s, instr, osrExit)) continue;
-            emitObjectOps(s, instr);
-
-            // If any of the emitters set compileFailed without attaching a
-            // specific reason, record a generic CODEGEN_FAILURE so the
-            // profile still gets a non-NONE reason.
-            if (s.compileFailed && s.osrBailoutReason == OSRBailoutReason::NONE)
-            {
-                s.osrBailoutReason = OSRBailoutReason::CODEGEN_FAILURE;
-                s.osrBailoutOpcode = opByte;
-            }
+            emitInstruction(s, instr, osrExit);
         }
+        finishJoins(s);
     }
 
-    static bool emitOSRBody(Compiler& cc, Gp ctxPtr,
+    // NONE when the body is complete. When `joinFacts` changed, it has to be
+    // emitted again, whatever the reason says.
+    static OSRBailoutReason emitOSRBody(Compiler& cc, Gp ctxPtr,
                              const bytecode::BytecodeProgram& program,
                              const OSRFrame& frame,
                              const std::vector<LocalSlotInfo>& localSlotInfos,
@@ -226,7 +204,7 @@ namespace vm::jit
                              uint64_t* inlineFieldSetICHits,
                              uint64_t* inlineFieldSetICMisses,
                              InlineDecisionCounters* inlineDecisions,
-                             OSRBailoutReason& outReason,
+                             JitJoinFacts& joinFacts,
                              uint8_t& outOffendingOpcode)
     {
         std::unordered_map<size_t, SlotType> localTypes;
@@ -236,6 +214,10 @@ namespace vm::jit
                                        loopStartOffset, loopEndOffset);
         auto backEdges = collectBackEdgeTargets(program, loopStartOffset, loopEndOffset + 1);
         size_t resumeOffset = loopEndOffset + 1;
+        const auto* enclosing = program.functionAround(loopStartOffset);
+        JitHandlerPads handlerPads(enclosing ? enclosing->exceptionTable : program.getGlobalExceptionTable(),
+                                   loopStartOffset, resumeOffset);
+        for (const size_t handler : handlerPads.handlerOffsets()) labels.try_emplace(handler, cc.new_label());
 
         // MYT-211: construct the emission state before the cc.jmp to the loop
         // back-edge target so loop-invariant locals can be hoisted into
@@ -245,16 +227,16 @@ namespace vm::jit
         JitEmissionState s{cc, ctxPtr, frame.localsBase, frame.stackBase,
                            frame.boxedBase, frame.progPtr,
                            frame.usesBoxedTypes, localCount, frame.localStride,
-                           0, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
+                           /*stackDepth=*/{}, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
                            /*invariantFloatLocals=*/{}, localTypes, false,
-                           OSRBailoutReason::NONE, 0,
-                           0, labels, program,
+                           /*emittedOpcode=*/0, 0, labels, program,
                            typeFeedback, {}, backEdges};
         s.inlineFieldICHits = inlineFieldICHits;
         s.inlineFieldICMisses = inlineFieldICMisses;
         s.inlineFieldSetICHits = inlineFieldSetICHits;
         s.inlineFieldSetICMisses = inlineFieldSetICMisses;
         s.inlineDecisions = inlineDecisions;
+        s.inlineBudget = JitCompiler::MAX_COMPILED_INSTRUCTIONS - (loopEndOffset + 1 - loopStartOffset);
         s.codeCache = codeCache;
         // MYT-251: explicit OSR-context signal. Replaces the
         // currentCompilingFn.empty() heuristic at OSR-emit sites (e.g.
@@ -263,6 +245,15 @@ namespace vm::jit
         // — but downstream logic now keys off this flag instead of inferring
         // OSR from the empty string.
         s.isOSRCompilation = true;
+        s.joinFacts = &joinFacts;
+        s.frameExtent = frame.extent;
+        const size_t entryOffset = program.getInstruction(jumpBackOffset).inlineOperands[0];
+        s.handlerPads = std::move(handlerPads);
+        s.lambdas = bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset);
+        for (const auto& local : localSlotInfos) s.loopLocals.push_back(local.slot);
+        s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1,
+                                                   joinFacts.enteredHandlers);
+        s.returnsVoid = frame.returnsVoid;
         // Phase 1 (self-recursive TCO): OSR frames don't bind
         // functionEntryLabel (the generated code enters at the loop's back-
         // edge target, not a function prologue), so suppress tail-call
@@ -311,15 +302,15 @@ namespace vm::jit
             es.cc.ret();
         };
 
+        s.osrExit = &osrExit;
         emitOSRCodegenLoop(s, osrExit, loopStartOffset, loopEndOffset, program);
+        finishHandlers(s, entryOffset, loopStartOffset, loopEndOffset + 1);
 
+        if (joinFacts.changed) return OSRBailoutReason::CODEGEN_FAILURE;
         if (s.compileFailed)
         {
-            outReason = (s.osrBailoutReason == OSRBailoutReason::NONE)
-                         ? OSRBailoutReason::CODEGEN_FAILURE
-                         : s.osrBailoutReason;
-            outOffendingOpcode = s.osrBailoutOpcode;
-            return false;
+            outOffendingOpcode = s.emittedOpcode;
+            return OSRBailoutReason::CODEGEN_FAILURE;
         }
 
         emitCleanup(s);
@@ -332,10 +323,11 @@ namespace vm::jit
         // and flag the exit. OSRManager hands them to the interpreter before
         // rethrowing, so a catch in this function sees the loop's state
         // (it used to see the locals from OSR entry).
-        if (s.hasAwaitDeoptExit)
+        const asmjit::Label leave = s.handlerPads.empty() ? asmjit::Label() : exceptionLeaveLabel(s);
+        if (s.hasExceptionExit)
         {
             cc.ret();
-            cc.bind(s.functionDeoptExitLabel);
+            cc.bind(s.exceptionExitLabel);
             invalidateAllHints(s);
             emitLocalsWriteBack(s);
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, osrFaultExit)), 1);
@@ -343,7 +335,51 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             cc.ret();
         }
-        return true;
+        s.handlerPads.emit(s, leave);
+        return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
+            ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
+    }
+
+    bool JitCompiler::compileLoopOnce(const std::string& osrKey, const LoopRange& loop,
+                                      const std::vector<LocalSlotInfo>& localSlotInfos,
+                                      size_t localCount,
+                                      const bytecode::BytecodeProgram& program,
+                                      JitCodeCache& codeCache,
+                                      ic::TypeFeedbackCollector* typeFeedback,
+                                      JitJoinFacts& joinFacts,
+                                      OSRBailoutReason& reason, uint8_t& offendingOpcode)
+    {
+        joinFacts.changed = false;
+        const EmissionCounters before = emissionCounters();
+
+        CodeHolder code;
+        code.init(codeCache.getRuntime().environment());
+        Compiler cc(&code);
+
+        FuncNode* func = cc.add_func(FuncSignature::build<void, JitContext*>());
+        Gp ctxPtr = cc.new_gp64("ctx");
+        func->set_arg(0, ctxPtr);
+
+        auto frame = setupOSRFrame(cc, program, localSlotInfos, localCount,
+                                   loop.start, loop.end, ctxPtr, joinFacts.needsBoxedMode);
+
+        reason = emitOSRBody(cc, ctxPtr, program, frame, localSlotInfos,
+                             localCount, loop.start, loop.end, loop.jumpBack, typeFeedback,
+                             &codeCache,
+                             &inlineFieldICHits, &inlineFieldICMisses,
+                             &inlineFieldSetICHits, &inlineFieldSetICMisses,
+                             &inlineDecisions, joinFacts, offendingOpcode);
+        if (joinFacts.changed)
+        {
+            restoreEmissionCounters(before);
+            return false;
+        }
+        if (reason == OSRBailoutReason::NONE)
+        {
+            cc.end_func();
+            reason = finalizeAndStore(cc, code, func, codeCache, program.id(), osrKey);
+        }
+        return reason == OSRBailoutReason::NONE;
     }
 
     bool JitCompiler::compileLoopOSR(size_t loopStartOffset,
@@ -357,76 +393,50 @@ namespace vm::jit
                                       OSRBailoutReason* outReason,
                                       uint8_t* outOffendingOpcode)
     {
-        // MYT-148: helper to record bailout reason + opcode for the caller
-        // (OSRManager) to attach to the LoopProfile.
-        auto reportBailout = [&](OSRBailoutReason reason, uint8_t opcode = 0)
+        // MYT-148: counts the bailout and records its reason + opcode for the
+        // caller (OSRManager) to attach to the LoopProfile.
+        auto refuse = [&](OSRBailoutReason reason, uint8_t opcode = 0)
         {
+            bailoutCount++;
             if (outReason) *outReason = reason;
             if (outOffendingOpcode) *outOffendingOpcode = opcode;
+            return false;
         };
 
         std::string osrKey = "osr@" + std::to_string(jumpBackOffset);
-        if (codeCache.contains(osrKey))
+        if (codeCache.contains(program.id(), osrKey))
             return true;
 
         OpCode offendingOpcode{};
-        if (!canCompileLoopOSR(loopStartOffset, loopEndOffset, program, &offendingOpcode))
+        const OSRBailoutReason refusal = refusalOfLoop(loopStartOffset, loopEndOffset, program, offendingOpcode);
+        if (refusal != OSRBailoutReason::NONE)
         {
-            bailoutCount++;
-            osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            reportBailout(OSRBailoutReason::UNSUPPORTED_OPCODE,
-                          static_cast<uint8_t>(offendingOpcode));
-            return false;
+            if (refusal == OSRBailoutReason::UNSUPPORTED_OPCODE)
+                osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
+            return refuse(refusal, static_cast<uint8_t>(offendingOpcode));
         }
+        if (loopEndOffset - loopStartOffset >= MAX_COMPILED_INSTRUCTIONS)
+            return refuse(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);
 
         if (localCount == 0) localCount = 1;
-        constexpr size_t MAX_LOCAL_COUNT = 1024;
         if (localCount > MAX_LOCAL_COUNT)
-        {
-            bailoutCount++;
-            reportBailout(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
-            return false;
-        }
+            return refuse(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
 
-        CodeHolder code;
-        code.init(codeCache.getRuntime().environment());
-        Compiler cc(&code);
-
-        FuncNode* func = cc.add_func(FuncSignature::build<void, JitContext*>());
-        Gp ctxPtr = cc.new_gp64("ctx");
-        func->set_arg(0, ctxPtr);
-
-        auto frame = setupOSRFrame(cc, program, localSlotInfos, localCount,
-                                   loopStartOffset, loopEndOffset, ctxPtr);
-
+        const auto loopLocals = localsOfLoop(localSlotInfos, program, loopStartOffset, loopEndOffset,
+                                             bytecode::lambdaCapturesInLoop(program, loopStartOffset, loopEndOffset));
+        JitJoinFacts joinFacts;
         OSRBailoutReason bodyReason = OSRBailoutReason::NONE;
         uint8_t bodyOpcode = 0;
-        if (!emitOSRBody(cc, ctxPtr, program, frame, localSlotInfos,
-                         localCount, loopStartOffset, loopEndOffset,
-                         jumpBackOffset, typeFeedback,
-                         &codeCache,
-                         &inlineFieldICHits, &inlineFieldICMisses,
-                         &inlineFieldSetICHits, &inlineFieldSetICMisses,
-                         &inlineDecisions,
-                         bodyReason, bodyOpcode))
+        while (!compileLoopOnce(osrKey, {loopStartOffset, loopEndOffset, jumpBackOffset}, loopLocals,
+                                localCount, program, codeCache, typeFeedback, joinFacts,
+                                bodyReason, bodyOpcode))
         {
-            bailoutCount++;
+            if (joinFacts.changed) continue;
             if (bodyOpcode != 0)
                 osrBailoutOpcodes[bodyOpcode]++;
-            reportBailout(bodyReason, bodyOpcode);
-            return false;
+            return refuse(bodyReason, bodyOpcode);
         }
-
-        cc.end_func();
-        if (!finalizeAndStore(cc, code, codeCache, osrKey,
-                              compileCount, bailoutCount))
-        {
-            // Emission succeeded per-opcode but asmjit rejected the IR at
-            // finalize/add time — report a distinct reason so --jit-stats
-            // doesn't misattribute it to opcode 0 (PUSH_INT).
-            reportBailout(OSRBailoutReason::FINALIZE_FAILURE);
-            return false;
-        }
+        compileCount++;
         return true;
     }
 }

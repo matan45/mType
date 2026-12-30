@@ -27,8 +27,8 @@ class Cat extends Animal {
 Animal a1 = new Dog("Rex", 5);
 Animal? a2 = null;
 
-Dog dog1 = a1 != null ? (Dog)(Animal)a1 : null;
-Dog dog2 = a2 != null ? (Dog)(Animal)a2 : null;
+Dog? dog1 = a1 != null ? (Dog)(Animal)a1 : null;
+Dog? dog2 = a2 != null ? (Dog)(Animal)a2 : null;
 
 print(dog1 != null);
 print(dog2 == null);
@@ -37,10 +37,10 @@ print(dog2 == null);
 bool hasAnimal = true;
 bool isDog = true;
 
-Animal animal = hasAnimal ? (isDog ? (Animal)new Dog("Buddy", 3) : (Animal)new Cat("Whiskers", true)) : null;
+Animal? animal = hasAnimal ? (isDog ? (Animal)new Dog("Buddy", 3) : (Animal)new Cat("Whiskers", true)) : null;
 print(animal != null);
 
-Dog resultDog = (animal != null && isDog) ? (Dog)(Animal)animal : null;
+Dog? resultDog = (animal != null && isDog) ? (Dog)(Animal)animal : null;
 print(resultDog != null);
 print(resultDog != null ? resultDog.age : 0);
 

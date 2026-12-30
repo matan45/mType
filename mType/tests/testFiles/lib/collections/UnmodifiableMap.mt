@@ -15,7 +15,6 @@ import * from "../../lib/interfaces/MapEntry.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/functional/Function.mt";
 import * from "../../lib/functional/BiFunction.mt";
-import * from "../../lib/functional/BinaryOperator.mt";
 import * from "../../lib/functional/BiConsumer.mt";
 import * from "../../lib/exceptions/UnsupportedOperationException.mt";
 
@@ -42,8 +41,11 @@ class UnmodifiableMap<K,V> implements Map<K,V> {
     public function entries(): List<MapEntry<K, V>> { return this.inner.entries(); }
     public function iterator(): Iterator<K> { return this.inner.iterator(); }
     public function toArray(): K[] { return this.inner.toArray(); }
+    @Override
     public function hashCode(): int { return this.inner.hashCode(); }
+    @Override
     public function equals(Object other): bool { return this.inner.equals(other); }
+    @Override
     public function toString(): string { return this.inner.toString(); }
 
     // ===== Mutators: always throw =====
@@ -54,8 +56,8 @@ class UnmodifiableMap<K,V> implements Map<K,V> {
     public function putAll(Map<K,V> other): void { throw this.refused("putAll"); }
     public function putIfAbsent(K key, V value): V? { throw this.refused("putIfAbsent"); }
     public function computeIfAbsent(K key, Function<K, V> mapping): V { throw this.refused("computeIfAbsent"); }
-    public function computeIfPresent(K key, BiFunction<K, V, V> remap): V? { throw this.refused("computeIfPresent"); }
-    public function merge(K key, V value, BinaryOperator<V> remap): V { throw this.refused("merge"); }
+    public function computeIfPresent(K key, BiFunction<K, V, V?> remap): V? { throw this.refused("computeIfPresent"); }
+    public function merge(K key, V value, BiFunction<V, V, V?> remap): V? { throw this.refused("merge"); }
 
     private function refused(string operation): UnsupportedOperationException {
         return new UnsupportedOperationException("UnmodifiableMap." + operation + ": the map is read-only");

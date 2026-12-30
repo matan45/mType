@@ -13,9 +13,12 @@
 #include "../errors/FieldNotFoundException.hpp"
 #include "../errors/FinalModificationException.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../reflection/core/FieldAccessor.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include "../vm/runtime/utils/FinalFieldStore.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 #include "../runtime/EventLoop.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include "../value/PromiseValue.hpp"
 
 namespace services
@@ -109,7 +112,8 @@ namespace services
         {
             // Check if method is async — if so, schedule via EventLoop
             auto classDef = instance->getClassDefinition();
-            auto method = classDef->findInstanceMethodInHierarchy(methodName, args.size());
+            const auto method =
+                classDef->findInstanceMethodForCallNameCached(methodName, args.size(), *environment).method;
             if (method && method->getIsAsync())
             {
                 auto* eventLoop = vm->ensureEventLoop();
@@ -149,7 +153,7 @@ namespace services
         if (vm)
         {
             // Check if method is async — if so, schedule via EventLoop
-            auto method = classDef->findStaticMethod(methodName, args.size());
+            const auto method = classDef->findStaticMethodNamed(methodName, args.size());
             if (method && method->getIsAsync())
             {
                 auto* eventLoop = vm->ensureEventLoop();
@@ -244,7 +248,7 @@ namespace services
             throw errors::FinalModificationException(fieldName, className);
         }
 
-        field->setValue(value);
+        field->setValue(reflection::FieldAccessor::convertForStaticStore(environment, classDef, fieldName, value));
     }
 
     value::Value ScriptAPI::getVariable(const std::string& variableName)
@@ -271,7 +275,8 @@ namespace services
             throw errors::FinalModificationException(variableName);
         }
 
-        varDef->setValue(value);
+        varDef->setValue(reflection::FieldAccessor::convertForVariable(
+            environment, variableName, varDef->getDeclaredType(), value));
     }
 
     value::Value ScriptAPI::getField(const value::Value& object, const std::string& fieldName)
@@ -289,7 +294,7 @@ namespace services
             throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        return fieldDef->getValue();
+        return instance->getFieldValue(fieldName);  // MYT-658: the instance's slot, not the class default
     }
 
     void ScriptAPI::setField(const value::Value& object,
@@ -310,23 +315,31 @@ namespace services
             throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        if (fieldDef->isFinal() && fieldDef->isInitialized())
+        if (vm::runtime::utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
         {
             throw errors::FinalModificationException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        fieldDef->setValue(value);
+        instance->setField(fieldName, reflection::FieldAccessor::convertForStore(environment, object, fieldName, value));
     }
 
     value::Value ScriptAPI::createObject(const std::string& className,
                                          const std::vector<value::Value>& constructorArgs)
     {
-        if (vm)
+        if (!vm)
         {
-            return vm->createObject(className, constructorArgs);
+            throw errors::ClassNotFoundException(className);
         }
-
-        throw errors::ClassNotFoundException(className);
+        const size_t slash = className.find('/');
+        const std::string type = className.substr(0, slash);
+        const std::string parameters = slash == std::string::npos ? std::string() : className.substr(slash + 1);
+        const auto classDef = environment->findClass(::types::TypeConversionUtils::extractBaseTypeName(type));
+        const auto* constructor = classDef ? classDef->findConstructorNamed(parameters, constructorArgs) : nullptr;
+        // Without one, the VM says what is missing.
+        const std::string* signature = constructor          ? &constructor->getTypeSignature()
+                                       : parameters.empty() ? nullptr
+                                                            : &parameters;
+        return vm->createObject(type, constructorArgs, signature);
     }
 
     bool ScriptAPI::isObjectOfClass(const value::Value& object, const std::string& className)

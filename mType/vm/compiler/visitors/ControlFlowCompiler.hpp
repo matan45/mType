@@ -1,6 +1,8 @@
 #pragma once
 #include "CompilerContext.hpp"
+#include "ExitCompiler.hpp"
 #include "TryStatementHelper.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
 #include "../../../ast/nodes/statements/WhileNode.hpp"
 #include "../../../ast/nodes/statements/DoWhileNode.hpp"
@@ -20,10 +22,14 @@
 #include "../../../value/ValueType.hpp"
 #include <cstddef>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace vm::compiler::visitors
 {
+    class CaseSubject;
+
     /**
      * Compiles control flow nodes to bytecode
      * Handles: if, while, do-while, for, foreach, switch, break, continue
@@ -52,30 +58,55 @@ namespace vm::compiler::visitors
         value::Value compileThrow(ast::ThrowNode* node);
 
     private:
+        // A branch or a loop body: a statement with a scope of its own.
+        void compileBranch(ast::ASTNode* branch);
+        void compileForEachBody(ast::ForEachNode* node);
+        // What is known about null after a `while` or `for` (MYT-749).
+        void leaveLoop(const types::NullFlowState& afterCondition, const types::NullConditionFacts& facts);
+        // The end of a loop in the bytecode: where its breaks and its
+        // continues go.
+        void endLoop(ast::ASTNode* loop, size_t continueTarget);
+        types::NullConditionFacts compileForCondition(ast::ForNode* node);
+        void compileForUpdate(ast::ForNode* node);
+
         // Compile the statement body of a case/default node, emitting per-statement
         // cleanup after each. Shared by the string- and int-switch lowering so the
         // cleanup wiring lives in one place (a missed cleanup on one branch was the
         // exact defect class this consolidation guards against).
-        void compileCaseBody(ast::ASTNode* caseNode);
+        // The body starts from the selector, and from the case above when that
+        // one falls through.
+        void compileCaseBody(ast::ASTNode* caseNode, const types::NullFlowState& selected);
+
+        // An `if` on the literal `true` or `false`.
+        void compileDecidedIf(ast::IfNode* node, bool condition);
+        // The `for` without its initialization and scope.
+        void compileForLoop(ast::ForNode* node);
 
         // Switch lowering (ControlFlowCompiler_Switch.cpp).
-        void validateCaseLabels(ast::SwitchNode* node) const;
         void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);
         size_t emitStringSwitchTable(ast::SwitchNode* node, size_t stringCaseCount,
                                      std::vector<size_t>& targetOperandByCase, size_t& defaultCaseIndex);
         void compileValueSwitch(ast::SwitchNode* node);
-        size_t storeSwitchValue(ast::SwitchNode* node);
-        std::vector<size_t> emitCaseComparisons(ast::SwitchNode* node, size_t switchValueSlot,
-                                                size_t& defaultCaseIndex);
+        types::NullFlowState enterCases();
+        // The jump to the body of a case, and what is known about null when it
+        // is taken: the labels above it and its own have run (MYT-749).
+        struct CaseEntry
+        {
+            size_t jump = 0;
+            types::NullFlowState state;
+        };
+        std::vector<CaseEntry> emitCaseComparisons(ast::SwitchNode* node, const CaseSubject& subject,
+                                                   size_t& defaultCaseIndex);
 
-        // MYT-382/MYT-384: a `break` at the current compile point binds to the
-        // INNERMOST breakable construct. Returns true iff such a break exits the
-        // innermost LOOP iteration (binds to the loop, not an enclosing switch).
-        // Single source of truth shared by compileBreak (emit) and compileIf
-        // (guard-narrowing predicate) so the two can't drift.
-        bool breakBindsToLoop() const;
+        // Match lowering (ControlFlowCompiler_Match.cpp).
+        void compileMatchCases(ast::MatchNode* node);
+        types::NullFlowState enterMatchArm(const ast::nodes::statements::MatchCaseNode& matchCase,
+                                           const std::optional<std::string>& subjectKey);
+        void emitPatternTest(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
+        void compileMatchBody(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
 
         CompilerContext& ctx;
         std::unique_ptr<TryStatementHelper> tryHelper;
+        ExitCompiler exits;
     };
 }

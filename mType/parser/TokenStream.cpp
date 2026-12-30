@@ -1,12 +1,13 @@
 #include "TokenStream.hpp"
 #include "../errors/ParseException.hpp"
 #include "../lexer/TokenFactory.hpp"
+#include <utility>
 
 namespace parser
 {
     using namespace errors;
 
-    TokenStream::TokenStream(Lexer& lex) : lexer(lex)
+    TokenStream::TokenStream(Lexer& lex, ImportAliasMode aliasMode) : lexer(lex), aliases(aliasMode)
     {
         // Initialize with first token
         try
@@ -29,6 +30,9 @@ namespace parser
 
     void TokenStream::advance()
     {
+        if (fingerprint) recordCurrentToken();
+        currentIsTypeName = false;
+
         if (lookaheadCount > 0)
         {
             currentToken = lookahead[lookaheadHead];
@@ -51,6 +55,61 @@ namespace parser
             currentToken = TokenFactory::createEndToken(SourceLocation("", 0, 0));
             throw;
         }
+    }
+
+    std::string TokenStream::typeName()
+    {
+        currentIsTypeName = true;
+        return aliases.resolve(currentToken.stringValue);
+    }
+
+    std::string TokenStream::importedName(const std::string& name)
+    {
+        std::string symbol = aliases.resolve(name);
+        if (pendingName == name) pendingName = symbol;
+        return symbol;
+    }
+
+    void TokenStream::advanceOverDefault()
+    {
+        const auto unchanged = std::exchange(fingerprint, std::nullopt);
+        advance();
+        fingerprint = unchanged;
+    }
+
+    void TokenStream::beginFingerprint()
+    {
+        fingerprint.emplace();
+        pendingName.reset();
+    }
+
+    // An import alias counts as the symbol it stands for: a class is another one
+    // when `import { Fast as Impl }` becomes `import { Slow as Impl }`, although
+    // its own text is the same.
+    void TokenStream::recordCurrentToken()
+    {
+        recordPendingName();
+        if (currentToken.type == TokenType::IDENTIFIER)
+        {
+            pendingName = currentIsTypeName ? aliases.resolve(currentToken.stringValue)
+                                            : std::string(currentToken.stringValue);
+            return;
+        }
+        fingerprint->add(currentToken);
+    }
+
+    void TokenStream::recordPendingName()
+    {
+        if (pendingName) fingerprint->addName(*pendingName);
+        pendingName.reset();
+    }
+
+    uint64_t TokenStream::endFingerprint()
+    {
+        if (fingerprint) recordPendingName();
+        const uint64_t value = fingerprint ? fingerprint->value() : 0;
+        fingerprint.reset();
+        return value;
     }
 
     bool TokenStream::check(TokenType type) const noexcept

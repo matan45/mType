@@ -30,9 +30,9 @@ struct TypeReferences {
  *
  * Checked type positions: local and field declarations, parameter and
  * return types, `new`, array creation, extends / implements / interface
- * extends, catch, for-each, lambda parameters, the head of a static access
- * (`Foo::bar()`, `Foo::X`), and generic arguments, including nested ones.
- * Casts, `instanceof` and generic bounds are not checked.
+ * extends, bounds, catch, for-each, match arms, casts, `isClassOf`, lambda
+ * parameters, the head of a static access (`Foo::bar()`, `Foo::X`), and
+ * generic arguments, including nested ones: what the compiler checks.
  *
  * Generic parameters are collected for the whole document rather than per
  * scope: a parameter name used outside its scope is then merely not

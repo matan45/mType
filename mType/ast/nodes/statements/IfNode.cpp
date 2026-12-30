@@ -39,11 +39,6 @@ namespace ast::nodes::statements
         elseStatement = std::move(elseStmt);
     }
 
-    bool IfNode::hasElseStatement() const
-    {
-        return elseStatement != nullptr;
-    }
-
     Value IfNode::accept(ASTVisitor<Value>& visitor)
     {
         return visitor.visitIfNode(this);

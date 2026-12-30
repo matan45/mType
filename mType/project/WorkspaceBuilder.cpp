@@ -1,5 +1,8 @@
 #include "WorkspaceBuilder.hpp"
+#include "OutputFolder.hpp"
 #include <cstddef>
+#include <utility>
+#include "../diagnostics/DiagnosticList.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../services/ImportManager.hpp"
 #include <iostream>
@@ -35,6 +38,8 @@ namespace project
 
             result.totalFilesCompiled += memberResult.filesCompiled;
             result.totalFilesFailed += memberResult.filesFailed;
+            result.files.insert(result.files.end(), memberResult.files.begin(), memberResult.files.end());
+            diagnostics::addNew(result.warnings, std::move(memberResult.warnings));
 
             if (memberResult.success)
             {
@@ -60,6 +65,12 @@ namespace project
 
     void WorkspaceBuilder::clean(const WorkspaceConfig& config)
     {
+        // All of them or none.
+        for (const auto& member : config.members)
+        {
+            if (member.config) (void)OutputFolder::toRemove(*member.config);
+        }
+
         ProjectBuilder builder;
 
         for (const auto& member : config.members)

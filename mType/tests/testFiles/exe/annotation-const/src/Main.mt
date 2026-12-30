@@ -1,22 +1,24 @@
 // MYT-376 round-trip: a const-folded annotation argument (60 * 1000) must
 // survive full compilation to a standalone .exe and still be readable through
-// reflection at runtime. Uses the reflection natives directly so the project
-// stays self-contained (no external lib import in the .mtproj source tree).
+// reflection at runtime. MYT-718: getClass() brings lib/reflect in, with no
+// import and no search path (annotation-const-import keeps both).
 
 annotation Timeout {
     int ms;
 }
 
 @Timeout(ms = 60 * 1000)
-class Service { }
+class Service {
+    public constructor() {}
+}
 
 @EntryPoint
 class App {
     public static function main(string[] args): void {
-        int classHandle = __reflect_forName("Service");
-        int annHandle = __reflect_getClassAnnotation(classHandle, "Timeout");
-        int ms = __reflect_getAnnotationInt(annHandle, "ms");
-        print("ms=" + ms);
+        Annotation? timeout = new Service().getClass().getAnnotation("Timeout");
+        if (timeout != null) {
+            print("ms=" + timeout.getInt("ms"));
+        }
         print("Annotation const fold round-trip passed");
     }
 }

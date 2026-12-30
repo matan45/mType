@@ -14,9 +14,11 @@
 #include "../../ast/nodes/statements/CatchNode.hpp"
 #include "../../ast/nodes/statements/ThrowNode.hpp"
 
+#include "../../ast/nodes/functions/FunctionNode.hpp"
 #include "../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../ast/nodes/functions/ReturnNode.hpp"
 
+#include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../ast/nodes/classes/NewNode.hpp"
@@ -34,6 +36,8 @@
 #include "../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../ast/nodes/expressions/AwaitExpression.hpp"
+#include "../../ast/utils/AstChildren.hpp"
+#include "../../token/TokenType.hpp"
 
 namespace optimizer::passes::detail
 {
@@ -41,6 +45,25 @@ namespace optimizer::passes::detail
     namespace stmt = ast::nodes::statements;
     namespace func = ast::nodes::functions;
     namespace klass = ast::nodes::classes;
+
+    using ast::utils::AstChildren;
+
+    namespace
+    {
+        bool opensNestedBody(ast::ASTNode* node)
+        {
+            return dynamic_cast<func::FunctionNode*>(node) || dynamic_cast<klass::ClassNode*>(node) ||
+                   dynamic_cast<expr::LambdaNode*>(node);
+        }
+
+        // The result may be the operand itself, so `y = <node>` makes y a
+        // name of a candidate inside it.
+        bool keepsIdentity(ast::ASTNode* node)
+        {
+            return dynamic_cast<expr::VariableNode*>(node) || dynamic_cast<expr::TernaryExpNode*>(node) ||
+                   dynamic_cast<expr::CastExpression*>(node) || dynamic_cast<expr::AwaitExpression*>(node);
+        }
+    }
 
     // ===== Phase 2: walk for escapes =====
 
@@ -137,14 +160,16 @@ namespace optimizer::passes::detail
             walkStmt(tr->getFinallyBlock());
             return;
         }
-        // Any other statement (switch, match, break, continue, import, etc.) —
-        // walk as generic expression container. If a candidate variable appears,
-        // err on the side of ESCAPING (we don't know the semantics).
+        // Any other statement (switch, match, a declaration, an expression):
+        // a candidate it names bare escapes (we don't know the semantics).
         walkExpr(node, Ctx::ESCAPING);
     }
 
     void FunctionEscapeAnalyzer::walkAssignment(stmt::AssignmentNode* assign)
     {
+        // A final variable of the program is a global the host can read.
+        if (programLevel && assign->getIsFinal()) markEscaped(assign->getVariableName());
+
         auto* rhs = assign->getValue();
         if (!rhs) return;
 
@@ -157,21 +182,18 @@ namespace optimizer::passes::detail
             return;
         }
 
-        // Plain `y = x` — alias y ↔ x. Both share escape fate via union-find.
-        if (auto* varN = dynamic_cast<expr::VariableNode*>(rhs))
+        // Plain `T y = x` — alias y ↔ x. Both share escape fate via union-find.
+        // A reassignment `y = x` (no declared type) stores x into a variable
+        // that may outlive x's scope: an outer local, a global or a field of
+        // `this`. x escapes.
+        if (auto* varN = dynamic_cast<expr::VariableNode*>(rhs);
+            varN && assign->getVariableType() != value::ValueType::VOID)
         {
             unionLocals(assign->getVariableName(), varN->getName());
             return;
         }
 
-        // Any other RHS — walk in SAFE ctx and let sub-rules (call args, field
-        // stores, etc.) flag escapes inside. If the whole RHS turns out to be a
-        // candidate-valued expression assigned into `y`, we lose the link; that
-        // means the candidate may quietly be safe even though we can't prove it.
-        // Since the rule only marks a candidate NON-escaping when it's never
-        // referenced in an ESCAPING ctx, under-tracking aliasing never causes
-        // unsoundness — it just misses optimization opportunities.
-        walkExpr(rhs, Ctx::SAFE);
+        walkExpr(rhs, keepsIdentity(rhs) ? Ctx::ESCAPING : Ctx::SAFE);
     }
 
     void FunctionEscapeAnalyzer::walkExpr(ast::ASTNode* node, Ctx ctx)
@@ -236,28 +258,20 @@ namespace optimizer::passes::detail
             return;
         }
 
-        if (auto* lambda = dynamic_cast<expr::LambdaNode*>(node))
-        {
-            // Any reference to an outer local inside a lambda body is a
-            // capture. Use a dedicated walker that marks EVERY VariableNode
-            // as escaping — we cannot apply the MemberAccess/MethodCall
-            // "receiver is SAFE" overrides here, because the lambda body
-            // runs AFTER the enclosing frame has torn down. Even a pure
-            // field read `h.n` inside a captured lambda is a use-after-free
-            // if h is stack-allocated.
-            walkLambdaCaptures(lambda->getBody());
-            return;
-        }
-
         if (auto* binOp = dynamic_cast<expr::BinaryExpNode*>(node))
         {
+            // `text + p` calls p.toString(), a method call with p as receiver.
+            if (binOp->getOperator() == token::TokenType::PLUS) ctx = Ctx::ESCAPING;
             // Operators produce new values (non-identity-preserving). ctx=ESCAPING
             // inherited here propagates conservatively: if `+ p` appears inside
             // `return ...`, we play it safe and escape p. Promotion still works
             // for the common `total + p.x` pattern because p.x's receiver walk is
             // SAFE (handled above in MemberAccessNode branch).
-            walkExpr(binOp->getLeft(), ctx);
-            walkExpr(binOp->getRight(), ctx);
+            // `+` may call the operand's toString(), which can keep the object
+            // it is called on: as the receiver of a method call it escapes.
+            const Ctx operand = binOp->getOperator() == token::TokenType::PLUS ? Ctx::ESCAPING : ctx;
+            walkExpr(binOp->getLeft(), operand);
+            walkExpr(binOp->getRight(), operand);
             return;
         }
         if (auto* unOp = dynamic_cast<expr::UnaryExpNode*>(node))
@@ -304,159 +318,39 @@ namespace optimizer::passes::detail
             return;
         }
 
-        // Literals / unknown — nothing to recurse into. The default is SAFE —
-        // under-approximating escape would be UNSAFE, but under-approximating
-        // optimization is fine: the allocation stays on the heap, which is
-        // always correct.
+        // A nested body (a function, method or class declared at program level,
+        // a lambda) runs outside this frame's lifetime: what it names escapes.
+        if (opensNestedBody(node))
+        {
+            markAllReferenced(node);
+            return;
+        }
+
+        // Any other node (switch, match, super(...), an increment, a literal):
+        // its children, each as a statement, so a value it holds escapes and a
+        // field read of a candidate stays safe.
+        if (!AstChildren::forEach(node, [this](ast::ASTNode* child) { walkStmt(child); }))
+        {
+            unknownNode = true;
+        }
     }
 
-    // Walk the body of a lambda looking for captures of outer locals.
-    // Unlike walkExpr, this walker applies NO safe-context overrides —
-    // any VariableNode reference inside a lambda that names an outer
-    // candidate marks that candidate escaped. Dispatches through the
-    // known set of child-bearing node types; for unknown types it falls
-    // back to a no-op (safe: under-marking captures would be a bug, but
-    // the alternative is to enumerate children manually, and our
-    // coverage below handles every node shape that can appear inside a
-    // lambda body for the target workloads).
-    void FunctionEscapeAnalyzer::walkLambdaCaptures(ast::ASTNode* node)
+    // Marks every name read or written below `node`, with no safe contexts:
+    // the code runs after the enclosing frame may have ended, so even a field
+    // read `h.n` would read a released object.
+    void FunctionEscapeAnalyzer::markAllReferenced(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto* varN = dynamic_cast<expr::VariableNode*>(node))
+        if (auto* variable = dynamic_cast<expr::VariableNode*>(node))
         {
-            markEscaped(varN->getName());
-            return;
+            markEscaped(variable->getName());
         }
-        if (auto* ma = dynamic_cast<klass::MemberAccessNode*>(node))
+        else if (auto* assign = dynamic_cast<stmt::AssignmentNode*>(node))
         {
-            walkLambdaCaptures(ma->getObject());
-            return;
+            markEscaped(assign->getVariableName());
         }
-        if (auto* mc = dynamic_cast<klass::MethodCallNode*>(node))
+        if (!AstChildren::forEach(node, [this](ast::ASTNode* child) { markAllReferenced(child); }))
         {
-            walkLambdaCaptures(mc->getObject());
-            for (const auto& a : mc->getArguments()) walkLambdaCaptures(a.get());
-            return;
+            unknownNode = true;
         }
-        if (auto* fc = dynamic_cast<func::FunctionCallNode*>(node))
-        {
-            for (const auto& a : fc->getArguments()) walkLambdaCaptures(a.get());
-            return;
-        }
-        if (auto* nw = dynamic_cast<klass::NewNode*>(node))
-        {
-            for (const auto& a : nw->getArguments()) walkLambdaCaptures(a.get());
-            return;
-        }
-        if (auto* lambda = dynamic_cast<expr::LambdaNode*>(node))
-        {
-            walkLambdaCaptures(lambda->getBody());
-            return;
-        }
-        if (auto* bo = dynamic_cast<expr::BinaryExpNode*>(node))
-        {
-            walkLambdaCaptures(bo->getLeft());
-            walkLambdaCaptures(bo->getRight());
-            return;
-        }
-        if (auto* uo = dynamic_cast<expr::UnaryExpNode*>(node))
-        {
-            walkLambdaCaptures(uo->getOperand());
-            return;
-        }
-        if (auto* te = dynamic_cast<expr::TernaryExpNode*>(node))
-        {
-            walkLambdaCaptures(te->getCondition());
-            walkLambdaCaptures(te->getTrueExpression());
-            walkLambdaCaptures(te->getFalseExpression());
-            return;
-        }
-        if (auto* cs = dynamic_cast<expr::CastExpression*>(node))
-        {
-            walkLambdaCaptures(cs->getExpression());
-            return;
-        }
-        if (auto* idx = dynamic_cast<expr::IndexAccessNode*>(node))
-        {
-            walkLambdaCaptures(idx->getCollection());
-            walkLambdaCaptures(idx->getIndex());
-            return;
-        }
-        if (auto* ret = dynamic_cast<func::ReturnNode*>(node))
-        {
-            if (ret->hasReturnValue()) walkLambdaCaptures(ret->getReturnValue());
-            return;
-        }
-        if (auto* assign = dynamic_cast<stmt::AssignmentNode*>(node))
-        {
-            walkLambdaCaptures(assign->getValue());
-            return;
-        }
-        if (auto* memAssign = dynamic_cast<stmt::MemberAssignmentNode*>(node))
-        {
-            walkLambdaCaptures(memAssign->getObject());
-            walkLambdaCaptures(memAssign->getValue());
-            return;
-        }
-        if (auto* idxAssign = dynamic_cast<stmt::IndexAssignmentNode*>(node))
-        {
-            walkLambdaCaptures(idxAssign->getObject());
-            walkLambdaCaptures(idxAssign->getIndex());
-            walkLambdaCaptures(idxAssign->getValue());
-            return;
-        }
-        if (auto* throwN = dynamic_cast<stmt::ThrowNode*>(node))
-        {
-            walkLambdaCaptures(throwN->getException());
-            return;
-        }
-        if (auto* ifN = dynamic_cast<stmt::IfNode*>(node))
-        {
-            walkLambdaCaptures(ifN->getCondition());
-            walkLambdaCaptures(ifN->getThenStatement());
-            walkLambdaCaptures(ifN->getElseStatement());
-            return;
-        }
-        if (auto* b = dynamic_cast<stmt::BlockNode*>(node))
-        {
-            for (const auto& s : b->getStatements()) walkLambdaCaptures(s.get());
-            return;
-        }
-        if (auto* wh = dynamic_cast<stmt::WhileNode*>(node))
-        {
-            walkLambdaCaptures(wh->getCondition());
-            walkLambdaCaptures(wh->getBody());
-            return;
-        }
-        if (auto* dw = dynamic_cast<stmt::DoWhileNode*>(node))
-        {
-            walkLambdaCaptures(dw->getBody());
-            walkLambdaCaptures(dw->getCondition());
-            return;
-        }
-        if (auto* fo = dynamic_cast<stmt::ForNode*>(node))
-        {
-            walkLambdaCaptures(fo->getInitialization());
-            walkLambdaCaptures(fo->getCondition());
-            walkLambdaCaptures(fo->getUpdate());
-            walkLambdaCaptures(fo->getBody());
-            return;
-        }
-        if (auto* fe = dynamic_cast<stmt::ForEachNode*>(node))
-        {
-            walkLambdaCaptures(fe->getCollection());
-            walkLambdaCaptures(fe->getBody());
-            return;
-        }
-        if (auto* tr = dynamic_cast<stmt::TryNode*>(node))
-        {
-            walkLambdaCaptures(tr->getTryBlock());
-            for (const auto& c : tr->getCatchBlocks()) walkLambdaCaptures(c->getBody());
-            walkLambdaCaptures(tr->getFinallyBlock());
-            return;
-        }
-        // Literals and unknown types: nothing to walk. Any future new
-        // expression type that embeds a child expression must be added here.
     }
 }

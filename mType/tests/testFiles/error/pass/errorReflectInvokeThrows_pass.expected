@@ -1,3 +1,3 @@
-caught: worker boom
+caught: Exception: worker boom
 finally ran
 finallyRan=true

@@ -66,11 +66,13 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
         return this.data[this.top];
     }
 
+    @Override
     public function size(): int {
         return this.top + 1;
     }
 
     // Vacated slots are cleared so the stack does not keep removed elements alive.
+    @Override
     public function clear(): void {
         for (int i = 0; i <= this.top; i++) {
             this.data[i] = null;
@@ -78,6 +80,7 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
         this.top = -1;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("Stack.contains: element cannot be null");
@@ -91,6 +94,7 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
     }
 
     // Top to bottom, the order of iterator() (MYT-571; it used to be bottom to top).
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.top + 1];
         for (int i = 0; i <= this.top; i++) {
@@ -99,10 +103,12 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new StackIterator<T>(this.data, this.top);
     }
 
+    @Override
     public function add(T item): bool {
         this.push(item);
         return true;
@@ -110,6 +116,7 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
 
     // Removes the first occurrence in iteration order (from the top) and
     // returns whether one was found (MYT-571; it used to return false always).
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("Stack.remove: element cannot be null");

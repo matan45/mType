@@ -9,6 +9,8 @@
 #include "utilities/ParameterParser.hpp"
 #include "utilities/AccessModifierParser.hpp"
 #include "utilities/VisibilityParser.hpp"
+#include "utilities/AnnotationParser.hpp"
+#include "utilities/AsyncValidator.hpp"
 #include "../token/TokenType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/classes/InterfaceNode.hpp"
@@ -51,6 +53,10 @@ namespace parser
 
     std::unique_ptr<InterfaceNode> InterfaceParser::parseInterface()
     {
+        // MYT-545: `@X interface I` (StatementTypeDetector routes it here), as
+        // ClassParser::parseClass does for classes.
+        auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
+
         // Step 1: Validate declaration context
         validateInterfaceDeclarationContext();
 
@@ -81,7 +87,8 @@ namespace parser
                 "interface",
                 interfaceName,
                 firstLocation,
-                location
+                location,
+                context.isInterfaceDeclared(interfaceName) ? "interface" : "class"
             );
         }
 
@@ -97,6 +104,10 @@ namespace parser
         // Step 6: Set final attributes and return
         interfaceNode->setFinal(isFinal);
         interfaceNode->setVisibility(visibility);
+        for (auto& annotation : annotations)
+        {
+            interfaceNode->addAnnotation(std::move(annotation));
+        }
         return interfaceNode;
     }
 
@@ -158,6 +169,7 @@ namespace parser
 
         // Validate interface name using NameValidator
         NameValidator::validateCapitalizedName(interfaceName, "Interface", location);
+        tokenStream.importAliases().requireNotAlias(interfaceName, location);
 
         tokenStream.advance();
 
@@ -258,6 +270,10 @@ namespace parser
         // Parse method signatures
         while (tokenStream.current().type != TokenType::RBRACE && !tokenStream.isAtEnd())
         {
+            // MYT-651: annotations precede the signature and its access
+            // modifier, as on a class member (ClassParser::parseClassMembers).
+            auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
+
             // Check for access modifiers - validate they are PUBLIC or not present
             if (utilities::AccessModifierParser::isAccessModifier(tokenStream.current().type))
             {
@@ -276,11 +292,21 @@ namespace parser
                 auto methodSignature = parseMethodSignature();
                 if (methodSignature)
                 {
+                    for (auto& annotation : annotations)
+                    {
+                        methodSignature->addAnnotation(annotation);
+                    }
                     interfaceNode->addMethod(std::move(methodSignature));
                 }
             }
+            else if (!annotations.empty())
+            {
+                throw ParseException("Annotations must precede an interface method signature",
+                                     tokenStream.current().location);
+            }
             else
             {
+                AsyncValidator::refuseAsyncBeforeFunction(tokenStream);
                 throw ParseException("Only function signatures allowed in interfaces",
                                      tokenStream.current().location);
             }
@@ -299,7 +325,7 @@ namespace parser
     // Method signature (absorbed from InterfaceMethodSignatureParser)
     // ============================================================
 
-    std::unique_ptr<ASTNode> InterfaceParser::parseMethodSignature()
+    std::unique_ptr<FunctionNode> InterfaceParser::parseMethodSignature()
     {
         if (tokenStream.current().type == TokenType::STATIC)
         {
@@ -338,7 +364,18 @@ namespace parser
         SourceLocation methodLocation = tokenStream.current().location;
         tokenStream.advance();
 
-        auto parameters = ParameterParser::parseGenericParameterList(tokenStream, true);
+        // MYT-651: keep each parameter's annotations (the annotation-aware
+        // list, as ClassParser::parseMethod uses).
+        auto paramDecls = ParameterParser::parseGenericParameterDeclList(tokenStream, true);
+        std::vector<std::pair<std::string, std::shared_ptr<GenericType>>> parameters;
+        std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
+        parameters.reserve(paramDecls.size());
+        parameterAnnotations.reserve(paramDecls.size());
+        for (auto& declaration : paramDecls)
+        {
+            parameters.emplace_back(declaration.name, declaration.type);
+            parameterAnnotations.push_back(std::move(declaration.annotations));
+        }
 
         std::shared_ptr<GenericType> returnType;
         if (tokenStream.current().type == TokenType::COLON)
@@ -349,6 +386,12 @@ namespace parser
         else
         {
             returnType = std::make_shared<GenericType>(ValueType::VOID);
+        }
+
+        // MYT-651: an async interface method returns Promise<T>, as a class's does.
+        if (isAsync)
+        {
+            AsyncValidator::validateAsyncReturnType(returnType, tokenStream.location());
         }
 
         if (tokenStream.current().type != TokenType::SEMICOLON)
@@ -366,7 +409,8 @@ namespace parser
 
         methodNode->setGenericTypeParameters(methodGenericParameters);
         methodNode->setIsAsync(isAsync);
+        methodNode->setParameterAnnotations(std::move(parameterAnnotations));
 
-        return std::move(methodNode);
+        return methodNode;
     }
 }

@@ -1,6 +1,8 @@
 #include "ObjectInstance.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <vector>
 #include "../gc/GC.hpp"
@@ -157,23 +159,30 @@ namespace runtimeTypes::klass
             return hash;
         }
 
-        // Sort field names for stable hashing.
-        const auto& fields = classDefinition->getInstanceFields();
-        std::vector<std::string> fieldNames;
-        for (const auto& pair : fields) {
-            if (!pair.second->isStatic()) {
-                fieldNames.push_back(pair.first);
-            }
-        }
-        std::sort(fieldNames.begin(), fieldNames.end());
+        // MYT-726: every slot, the ancestors' too, sorted by field name (then
+        // slot, for a redeclared name) for a stable text.
+        const auto& names = classDefinition->getFieldIndexToName();
+        std::vector<size_t> slots(names.size());
+        std::iota(slots.begin(), slots.end(), size_t{0});
+        std::stable_sort(slots.begin(), slots.end(),
+                         [&names](size_t a, size_t b) { return names[a] < names[b]; });
 
-        for (const std::string& fieldName : fieldNames) {
-            hash += fieldName + "=";
-            appendFieldContentHash(hash, getFieldValue(fieldName), depth);
+        for (const size_t slot : slots) {
+            hash += names[slot];
+            hash += "=";
+            appendFieldContentHash(hash, contentSlot(slot), depth);
             hash += ";";
         }
 
         return hash;
+    }
+
+    // The slot's value; an object without a full field vector falls back to the
+    // field's declared value, as getFieldValue does.
+    Value ObjectInstance::contentSlot(size_t slot) const
+    {
+        return slot < fieldVector.size() ? fieldVector[slot]
+                                         : getFieldValue(classDefinition->getFieldIndexToName()[slot]);
     }
 
     // Tag-driven content hashing, the counterpart of compareFieldValues: two
@@ -284,7 +293,7 @@ namespace runtimeTypes::klass
             return false;
         }
         const auto& otherFields = other.getFields();
-        if (fieldVector.size() != otherFields.size()) {
+        if (fieldVector.size() != otherFields.size() || !classDefinition->hasFieldsOf(*otherClass)) {
             return false;
         }
         for (size_t i = 0; i < otherFields.size(); ++i) {
@@ -302,6 +311,9 @@ namespace runtimeTypes::klass
         if (!classDefinition || !other.classDefinition) {
             return false;
         }
+        if (this == &other) {
+            return true;
+        }
         if (classDefinition->getName() != other.classDefinition->getName()) {
             return false;
         }
@@ -311,17 +323,15 @@ namespace runtimeTypes::klass
             return true;
         }
 
-        const auto& fields = classDefinition->getInstanceFields();
-
-        for (const auto& pair : fields) {
-            if (!pair.second->isStatic()) {
-                const std::string& fieldName = pair.first;
-                Value thisValue = getFieldValue(fieldName);
-                Value otherValue = other.getFieldValue(fieldName);
-
-                if (!compareFieldValues(thisValue, otherValue, depth)) {
-                    return false;
-                }
+        // MYT-726: by slot, so inherited fields count, and a field that a
+        // subclass redeclares counts once per declaring class.
+        if (!classDefinition->hasFieldsOf(*other.classDefinition)) {
+            return false;
+        }
+        const size_t slotCount = classDefinition->getIndexedFieldCount();
+        for (size_t slot = 0; slot < slotCount; ++slot) {
+            if (!compareFieldValues(contentSlot(slot), other.contentSlot(slot), depth)) {
+                return false;
             }
         }
 

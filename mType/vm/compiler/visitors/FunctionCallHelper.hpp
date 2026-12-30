@@ -1,12 +1,12 @@
 #pragma once
 #include "CompilerContext.hpp"
 #include "../overload/OverloadResolutionHelper.hpp"
+#include "../types/TypeArgumentInference.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include <vector>
 #include <string>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 
 namespace vm::compiler::visitors
@@ -29,17 +29,19 @@ namespace vm::compiler::visitors
         CompilerContext& ctx;
         std::unique_ptr<overload::OverloadResolutionHelper> overloadResolver;
 
-        // MYT-228: when set, emitBindTypeArgsIfNeeded will emit a BIND_TYPE_ARGS
-        // opcode just before the terminal CALL_* emit. compileFunctionCall
-        // save/restores this around the emit dispatch so nested generic calls
-        // (e.g. arguments that are themselves generic calls) don't clobber
-        // the outer call's bindings. Stores a copy of the map (not a pointer)
-        // because nested compileFunctionCall calls may reallocate
-        // ctx.genericTypeBindingStack while our emit is still pending.
-        std::optional<std::unordered_map<std::string, std::string>> pendingBindings_;
+        // MYT-228: the type arguments emitBindTypeArgsIfNeeded emits just before
+        // the terminal CALL_*. compileFunctionCall saves and restores them
+        // around the emit dispatch, so that a generic call among the arguments
+        // does not clobber the outer call's.
+        std::unordered_map<std::string, std::string> pendingBindings_;
 
         // Helper methods
-        bool setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName);
+        // The type arguments of the call, written or inferred, by the names of
+        // the type parameters they stand for; empty for a function without any.
+        types::TypeArgumentInference::Bindings typeArgumentsOf(const ast::FunctionCallNode& node,
+                                                               const std::string& functionName) const;
+        // The result type of a call of a generic function, with its bindings pushed.
+        void cacheReturnType(ast::FunctionCallNode* node, const std::string& resolvedFunctionName);
 
         // MYT-630 (item 2): `hashCode(this)` written in the instance method
         // hashCode() (no parameters) of the class being compiled, when the
@@ -47,20 +49,9 @@ namespace vm::compiler::visitors
         bool isHashCodeOfThisInOwnHashCode(const std::string& functionName,
                                            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
-        std::string inferTypeFromArgument(ast::ASTNode* argument);
-
-        // PHASE 3: Advanced type inference helpers
-        void inferFromArguments(
-            const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
-            std::unordered_map<std::string, std::string>& typeBindings
-        );
-
-        void inferFromReturnType(
-            const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-            std::unordered_map<std::string, std::string>& typeBindings,
-            const ast::SourceLocation& location
-        );
+        // The written ones. CallTypeArguments infers the others.
+        types::TypeArgumentInference::Bindings explicitTypeArguments(
+            const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
 
         // MYT-602: the metadata name of the static method a `Cls::m(args)`
         // call resolves to (mangled, `$static`). Returns `functionName` when
@@ -76,7 +67,7 @@ namespace vm::compiler::visitors
                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
         // MYT-610: the parameter types a static call's arguments are compiled
-        // against: the resolved overload's metadata, else the declaration.
+        // against, as declared: the resolved overload's metadata, else the class.
         std::vector<std::string> staticCallParameterTypes(const std::string& className,
                                                           const std::string& methodName,
                                                           const std::string& resolvedMethodName,
@@ -84,19 +75,13 @@ namespace vm::compiler::visitors
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
-        void emitMethodCallInClassContext(ast::FunctionCallNode* node, const std::string& functionName,
-                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+        void emitOwnInstanceMethodCall(ast::FunctionCallNode* node);
 
         void emitRegularFunctionCall(ast::FunctionCallNode* node, const std::string& functionName,
                                     const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
-        // Phase 4: Auto-boxing helper
-        void compileArgumentWithAutoBoxing(ast::ASTNode* argument,
-                                          const std::string& expectedTypeName,
-                                          value::ValueType expectedType);
-
-        // MYT-228: emit BIND_TYPE_ARGS for the current call if pendingBindings_
-        // is set and non-empty. Call this immediately before each terminal
+        // MYT-228: emit BIND_TYPE_ARGS for the current call unless
+        // pendingBindings_ is empty. Call this immediately before each terminal
         // CALL_* emit, AFTER arguments have been pushed onto the operand
         // stack (so that nested generic calls in arguments can't clobber the
         // pendingTypeArgs scratch slot before our CALL consumes it).

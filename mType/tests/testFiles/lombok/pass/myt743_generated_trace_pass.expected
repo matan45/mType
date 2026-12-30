@@ -1,0 +1,19 @@
+  at mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:8:42
+  at Boom::toString (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:11:2)
+  at Holder::toString (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:32:44)
+  at text/Object (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:34:35)
+  at __script_main__ (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt)
+
+  at mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:8:42
+  at Boom::toString (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:11:2)
+  at Holder::toString (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:17:2)
+  at Pair::toString (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:32:44)
+  at text/Object (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:38:17)
+  at __script_main__ (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt)
+
+  at mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:27:22
+  at Checked::<init>/int (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:23:2)
+  at CheckedBuilder::build (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt:40:32)
+  at __script_main__ (mType/tests/testFiles/lombok/pass/myt743_generated_trace_pass.mt)
+
+done

@@ -1,12 +1,16 @@
 #include "ValueConcat.hpp"
+#include "NullCheckUtils.hpp"
+#include "PromiseObjectMethods.hpp"
 #include <cstddef>
 #include <sstream>
+#include <utility>
 #include <vector>
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/FlatMultiArray.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/SparseMultiArray.hpp"
+#include "../../../value/StringValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../constants/StdlibContract.hpp"
@@ -19,8 +23,10 @@ namespace vm::runtime::utils
     {
         bool isConcatOperand(const value::Value& v)
         {
-            // MYT-317: isAnyString covers STRING_INLINE alongside heap STRING.
-            return value::isAnyString(v) || value::isObject(v) || value::isValueObject(v) ||
+            // Whatever the storage: a short string, an object that stays in its
+            // function (STACK_OBJECT), a lambda that stands for an interface.
+            return value::isAnyString(v) || value::isAnyObject(v) || value::isValueObject(v) ||
+                   value::isLambda(v) || value::isAnyPromise(v) ||
                    value::isNativeArray(v) || value::isFlatMultiArray(v) || value::isSparseMultiArray(v);
         }
 
@@ -141,6 +147,16 @@ namespace vm::runtime::utils
         return isConcatOperand(left) || isConcatOperand(right);
     }
 
+    value::Value ValueConcat::join(std::span<const value::Value> operands, const ToStringInvoker* invoker)
+    {
+        std::string text;
+        text.reserve(operands.size() * 8);  // a guess
+        for (const auto& operand : operands) {
+            text += toString(operand, invoker);
+        }
+        return value::stringValue(std::move(text));
+    }
+
     std::string ValueConcat::toString(const value::Value& val, const ToStringInvoker* invoker)
     {
         if (value::isInt(val)) {
@@ -157,7 +173,7 @@ namespace vm::runtime::utils
         if (value::isAnyString(val)) {
             return std::string(value::asStringView(val));
         }
-        if (value::isNullType(val)) {
+        if (isNullValue(val)) {  // JIT code pushes a null of its own
             return "null";
         }
         std::string text;
@@ -175,6 +191,9 @@ namespace vm::runtime::utils
         }
         if (value::isSparseMultiArray(val)) {
             return multiArrayToString(value::asSparseMultiArray(val).get(), invoker);
+        }
+        if (value::isAnyPromise(val)) {
+            return PromiseObjectMethods::describe(val);  // MYT-724: as print shows it
         }
         return "<object>";
     }

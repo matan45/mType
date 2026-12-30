@@ -1,76 +1,29 @@
 #include "ClassRegistrar.hpp"
-#include "../BytecodeCompiler.hpp"
-#include "../../../analysis/OverrideAnnotationChecker.hpp"
+#include "../../../analysis/AbstractMethodCheck.hpp"
+#include "../../../analysis/ParentConstructorCheck.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
-#include "../../../errors/AbstractClassException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
+#include "../../../constants/SecurityConstants.hpp"
+#include <cstddef>
 #include <stdexcept>
-#include <unordered_set>
 
 namespace vm::compiler::registration
 {
     void ClassRegistrar::linkSingleClass(ast::ClassNode* classNode)
     {
-        std::string className = classNode->getClassName();
+        const std::string className = classNode->getClassName();
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
             throw std::runtime_error("Class registry not available");
         }
 
+        auto classDef = classRegistry->findClass(className);
         if (!classNode->hasParentClass()) {
-            if (className == "Object") {
-                auto classDef = classRegistry->findClass(className);
-                if (classDef && !classDef->isAbstract()) {
-                    auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                    if (!unimplemented.empty()) {
-                        std::string methodList;
-                        for (size_t i = 0; i < unimplemented.size(); ++i) {
-                            if (i > 0) methodList += ", ";
-                            methodList += unimplemented[i];
-                        }
-                        throw errors::AbstractClassException(
-                            "Concrete class '" + className + "' cannot have abstract methods: " + methodList,
-                            classNode->getLocation()
-                        );
-                    }
-                }
-                return;
-            }
-
             // Implicit Object parent — link it up explicitly.
-            auto classDef = classRegistry->findClass(className);
-            auto parentDef = classRegistry->findClass("Object");
-            if (classDef && parentDef) {
-                classDef->setParentClass(parentDef);
-
-                ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-                validateMethodOverrides(classDef, parentDef, classNode);
-
-                // MYT-50: run missing-@Override checker for implicit-Object parents.
-                if (compiler_) {
-                    auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
-                    for (auto& w : warns) {
-                        compiler_->addWarning(std::move(w));
-                    }
-                }
-
-                if (!classDef->isAbstract()) {
-                    auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                    if (!unimplemented.empty()) {
-                        std::string methodList;
-                        for (size_t i = 0; i < unimplemented.size(); ++i) {
-                            if (i > 0) methodList += ", ";
-                            methodList += unimplemented[i];
-                        }
-                        throw errors::AbstractClassException(
-                            "Concrete class '" + className + "' cannot have abstract methods: " + methodList,
-                            classNode->getLocation()
-                        );
-                    }
-                }
-            }
+            auto objectDef = classRegistry->findClass("Object");
+            if (classDef && objectDef && className != "Object") classDef->setParentClass(objectDef);
             return;
         }
 
@@ -84,51 +37,41 @@ namespace vm::compiler::registration
 
         validateParentClassExists(baseParentClassName, classNode->getLocation());
 
-        auto classDef = classRegistry->findClass(className);
         auto parentDef = classRegistry->findClass(baseParentClassName);
+        if (!classDef || !parentDef) return;
 
-        if (classDef && parentDef) {
-            // Safety net for cross-file import scenarios. Parser already
-            // validates same-file circular inheritance.
-            checkCircularInheritance(className, parentClassName, parentDef);
+        // Safety net for cross-file import scenarios. Parser already
+        // validates same-file circular inheritance.
+        checkCircularInheritance(className, parentClassName, parentDef);
 
-            classDef->setParentClass(parentDef);
+        classDef->setParentClass(parentDef);
 
-            // Map parent's generic params to concrete args: parent<T>, child
-            // declares "Processor<String>" → substitution T → String.
-            if (genericStart != std::string::npos) {
-                parseAndStoreTypeSubstitutions(classDef, parentClassName, parentDef);
-            }
-
-            validateInheritanceDepth(className, classNode->getLocation());
-
-            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-            validateMethodOverrides(classDef, parentDef, classNode);
-
-            // MYT-50: missing-@Override warnings; checker is read-only and
-            // skips classes without a parent, so it's safe once linked.
-            if (compiler_) {
-                auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
-                for (auto& w : warns) {
-                    compiler_->addWarning(std::move(w));
-                }
-            }
-
-            if (!classDef->isAbstract()) {
-                auto unimplemented = classDef->getUnimplementedAbstractMethods();
-                if (!unimplemented.empty()) {
-                    std::string methodList;
-                    for (size_t i = 0; i < unimplemented.size(); ++i) {
-                        if (i > 0) methodList += ", ";
-                        methodList += unimplemented[i];
-                    }
-                    throw errors::AbstractClassException(
-                        "Concrete class '" + className + "' must implement all abstract methods: " + methodList,
-                        classNode->getLocation()
-                    );
-                }
-            }
+        // Map parent's generic params to concrete args: parent<T>, child
+        // declares "Processor<String>" → substitution T → String.
+        if (genericStart != std::string::npos) {
+            parseAndStoreTypeSubstitutions(classDef, parentClassName, parentDef);
         }
+    }
+
+    void ClassRegistrar::checkLinkedClass(ast::ClassNode* classNode)
+    {
+        const std::string className = classNode->getClassName();
+        auto classDef = environment->findClass(className);
+        if (!classDef) return;
+
+        if (classDef->isInheritanceTooDeep()) {
+            throw errors::InheritanceException::tooDeep(className, classNode->getLocation());
+        }
+        if (classDef->getParentClass()) {
+            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
+        }
+
+        const auto chain = ::analysis::AbstractMethodCheck::linkedChain(classDef);
+        if (const auto error = ::analysis::AbstractMethodCheck::check(chain, classNode->getLocation())) throw *error;
+
+        if (!classNode->hasParentClass() || !classDef->getParentClass()) return;
+        const auto errors = ::analysis::ParentConstructorCheck::check(*classNode, *classDef->getParentClass());
+        if (!errors.empty()) throw errors.front();
     }
 
     void ClassRegistrar::checkCircularInheritance(
@@ -137,31 +80,17 @@ namespace vm::compiler::registration
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentDef
     ) const
     {
-        std::unordered_set<std::string> visited;
-        auto currentCheck = parentDef;
-        int depth = 0;
-        while (currentCheck) {
-            std::string checkName = currentCheck->getName();
-            if (depth++ > 100) {
-                throw errors::RuntimeException(
-                    "Circular inheritance loop detected (depth > 100): class '" + className +
-                    "' cannot extend '" + parentClassName + "'"
-                );
-            }
-            if (visited.count(checkName)) {
+        // Each link is checked before it is made, so only this class can close
+        // a circle. A longer one is reported as too deep (checkLinkedClass).
+        size_t level = 0;
+        for (auto current = parentDef; current && level <= constants::security::MAX_INHERITANCE_DEPTH;
+             current = current->getParentClass(), ++level) {
+            if (current->getName() == className) {
                 throw errors::RuntimeException(
                     "Circular inheritance detected: class '" + className +
                     "' cannot extend '" + parentClassName + "'"
                 );
             }
-            if (checkName == className) {
-                throw errors::RuntimeException(
-                    "Circular inheritance detected: class '" + className +
-                    "' cannot extend '" + parentClassName + "'"
-                );
-            }
-            visited.insert(checkName);
-            currentCheck = currentCheck->getParentClass();
         }
     }
 
@@ -182,13 +111,5 @@ namespace vm::compiler::registration
                 location
             );
         }
-    }
-
-    void ClassRegistrar::validateInheritanceDepth(
-        const std::string& className,
-        const ast::SourceLocation& location
-    ) const
-    {
-        inheritanceValidator->validateInheritanceDepth(className, location);
     }
 }

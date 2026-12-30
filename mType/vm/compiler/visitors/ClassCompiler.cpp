@@ -6,6 +6,7 @@
 #include "../analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include <unordered_set>
+#include <utility>
 
 namespace vm::compiler::visitors
 {
@@ -21,6 +22,7 @@ namespace vm::compiler::visitors
     {
         auto previousClassNode = ctx.currentClassNode;
         ctx.currentClassNode = node;
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         for (const auto& method : node->getMethods())
         {
@@ -40,7 +42,7 @@ namespace vm::compiler::visitors
         compileStaticInitializer(node);
 
         // Phase 2 (allocation perf): record own-class instance fields that every
-        // constructor definitely assigns before any read. initializeObjectFields()
+        // constructor definitely assigns before any read. ObjectInstance::initializeFields()
         // uses this to skip redundant default-init setField() calls.
         computeSkipDefaultInitFields(node);
 
@@ -50,7 +52,10 @@ namespace vm::compiler::visitors
         // whole CallFrame push + ctor-bytecode interpret loop.
         markTrivialConstructors(node);
 
+        // The script goes on outside of the class: it has no access to its
+        // private members, and none of its names.
         ctx.currentClassNode = previousClassNode;
+        ctx.typeInference.setCurrentClassContext(previousClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         return std::monostate{};
     }
@@ -98,8 +103,9 @@ namespace vm::compiler::visitors
                                                     false);
         ctx.variableTracker.beginScope();
 
-        const bool previousStaticInitializer = ctx.inStaticFieldInitializer;
-        ctx.inStaticFieldInitializer = true;
+        // A bare name in an initial value means what it does in a static method.
+        const bool wasInStaticMethod = std::exchange(ctx.inStaticMethod, true);
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         for (const auto& fieldPtr : node->getFields())
         {
@@ -120,7 +126,8 @@ namespace vm::compiler::visitors
                                          fieldNode);
         }
 
-        ctx.inStaticFieldInitializer = previousStaticInitializer;
+        ctx.inStaticMethod = wasInStaticMethod;
+        ctx.typeInference.setCurrentClassContext(node, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
@@ -237,7 +244,7 @@ namespace vm::compiler::visitors
         }
 
         // Only keep fields that belong to *this* class (not inherited). Parent
-        // classes handle their own fields via their own initializeObjectFields pass.
+        // classes handle their own fields (see ClassDefinition::getFieldsToInitialize).
         std::unordered_set<std::string> ownFieldsOnly;
         const auto& ownInstanceFields = classDef->getInstanceFields();
         for (const auto& name : intersection)
@@ -275,52 +282,21 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
-    bool ClassCompiler::tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType)
-    {
-        bool isBoxType = (expectedType == "Int" ||
-                          expectedType == "Float" ||
-                          expectedType == "Bool" ||
-                          expectedType == "String");
-
-        if (!isBoxType || !argument)
-        {
-            return false;
-        }
-
-        value::ValueType argType = ctx.typeInference.inferExpressionType(argument);
-        bool needsBoxing = false;
-
-        if (expectedType == "Int" && argType == value::ValueType::INT) needsBoxing = true;
-        else if (expectedType == "Float" && argType == value::ValueType::FLOAT) needsBoxing = true;
-        else if (expectedType == "Bool" && argType == value::ValueType::BOOL) needsBoxing = true;
-        else if (expectedType == "String" && argType == value::ValueType::STRING) needsBoxing = true;
-
-        if (!needsBoxing)
-        {
-            return false;
-        }
-
-        argument->accept(ctx.visitor);
-
-        size_t classNameIndex = ctx.program.getConstantPool().addString(expectedType);
-        auto boxClassDef = ctx.env->findClass(expectedType);
-        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-        if (boxIsValue) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, argument);
-        } else {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
-        }
-
-        return true;
-    }
-
     bool ClassCompiler::isReceiverNonNullable(ast::ASTNode* receiverNode)
     {
         return !ctx.typeInference.inferExpressionNullable(receiverNode);
+    }
+
+    void ClassCompiler::requireNonNullFieldReceiver(ast::ASTNode* receiver, const std::string& access,
+                                                    const std::string& fieldName, const ast::SourceLocation& location)
+    {
+        if (isReceiverNonNullable(receiver))
+        {
+            return;
+        }
+        throw errors::TypeException(
+            "Cannot " + access + " field '" + fieldName + "' on nullable receiver. "
+            "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
+            location);
     }
 }

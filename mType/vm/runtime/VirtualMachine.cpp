@@ -22,8 +22,10 @@
 #include "executors/StackOperationsExecutor.hpp"
 #include "executors/TypeExecutor.hpp"
 #include "executors/VariableExecutor.hpp"
+#include "RuntimeFlags.hpp"
 #include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/FrameTrace.hpp"
+#include "utils/HostFunction.hpp"
 #include "../../constants/ExecutionMode.hpp"
 #include "../../errors/FunctionNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -55,8 +57,6 @@ namespace vm::runtime
           , debuggingEnabled(false)
           , currentSourceFile("")
           , currentSourceLine(0)
-          , currentFinallyOffset(SIZE_MAX)
-          , pendingFinallyOffset(SIZE_MAX)
           , jitEnabled(false)
           , icEnabled(false)
     {
@@ -116,6 +116,8 @@ namespace vm::runtime
             jitCodeCache = std::make_unique<jit::JitCodeCache>();
             jitCompiler  = std::make_unique<jit::JitCompiler>();
             osrManager   = std::make_unique<jit::OSRManager>();
+            if (RuntimeFlags::jitThreshold > 0) jitProfiler->setHotThreshold(RuntimeFlags::jitThreshold);
+            if (RuntimeFlags::osrThreshold > 0) osrManager->getLoopProfiler().setOsrThreshold(RuntimeFlags::osrThreshold);
         }
         if (enabled) setICEnabled(true);
     }
@@ -132,12 +134,18 @@ namespace vm::runtime
 
     value::Value VirtualMachine::execute(const bytecode::BytecodeProgram& bytecodeProgram)
     {
+        if (program != &bytecodeProgram)
+        {
+            bumpProgramTag();  // MYT-549: resolved call targets name programs
+        }
         program = &bytecodeProgram;
         bytecodeProgram.markTakenByVm();  // MYT-645
+        enterMainProgram(program);
+        scriptProgramId = program->id();
 
         if (savedState.has_value())
         {
-            restoreState(savedState.value());
+            restoreState(std::move(*savedState));
             savedState.reset();
         }
         else
@@ -175,6 +183,13 @@ namespace vm::runtime
         {
             value::Value result = interpretLoop();
 
+            // Suspended: savedState has the frames now, and their stack
+            // objects.
+            if (savedState.has_value())
+            {
+                return result;
+            }
+
             // MYT-197: integer compare against the pre-warmed sentinel.
             // MYT-208: release stack-promoted allocations before pop.
             if (!callStack.empty() && callStack.back().functionName == scriptMainHandle) {
@@ -186,7 +201,16 @@ namespace vm::runtime
         }
         catch (...)
         {
-            reset();
+            if (parkedStacks.empty())
+            {
+                reset();
+            }
+            else
+            {
+                // An execution that waits in place below still uses the rest.
+                popFramesTo(0);
+                stackManager->clear();
+            }
             throw;
         }
     }
@@ -208,7 +232,8 @@ namespace vm::runtime
             }
             requireNativeStackForInterop();  // MYT-642
 
-            auto* funcMetadata = program->getFunction(functionName);
+            // MYT-754: a native has no code here.
+            const auto* funcMetadata = utils::HostFunction::find(*program, functionName, args.size());
             if (!funcMetadata)
             {
                 // MYT-46: typed throw → MT-E1010 NameFunctionNotFound.
@@ -220,7 +245,6 @@ namespace vm::runtime
                 ensureExecutors();
             }
 
-            currentFinallyOffset = SIZE_MAX;
             if (executionCtx)
             {
                 executionCtx->program = program;
@@ -254,13 +278,13 @@ namespace vm::runtime
             // try around the native call in the caller is found by the
             // caller's loop, not here (it used to be found here, and the
             // exception returned as this call's result).
-            if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped))
+            if (!runNestedLoop(entry.depth, /*countInstructions=*/true, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
 
             requireFramesUnwound(entry.depth);  // MYT-636
-            if (!suspendedByAwait && stackManager->size() > frameBase)
+            if (stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
             }
@@ -268,11 +292,12 @@ namespace vm::runtime
             restoreNestedEntry(entry);
             return result;
         }
-        catch (errors::UserException&)
+        catch (errors::UserException& e)
         {
             // MYT-643: the handler stopped at the boundary, so the frames
             // below it (the caller's) are still on the stack: decorating
             // would replace the trace the throw recorded with theirs.
+            if (entry.depth == 0) utils::FrameTrace::reportUncaught(e);
             escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
@@ -280,7 +305,7 @@ namespace vm::runtime
             // MYT-46: decorate using the LIVE callStack BEFORE restoring the
             // saved one — the live stack still contains any frame pushed by
             // interpretLoop. The decorator no-ops on empty stacks.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             escaped.emplace(std::current_exception());
         }
         catch (...)

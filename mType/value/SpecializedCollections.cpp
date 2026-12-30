@@ -22,11 +22,6 @@ namespace value
             while (cap < requested) cap <<= 1;
             return cap;
         }
-
-        int64_t maskedHash(size_t hash)
-        {
-            return static_cast<int64_t>(hash & 0x7FFFFFFF);
-        }
     }
 
     SpecializedCollectionStorage::SpecializedCollectionStorage(
@@ -119,101 +114,96 @@ namespace value
         return desc;
     }
 
-    void SpecializedCollectionStorage::clear()
-    {
-        for (auto& entry : entries_)
-        {
-            entry.occupied = false;
-            entry.value = std::monostate{};
-            entry.key = Key{};
-        }
-        count_ = 0;
-    }
-
     int64_t SpecializedCollectionStorage::rawHash(const Key& key) const
     {
         if (mode_ == Mode::SHAPE)
         {
-            // Horner-31, h0 = 1. Mirrors jit_struct_hash_int and the synth
-            // hashCode body so storage and user-visible hashCode agree.
-            int64_t h = 1;
+            // Horner-31, h0 = 1: the generated hashCode(), wrapping as
+            // jit_struct_hash_int does. Unmasked, since writeSlots() hands
+            // the hash to the script, which compares it with key.hashCode().
+            uint64_t h = 1;
             for (uint8_t i = 0; i < key.shapeFieldCount; ++i)
             {
-                h = h * 31 + key.shapeInts[i];
+                h = h * 31 + static_cast<uint64_t>(key.shapeInts[i]);
             }
-            return maskedHash(static_cast<size_t>(h));
+            return static_cast<int64_t>(h);
         }
-        switch (key.tag)
+        switch (keyTag_)
         {
         case PrimitiveTypeTag::INT:
-            return ::value::hashutils::intHash(key.intValue);
+            return ::value::hashutils::intHash(asInt(key.primitive));
         case PrimitiveTypeTag::FLOAT:
-            return ::value::hashutils::floatHash(key.floatValue);
+            return ::value::hashutils::floatHash(asFloat(key.primitive));
         case PrimitiveTypeTag::BOOL:
-            return ::value::hashutils::boolHash(key.boolValue);
+            return ::value::hashutils::boolHash(asBool(key.primitive));
         case PrimitiveTypeTag::STRING:
-            return ::value::hashutils::stringHash(key.stringValue);
+            return ::value::hashutils::stringHash(asStringView(key.primitive));
         default:
             return 0;
         }
     }
 
-    bool SpecializedCollectionStorage::keysEqual(const Key& a, const Key& b) const
+    bool SpecializedCollectionStorage::holdsKey(const Entry& entry, const Key& key) const
     {
         if (mode_ == Mode::SHAPE)
         {
-            if (a.shapeFieldCount != b.shapeFieldCount) return false;
-            for (uint8_t i = 0; i < a.shapeFieldCount; ++i)
-            {
-                if (a.shapeInts[i] != b.shapeInts[i]) return false;
-            }
-            return true;
+            // The object's fields as they are now, as its generated equals()
+            // reads them: a key changed after put() is no longer found.
+            Key current;
+            return extractShapeKey(entry.key, current) && current.shapeInts == key.shapeInts;
         }
-        if (a.tag != b.tag) return false;
-        switch (a.tag)
+        switch (keyTag_)
         {
         case PrimitiveTypeTag::INT:
-            return a.intValue == b.intValue;
+            return asInt(entry.key) == asInt(key.primitive);
         case PrimitiveTypeTag::FLOAT:
             // MYT-621: -0.0 and 0.0 are two keys, as in HashMap.mt, which
             // compares the stored hash (of the bit pattern) before equals.
-            // `==` alone merged them whenever they met in a probe cluster.
-            return a.floatValue == b.floatValue && std::signbit(a.floatValue) == std::signbit(b.floatValue);
+            return asFloat(entry.key) == asFloat(key.primitive) &&
+                   std::signbit(asFloat(entry.key)) == std::signbit(asFloat(key.primitive));
         case PrimitiveTypeTag::BOOL:
-            return a.boolValue == b.boolValue;
+            return asBool(entry.key) == asBool(key.primitive);
         case PrimitiveTypeTag::STRING:
-            return a.stringValue == b.stringValue;
+            return asStringView(entry.key) == asStringView(key.primitive);
         default:
             return false;
         }
     }
 
-    bool SpecializedCollectionStorage::findSlot(const Key& key, size_t& slot, bool& found) const
+    size_t SpecializedCollectionStorage::findSlot(const Key& key, int64_t hash, bool& found) const
     {
-        if (entries_.empty()) return false;
-
+        // Always ends: growAfterInsert() keeps a quarter of the slots free.
         const size_t mask = entries_.size() - 1;
-        const int64_t hash = rawHash(key);
-        size_t idx = static_cast<size_t>(hash & static_cast<int64_t>(mask));
-
-        for (size_t probes = 0; probes < entries_.size(); ++probes)
+        size_t slot = static_cast<size_t>(hash) & mask;
+        while (entries_[slot].occupied())
         {
-            const auto& entry = entries_[idx];
-            if (!entry.occupied)
+            if (entries_[slot].hash == hash && holdsKey(entries_[slot], key))
             {
-                slot = idx;
-                found = false;
-                return true;
-            }
-            if (keysEqual(entry.key, key))
-            {
-                slot = idx;
                 found = true;
-                return true;
+                return slot;
             }
-            idx = (idx + 1) & mask;
+            slot = (slot + 1) & mask;
         }
-        return false;
+        found = false;
+        return slot;
+    }
+
+    void SpecializedCollectionStorage::clear()
+    {
+        for (auto& entry : entries_)
+        {
+            entry = Entry{};
+        }
+        count_ = 0;
+    }
+
+    // Places an entry that is not in the table.
+    void SpecializedCollectionStorage::reinsert(Entry entry)
+    {
+        const size_t mask = entries_.size() - 1;
+        size_t slot = static_cast<size_t>(entry.hash) & mask;
+        while (entries_[slot].occupied()) slot = (slot + 1) & mask;
+        entries_[slot] = std::move(entry);
     }
 
     void SpecializedCollectionStorage::resize(size_t newCapacity)
@@ -221,77 +211,57 @@ namespace value
         auto oldEntries = std::move(entries_);
         entries_.clear();
         entries_.resize(normalizeCapacity(newCapacity));
-        count_ = 0;
         for (auto& entry : oldEntries)
         {
-            if (entry.occupied)
-            {
-                insertKnownNew(std::move(entry.key), std::move(entry.value));
-            }
+            if (entry.occupied()) reinsert(std::move(entry));
         }
-    }
-
-    void SpecializedCollectionStorage::insertKnownNew(Key key, Value value)
-    {
-        size_t slot = 0;
-        bool found = false;
-        if (!findSlot(key, slot, found) || found) return;
-
-        entries_[slot].occupied = true;
-        entries_[slot].key = std::move(key);
-        entries_[slot].value = std::move(value);
-        ++count_;
     }
 
     void SpecializedCollectionStorage::eraseSlot(size_t slot)
     {
         const size_t mask = entries_.size() - 1;
-        entries_[slot].occupied = false;
-        entries_[slot].value = std::monostate{};
-        entries_[slot].key = Key{};
+        entries_[slot] = Entry{};
         --count_;
 
         size_t probe = (slot + 1) & mask;
-        while (entries_[probe].occupied)
+        while (entries_[probe].occupied())
         {
-            Key key = std::move(entries_[probe].key);
-            Value value = std::move(entries_[probe].value);
-            entries_[probe].occupied = false;
-            entries_[probe].value = std::monostate{};
-            entries_[probe].key = Key{};
-            --count_;
-            insertKnownNew(std::move(key), std::move(value));
+            Entry moved = std::move(entries_[probe]);
+            entries_[probe] = Entry{};
+            reinsert(std::move(moved));
             probe = (probe + 1) & mask;
         }
     }
 
-    bool SpecializedCollectionStorage::put(const Value& keyValue, const Value& value, Value& oldValue)
+    void SpecializedCollectionStorage::occupy(size_t slot, const Key& key, int64_t hash, const Value& keyValue)
     {
-        Key key;
-        if (kind_ != Kind::MAP || !extractKey(keyValue, key)) return false;
+        Entry& entry = entries_[slot];
+        if (mode_ == Mode::PRIMITIVE) entry.key = key.primitive;
+        // A stack object dies with its frame; an equal heap copy stays.
+        else entry.key = keyValue.tag() == ValueType::STACK_OBJECT ? boxShapeKey(key) : keyValue;
+        entry.hash = hash;
+        ++count_;
+    }
 
-        size_t slot = 0;
+    Value SpecializedCollectionStorage::put(const Key& key, const Value& keyValue, const Value& value)
+    {
+        const int64_t hash = rawHash(key);
         bool found = false;
-        if (!findSlot(key, slot, found)) return false;
-
+        const size_t slot = findSlot(key, hash, found);
         if (found)
         {
-            oldValue = entries_[slot].value;
+            Value oldValue = std::move(entries_[slot].value);
             entries_[slot].value = value;
-            return true;
+            return oldValue;
         }
-
-        entries_[slot].occupied = true;
-        entries_[slot].key = std::move(key);
+        occupy(slot, key, hash, keyValue);
         entries_[slot].value = value;
-        ++count_;
-        oldValue = nullptr;
         growAfterInsert();
-        return true;
+        return nullptr;
     }
 
     // MYT-621: grows as HashMap.mt / HashSet.mt do: after inserting a new key
-    // that takes the table past 3/4 full. It grew before looking the key up,
+    // that takes the table past 3/4 full. It used to grow before the lookup,
     // so an update or a duplicate add at 3/4 full resized too, and the
     // iteration order of the two implementations drifted apart. The table is
     // never full when a key is looked up: an insert that reaches 3/4 doubles it.
@@ -303,88 +273,55 @@ namespace value
         }
     }
 
-    bool SpecializedCollectionStorage::get(const Value& keyValue, Value& out) const
+    Value SpecializedCollectionStorage::get(const Key& key) const
     {
-        Key key;
-        if (kind_ != Kind::MAP || !extractKey(keyValue, key)) return false;
-
-        size_t slot = 0;
         bool found = false;
-        if (!findSlot(key, slot, found) || !found)
-        {
-            out = nullptr;
-            return true;
-        }
-        out = entries_[slot].value;
-        return true;
+        const size_t slot = findSlot(key, rawHash(key), found);
+        return found ? entries_[slot].value : Value(nullptr);
     }
 
-    bool SpecializedCollectionStorage::containsKey(const Value& keyValue) const
+    bool SpecializedCollectionStorage::contains(const Key& key) const
     {
-        Key key;
-        if (!extractKey(keyValue, key)) return false;
-
-        size_t slot = 0;
         bool found = false;
-        return findSlot(key, slot, found) && found;
+        findSlot(key, rawHash(key), found);
+        return found;
     }
 
-    bool SpecializedCollectionStorage::remove(const Value& keyValue)
+    bool SpecializedCollectionStorage::remove(const Key& key)
     {
-        Key key;
-        if (!extractKey(keyValue, key)) return false;
-
-        size_t slot = 0;
         bool found = false;
-        if (!findSlot(key, slot, found) || !found) return false;
-
-        eraseSlot(slot);
-        return true;
+        const size_t slot = findSlot(key, rawHash(key), found);
+        if (found) eraseSlot(slot);
+        return found;
     }
 
-    bool SpecializedCollectionStorage::add(const Value& item)
+    bool SpecializedCollectionStorage::add(const Key& key, const Value& item)
     {
-        if (kind_ != Kind::SET) return false;
-        Key key;
-        if (!extractKey(item, key)) return false;
-
-        size_t slot = 0;
+        const int64_t hash = rawHash(key);
         bool found = false;
-        if (!findSlot(key, slot, found)) return false;
+        const size_t slot = findSlot(key, hash, found);
         if (found) return false;
-
-        entries_[slot].occupied = true;
-        entries_[slot].key = std::move(key);
-        entries_[slot].value = std::monostate{};
-        ++count_;
+        occupy(slot, key, hash, item);
         growAfterInsert();
         return true;
     }
 
-    bool SpecializedCollectionStorage::contains(const Value& item) const
-    {
-        if (kind_ != Kind::SET) return false;
-        return containsKey(item);
-    }
-
+    // The primitive keys hold no reference to an object.
     void SpecializedCollectionStorage::visitReferenceValues(const std::function<void(const Value&)>& callback) const
     {
-        if (kind_ != Kind::MAP) return;
         for (const auto& entry : entries_)
         {
-            if (entry.occupied) callback(entry.value);
+            if (!entry.occupied()) continue;
+            if (mode_ == Mode::SHAPE) callback(entry.key);
+            if (kind_ == Kind::MAP) callback(entry.value);
         }
     }
 
     void SpecializedCollectionStorage::visitReferences(const std::function<void(void*)>& callback) const
     {
-        if (kind_ != Kind::MAP) return;
-        for (const auto& entry : entries_)
+        visitReferenceValues([&callback](const Value& held)
         {
-            if (!entry.occupied) continue;
-            void* ptr = gc::extractPointer(entry.value);
-            if (ptr) callback(ptr);
-        }
+            if (void* ptr = gc::extractPointer(held)) callback(ptr);
+        });
     }
-
 }

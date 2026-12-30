@@ -1,0 +1,4 @@
+yes
+Cannot cast Box<A> to Box<Apple>: incompatible types in inheritance hierarchy
+yes
+cannot cast A[] to Apple[]

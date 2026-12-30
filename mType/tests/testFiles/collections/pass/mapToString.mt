@@ -29,8 +29,8 @@ HashMap<Key, Int> byKey = new HashMap<Key, Int>();
 byKey.put(new Key(3), new Int(30));
 print("user key: " + byKey);
 
-HashMap<Key, String> withNull = new HashMap<Key, String>();
-Map<Key, String> nullable = withNull;
+HashMap<Key, String?> withNull = new HashMap<Key, String?>();
+Map<Key, String?> nullable = withNull;
 nullable.put(new Key(1), null);
 print("null value: " + withNull.toString());
 

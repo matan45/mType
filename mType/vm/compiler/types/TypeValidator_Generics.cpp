@@ -1,7 +1,10 @@
 #include "TypeValidator.hpp"
 #include <algorithm>
 #include <cstddef>
+#include "NullableSpelling.hpp"
 #include "SupertypeProjector.hpp"
+#include "TypeParameterSpelling.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -33,6 +36,101 @@ namespace vm::compiler::types
         typeParameterOracle = std::move(oracle);
     }
 
+    void TypeValidator::setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds)
+    {
+        typeParameterBounds = std::move(bounds);
+    }
+
+    bool TypeValidator::isTypeParameterInScope(const std::string& name) const
+    {
+        return typeParameterOracle && typeParameterOracle(name);
+    }
+
+    std::vector<std::string> TypeValidator::boundsOfTypeParameter(const std::string& name) const
+    {
+        return typeParameterBounds && isTypeParameterInScope(name) ? typeParameterBounds(name)
+                                                                   : std::vector<std::string>{};
+    }
+
+    void TypeValidator::setTypeParameterOwner(std::function<std::string(const std::string&)> owner)
+    {
+        typeParameterOwner = std::move(owner);
+    }
+
+    std::string TypeValidator::typeParameterNote(const std::string& target, const std::string& source) const
+    {
+        using ::types::TypeConversionUtils;
+        const auto targetNames = TypeConversionUtils::typeIdentifiers(target);
+        const auto sourceNames = TypeConversionUtils::typeIdentifiers(source);
+        const auto names = [](const auto& identifiers, const std::string& name) {
+            return std::find(identifiers.begin(), identifiers.end(), name) != identifiers.end();
+        };
+        // `Box<T>` is no Dog whatever T is, but Box<T> and Box<Dog> differ in it.
+        const bool comparesInside = (target.find('<') != std::string::npos && source.find('<') != std::string::npos) ||
+            (TypeConversionUtils::hasArraySuffix(target) && TypeConversionUtils::hasArraySuffix(source));
+        for (const auto* side : {&targetNames, &sourceNames})
+        {
+            for (const std::string& name : *side)
+            {
+                const bool decides = comparesInside || TypeConversionUtils::stripNullable(target) == name ||
+                    TypeConversionUtils::stripNullable(source) == name;
+                if (!decides || !typeParameterOwner || !isTypeParameterInScope(name) ||
+                    (names(targetNames, name) && names(sourceNames, name)))
+                {
+                    continue;
+                }
+                std::string bounds;
+                for (const std::string& bound : boundsOfTypeParameter(name))
+                {
+                    bounds += (bounds.empty() ? "" : " & ") + bound;
+                }
+                return " (" + name + " is a type parameter of '" + typeParameterOwner(name) + "' and may be any " +
+                    (bounds.empty() ? "type" : bounds) + ")";
+            }
+        }
+        return "";
+    }
+
+    bool TypeValidator::typeParameterWidensTo(
+        const std::string& target,
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        if (!isTypeParameterInScope(source))
+        {
+            return false;
+        }
+        if (target == "Object")
+        {
+            return true;
+        }
+        // A bound can be another parameter (`U extends T`).
+        std::vector<std::string> pending{source};
+        std::unordered_set<std::string> visited{source};
+        while (!pending.empty())
+        {
+            const std::string parameter = pending.back();
+            pending.pop_back();
+            for (const auto& declared : boundsOfTypeParameter(parameter))
+            {
+                const std::string bound = ::types::TypeConversionUtils::stripNullable(declared);
+                if (bound == target)
+                {
+                    return true;
+                }
+                if (isTypeParameterInScope(bound))
+                {
+                    if (visited.insert(bound).second) pending.push_back(bound);
+                }
+                else if (classifyObjectAssignment(target, bound, calleeTypeParameters) == ObjectAssignability::Ok)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     TypeValidator::ObjectAssignability TypeValidator::classifyObjectAssignment(
         const std::string& target,
         const std::string& source,
@@ -42,7 +140,7 @@ namespace vm::compiler::types
         const std::string varClass = ::types::TypeConversionUtils::stripNullable(target);
         const std::string valueClass = ::types::TypeConversionUtils::stripNullable(source);
 
-        if (varClass == valueClass)
+        if (varClass == valueClass || typeParameterWidensTo(varClass, valueClass, calleeTypeParameters))
         {
             return ObjectAssignability::Ok;
         }
@@ -51,9 +149,9 @@ namespace vm::compiler::types
         {
             return ObjectAssignability::Ok;
         }
-        if (validatePromiseTypeAssignment(varClass, valueClass))
+        if (varClass == "Object" && ::types::TypeConversionUtils::hasArraySuffix(valueClass))
         {
-            return ObjectAssignability::Ok;
+            return ObjectAssignability::Ok;  // MYT-281: an array is an Object
         }
         if (::types::TypeConversionUtils::hasArraySuffix(varClass) &&
             ::types::TypeConversionUtils::hasArraySuffix(valueClass))
@@ -79,13 +177,20 @@ namespace vm::compiler::types
         const std::string& source,
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
-        const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
-        const std::string targetElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(target));
-        const std::string sourceElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(source));
+        using ::types::TypeConversionUtils;
+        // A `?` inside type arguments is not compared, as in typeArgumentsConflict,
+        // and the one of an element (`Int?[]`) at the end.
+        const std::string plainTarget = TypeConversionUtils::eraseNullableArguments(target);
+        const std::string plainSource = TypeConversionUtils::eraseNullableArguments(source);
+        const int targetDims = TypeConversionUtils::arrayDimensionCount(plainTarget);
+        const int sourceDims = TypeConversionUtils::arrayDimensionCount(plainSource);
+        const std::string targetElement =
+            TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(plainTarget));
+        const std::string sourceElement =
+            TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(plainSource));
 
-        // MYT-602: an element type that is not concrete (a type parameter, as
-        // in a `T[]` parameter) is judged like a MYT-600 generic argument: it
+        // MYT-602: an element type that is not concrete (a type parameter that
+        // a call leaves open, as in a `T[]` parameter) is judged like a MYT-600 generic argument: it
         // never causes a mismatch by itself. It can still stand for an array,
         // so it may absorb extra dimensions (`T[]` with T = Num[] is Num[][]),
         // but never supply missing ones.
@@ -111,7 +216,7 @@ namespace vm::compiler::types
         // MYT-137: strict array invariance. Element types must match exactly
         // (`Animal[] a = dogs` is rejected); spaces inside generic arguments
         // are cosmetic.
-        if (targetElement != sourceElement)
+        if (targetElement != sourceElement || NullableSpelling::addsNullElements(target, source))
         {
             return ObjectAssignability::ArrayElementMismatch;
         }
@@ -161,17 +266,19 @@ namespace vm::compiler::types
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
         // Concrete = every name in it is a known class or interface (or a
-        // primitive array element) and none is a type parameter.
+        // primitive array element) or a type parameter in scope, and none is a
+        // type parameter that the call leaves open.
         const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeArgument);
         for (const auto& token : identifiers)
         {
-            const bool typeParameter =
-                ::types::TypeConversionUtils::isGenericTypeParameter(token) ||
-                (calleeTypeParameters && calleeTypeParameters->count(token) > 0) ||
-                (typeParameterOracle && typeParameterOracle(token));
-            const bool known = isPrimitiveTypeName(token) ||
-                environment->findClass(token) || environment->findInterface(token);
-            if (typeParameter || !known)
+            if (calleeTypeParameters && calleeTypeParameters->count(token) > 0)
+            {
+                return false;
+            }
+            const bool known = isTypeParameterInScope(token) || isPrimitiveTypeName(token) ||
+                environment->findClass(token) || environment->findInterface(token) ||
+                ::types::BuiltinPromise::isNamedBy(token, environment.get());
+            if (!known)
             {
                 return false;
             }
@@ -208,12 +315,11 @@ namespace vm::compiler::types
 
     bool TypeValidator::isTypeParameterName(const std::string& name) const
     {
-        if (typeParameterOracle && typeParameterOracle(name))
+        if (isTypeParameterInScope(name))
         {
             return true;
         }
-        return ::types::TypeConversionUtils::isGenericTypeParameter(name) &&
-               !environment->findClass(name) && !environment->findInterface(name);
+        return TypeParameterSpelling::matches(*environment, name);
     }
 
     // An interface and a type that is an interface too, or a class that is

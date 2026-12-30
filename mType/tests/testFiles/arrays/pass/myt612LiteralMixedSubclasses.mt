@@ -29,7 +29,7 @@ function make(Dog d, Cat c): Animal[] {
 Dog dogVar = new Dog();
 Cat catVar = new Cat();
 Animal[] a = [dogVar, catVar];
-Animal[] b = [new Dog(), null];
+Animal?[] b = [new Dog(), null];
 Animal[][] g = [[new Dog()], [new Cat()]];
 Object x = new Dog();
 Object[] o = [[1, 2], [x]];

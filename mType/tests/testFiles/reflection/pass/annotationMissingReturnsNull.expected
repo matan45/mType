@@ -1,0 +1,8 @@
+class: true
+class declared: true
+field: true
+method: true
+method parameter: true
+constructor: true
+constructor parameter: true
+meta: true false

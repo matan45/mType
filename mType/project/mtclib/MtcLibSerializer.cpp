@@ -2,32 +2,42 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../vm/bytecode/BytecodeIOHelper.hpp"
+#include "../../vm/bytecode/BytecodeReader.hpp"
+#include "../../vm/bytecode/SealedBlock.hpp"
 #include "../../constants/SecurityConstants.hpp"
+#include <cstring>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <cstring>
+#include <utility>
 
 namespace project::mtclib
 {
     using BytecodeIOHelper = vm::bytecode::BytecodeIOHelper;
+    using BytecodeReader = vm::bytecode::BytecodeReader;
+    using SealedBlock = vm::bytecode::SealedBlock;
 
     // === Serialize ===
 
+    // The program is written last, as in a .mtc: it has a format version and a
+    // checksum of its own.
     void MtcLibSerializer::serialize(const MtcLibProgram& lib, std::ostream& out)
     {
         writeHeader(out, lib.header);
-        writeMetadata(out, lib.metadata);
-        writeDependencies(out, lib.dependencies);
-        writeExports(out, lib.exports);
-        writeImports(out, lib.imports);
-        writeBytecodePayload(out, lib.bytecodeProgram);
+        std::ostringstream tables;
+        BytecodeIOHelper::writePrimitive(tables, lib.header.flags);
+        writeMetadata(tables, lib.metadata);
+        writeDependencies(tables, lib.dependencies);
+        writeExports(tables, lib.exports);
+        writeImports(tables, lib.imports);
+        SealedBlock::write(out, std::move(tables).str());
+        lib.bytecodeProgram.serialize(out);
     }
 
     void MtcLibSerializer::writeHeader(std::ostream& out, const MtcLibHeader& header)
     {
         out.write(header.magic, 6);
         out.write(reinterpret_cast<const char*>(&header.version), sizeof(header.version));
-        out.write(reinterpret_cast<const char*>(&header.flags), sizeof(header.flags));
     }
 
     void MtcLibSerializer::writeMetadata(std::ostream& out, const MtcLibMetadata& metadata)
@@ -46,7 +56,6 @@ namespace project::mtclib
         for (const auto& dep : deps) {
             BytecodeIOHelper::writeString(out, dep.name);
             BytecodeIOHelper::writeString(out, dep.versionConstraint);
-            out.write(reinterpret_cast<const char*>(&dep.contentHash), sizeof(dep.contentHash));
         }
     }
 
@@ -80,163 +89,121 @@ namespace project::mtclib
         }
     }
 
-    void MtcLibSerializer::writeBytecodePayload(std::ostream& out, const vm::bytecode::BytecodeProgram& program)
-    {
-        // Serialize BytecodeProgram to a temporary buffer to get the size
-        std::ostringstream buffer;
-        program.serialize(buffer);
-        std::string payload = buffer.str();
-
-        uint64_t payloadSize = payload.size();
-        out.write(reinterpret_cast<const char*>(&payloadSize), sizeof(payloadSize));
-        out.write(payload.data(), static_cast<std::streamsize>(payloadSize));
-    }
-
     // === Deserialize ===
+
+    MtcLibProgram MtcLibSerializer::readFile(const std::string& path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file)
+        {
+            throw std::runtime_error("Could not open library file: " + path);
+        }
+        try
+        {
+            MtcLibProgram library = deserialize(file);
+            library.path = path;
+            return library;
+        }
+        catch (const std::exception& e)
+        {
+            throw std::runtime_error("Could not load library file " + path + ": " + e.what());
+        }
+    }
 
     MtcLibProgram MtcLibSerializer::deserialize(std::istream& in)
     {
         MtcLibProgram lib;
         lib.header = readHeader(in);
-        lib.metadata = readMetadata(in);
-        lib.dependencies = readDependencies(in);
-        lib.exports = readExports(in);
-        lib.imports = readImports(in);
-        lib.bytecodeProgram = readBytecodePayload(in);
+        const std::string tables = SealedBlock::read(in);
+        BytecodeReader reader(tables);
+        lib.header.flags = reader.primitive<uint32_t>();
+        lib.metadata = readMetadata(reader);
+        lib.dependencies = readDependencies(reader);
+        lib.exports = readExports(reader);
+        lib.imports = readImports(reader);
+        if (!reader.atEnd())
+        {
+            BytecodeReader::damaged("its tables go on after their end");
+        }
+        lib.bytecodeProgram = vm::bytecode::BytecodeProgram::deserialize(in);
         return lib;
     }
 
     MtcLibHeader MtcLibSerializer::readHeader(std::istream& in)
     {
         MtcLibHeader header;
-        in.read(header.magic, 6);
-
-        if (std::memcmp(header.magic, "MTCLIB", 6) != 0) {
+        in.read(header.magic, sizeof(header.magic));
+        if (!in || std::memcmp(header.magic, "MTCLIB", sizeof(header.magic)) != 0)
+        {
             throw std::runtime_error("Invalid .mtcLib file: bad magic number");
         }
 
         in.read(reinterpret_cast<char*>(&header.version), sizeof(header.version));
-        if (header.version != MtcLibHeader::CURRENT_VERSION) {
-            throw std::runtime_error(
-                "Unsupported .mtcLib format version: " + std::to_string(header.version) +
-                " (expected " + std::to_string(MtcLibHeader::CURRENT_VERSION) + ")");
+        if (!in)
+        {
+            BytecodeReader::damaged("it ends too early");
         }
-
-        in.read(reinterpret_cast<char*>(&header.flags), sizeof(header.flags));
+        if (header.version != MtcLibHeader::CURRENT_VERSION)
+        {
+            const bool older = header.version < MtcLibHeader::CURRENT_VERSION;
+            throw std::runtime_error(
+                "Library format version " + std::to_string(header.version) + " does not match the interpreter (expected " +
+                std::to_string(MtcLibHeader::CURRENT_VERSION) + "). " +
+                (older ? "The library was built by an older mType: build it again, or install a newer version of the package."
+                       : "The library was built by a newer mType: upgrade the interpreter."));
+        }
         return header;
     }
 
-    MtcLibMetadata MtcLibSerializer::readMetadata(std::istream& in)
+    MtcLibMetadata MtcLibSerializer::readMetadata(BytecodeReader& in)
     {
         MtcLibMetadata metadata;
-        metadata.name = BytecodeIOHelper::readString(in);
-        metadata.version = BytecodeIOHelper::readString(in);
-        metadata.mtypeVersion = BytecodeIOHelper::readString(in);
-        in.read(reinterpret_cast<char*>(&metadata.sourceHash), sizeof(metadata.sourceHash));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in metadata");
+        metadata.name = in.string();
+        metadata.version = in.string();
+        metadata.mtypeVersion = in.string();
+        metadata.sourceHash = in.primitive<uint64_t>();
         return metadata;
     }
 
-    std::vector<MtcLibDependency> MtcLibSerializer::readDependencies(std::istream& in)
+    std::vector<MtcLibDependency> MtcLibSerializer::readDependencies(BytecodeReader& in)
     {
-        uint32_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in dependencies");
-
-        if (count > constants::security::MAX_MTCLIB_DEPENDENCIES) {
-            throw std::runtime_error("Library dependency count (" + std::to_string(count) +
-                ") exceeds security limit (" + std::to_string(constants::security::MAX_MTCLIB_DEPENDENCIES) + ")");
-        }
-
-        std::vector<MtcLibDependency> deps(count);
-        for (auto& dep : deps) {
-            dep.name = BytecodeIOHelper::readString(in);
-            dep.versionConstraint = BytecodeIOHelper::readString(in);
-            in.read(reinterpret_cast<char*>(&dep.contentHash), sizeof(dep.contentHash));
-            if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in dependency entry");
+        std::vector<MtcLibDependency> deps(in.count<uint32_t>(
+            constants::security::MAX_MTCLIB_DEPENDENCIES, "dependencies", 2 * sizeof(size_t)));
+        for (auto& dep : deps)
+        {
+            dep.name = in.string();
+            dep.versionConstraint = in.string();
         }
         return deps;
     }
 
-    std::vector<MtcLibExport> MtcLibSerializer::readExports(std::istream& in)
+    std::vector<MtcLibExport> MtcLibSerializer::readExports(BytecodeReader& in)
     {
-        uint32_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in exports");
-
-        if (count > constants::security::MAX_MTCLIB_EXPORTS) {
-            throw std::runtime_error("Library export count (" + std::to_string(count) +
-                ") exceeds security limit (" + std::to_string(constants::security::MAX_MTCLIB_EXPORTS) + ")");
-        }
-
-        std::vector<MtcLibExport> exports(count);
-        for (auto& exp : exports) {
-            uint8_t kind;
-            in.read(reinterpret_cast<char*>(&kind), sizeof(kind));
-            if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in export entry");
-            if (kind > static_cast<uint8_t>(SymbolKind::VARIABLE)) {
-                throw std::runtime_error("Invalid SymbolKind in library: " + std::to_string(kind));
-            }
-            exp.kind = static_cast<SymbolKind>(kind);
-            exp.name = BytecodeIOHelper::readString(in);
-            exp.signature = BytecodeIOHelper::readString(in);
-            in.read(reinterpret_cast<char*>(&exp.bytecodeOffset), sizeof(exp.bytecodeOffset));
-            uint8_t vis;
-            in.read(reinterpret_cast<char*>(&vis), sizeof(vis));
-            if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in export entry");
-            if (vis > static_cast<uint8_t>(SymbolVisibility::PROTECTED)) {
-                throw std::runtime_error("Invalid SymbolVisibility in library: " + std::to_string(vis));
-            }
-            exp.visibility = static_cast<SymbolVisibility>(vis);
+        std::vector<MtcLibExport> exports(in.count<uint32_t>(
+            constants::security::MAX_MTCLIB_EXPORTS, "exports", 2 * sizeof(size_t) + sizeof(uint64_t)));
+        for (auto& exp : exports)
+        {
+            exp.kind = static_cast<SymbolKind>(in.enumeration(static_cast<uint8_t>(SymbolKind::VARIABLE), "symbol kind"));
+            exp.name = in.string();
+            exp.signature = in.string();
+            exp.bytecodeOffset = in.primitive<uint64_t>();
+            exp.visibility = static_cast<SymbolVisibility>(
+                in.enumeration(static_cast<uint8_t>(SymbolVisibility::PROTECTED), "visibility"));
         }
         return exports;
     }
 
-    std::vector<MtcLibImport> MtcLibSerializer::readImports(std::istream& in)
+    std::vector<MtcLibImport> MtcLibSerializer::readImports(BytecodeReader& in)
     {
-        uint32_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in imports");
-
-        if (count > constants::security::MAX_MTCLIB_IMPORTS) {
-            throw std::runtime_error("Library import count (" + std::to_string(count) +
-                ") exceeds security limit (" + std::to_string(constants::security::MAX_MTCLIB_IMPORTS) + ")");
-        }
-
-        std::vector<MtcLibImport> imports(count);
-        for (auto& imp : imports) {
-            uint8_t kind;
-            in.read(reinterpret_cast<char*>(&kind), sizeof(kind));
-            if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in import entry");
-            if (kind > static_cast<uint8_t>(SymbolKind::VARIABLE)) {
-                throw std::runtime_error("Invalid SymbolKind in library import: " + std::to_string(kind));
-            }
-            imp.kind = static_cast<SymbolKind>(kind);
-            imp.name = BytecodeIOHelper::readString(in);
-            imp.signature = BytecodeIOHelper::readString(in);
-            imp.sourceLib = BytecodeIOHelper::readString(in);
+        std::vector<MtcLibImport> imports(in.count<uint32_t>(
+            constants::security::MAX_MTCLIB_IMPORTS, "imports", 3 * sizeof(size_t)));
+        for (auto& imp : imports)
+        {
+            imp.kind = static_cast<SymbolKind>(in.enumeration(static_cast<uint8_t>(SymbolKind::VARIABLE), "symbol kind"));
+            imp.name = in.string();
+            imp.signature = in.string();
+            imp.sourceLib = in.string();
         }
         return imports;
-    }
-
-    vm::bytecode::BytecodeProgram MtcLibSerializer::readBytecodePayload(std::istream& in)
-    {
-        uint64_t payloadSize;
-        in.read(reinterpret_cast<char*>(&payloadSize), sizeof(payloadSize));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream in bytecode payload header");
-
-        if (payloadSize > constants::security::MAX_MTCLIB_PAYLOAD_SIZE) {
-            throw std::runtime_error("Bytecode payload size (" + std::to_string(payloadSize) +
-                ") exceeds security limit (" + std::to_string(constants::security::MAX_MTCLIB_PAYLOAD_SIZE) + ")");
-        }
-
-        // Read the raw payload bytes
-        std::string payload(static_cast<size_t>(payloadSize), '\0');
-        in.read(&payload[0], static_cast<std::streamsize>(payloadSize));
-        if (!in) throw std::runtime_error("Unexpected end of .mtcLib stream: bytecode payload truncated");
-
-        // Deserialize BytecodeProgram from the payload
-        std::istringstream payloadStream(payload);
-        return vm::bytecode::BytecodeProgram::deserialize(payloadStream);
     }
 }

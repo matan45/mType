@@ -1,0 +1,8 @@
+message: IllegalStateException: boom
+a ReflectiveOperationException: true
+cause is the thrown object: true
+cause type: IllegalStateException
+cause message: boom
+cause has a stack trace: true
+wrapper keeps the cause's trace: true
+same as getTargetException: true

@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -99,8 +100,12 @@ namespace vm::compiler::visitors
         // unknown (not marked yet, or loaded from .mtc) counts as not empty.
         const auto parent = classDef->getParentClass();
         const auto* parentDefault = parent ? parent->findConstructor(0) : nullptr;
-        return !parentDefault ||
-               (parentDefault->isTrivialConstructor() && parentDefault->getTrivialFieldIndexAssignments().empty());
+        return !parentDefault || constructorIsEmpty(parentDefault);
+    }
+
+    bool TrivialConstructorMarker::constructorIsEmpty(const runtimeTypes::klass::ConstructorDefinition* ctor)
+    {
+        return ctor && ctor->isTrivialConstructor() && ctor->getTrivialFieldIndexAssignments().empty();
     }
 
     std::optional<TrivialConstructorMarker::Assignments> TrivialConstructorMarker::fastPathAssignments(
@@ -144,34 +149,35 @@ namespace vm::compiler::visitors
                 return std::nullopt;
             }
         }
-        if (needsWidening(ctor, classDef, assignments))
+        if (needsConversion(ctor, classDef, assignments))
         {
             return std::nullopt;
         }
         return assignments;
     }
 
-    bool TrivialConstructorMarker::needsWidening(const ast::nodes::classes::ConstructorNode& ctor,
-                                                 const ClassPtr& classDef, const Assignments& assignments)
+    bool TrivialConstructorMarker::needsConversion(const ast::nodes::classes::ConstructorNode& ctor,
+                                                   const ClassPtr& classDef, const Assignments& assignments)
     {
-        // The bytecode widens an int argument stored into a float field
-        // (MYT-606, FieldStoreCheck::emitWidening); the fast path copies the
-        // argument as is. The field type is read the way that check reads it
-        // (the declared name: registry metadata can report OBJECT), and any
-        // argument that is not itself a float is refused.
+        // The bytecode converts an argument to the type of the field it is
+        // stored in (FieldStoreCheck::emitConversion); the fast path copies it
+        // as it is. The field type is read the way that check reads it (the
+        // declared name: registry metadata can report OBJECT).
+        const auto kindOf = [](value::ValueType type) {
+            return type == value::ValueType::ARRAY ? value::ValueType::OBJECT : type;
+        };
         const auto& params = ctor.getParametersWithTypes();
         const auto& ownInstanceFields = classDef->getInstanceFields();
         for (const auto& [fieldName, paramIndex] : assignments)
         {
             const auto field = ownInstanceFields.find(fieldName);
-            if (field == ownInstanceFields.end() || !field->second->getUnifiedType())
+            if (field == ownInstanceFields.end() || !field->second->getUnifiedType() || paramIndex >= params.size())
             {
                 return true;
             }
-            const std::string declared = ::types::TypeConversionUtils::stripNullable(
-                field->second->getUnifiedType()->toCanonicalString());
-            if (::types::TypeConversionUtils::stringToValueType(declared) == value::ValueType::FLOAT &&
-                (paramIndex >= params.size() || params[paramIndex].second.basicType != value::ValueType::FLOAT))
+            const value::ValueType declared = ::types::TypeConversionUtils::stringToValueType(
+                ::types::TypeConversionUtils::stripNullable(field->second->getUnifiedType()->toCanonicalString()));
+            if (kindOf(declared) != kindOf(params[paramIndex].second.basicType))
             {
                 return true;
             }

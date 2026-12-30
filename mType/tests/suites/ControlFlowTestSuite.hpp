@@ -11,5 +11,15 @@ namespace tests::testSuite
     public:
         explicit ControlFlowTestSuite() : TestSuite("Control Flow Test Suite") {}
         void setupTests() override;
+
+    private:
+        void addChainCompileTimeTests();
+        void addNullAnalysisCompileTimeTests();
+        void addDuplicateCaseTests();
+        void addCaseVariableTests();
+        void addFinalGlobalTests();
+        void addCompiledCodeTests();  // ControlFlowTestSuite_CompiledCode.cpp
+        void addUnreachableCodeTests();  // ControlFlowTestSuite_UnreachableCode.cpp
+        void registerConditionTests();
     }; 
 }

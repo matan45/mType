@@ -167,6 +167,24 @@ namespace types {
         return false;
     }
 
+    bool TypeConversionUtils::isBoxClassFor(value::ValueType primitive, const std::string& className) {
+        return !className.empty() && className == boxClassOf(primitive);
+    }
+
+    std::string TypeConversionUtils::boxClassOf(value::ValueType primitive) {
+        switch (primitive) {
+        case value::ValueType::INT: return "Int";
+        case value::ValueType::FLOAT: return "Float";
+        case value::ValueType::BOOL: return "Bool";
+        case value::ValueType::STRING: return "String";
+        default: return "";
+        }
+    }
+
+    bool TypeConversionUtils::isBoxClass(const std::string& className) {
+        return className == "Int" || className == "Float" || className == "Bool" || className == "String";
+    }
+
     std::vector<std::string> TypeConversionUtils::getTypeSuggestions(
         const std::string& unknownType,
         environment::registry::TypeCatalog& catalog) {
@@ -280,26 +298,6 @@ namespace types {
         return getTypeDisplayName(paramType.basicType);
     }
 
-    bool TypeConversionUtils::isValidTypeName(const std::string& typeName) {
-        if (typeName.empty()) {
-            return false;
-        }
-
-        // Check basic naming rules
-        if (!std::isalpha(typeName[0]) && typeName[0] != '_') {
-            return false;
-        }
-
-        for (char c : typeName) {
-            if (!std::isalnum(c) && c != '_' && c != '<' && c != '>' &&
-                c != '[' && c != ']' && c != ',' && c != ':' && c != ' ') {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     value::ValueType TypeConversionUtils::stringToValueType(const std::string& typeName) {
         if (typeName == "int") return value::ValueType::INT;
         if (typeName == "float") return value::ValueType::FLOAT;
@@ -375,6 +373,23 @@ namespace types {
         return 1.0 - static_cast<double>(distance) / longerLen;
     }
 
+    std::string TypeConversionUtils::eraseNullableArguments(const std::string& typeName)
+    {
+        std::string erased;
+        erased.reserve(typeName.size());
+        int depth = 0;
+        for (size_t i = 0; i < typeName.size(); ++i)
+        {
+            const char c = typeName[i];
+            if (c == '<') ++depth;
+            else if (c == '>') --depth;
+            // MYT-749: the element's `?` of `Int?[]` too.
+            const bool isOuter = depth == 0 && i + 1 == typeName.size();
+            if (c != '?' || isOuter) erased += c;
+        }
+        return erased;
+    }
+
     std::string TypeConversionUtils::stripNullable(const std::string& typeName)
     {
         if (!typeName.empty() && typeName.back() == '?')
@@ -417,18 +432,6 @@ namespace types {
     bool TypeConversionUtils::isGenericTypeParameter(const std::string& typeName)
     {
         return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
-    }
-
-    bool TypeConversionUtils::containsGenericTypeParameter(const std::string& typeName)
-    {
-        for (const auto& token : typeIdentifiers(typeName))
-        {
-            if (isGenericTypeParameter(token))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     std::vector<std::string> TypeConversionUtils::typeIdentifiers(const std::string& typeName)

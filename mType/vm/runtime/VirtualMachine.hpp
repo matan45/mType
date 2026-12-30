@@ -6,6 +6,7 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <algorithm>
 #include <span>
 #include <unordered_set>
@@ -13,8 +14,12 @@
 #include "../../value/ValueType.hpp"
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
+#include "context/NativeCallbacks.hpp"
+#include "context/SavedCallStacks.hpp"
 #include "stack/StackManager.hpp"
+#include "utils/FunctionOwner.hpp"
 #include "utils/NativeStack.hpp"
+#include "utils/ResolvedCallTarget.hpp"
 
 // Forward declarations for JIT
 namespace vm::jit {
@@ -23,6 +28,7 @@ namespace vm::jit {
     class JitCodeCache;
     class JitCompiler;
     class OSRManager;
+    struct JitActivation;
 }
 
 // Forward declarations for inline caching
@@ -70,8 +76,17 @@ namespace value {
     class AsyncPromiseValue;
 }
 
+// MYT-549: resolved call targets
+namespace runtimeTypes::klass {
+    class ClassDefinition;
+    class ConstructorDefinition;
+    class MethodDefinition;
+}
+
 namespace vm::runtime
 {
+    struct SuspendedBody;
+
     /**
      * Stack-based virtual machine for executing bytecode
      * Provides high-performance execution of compiled mType programs
@@ -125,16 +140,47 @@ namespace vm::runtime
             value::Value exceptionValue;
             std::string exceptionTypeName;
             std::string errorMessage;
+            std::optional<errors::SourceLocation> thrownAt;
+
+            static PendingAwaitRejection of(const value::PromiseValue& promise);
         };
         std::optional<PendingAwaitRejection> pendingAwaitRejection;
 
-        // MYT-113: Async-interop mode. When true, executeAwait stores the
-        // awaited promise here and sets suspendedByAwait WITHOUT registering
-        // event-loop callbacks or calling suspendCurrentTask. invokeMethod /
-        // invokeStaticMethod / invokeLambda use this to drive an async body
-        // through nested awaits via continuations chained on the awaited
-        // promise, settling an outer Promise<T> only when the body completes.
-        bool inInteropAsyncMode = false;
+        // How an AWAIT waits for a pending promise. Suspending takes the
+        // frames off the VM, so it needs every frame since the task or the
+        // invocation began to be the interpreter's: a native frame in
+        // between would return into a call stack that is no longer its own
+        // and take the awaited value for its callee's result.
+        enum class AwaitMode : uint8_t
+        {
+            SuspendTask,        // the main loop: the event loop resumes the task
+            SuspendInvocation,  // driveAsyncInvocation: a continuation does
+            WaitInPlace         // below native frames: the event loop runs here
+        };
+        class AwaitModeScope
+        {
+        public:
+            AwaitModeScope(AwaitMode& mode, AwaitMode inside) : current(mode), outside(mode) { current = inside; }
+            AwaitModeScope(const AwaitModeScope&) = delete;
+            AwaitModeScope& operator=(const AwaitModeScope&) = delete;
+            ~AwaitModeScope() { current = outside; }
+
+        private:
+            AwaitMode& current;
+            AwaitMode outside;
+        };
+        AwaitMode awaitMode = AwaitMode::SuspendTask;
+        class ParkedExecution;
+        // The stacks of the waits in place now running the event loop.
+        struct ParkedStacks
+        {
+            std::vector<value::Value>* values;
+            std::vector<CallFrame>* frames;
+            size_t awaitAt;  // the AWAIT it waits at
+        };
+        std::vector<ParkedStacks> parkedStacks;
+        size_t waitsInPlace = 0;      // how many there have been
+        // MYT-113: the promise an async invocation suspended on.
         std::shared_ptr<value::AsyncPromiseValue> interopAwaitedPromise;
         // Rejection from a previous interop suspension's catch_ continuation,
         // consumed at the start of the next driveAsyncInvocation call.
@@ -143,7 +189,8 @@ namespace vm::runtime
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
         // MYT-644: throws what an `await` of a rejected promise raises, as a
-        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // user exception located where it was thrown, or at the AWAIT
+        // (`awaitIP` in `prog`) when no code threw it. A
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.
@@ -160,26 +207,12 @@ namespace vm::runtime
         std::string currentSourceFile;
         int currentSourceLine;
 
-        // Exception handling state
-        size_t currentFinallyOffset;  // Offset of the currently executing finally block (SIZE_MAX if not in finally)
-        std::unique_ptr<errors::UserException> pendingException;  // Exception waiting to be re-thrown after finally block
-        size_t pendingFinallyOffset;  // Offset of the finally block that has a pending exception (SIZE_MAX if none)
-
-        // The pending exception belongs to the call depth whose finally block
-        // is running (pendingFinallyDepth). Only that frame may rethrow it
-        // (TRY_BEGIN / TRY_END) or suppress it (a RETURN inside the finally).
-        // A method the finally block calls runs one or more frames deeper and
-        // must leave it alone: before this, its ordinary RETURN swallowed the
-        // exception whenever its bytecode sat at a higher offset than the
-        // finally block, and a TRY_BEGIN / TRY_END inside it rethrew the
-        // exception in the wrong frame (found by MYT-572, whose stream
-        // terminals close their source in a finally).
-        void enterFinallyWithPending(const errors::UserException& e, size_t finallyIP);
-        void clearPendingException() noexcept;
-        bool ownsPendingException() const noexcept
-        {
-            return pendingException != nullptr && callStack.size() == pendingFinallyDepth;
-        }
+        // No handler took `e`. When the top frame is an async function's, the
+        // function returns a promise rejected with it; false otherwise.
+        bool rejectAsyncFrame(const errors::UserException& e);
+        // The AWAIT at the instruction pointer has to wait: tells the JIT
+        // about it and about the call site of every frame below.
+        void noteSuspension() const;
 
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
@@ -211,6 +244,7 @@ namespace vm::runtime
         std::unique_ptr<vm::jit::OSRManager> osrManager;
         bool jitEnabled;
         size_t jitNativeDepth = 0;  // Tracks JIT native recursion depth to prevent C++ stack overflow
+        const vm::jit::JitActivation* activation = nullptr;  // see getActivation
 
         // Cycle-prevention flag: set while runJitMiniInterpret is draining a
         // frame on behalf of a JIT-helper fallback (callFunctionFromJit /
@@ -241,36 +275,79 @@ namespace vm::runtime
         value::Value executeFunction(const std::string& functionName, const std::vector<value::Value>& args);
         void runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram);
         void runStaticInitializersForLoadedPrograms();
+        // Those of the libraries only: a script runs its own when it comes to
+        // their classes, except the ones a library has run (MYT-757).
+        void runStaticInitializersOfLibraries();
+        bool hasRunStaticInitializer(const std::string& functionName) const
+        {
+            return executedStaticInitializers.count(functionName) > 0;
+        }
+        // Whether a static initializer of `prog` awaits a promise and what
+        // runs now is another task: `prog` is not ready, and cannot get
+        // ready before this returns.
+        bool isInitializationWaiting(const bytecode::BytecodeProgram& prog) const;
+        // Whether static initializers of `prog` are still to run or running,
+        // in a load that has begun.
+        bool isInitializationUnfinished(const bytecode::BytecodeProgram& prog) const;
 
         // C++ Interop API - Object creation and method invocation.
-        // MYT-208: takes a span so JIT helpers (jit_new_object, jit_new_stack)
-        // pass `callArgs` + count without heap-allocating a per-call vector.
-        // External callers passing std::vector<Value> work via std::span's
-        // implicit construction from a contiguous range.
-        value::Value createObject(const std::string& className, std::span<const value::Value> args);
+        // MYT-208: takes a span, which a std::vector<Value> converts to.
+        // MYT-721: `constructorSignature` names the constructor the compiler
+        // chose; null selects one by the argument values.
+        value::Value createObject(const std::string& className, std::span<const value::Value> args,
+                                  const std::string* constructorSignature = nullptr);
+        // The same for compiled code: takes the values out of `args`, so that
+        // the constructor ends the life of an argument it overwrites.
+        value::Value createObjectFromJit(const std::string& className, std::span<value::Value> args,
+                                         const std::string* constructorSignature = nullptr);
 
-        // MYT-208: JIT-side stack-promoted allocation. Mirrors createObject but
+        // MYT-551: a new instance of `classDef` built by exactly `constructor`
+        // (one of the class's own; null only when it declares none) with
+        // `typeBindings` (T -> "Int" for a Box<Int>). Unlike createObject
+        // nothing is selected by the arguments: they must be bound already
+        // (reflection's InvocationBinder checks them).
+        value::Value constructWith(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                   const std::unordered_map<std::string, std::string>& typeBindings,
+                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                   std::span<const value::Value> args);
+
+        // MYT-208: JIT-side stack-promoted allocation. Mirrors createObjectFromJit but
         // calls ObjectInstancePool::acquireRaw, pushes the raw pointer onto
         // the current frame's stackObjects, and returns a STACK_OBJECT-tagged
-        // Value. Non-trivial ctors fall back to createObject (heap) to keep
+        // Value. Non-trivial ctors fall back to createObjectFromJit (heap) to keep
         // the v1 implementation small — the dominant `class { int F = a }`
         // pattern hits the trivial-ctor fast path here.
-        value::Value createStackObject(const std::string& className, std::span<const value::Value> args);
+        value::Value createStackObject(const std::string& className, std::span<value::Value> args,
+                                       const std::string* constructorSignature = nullptr);
+
+        struct NestedEntry;
 
     private:
         // MYT-113: Drive an async method/lambda body that may suspend on awaits.
         // Called after the inner frame has been pushed and instructionPointer
-        // is set to the body start. Runs the inner loop in interop async mode;
+        // is set to the body start. Runs its own loop in AwaitMode::SuspendInvocation;
         // on suspension, registers a continuation on the awaited promise that
-        // restores the inner frame state and re-enters this driver, eventually
+        // puts the body's frames back and re-enters this driver, eventually
         // settling `outerPromise` when the body fully completes (or throws).
         // Returns immediately after the first suspension or upon completion.
-        void driveAsyncInvocation(
-            std::shared_ptr<value::AsyncPromiseValue> outerPromise,
-            size_t outerSavedIP,
-            std::vector<CallFrame> outerSavedCallStack,
-            size_t outerSavedFinally,
-            size_t frameBase);
+        // (VirtualMachineAsyncInterop.cpp)
+        void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
+        // Runs the body's frames, those above `targetDepth`, until they
+        // return, an await suspends them or an exception leaves them.
+        void runAsyncBody(size_t targetDepth);
+        // The promise the body awaited was rejected: raised at the AWAIT, so
+        // that a `catch` around it finds it. The AWAIT already advanced the
+        // instruction pointer.
+        [[noreturn]] void raisePendingRejection();
+        // Takes the body's frames and operands off the stacks.
+        std::shared_ptr<SuspendedBody> putBodyAside(const NestedEntry& entry);
+        void resumeWhenSettled(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                               const std::shared_ptr<value::AsyncPromiseValue>& awaited,
+                               std::shared_ptr<SuspendedBody> body);
+        // `resolved`: the awaited value; null when interopPendingRejection
+        // holds the rejection.
+        void resumeBody(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                        SuspendedBody& body, const value::Value* resolved);
 
     public:
         value::Value invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
@@ -281,9 +358,60 @@ namespace vm::runtime
                                         std::span<const value::Value> args);
         value::Value invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
                                   const std::vector<value::Value>& args);
+        // Takes the values out of `args`.
         value::Value invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
-                                  const value::Value* args,
-                                  size_t argCount);
+                                  std::span<value::Value> args);
+
+        // ---- MYT-549: interop calls on already-resolved targets ----
+        // invokeMethod / invokeStaticMethod / createObject resolve by name
+        // and then run the call here. A caller that keeps a target (a
+        // reflective Method, a host's method handle) calls invokeResolved
+        // and skips the lookups. Resolution finds the body in whichever
+        // loaded program holds it, and the call frame carries that program.
+        //
+        // The program tag changes whenever the VM's set of programs changes
+        // (setProgram, addLoadedProgram, removeLoadedProgram, execute of
+        // another program, reset); a target resolved under another tag is
+        // stale and invokeResolved rejects it.
+        uint64_t getProgramTag() const noexcept { return programTag; }
+        bool isCurrent(const utils::ResolvedCallTarget& target) const noexcept
+        {
+            return target.programTag == programTag;
+        }
+        // The method `receiverClass` dispatches `methodName` with `argCount`
+        // arguments to (an override wins). The name may carry parameter types
+        // ("put/Apple"), and must where the class has several overloads with
+        // that many parameters. Throws MethodNotFoundException
+        // when there is none, and "has no bytecode" when it has no compiled
+        // body (Object's own four methods resolve to Kind::NativeObjectMethod).
+        utils::ResolvedCallTarget resolveInstanceTarget(const runtimeTypes::klass::ClassDefinition& receiverClass,
+                                                        const std::string& methodName, size_t argCount);
+        utils::ResolvedCallTarget resolveStaticTarget(const runtimeTypes::klass::ClassDefinition& classDef,
+                                                      const std::string& methodName, size_t argCount);
+        // MYT-550: exactly `method`, no dispatch (a static, private or final
+        // method; a reflective Method that must not dispatch).
+        // `definingClassName` is the class that declares it.
+        utils::ResolvedCallTarget resolveDeclaredTarget(const runtimeTypes::klass::MethodDefinition& method,
+                                                        const std::string& definingClassName);
+        // MYT-550: what `receiverClass` runs for `declared` (an instance method
+        // of the class, an ancestor or an interface): the override with the
+        // same signature wins, as for a compiled call; `declared` itself when
+        // none does. A static `declared` resolves to itself.
+        utils::ResolvedCallTarget resolveOverrideTarget(const runtimeTypes::klass::ClassDefinition& receiverClass,
+                                                        const runtimeTypes::klass::MethodDefinition& declared,
+                                                        const std::string& declaringClassName);
+        utils::ResolvedCallTarget resolveConstructorTarget(const runtimeTypes::klass::ConstructorDefinition& ctor,
+                                                           const std::string& className);
+        // `receiver`: the object (heap, stack-promoted or value object) for an
+        // instance method, std::monostate for a static one. Same exception
+        // and async behaviour as invokeMethod (MYT-111, MYT-113, MYT-643).
+        value::Value invokeResolved(const utils::ResolvedCallTarget& target,
+                                    const value::Value& receiver,
+                                    std::span<const value::Value> args);
+        // Runs the resolved constructor on `instance` (already allocated).
+        value::Value constructResolved(const utils::ResolvedCallTarget& target,
+                                       std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
+                                       std::span<const value::Value> args);
 
         // C++ Interop API - Field access
         value::Value getField(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
@@ -295,47 +423,40 @@ namespace vm::runtime
         void setStaticField(const std::string& className, const std::string& fieldName, const value::Value& value);
 
         // Program management
-        void setProgram(const bytecode::BytecodeProgram* prog) {
-            // Only forget the OLD program's init state on swap. Library
-            // entries in staticInitializedPrograms must survive a main-
-            // program swap, otherwise loaded libraries get re-initialized
-            // and any side effects (counter increments, registrations)
-            // run twice.
-            if (program != prog && program != nullptr) {
-                staticInitializedPrograms.erase(program);
-            }
-            program = prog;
-            if (prog) { prog->markTakenByVm(); }  // MYT-645
-            if (executionCtx) { executionCtx->program = prog; }
-            // Ensure main program is at index 0 in loadedPrograms
-            if (loadedPrograms.empty()) {
-                loadedPrograms.push_back(prog);
-            } else {
-                loadedPrograms[0] = prog;
-            }
-        }
+        // (VirtualMachinePrograms.cpp). The main program is loaded program 0.
+        void setProgram(const bytecode::BytecodeProgram* prog);
 
         // Multi-program support (library loading)
-        void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
-            if (prog) { prog->markTakenByVm(); }  // MYT-645
-            loadedPrograms.push_back(prog);
-        }
-        [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog) {
-            // Never remove the main program
-            if (prog == program) {
-                return false;
-            }
-            auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), prog);
-            if (it != loadedPrograms.end()) {
-                loadedPrograms.erase(it);
-                return true;
-            }
-            return false;
-        }
+        void addLoadedProgram(const bytecode::BytecodeProgram* prog);
+        // Drops what the VM compiled or cached for `prog`, and every other
+        // program's links to it (MYT-719). The later programs' indices move.
+        // False for the main program and for one that is not loaded.
+        [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog);
+        // Whether a call into `prog` is on the call stack.
+        bool isProgramRunning(const bytecode::BytecodeProgram* prog) const;
+        // Whether an async call that waits has to return into `prog`.
+        bool isProgramSuspended(const bytecode::BytecodeProgram* prog) const;
+        // For a library that failed to initialize, and goes whatever waits for
+        // it: an async call that has to return into it is rejected when it
+        // would resume, and the natives' callbacks into it do nothing.
+        void abandonCallsInto(const bytecode::BytecodeProgram& prog, const std::string& library);
+        // The callbacks natives keep to call later. A native that stores a
+        // script callback stores what keep() returns.
+        NativeCallbacks& getNativeCallbacks() { return nativeCallbacks; }
+        const NativeCallbacks& getNativeCallbacks() const { return nativeCallbacks; }
+        // The index of `prog` among the loaded programs; the running frame's
+        // when it is not one of them.
+        size_t indexOfProgram(const bytecode::BytecodeProgram* prog) const;
+        // Keeps what an unloaded library owned alive until no compiled code is
+        // running: compiled code up the native stack can still name it.
+        void retainUntilIdle(std::shared_ptr<const void> object);
         size_t getLoadedProgramCount() const { return loadedPrograms.size(); }
         const std::vector<const bytecode::BytecodeProgram*>& getLoadedPrograms() const {
             return loadedPrograms;
         }
+        // Every program of this VM once. getLoadedPrograms() lacks the main
+        // one while a script runs without setProgram and without libraries.
+        std::vector<const bytecode::BytecodeProgram*> getPrograms() const;
 
         // MYT-197: resolve the BytecodeProgram that owns a given frame's
         // FunctionNameHandle. Use when formatting a frame that may not be
@@ -402,8 +523,7 @@ namespace vm::runtime
         // exception with a handler above the boundary continues there; the
         // handler search stops at `targetDepth` (MYT-643: its unwind floor),
         // so the frames below the boundary are left as they were. True when
-        // the loop ended (its frames returned, the program ended, or an await
-        // suspended it); false when a user exception escaped.
+        // the loop ended (its frames returned or the program ended); false when a user exception escaped.
         //
         // MYT-642: one that escapes is handed back in `escaped`, not rethrown
         // from inside the catch block (utils/NativeStack.hpp). The loop is a
@@ -411,7 +531,7 @@ namespace vm::runtime
         // leaving them for code after the loop, in the same function, made
         // the compiler spill the loop's registers on every instruction.
         // Other exceptions pass through untouched.
-        bool runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
+        bool runNestedLoop(size_t targetDepth, bool countInstructions,
                            std::optional<std::exception_ptr>& escaped);
 
         // MYT-643: what an interop entry point puts back when its call ends.
@@ -425,25 +545,23 @@ namespace vm::runtime
             size_t ip;
             size_t depth;
             size_t stackSize;
-            size_t finallyOffset;
             const bytecode::BytecodeProgram* executionProgram;
         };
         NestedEntry captureNestedEntry() const noexcept;
+
         // Pops the frames above entry.depth (releasing their stack objects),
-        // drains the operand stack to entry.stackSize, restores the
-        // instruction pointer, the finally offset and the executing program,
-        // and drops a pending finally-exception a popped frame owned.
+        // drains the operand stack to entry.stackSize, and restores the
+        // instruction pointer and the executing program.
         void restoreNestedEntry(const NestedEntry& entry);
         void popFramesTo(size_t depth) noexcept;
-        // The frames below `depth`, for the async driver, which swaps whole
-        // call stacks across awaits.
-        std::vector<CallFrame> callStackPrefix(size_t depth) const;
 
         // The same for the mini-interpreter (runJitMiniInterpret), which
         // handles a user exception only when the frame it started has a
         // handler in scope. False when an exception escaped: `escaped`
         // holds it.
         bool runMiniInterpretLoop(size_t savedCallStackDepth, std::optional<std::exception_ptr>& escaped);
+        // runNestedLoop for a caller that lets no exception through.
+        bool runNestedLoopNoThrow(size_t targetDepth, std::optional<std::exception_ptr>& escaped);
 
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
@@ -451,8 +569,11 @@ namespace vm::runtime
         void setCurrentTaskId(size_t taskId) { currentTaskId = taskId; }
 
         // State save/restore for async suspension
-        VMState saveState() const;
-        void restoreState(const VMState& state);
+        VMState takeState();
+        void restoreState(VMState state);
+        // AWAIT in compiled code: gives the promise's value, waiting in place
+        // while it is pending; throws its rejection.
+        value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
         bool hasSavedState() const { return savedState.has_value(); }
         void clearSavedState() { savedState.reset(); }
 
@@ -467,6 +588,14 @@ namespace vm::runtime
         // Hot-path access without the shared_ptr copy's atomic refcount (MYT-200).
         environment::Environment* environmentPtr() const { return environment.get(); }
         const std::vector<CallFrame>& getCallStack() const { return callStack; }
+        // An execution that waits at an `await` while the event loop runs
+        // another one.
+        struct WaitingExecution
+        {
+            const std::vector<CallFrame>* frames;
+            size_t awaitAt;
+        };
+        std::vector<WaitingExecution> waitingExecutions() const;
         size_t getInstructionPointer() const { return instructionPointer; }
         // MYT-228: mutable access for JIT helpers that need to consult the
         // current top frame's typeArgBindings (jit_cast_typeparam,
@@ -475,6 +604,7 @@ namespace vm::runtime
         // MYT-601: JIT type-parameter helpers resolve and cast through the
         // interpreter's TypeExecutor so both tiers share one implementation.
         TypeExecutor* getTypeExecutor() const { return typeExecutor.get(); }
+        LambdaExecutor* getLambdaExecutor() const { return lambdaExecutor.get(); }
         // MYT-228: write to ExecutionContext::pendingTypeArgs from JIT
         // helpers. The very next pushCallFrame consumes the slot. Defined
         // out-of-line in VirtualMachine.cpp to avoid pulling
@@ -521,21 +651,20 @@ namespace vm::runtime
         // ever inlined `callee`. Modeled on
         // BytecodeProgram::clearNativeCacheSlots — eager eviction, no
         // runtime check.
-        void invalidateInlinedFunctionCallers(bytecode::FunctionNameHandle callee);
+        // `callee` is a handle of `owner` (MYT-719: handles are per program).
+        void invalidateInlinedFunctionCallers(const bytecode::BytecodeProgram& owner,
+                                              bytecode::FunctionNameHandle callee);
 
         // Phase 6: Inline caching control
         void setICEnabled(bool enabled);
         bool isICEnabled() const { return icEnabled; }
 
-        // JIT helper: execute a function call from JIT code via interpreter
-        value::Value callFunctionFromJit(const std::string& funcName, std::span<const value::Value> args);
-
-        // JIT IC fast path: skip the program->getFunction(funcName) hashmap
-        // lookup when the caller already has the resolved FunctionMetadata
-        // cached at the call-site IP.
-        value::Value callFunctionFromJitDirect(const std::string& funcName,
-                                                const bytecode::BytecodeProgram::FunctionMetadata* funcMeta,
-                                                std::span<const value::Value> args);
+        // JIT helper: run the function `owner` names, called as `funcName`,
+        // in the interpreter and in its own program (MYT-719). Takes the
+        // values out of `args`, as the method calls below do.
+        value::Value callFunctionFromJit(const std::string& funcName,
+                                         const utils::FunctionOwner& owner,
+                                         std::span<value::Value> args);
 
     private:
         // Shared mini-interpret loop used by callFunctionFromJit and the two
@@ -544,7 +673,7 @@ namespace vm::runtime
         // instructionPointer to the function's startOffset. The helper
         // increments jitNativeDepth, runs instructions until the call frame
         // pops back to savedCallStackDepth, pops the return value, restores
-        // IP (and the saved program if switchedProgram), and returns it. On
+        // IP and the program that was executing, and returns it. On
         // any exception it unwinds intermediate frames, restores stack/IP/
         // program, decrements jitNativeDepth, and rethrows the exception
         // (same type and what()) after the catch block that caught it has
@@ -552,27 +681,25 @@ namespace vm::runtime
         value::Value runJitMiniInterpret(size_t savedIP,
                                           size_t savedCallStackDepth,
                                           size_t savedStackSize,
-                                          const bytecode::BytecodeProgram* savedProgram,
-                                          bool switchedProgram);
+                                          const bytecode::BytecodeProgram* savedProgram);
 
         // Shared exception-unwind for runJitMiniInterpret: pops back to
         // savedCallStackDepth releasing stack-promoted allocations, restores
         // instruction pointer, drains the operand stack to savedStackSize,
-        // and restores executionCtx->program if it was switched.
+        // and restores executionCtx->program.
         void restoreJitMiniInterpretState(size_t savedIP,
                                            size_t savedCallStackDepth,
                                            size_t savedStackSize,
-                                           const bytecode::BytecodeProgram* savedProgram,
-                                           bool switchedProgram);
+                                           const bytecode::BytecodeProgram* savedProgram);
 
-        // MYT-254 in-scope UserException dispatch path. Returns true if the
-        // exception was dispatched to a covering handler in the current frame
-        // (caller should `continue` the loop); false if the exception must
-        // unwind past the mini-interpret frame.
+        // MYT-254 in-scope UserException dispatch path. Returns true if a
+        // frame above savedCallStackDepth handles the exception, or is an
+        // async function's that now returns a rejected promise (caller
+        // should `continue` the loop); false if the exception must unwind
+        // past the mini-interpret frame.
         bool tryDispatchInScopeJitUserException(
             errors::UserException& e,
-            size_t savedCallStackDepth,
-            const bytecode::BytecodeProgram* jitCurrentProgram);
+            size_t savedCallStackDepth);
 
     public:
 
@@ -580,7 +707,7 @@ namespace vm::runtime
         // JIT helper: execute a method call from JIT code via interpreter (avoids re-entrant interpretLoop)
         value::Value callMethodFromJit(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                        const std::string& methodName,
-                                       const std::vector<value::Value>& args);
+                                       std::span<value::Value> args);
 
         // Value-class overload: dispatches without materialising a temp ObjectInstance.
         // The Value receiver carries either an ObjectInstance bridge or a ValueObject
@@ -589,7 +716,7 @@ namespace vm::runtime
         // shared_ptr<ObjectInstance> overload is what gets pushed as local-0.
         value::Value callMethodFromJit(const value::Value& receiver,
                                        const std::string& methodName,
-                                       const std::vector<value::Value>& args);
+                                       std::span<value::Value> args);
 
         // JIT IC fast-path: skip method resolution by accepting pre-resolved metadata.
         // qualifiedName must include defining class prefix (e.g. "Shape::area"); funcMetadata
@@ -601,8 +728,14 @@ namespace vm::runtime
         value::Value callMethodFromJitDirect(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                              const std::string& qualifiedName,
                                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                             const std::vector<value::Value>& args,
+                                             std::span<value::Value> args,
                                              const bytecode::BytecodeProgram* calleeProgram = nullptr);
+
+    private:
+        // The loaded program that has the bytecode of `qualifiedName`, the
+        // calling frame's first.
+        utils::FunctionOwner methodOwner(const std::string& qualifiedName) const;
+    public:
 
         // Value-class overload — same protocol as the shared_ptr form, but
         // pushes the receiver Value directly as local-0. Required by the
@@ -610,7 +743,7 @@ namespace vm::runtime
         value::Value callMethodFromJitDirect(const value::Value& receiver,
                                              const std::string& qualifiedName,
                                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                             const std::vector<value::Value>& args,
+                                             std::span<value::Value> args,
                                              const bytecode::BytecodeProgram* calleeProgram = nullptr);
 
         // MYT-208: STACK_OBJECT-receiver direct dispatch. Same body as the
@@ -621,7 +754,7 @@ namespace vm::runtime
         value::Value callMethodFromJitDirectStack(const value::Value& receiverValue,
                                                   const std::string& qualifiedName,
                                                   const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
-                                                  const std::vector<value::Value>& args,
+                                                  std::span<value::Value> args,
                                                   const bytecode::BytecodeProgram* calleeProgram = nullptr);
 
         // JIT helper (MYT-146): allocate a multi-dimensional array. Mirrors
@@ -632,7 +765,6 @@ namespace vm::runtime
         value::Value createMultiArrayFromJit(uint32_t typeNameIndex,
                                              const std::vector<int64_t>& dimensions,
                                              size_t totalDimensions,
-                                             bool plainStorage = false,
                                              const bytecode::BytecodeProgram* sourceProgram = nullptr);
 
         // Reset VM state
@@ -650,12 +782,19 @@ namespace vm::runtime
         // driveAsyncInvocation). isDebugActive() folds the per-VM flag with the
         // global debugger state; debugPauseIfNeeded() performs the breakpoint
         // check + waitForResume at the current instructionPointer. Defined in
-        // VirtualMachineLoop.cpp so the debug-helper includes stay confined to
-        // one TU. NOT used on the JIT mini-interpreter path — JIT and the
+        // VirtualMachineDebug.cpp so the debug-helper includes stay confined to
+        // one TU. NOT used in the JIT mini-interpreter's own loop — JIT and the
         // debugger are mutually exclusive and adding work to that hot loop
-        // perturbs JIT/OSR heuristics. (VK-1378)
+        // perturbs JIT/OSR heuristics; a debugged call takes runNestedLoop
+        // instead. (VK-1378)
         bool isDebugActive() const;
         void debugPauseIfNeeded();
+        // MYT-757: stops at `thrown` when the debugger wants it. Before the
+        // search for its handler, which takes the frames of the throw away.
+        void debugStopAtException(const errors::UserException& thrown);
+        // False when a loop below has shown `thrown` to the debugger already.
+        bool isNewException(const errors::UserException& thrown);
+        std::weak_ptr<runtimeTypes::klass::ObjectInstance> lastShownException;
 
         // Instruction dispatch
         void executeInstruction(const bytecode::BytecodeProgram::Instruction& instr);
@@ -689,22 +828,38 @@ namespace vm::runtime
         void executeCallFastWithJit(const bytecode::BytecodeProgram::Instruction& instr);
         // MYT-601: shared body of executeCallWithJit / executeCallFastWithJit.
         // Pops the arguments, runs the compiled callee (inside a call frame
-        // when BIND_TYPE_ARGS staged bindings for it) and pushes the result.
-        // Returns false when the callee deopted: the arguments are back on
-        // the operand stack, the bindings are staged again, and the caller
-        // must re-execute the call in the interpreter.
+        // when BIND_TYPE_ARGS staged bindings for it, or when it belongs to
+        // another program than the caller's) and pushes the result.
+        // A callee that had to wait for a promise is not run compiled again:
+        // the interpreter suspends it instead of waiting in place.
         class CalleeFrameScope;
-        bool runCompiledCallee(void (*jitCode)(jit::JitContext*),
+        void runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                size_t argCount,
-                               const bytecode::BytecodeProgram* activeProgram,
+                               const bytecode::BytecodeProgram* calleeProgram,
+                               size_t calleeProgramIndex,
                                const std::string& frameName,
                                const std::string& qualifiedName);
+        void retireSuspendingFunction(const bytecode::BytecodeProgram& owner, const std::string& compiledName);
+        // Drops `name`'s compiled code and every cached pointer to it. The
+        // code must not be running.
+        void evictCompiledFunction(const bytecode::BytecodeProgram& owner, const std::string& name);
+        // MYT-719: executeCallWithJit for a function of another program, once
+        // handleCall has resolved this site. False: call it in the interpreter.
+        bool tryCompiledLibraryCall(const bytecode::BytecodeProgram::Instruction& instr,
+                                    const bytecode::BytecodeProgram& caller,
+                                    const std::string& funcName);
         void executeAwait();
+        std::shared_ptr<value::PromiseValue> requirePromise(const value::Value& awaited,
+                                                            const bytecode::BytecodeProgram* prog,
+                                                            size_t awaitIP) const;
+        // Suspends the task or the async invocation at this AWAIT; false when
+        // the wait has to happen in place.
+        bool suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
+        void suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise);
+        value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
+                                 const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
         // Helper methods (will be moved to utility classes)
-        bool isTruthy(const value::Value& val) const;
-        std::string valueToString(const value::Value& val) const;
-        value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
         void checkStackUnderflow(size_t required) const;
         value::ValueType stringToValueType(const std::string& typeName);
 
@@ -745,6 +900,11 @@ namespace vm::runtime
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
 
+        // MYT-743: the compiled code entered last that still runs; null when
+        // none does. Set by jit::runCompiled only.
+        const vm::jit::JitActivation* getActivation() const { return activation; }
+        void setActivation(const vm::jit::JitActivation* entered) { activation = entered; }
+
         // MYT-207: byte offset of jitNativeDepth so JIT-emitted code can
         // inline the depth-guard cmp + inc/dec without paying a cc.invoke
         // round-trip per self-recursive call. Defined out-of-line below so
@@ -755,10 +915,101 @@ namespace vm::runtime
         static const size_t kMaxCallStackSizeOffset;
 
     private:
-        // Call depth (callStack.size()) of the frame whose finally block holds
-        // pendingException; SIZE_MAX when none. See ownsPendingException().
-        // Kept last so the offsets of every member above stay unchanged.
-        size_t pendingFinallyDepth = SIZE_MAX;
+        // ---- MYT-549 (last, so the offsets of the members above stay) ----
+        // A process-wide counter's next value, so no two VMs (and no two
+        // program sets of one VM) share a tag.
+        static uint64_t nextProgramTag() noexcept;
+        void bumpProgramTag() noexcept { programTag = nextProgramTag(); }
+        uint64_t programTag = nextProgramTag();
+
+        // ---- MYT-719 (VirtualMachinePrograms.cpp) ----
+        // The id of the last main program; by id, because the previous one may
+        // be destroyed already. 0: none.
+        uint32_t mainProgramId = 0;
+        // Called when `prog` becomes the main program: drops the compiled
+        // state when it replaces another one.
+        void enterMainProgram(const bytecode::BytecodeProgram* prog);
+        // Forgets all compiled code, profiles and inline caches, and the
+        // loaded libraries' links to other programs. The programs left compile
+        // again when they are hot. Compiled code can embed another program's
+        // functions and classes, so this is not limited to one program's.
+        void dropCompiledState();
+        // So that a library loaded again initializes its classes again.
+        void forgetStaticInitializers(const bytecode::BytecodeProgram& prog);
+
+        // ---- VirtualMachineStaticInit.cpp ----
+        // The id of the last program execute() ran (see scriptInitializes).
+        uint32_t scriptProgramId = 0;
+        bool scriptInitializes(const bytecode::BytecodeProgram& bytecodeProgram,
+                               const std::string& initializerName) const;
+        void runStaticInitializer(const bytecode::BytecodeProgram& bytecodeProgram,
+                                  const std::string& initializerName);
+        // Runs the frame above `depth`; false: the exception is in `escaped`.
+        bool runInitializerFrame(size_t depth, std::optional<std::exception_ptr>& escaped);
+        // The first loaded library whose static initializers have not begun,
+        // in load order; null when there is none.
+        const bytecode::BytecodeProgram* nextUninitializedLibrary() const;
+        // The programs whose static initializers run now, innermost last.
+        struct RunningInitializer
+        {
+            const bytecode::BytecodeProgram* program;
+            std::string name;
+            size_t parkedBelow;  // the waits in place when it began
+        };
+        class RunningScope;
+        std::vector<RunningInitializer> runningInitializers;
+        // Throws when this initializer waits below another task.
+        void requireNotWaiting(const std::string& initializerName) const;
+        void releaseRetiredState();
+        std::vector<std::shared_ptr<const void>> retained;
+        SavedCallStacks savedCallStacks;
+        NativeCallbacks nativeCallbacks;
+
+        // The return address of a frame native code starts (MYT-659): the
+        // caller's instruction for a synchronous call from script code, so a
+        // stack trace names the call site.
+        size_t interopReturnAddress(const NestedEntry& entry, bool isAsync) const;
+
+        // Pushes the receiver (when there is one), the arguments and the
+        // callee's remaining local slots, then the call frame (with the
+        // callee's program index), and switches execution to the callee's
+        // program at its first instruction. Returns the frame base.
+        // `returnAddress` is the frame's: see interopReturnAddress.
+        // Moves the arguments when their type is not const.
+        template <typename Argument>
+        size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
+                                  const value::Value* receiver,
+                                  std::span<Argument> args,
+                                  size_t returnAddress);
+        // Runs the frame enterResolvedFrame pushed until it returns (an async
+        // body: until its first await, returning the Promise), then puts the
+        // entry state back. The body of every interop entry point.
+        value::Value runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
+                                     std::optional<std::exception_ptr>& escaped);
+        // enterResolvedFrame + runInteropFrame for a method, or the native
+        // Object method a Kind::NativeObjectMethod target names.
+        value::Value runResolvedMethod(const NestedEntry& entry,
+                                       const utils::ResolvedCallTarget& target,
+                                       const value::Value* receiver,
+                                       std::span<const value::Value> args,
+                                       std::optional<std::exception_ptr>& escaped);
+        // The same for a constructor run on `instance`.
+        void runResolvedConstructor(const NestedEntry& entry,
+                                    const utils::ResolvedCallTarget& target,
+                                    const value::Value& instance,
+                                    std::span<value::Value> args,
+                                    std::optional<std::exception_ptr>& escaped);
+        // MYT-551: createObject's and constructWith's shared half: a new
+        // instance of `classDef` with `typeBindings` (the native store
+        // attached), then `constructor` run on it (none: the class declares
+        // no constructor). `className` names the class in frames.
+        value::Value constructNew(const NestedEntry& entry,
+                                  const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                  const std::string& className,
+                                  const std::unordered_map<std::string, std::string>& typeBindings,
+                                  const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                  std::span<value::Value> args,
+                                  std::optional<std::exception_ptr>& escaped);
     };
 
     // MYT-207: out-of-line definition. `inline` lets the same constant live

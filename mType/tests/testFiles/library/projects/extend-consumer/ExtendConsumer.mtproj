@@ -1,0 +1,13 @@
+<Project Name="ExtendConsumer" Version="1.0.0">
+  <Source>
+    <Include>src/**/*.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Imports>
+    <SearchPath>../../../lib</SearchPath>
+  </Imports>
+  <Dependencies>
+    <Package Name="ExtendLib" Version="1.0.0" />
+    <Package Name="ExtendBase" Version="1.0.0" />
+  </Dependencies>
+</Project>

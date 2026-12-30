@@ -132,11 +132,6 @@ namespace vm::jit
         // emitReturnValueOp has already decremented s.stackDepth and popped
         // the type. The boxed result sits at s.boxedBase[receiverStackIdx],
         // matching the slow path's boxed write via emitReturnValueCopyBoxed.
-        //
-        // The slow path also mirrors the boxed value to s.stackBase via
-        // jit_unbox_int. The fast path must do the same so downstream
-        // boxed-mode consumers (ADD_INT, outer RETURN_VALUE, CONCAT_STRING,
-        // etc.) read consistent physical state at endLabel.
         ExitHandler onExit = [endLabel, receiverStackIdx, localsBaseSlot, callee]
             (JitEmissionState& es, size_t /*target*/) {
             emitInlineReturnMaterialize(es, receiverStackIdx, es.lastReturnSlotType);
@@ -334,7 +329,7 @@ namespace vm::jit
                 if (directTarget)
                 {
                     const auto& directEntry = cache.entries[i];
-                    emitMethodCallMarshalAndCleanup(s, argCount);
+                    emitCallArguments(s, argCount + 1);
                     {
                         Gp cjReg = cc.new_gp64();
                         cc.mov(cjReg, reinterpret_cast<uint64_t>(directTarget));
@@ -344,17 +339,21 @@ namespace vm::jit
                         cc.mov(metaReg, reinterpret_cast<uint64_t>(directEntry.funcMetadata));
                         Gp acReg = cc.new_gp64();
                         cc.mov(acReg, static_cast<int64_t>(argCount + 1));
+                        Gp nameReg = cc.new_gp64();
+                        cc.mov(nameReg, static_cast<int64_t>(
+                            jitFrameNameId(*directEntry.program, directEntry.funcMetadata)));
                         InvokeNode* dcInv;
                         cc.invoke(Out(dcInv),
                                   reinterpret_cast<uint64_t>(jit_call_method_direct),
                                   FuncSignature::build<void, JitContext*, const void*,
                                                        const bytecode::BytecodeProgram*,
-                                                       const void*, size_t>());
+                                                       const void*, size_t, uint32_t>());
                         dcInv->set_arg(0, s.ctxPtr);
                         dcInv->set_arg(1, cjReg);
                         dcInv->set_arg(2, progReg);
                         dcInv->set_arg(3, metaReg);
                         dcInv->set_arg(4, acReg);
+                        dcInv->set_arg(5, nameReg);
                         // MYT-601: a failed callee leaves no result; stop here.
                         emitPendingExceptionExit(s);
                     }
@@ -399,9 +398,8 @@ namespace vm::jit
 
             // Per-shape onExit. Captures this iteration's callee pointer so
             // emitInlineLocalDestroy releases the correct parameter set, and
-            // mirrors the boxed return to stackBase so the shared endLabel
-            // join has consistent runtime state across all shapes and the
-            // slow path.
+            // boxes a raw return so the shared endLabel join has consistent
+            // runtime state across all shapes and the slow path.
             ExitHandler onExit = [endLabel, receiverStackIdx, localsBaseSlot, callee]
                 (JitEmissionState& es, size_t /*target*/) {
                 emitInlineReturnMaterialize(es, receiverStackIdx, es.lastReturnSlotType);
@@ -450,9 +448,9 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getMethodIC(s.currentIP);
+        auto& cache = icTable.getMethodIC(s.program.siteKey(s.currentIP));
         // Per-entry decisions. Default-init to INLINE so unused slots
         // (entryCount < IC_MAX_POLYMORPHIC_ENTRIES) and the MONO path (single
         // entry, decision implicit in the top-level return) don't carry
@@ -461,9 +459,11 @@ namespace vm::jit
             perEntryDecisions{};
         for (auto& d : perEntryDecisions)
             d = optimization::InlineDecision::INLINE;
-        auto decision = optimization::checkInlineEligibility(
-            s.program, cache, s.currentCompilingFn, s.inlineStack.size(),
-            s.isOSRCompilation, &perEntryDecisions);
+        const auto decision = s.inlineBudget == 0
+            ? optimization::InlineDecision::CALLER_TOO_BIG
+            : optimization::checkInlineEligibility(
+                s.program, cache, s.currentCompilingFn, s.inlineStack.size(),
+                s.isOSRCompilation, &perEntryDecisions);
         // Telemetry — every site decision (including INLINE) is counted so
         // --jit-stats can report the eligibility breakdown. When a site
         // mixes inlineable and helper-routed entries, `decision` is INLINE.

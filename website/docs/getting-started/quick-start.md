@@ -61,10 +61,10 @@ mType compiles `.mt` source to `.mtc` bytecode and can re-run the bytecode witho
 
 ```bash
 mType --compile hello.mt
-mType --run-cached hello.mtc
+mType hello.mtc
 ```
 
-The bytecode is portable across mType installs of the same version.
+The bytecode is portable across mType installs of the same version. A script of a project with compiled packages needs their libraries too, in a `libs` folder beside the `.mtc`: see [Packages](../cli/projects.md#running-with-packages).
 
 ## 4. Disable JIT (Optional)
 

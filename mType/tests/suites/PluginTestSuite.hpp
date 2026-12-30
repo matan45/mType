@@ -27,5 +27,7 @@ namespace tests::testSuite
         void setupLoaderValidationTests(); // PluginLoader path validation
         void setupNativesScriptTests(); // __plugin_load via .mt scripts
         void setupIntegrationTests();   // real LoadLibrary/dlopen via fixture DLL
+        void setupCatalogTests();       // MYT-559: hasClass / listClasses on ProgramCatalog
+        void setupFieldAccessTests();   // MYT-658: objGet / objSet / ScriptAPI fields
     };
 }

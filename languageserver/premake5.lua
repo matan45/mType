@@ -1,3 +1,7 @@
+-- LEGACY, out of date: this file lists engine sources that no longer exist, so
+-- what it generates does not build. The language server is built by the root
+-- premake5.lua, which is the one to change.
+--
 -- mType Language Server Build Configuration
 workspace "mType-LanguageServer"
     architecture "x64"
@@ -96,6 +100,11 @@ project "mtype-language-server-lib"
         "../mType/util/**.hpp",
         "../mType/util/**.cpp",
 
+        -- MYT-718 - which interfaces get a proxy class, for the error about
+        -- a missing import of lib/reflect's Proxy.mt.
+        "../mType/optimizer/passes/proxy/ProxyPolicy.hpp",
+        "../mType/optimizer/passes/proxy/ProxyPolicy.cpp",
+
         -- MYT-35 — Errors that the converter dispatches against. Most
         -- exception classes are header-only so their typeinfo is emitted
         -- per-TU and deduped by the linker. AccessViolationException has
@@ -175,9 +184,9 @@ project "mtype-language-server-lib"
         "../mType/ast/AccessModifier.cpp",
         "../mType/ast/GenericType.cpp",
         "../mType/ast/GenericTypeParameter.cpp",
-        "../mType/ast/GenericTypeSubstitutionContext.cpp",
         "../mType/ast/nodes/**/*.cpp",
         "../mType/ast/utils/GenericTypeConversionUtils.cpp",
+        "../mType/ast/utils/InterfaceShape.cpp",
 
         -- Environment and symbol management
         "../mType/environment/Environment.cpp",
@@ -224,11 +233,6 @@ project "mtype-language-server-lib"
         -- mtclib path resolution (filesystem only — TransitiveDependencyLoader
         -- itself is stubbed in src/stubs/MtclibStub.cpp because it pulls in VM)
         "../mType/project/mtclib/MtcPathResolver.cpp",
-
-        -- Circular dependency detection
-        "../mType/circularDependency/CircularDependencyDetector.cpp",
-        "../mType/circularDependency/DependencyPatternAnalyzer.cpp",
-        "../mType/circularDependency/DependencyTypeUtils.cpp",
 
         -- Value system (minimal - only what's needed for parsing)
         "../mType/value/StringPool.cpp",

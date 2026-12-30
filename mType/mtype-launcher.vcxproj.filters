@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="launcher">
+      <UniqueIdentifier>{7748346B-6315-8F76-8C2E-7D1E785AC404}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="util">
+      <UniqueIdentifier>{43339F7C-2F6A-A00D-D856-8610C46C1C0F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="util\windows">
+      <UniqueIdentifier>{9D080918-896B-98BC-32F1-D0721E33643F}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="launcher\Launcher.cpp">
+      <Filter>launcher</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="util\windows\Utf8CodePage.manifest">
+      <Filter>util\windows</Filter>
+    </None>
+  </ItemGroup>
+</Project>

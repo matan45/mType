@@ -1,14 +1,14 @@
 #include "ObjectExecutor.hpp"
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/ClasslessObjectMethods.hpp"
 #include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
+#include "../../../value/NativeStoreCall.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/NativeArray.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
@@ -35,7 +35,7 @@ namespace vm::runtime
         static const std::vector<const bytecode::BytecodeProgram*> noLoadedPrograms;
         const auto target = utils::resolveLambdaProgram(
             *lambda, vm ? vm->getLoadedPrograms() : noLoadedPrograms, callerProgram,
-            context.callStack.empty() ? 0 : context.callStack.back().programIndex);
+            context.callStack.empty() ? 0 : context.callStack.back().programIndex, environment);
 
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;
@@ -63,23 +63,6 @@ namespace vm::runtime
 
         const std::string& frameNameStr = context.program->getFrameName(frameName);
         vm::profiler::ProfilerHookHelper::onFunctionEntry(frameNameStr);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            // The call site is in the caller's program.
-            auto sourceLoc = callerProgram->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);
-            } else {
-                auto lambdaStartLoc = context.program->getSourceLocation(lambdaStart);
-                if (lambdaStartLoc) {
-                    errors::SourceLocation errorsLoc(lambdaStartLoc->filename, lambdaStartLoc->line, lambdaStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errors::SourceLocation());
-                }
-            }
-        }
 
         // Create a SharedStackFrame for this lambda invocation to support nested closures.
         // Link it to the parent frame so nested lambdas can access parent variables.
@@ -206,74 +189,22 @@ namespace vm::runtime
         invokeInstanceMethod(value::Value(tempInstance), methodName, args, argCount);
     }
 
-    void ObjectExecutor::invokeArrayObjectMethod(
-        const value::Value& arr,
+    void ObjectExecutor::invokeClasslessObjectMethod(
+        const value::Value& receiver,
         const std::string& methodName,
         std::span<const value::Value> args)
     {
-        // The compiler emits CALL_METHOD with a class-qualified name like
-        // "Object::toString" when the receiver's static type is Object.
-        // Strip the qualifier so the matching below is on the simple name —
-        // mirrors trySpecializedCollectionCall at this same site.
-        const std::string simpleName =
-            runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
-
-        // Element-type display name + dimensional shape, used for
-        // toString / getClass. NativeArray exposes elementTypeName directly;
-        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray fall back
-        // to "array" until they grow an accessor.
-        std::string elementName = "array";
-        size_t arrSize = 0;
-        if (value::isNativeArray(arr)) {
-            auto na = value::asNativeArray(arr);
-            elementName = na->getElementTypeName();
-            arrSize = na->size();
-        } else if (value::isFlatMultiArray(arr)) {
-            auto fa = value::asFlatMultiArray(arr);
-            arrSize = fa->size();
-        } else if (value::isSparseMultiArray(arr)) {
-            auto sa = value::asSparseMultiArray(arr);
-            arrSize = sa->size();
+        // MYT-654, MYT-724: the four Object methods on an array or a promise are
+        // answered by ClasslessObjectMethods, which the JIT shares (jit_call_method), so both
+        // tiers give the same result. The name may be class-qualified
+        // ("Object::toString") when the receiver's static type is Object.
+        value::Value result;
+        if (!utils::ClasslessObjectMethods::tryInvoke(receiver, methodName, args, environment, result))
+        {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "RuntimeException",
+                utils::ClasslessObjectMethods::notFoundMessage(receiver, methodName));
         }
-
-        if (simpleName == "toString") {
-            std::string repr = elementName + "[" + std::to_string(arrSize) + "]";
-            context.stackManager->push(value::Value(std::move(repr)));
-            return;
-        }
-        if (simpleName == "getClass") {
-            std::string cls = elementName + "[]";
-            context.stackManager->push(value::Value(std::move(cls)));
-            return;
-        }
-        if (simpleName == "hashCode") {
-            // Identity hash based on bridge pointer — matches Java array
-            // semantics (default Object.hashCode is identity-based). Mask the
-            // high bit so the conversion to int64_t is well-defined even when
-            // the address sits above INT64_MAX.
-            constexpr uintptr_t kSignMask = static_cast<uintptr_t>(0x7FFFFFFFFFFFFFFFULL);
-            uintptr_t addr = reinterpret_cast<uintptr_t>(arr.rawBridge());
-            int64_t h = static_cast<int64_t>(addr & kSignMask);
-            context.stackManager->push(value::Value(h));
-            return;
-        }
-        if (simpleName == "equals") {
-            // Reference equality — two arrays are equal iff they share the
-            // same backing bridge. Element-wise comparison is a separate
-            // helper (Arrays.equals in Java terms) and not part of Object.
-            bool eq = false;
-            if (args.size() >= 1) {
-                const value::Value& other = args[0];
-                eq = (other.tag() == value::ValueType::ARRAY) &&
-                     (other.rawBridge() == arr.rawBridge());
-            }
-            context.stackManager->push(value::Value(eq));
-            return;
-        }
-
-        utils::ErrorLocationHelper::throwUserException(context, environment,
-            "RuntimeException",
-            "method '" + simpleName + "' not found on array");
+        context.stackManager->push(std::move(result));
     }
 
     bool ObjectExecutor::tryDispatchSpecializedCollectionCall(
@@ -281,29 +212,22 @@ namespace vm::runtime
     {
         if (instr.numOperands() < 2 || !context.stackManager) return false;
 
-        const std::string& rawMethodName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-        const std::string methodName =
-            runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
         const size_t argCount = static_cast<size_t>(instr.inlineOperands[1]);
 
         if (context.stackManager->size() <= argCount) return false;
 
-        value::Value objectValue = context.stackManager->peek(argCount);
-        if (!value::isAnyObject(objectValue)) return false;
+        // Every call comes by here: nothing is copied before the store is known.
+        const value::Value& receiver = context.stackManager->peekRef(argCount);
+        if (!value::isAnyObject(receiver)) return false;
 
-        auto* instance = value::asObjectInstanceRaw(objectValue);
-        if (!instance) return false;
+        auto* instance = value::asObjectInstanceRaw(receiver);
+        if (!instance || !instance->getSpecializedCollection()) return false;
 
-        auto* storage = instance->getSpecializedCollection();
-        if (!storage || !storage->isSpecializedMethod(methodName, argCount)) return false;
-        // MYT-571: a null key is declined, so the .mt body runs and throws.
-        // The first argument sits argCount - 1 slots below the top.
-        if (argCount > 0 &&
-            !value::SpecializedCollectionStorage::acceptsArguments(&context.stackManager->peekRef(argCount - 1)))
-        {
-            return false;
-        }
+        const std::string methodName = runtimeTypes::klass::SignatureUtils::extractSimpleName(
+            context.program->getConstantPool().getString(instr.inlineOperands[0]));
+        if (!value::NativeStoreCall::accepts(*instance, methodName, argCount)) return false;
 
+        value::Value objectValue = receiver;
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)
         {
@@ -311,12 +235,19 @@ namespace vm::runtime
         }
         context.stackManager->pop();
 
-        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp);
-        // isSpecializedMethod above already checked the intercept list.
+        // MYT-570: one dispatch for every path; accepts() above already
+        // checked the intercept list.
         value::Value result;
-        if (!storage->invokeIntercepted(methodName, args.span(), environment.get(), result))
+        if (!value::NativeStoreCall::tryInvokeIntercepted(*instance, methodName, args.span(), environment.get(),
+                                                          result))
         {
-            result = nullptr;  // unreachable: every intercepted method has a branch
+            // The script's method runs (NativeStoreCall.hpp): put the call back.
+            context.stackManager->push(std::move(objectValue));
+            for (size_t i = 0; i < argCount; ++i)
+            {
+                context.stackManager->push(std::move(args[i]));
+            }
+            return false;
         }
         context.stackManager->push(std::move(result));
         return true;

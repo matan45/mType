@@ -1,0 +1,6 @@
+Sub: base String by Base<String>, echo String -> String by Base<String>
+Mid<String>: base String[] by Base<String[]>, echo String[] -> String[] by Base<String[]>
+Wrap<Int>: base List<Int> by Base<List<Int>>, echo List<Int> -> List<Int> by Base<List<Int>>
+Mid: base B by Base, echo B -> B by Base
+static: by Base same=true
+instance: String

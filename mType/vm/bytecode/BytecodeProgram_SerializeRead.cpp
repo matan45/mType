@@ -1,241 +1,150 @@
 #include "BytecodeProgram.hpp"
-#include "BytecodeIOHelper.hpp"
-#include "BytecodeProgramReadValidators.hpp"
+#include "BytecodeFormatVersion.hpp"
+#include "BytecodeReader.hpp"
+#include "BytecodeVerifier.hpp"
+#include "OpCodeOperands.hpp"
+#include "SealedBlock.hpp"
 #include "../../constants/SecurityConstants.hpp"
+#include <cstdint>
+#include <istream>
 #include <stdexcept>
 
 namespace vm::bytecode
 {
     namespace
     {
-        // .mtc format version. MUST match BYTECODE_FORMAT_VERSION in
-        // BytecodeProgram_SerializeWrite.cpp. Reader rejects any other value
-        // with a "recompile" diagnostic so a stale .mtc cannot silently
-        // misexecute against a newer interpreter.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
+        namespace limits = constants::security;
+
+        // Reads what stands before the program: which file this is, and of
+        // which format version.
+        void requireReadableFormat(std::istream& in)
+        {
+            uint32_t magic = 0;
+            in.read(reinterpret_cast<char*>(&magic), sizeof(magic));
+            if (!in || magic != BYTECODE_MAGIC) {
+                throw std::runtime_error("Invalid bytecode file: bad magic number");
+            }
+
+            uint32_t version = 0;
+            in.read(reinterpret_cast<char*>(&version), sizeof(version));
+            if (!in) {
+                BytecodeReader::damaged("it ends too early");
+            }
+            if (version != BYTECODE_FORMAT_VERSION) {
+                throw std::runtime_error(
+                    "Bytecode file format version " + std::to_string(version) +
+                    " does not match the interpreter (expected " +
+                    std::to_string(BYTECODE_FORMAT_VERSION) + "). " +
+                    (version < BYTECODE_FORMAT_VERSION
+                        ? "The .mtc was produced by an older compiler — recompile from source."
+                        : "The .mtc was produced by a newer compiler — upgrade the interpreter."));
+            }
+        }
+
+        // Runtime-only opcodes are the product of the interpreter rewriting
+        // its instructions; what they need besides their operands is in no
+        // file (MYT-173, MYT-194).
+        OpCode readOpCode(BytecodeReader& in, size_t at)
+        {
+            const auto opcode = static_cast<OpCode>(in.primitive<uint8_t>());
+            if (!isValidOpCode(opcode)) {
+                BytecodeReader::damaged("instruction " + std::to_string(at) + " is none");
+            }
+            if (isRuntimeOnly(opcode)) {
+                BytecodeReader::damaged("instruction " + std::to_string(at) + " is " + getOpCodeName(opcode) +
+                                        ", which no compiler writes");
+            }
+            return opcode;
+        }
     }
 
     BytecodeProgram BytecodeProgram::deserialize(std::istream& in) {
+        requireReadableFormat(in);
+        const std::string body = SealedBlock::read(in);
+        BytecodeReader reader(body);
+
         BytecodeProgram program;
-
-        uint32_t magic;
-        in.read(reinterpret_cast<char*>(&magic), sizeof(magic));
-        if (magic != 0x4D545950) {
-            throw std::runtime_error("Invalid bytecode file: bad magic number");
+        program.readBody(reader);
+        if (!reader.atEnd()) {
+            BytecodeReader::damaged("it goes on after its end");
         }
-
-        uint32_t version;
-        in.read(reinterpret_cast<char*>(&version), sizeof(version));
-        if (version != BYTECODE_FORMAT_VERSION) {
-            throw std::runtime_error(
-                "Bytecode file format version " + std::to_string(version) +
-                " does not match the interpreter (expected " +
-                std::to_string(BYTECODE_FORMAT_VERSION) + "). " +
-                (version < BYTECODE_FORMAT_VERSION
-                    ? "The .mtc was produced by an older compiler — recompile from source."
-                    : "The .mtc was produced by a newer compiler — upgrade the interpreter."));
-        }
-
-        in.read(reinterpret_cast<char*>(&program.entryPoint), sizeof(program.entryPoint));
-
-        program.readConstantPool(in);
-        program.readInstructions(in);
-        program.readFunctions(in);
-        program.readSourceLocations(in);
-        program.readClasses(in);
-        program.readInterfaces(in);
-        program.readGlobalExceptionTable(in);
-        // MYT-108: annotation declarations (.mtc v5+).
-        program.readAnnotationDeclarations(in);
-        // MYT-290: static-initializer function names.
-        program.staticInitializerFunctions = BytecodeIOHelper::readStringVector(in);
-        // Top-level local names enable debugger variable inspection.
-        program.topLevelLocalNames = BytecodeIOHelper::readStringVector(in);
-        program.topLevelLocalCount = program.topLevelLocalNames.size();
-
-        size_t len;
-        in.read(reinterpret_cast<char*>(&len), sizeof(len));
-        std::string sourcePath(len, '\0');
-        in.read(&sourcePath[0], len);
-        program.sourceFilePath = sourcePath;
-
-        // MYT-318: validate the deserialized instruction stream so executors
-        // can drop defensive operand-count checks on the hot dispatch path.
-        program.validateInstructionOperands();
-
+        // The executors and the JIT use the indices in the program as they are.
+        BytecodeVerifier::verify(program);
         return program;
     }
 
-    void BytecodeProgram::readConstantPool(std::istream& in) {
-        size_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        readv::validateCount(count, constants::security::MAX_CONSTANT_POOL_ENTRIES, "constant pool integers");
-        constantPool.integers.resize(count);
-        in.read(reinterpret_cast<char*>(constantPool.integers.data()),
-               count * sizeof(int64_t));
+    // In the order of BytecodeProgram::writeBody.
+    void BytecodeProgram::readBody(BytecodeReader& in) {
+        entryPoint = in.primitive<size_t>();
+        readConstantPool(in);
+        readInstructions(in);
+        readFunctions(in);
+        readSourceLocations(in);
+        readClasses(in);
+        readInterfaces(in);
+        readExceptionTable(in, globalExceptionTable);
+        // MYT-108: annotation declarations (.mtc v5+).
+        readAnnotationDeclarations(in);
+        // MYT-290: static-initializer function names.
+        staticInitializerFunctions = in.stringVector();
+        lambdaInterfaceTable.read(in);
+        // Top-level local names enable debugger variable inspection.
+        topLevelLocalNames = in.stringVector();
+        topLevelLocalCount = topLevelLocalNames.size();
+        sourceFilePath = in.string();
+        // MYT-757 (v23): each has the lengths of two strings and the hash.
+        libraries.resize(in.count(limits::MAX_MTCLIB_DEPENDENCIES, "libraries", 2 * sizeof(size_t) + sizeof(uint64_t)));
+        for (auto& library : libraries) {
+            library.name = in.string();
+            library.version = in.string();
+            library.sourceHash = in.primitive<uint64_t>();
+        }
+    }
 
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        readv::validateCount(count, constants::security::MAX_CONSTANT_POOL_ENTRIES, "constant pool floats");
-        constantPool.floats.resize(count);
-        in.read(reinterpret_cast<char*>(constantPool.floats.data()),
-               count * sizeof(double));
+    void BytecodeProgram::readConstantPool(BytecodeReader& in) {
+        constantPool.integers.resize(in.count(limits::MAX_CONSTANT_POOL_ENTRIES, "int constants", sizeof(int64_t)));
+        in.raw(constantPool.integers.data(), constantPool.integers.size() * sizeof(int64_t));
 
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        readv::validateCount(count, constants::security::MAX_CONSTANT_POOL_ENTRIES, "constant pool strings");
-        constantPool.strings.resize(count);
-        for (size_t i = 0; i < count; ++i) {
-            size_t len;
-            in.read(reinterpret_cast<char*>(&len), sizeof(len));
-            readv::validateStringLen(len, "constant pool string");
-            std::string str(len, '\0');
-            in.read(&str[0], len);
-            constantPool.strings[i] = std::move(str);
+        constantPool.floats.resize(in.count(limits::MAX_CONSTANT_POOL_ENTRIES, "float constants", sizeof(double)));
+        in.raw(constantPool.floats.data(), constantPool.floats.size() * sizeof(double));
+
+        constantPool.strings.resize(in.count(limits::MAX_CONSTANT_POOL_ENTRIES, "string constants", sizeof(size_t)));
+        constantPool.stringIndexMap.reserve(constantPool.strings.size());
+        for (size_t i = 0; i < constantPool.strings.size(); ++i) {
+            constantPool.strings[i] = in.string();
             constantPool.stringIndexMap[constantPool.strings[i]] = i;
         }
     }
 
-    void BytecodeProgram::readInstructions(std::istream& in) {
-        size_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
-        readv::validateCount(count, constants::security::MAX_INSTRUCTION_COUNT, "instructions");
-        instructions.resize(count);
-        for (size_t i = 0; i < count; ++i) {
-            in.read(reinterpret_cast<char*>(&instructions[i].opcode),
-                   sizeof(instructions[i].opcode));
-            if (!isValidOpCode(instructions[i].opcode)) {
-                throw std::runtime_error(
-                    "Bytecode deserialization rejected: invalid opcode " +
-                    std::to_string(static_cast<unsigned>(instructions[i].opcode)) +
-                    " at instruction " + std::to_string(i));
-            }
-            // MYT-173 / MYT-194: runtime-only specialized opcodes must never
-            // appear in a serialized bytecode stream. They're the product of
-            // interpreter-side opcode rewriting, have no compile-time emitter,
-            // and their auxiliary state (cachedMethodShape / cachedFieldShape
-            // et al.) is not serialized — so accepting them here would leave
-            // the VM in an inconsistent state.
-            //
-            // MYT-202: compile-time superinstruction fusions (LOAD_LOAD_ADD_INT
-            // et al.) are intentionally ABSENT from this list — they carry
-            // their operands inside Instruction::operands and round-trip cleanly.
-            if (instructions[i].opcode == OpCode::CALL_METHOD_CACHED ||
-                instructions[i].opcode == OpCode::CALL_METHOD_POLY_CACHED ||
-                instructions[i].opcode == OpCode::GET_FIELD_CACHED ||
-                instructions[i].opcode == OpCode::SET_FIELD_CACHED ||
-                instructions[i].opcode == OpCode::LOAD_VAR_CACHED ||
-                instructions[i].opcode == OpCode::STORE_VAR_CACHED ||
-                instructions[i].opcode == OpCode::ADD_INT_CONST ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_CALL_CACHED ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_CALL_POLY_CACHED ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_GET_FIELD_CACHED ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_INT ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_FLOAT ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_BOOL ||
-                instructions[i].opcode == OpCode::LOAD_LOCAL_BOXED_INST ||
-                instructions[i].opcode == OpCode::STORE_LOCAL_INT ||
-                instructions[i].opcode == OpCode::STORE_LOCAL_FLOAT ||
-                instructions[i].opcode == OpCode::STORE_LOCAL_BOOL ||
-                instructions[i].opcode == OpCode::STORE_LOCAL_BOXED_INST ||
-                // Runtime-only bitwise ops, emitted by trySpecializeBitwise.
-                instructions[i].opcode == OpCode::BITWISE_AND_INT ||
-                instructions[i].opcode == OpCode::BITWISE_OR_INT ||
-                instructions[i].opcode == OpCode::BITWISE_XOR_INT ||
-                instructions[i].opcode == OpCode::LEFT_SHIFT_INT ||
-                instructions[i].opcode == OpCode::RIGHT_SHIFT_INT ||
-                instructions[i].opcode == OpCode::BITWISE_NOT_INT ||
-                // MYT-612: removed opcodes whose slots are kept.
-                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT ||
-                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT ||
-                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT_LOCAL ||
-                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT_LOCAL) {
-                throw std::runtime_error(
-                    std::string("Bytecode deserialization rejected: runtime-only opcode ") +
-                    getOpCodeName(instructions[i].opcode) +
-                    " found at instruction " + std::to_string(i) +
-                    " (this opcode is never emitted by the compiler and indicates "
-                    "a malformed or tampered .mtc file)");
-            }
-            in.read(reinterpret_cast<char*>(&instructions[i].flags),
-                   sizeof(instructions[i].flags));
-            size_t opCount;
-            in.read(reinterpret_cast<char*>(&opCount), sizeof(opCount));
-            readv::validateCount(opCount, constants::security::MAX_OPERANDS_PER_INSTR, "instruction operands");
-            if (opCount > 0) {
-                std::vector<uint64_t> buf(opCount);
-                in.read(reinterpret_cast<char*>(buf.data()),
-                       opCount * sizeof(uint64_t));
-                instructions[i].loadOperands(buf.data(), opCount);
-            }
+    void BytecodeProgram::readInstructions(BytecodeReader& in) {
+        // Each has its opcode, its flags and its operand count.
+        constexpr size_t LEAST_BYTES = 2 * sizeof(uint8_t) + sizeof(size_t);
+        instructions.resize(in.count(limits::MAX_INSTRUCTION_COUNT, "instructions", LEAST_BYTES));
+        uint64_t operands[limits::MAX_OPERANDS_PER_INSTR];
+        for (size_t i = 0; i < instructions.size(); ++i) {
+            Instruction& instruction = instructions[i];
+            instruction.opcode = readOpCode(in, i);
+            instruction.flags = in.primitive<uint8_t>();
+            const size_t count = in.count(limits::MAX_OPERANDS_PER_INSTR, "operands", sizeof(uint64_t));
+            in.raw(operands, count * sizeof(uint64_t));
+            instruction.loadOperands(operands, count);
         }
     }
 
-    void BytecodeProgram::readSourceLocations(std::istream& in) {
-        size_t poolSize;
-        in.read(reinterpret_cast<char*>(&poolSize), sizeof(poolSize));
-        std::vector<std::string> filenamePool(poolSize);
-        for (size_t i = 0; i < poolSize; ++i) {
-            size_t len;
-            in.read(reinterpret_cast<char*>(&len), sizeof(len));
-            std::string filename(len, '\0');
-            in.read(&filename[0], len);
-            filenamePool[i] = filename;
-        }
-
-        size_t count;
-        in.read(reinterpret_cast<char*>(&count), sizeof(count));
+    void BytecodeProgram::readSourceLocations(BytecodeReader& in) {
+        const std::vector<std::string> files = in.stringVector();
+        // Each has its instruction, line, column and file.
+        const size_t count = in.count(instructions.size() + 1, "source locations",
+                                      sizeof(size_t) + 3 * sizeof(uint32_t));
         for (size_t i = 0; i < count; ++i) {
-            size_t offset;
-            in.read(reinterpret_cast<char*>(&offset), sizeof(offset));
-
-            SourceLocation loc;
-            in.read(reinterpret_cast<char*>(&loc.line), sizeof(loc.line));
-            in.read(reinterpret_cast<char*>(&loc.column), sizeof(loc.column));
-
-            uint32_t filenameIndex;
-            in.read(reinterpret_cast<char*>(&filenameIndex), sizeof(filenameIndex));
-            loc.filename = filenamePool[filenameIndex];
-
-            // A location past the last instruction can never be asked for;
-            // a corrupt offset must not size the table.
-            if (offset <= instructions.size()) {
-                addSourceLocation(offset, loc.line, loc.column, loc.filename);
+            const size_t offset = in.primitive<size_t>();
+            const uint32_t line = in.primitive<uint32_t>();
+            const uint32_t column = in.primitive<uint32_t>();
+            const uint32_t file = in.primitive<uint32_t>();
+            if (offset > instructions.size() || file >= files.size()) {
+                BytecodeReader::damaged("a source location belongs to no instruction or file");
             }
-        }
-    }
-
-    void BytecodeProgram::readGlobalExceptionTable(std::istream& in) {
-        size_t entryCount;
-        in.read(reinterpret_cast<char*>(&entryCount), sizeof(entryCount));
-        readv::validateCount(entryCount, constants::security::MAX_EXCEPTION_TABLE_ENTRIES, "global exception table entries");
-
-        for (size_t i = 0; i < entryCount; ++i) {
-            size_t startIP, endIP, catchIP, finallyIP, catchVarSlot;
-            uint32_t nestingLevel;
-
-            in.read(reinterpret_cast<char*>(&startIP), sizeof(startIP));
-            in.read(reinterpret_cast<char*>(&endIP), sizeof(endIP));
-            in.read(reinterpret_cast<char*>(&catchIP), sizeof(catchIP));
-            in.read(reinterpret_cast<char*>(&finallyIP), sizeof(finallyIP));
-            in.read(reinterpret_cast<char*>(&nestingLevel), sizeof(nestingLevel));
-            in.read(reinterpret_cast<char*>(&catchVarSlot), sizeof(catchVarSlot));
-
-            size_t len;
-            in.read(reinterpret_cast<char*>(&len), sizeof(len));
-            readv::validateStringLen(len, "exception type");
-            std::string exceptionType(len, '\0');
-            in.read(&exceptionType[0], len);
-
-            in.read(reinterpret_cast<char*>(&len), sizeof(len));
-            readv::validateStringLen(len, "catch var name");
-            std::string catchVarName(len, '\0');
-            in.read(&catchVarName[0], len);
-
-            readv::validateExceptionEntry(startIP, endIP, catchIP, finallyIP,
-                                          instructions.size(),
-                                          "global");
-
-            ExceptionTableEntry entry(startIP, endIP, catchIP, finallyIP, exceptionType, nestingLevel, catchVarName, catchVarSlot);
-            globalExceptionTable.addEntry(entry);
+            addSourceLocation(offset, line, column, files[file]);
         }
     }
 }

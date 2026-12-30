@@ -1,7 +1,8 @@
 #include "TypeGraphQueries.hpp"
 
+#include "ImportAliases.hpp"
 #include "../../analysis/ImportProximity.hpp"
-#include "../../imports/ImportStatements.hpp"
+#include "../../utils/PathText.hpp"
 #include "../../utils/UriUtils.hpp"
 
 #include <algorithm>
@@ -27,29 +28,24 @@ namespace mtype::lsp::internal
             if (decl.fileUri == uri) return uri;
         }
         // The same file under the graph's spelling of it.
-        const fs::path file(UriUtils::uriToFilePath(uri));
+        const fs::path file = PathText::toPath(UriUtils::uriToFilePath(uri));
         for (const auto& decl : decls) {
             std::error_code ec;
-            if (fs::equivalent(fs::path(UriUtils::uriToFilePath(decl.fileUri)), file, ec)) return decl.fileUri;
+            if (fs::equivalent(PathText::toPath(UriUtils::uriToFilePath(decl.fileUri)), file, ec)) return decl.fileUri;
         }
         return uri;
     }
 
     std::string unaliasedTypeName(const Document& doc, const std::string& name)
     {
-        for (const auto& st : imports::scanImports(doc.tokens, doc.content)) {
-            for (const auto& imported : st.names) {
-                if (!imported.alias.empty() && imported.alias == name) return imported.name;
-            }
-        }
-        return name;
+        return ImportAliases(doc).declaredName(name);
     }
 
     void orderForReference(std::vector<analysis::TypeDecl>& decls, const std::string& fromUri)
     {
         const std::string fromPath = fromUri.empty() ? std::string{} : UriUtils::uriToFilePath(fromUri);
         auto key = [&fromPath](const analysis::TypeDecl& d) {
-            const bool namedFile = fs::path(UriUtils::uriToFilePath(d.fileUri)).stem().string() == d.name;
+            const bool namedFile = PathText::toUtf8(PathText::toPath(UriUtils::uriToFilePath(d.fileUri)).stem()) == d.name;
             return std::make_tuple(!namedFile, analysis::importProximity(d.fileUri, fromPath), d.fileUri);
         };
         std::stable_sort(decls.begin(), decls.end(),

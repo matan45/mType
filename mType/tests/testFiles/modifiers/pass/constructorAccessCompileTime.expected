@@ -1,0 +1,3 @@
+factory: 3
+lambda in class: 4
+protected from subclass: base

@@ -11,9 +11,11 @@
 #include "../../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
+#include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace mtype::lsp::analysis
@@ -38,18 +40,11 @@ namespace mtype::lsp::analysis
             return target;
         }
 
-        // MYT-497 — the token starting exactly at a (1-based) AST anchor. A
-        // linear scan: one per candidate node, and it doesn't rely on the
-        // lexer emitting tokens in strictly increasing positions.
-        std::size_t tokenIndexAt(const std::vector<Token>& tokens, const errors::SourceLocation& loc)
+        // MYT-497 — whether the AST anchors `node` at the token `index`.
+        bool isAnchoredAt(const ast::ASTNode& node, const std::vector<Token>& tokens, std::size_t index)
         {
-            for (std::size_t i = 0; i < tokens.size(); ++i) {
-                if (tokens[i].location.getLine() == loc.getLine()
-                    && tokens[i].location.getColumn() == loc.getColumn()) {
-                    return i;
-                }
-            }
-            return kNoToken;
+            return index < tokens.size() && tokens[index].location.getLine() == node.getLocation().getLine()
+                && tokens[index].location.getColumn() == node.getLocation().getColumn();
         }
 
         bool isAssignOperator(TokenType type)
@@ -67,25 +62,28 @@ namespace mtype::lsp::analysis
             }
         }
 
-        // The (1-based) cursor is inside an IDENTIFIER token as long as
-        // `name`. `name` is the word under the cursor in the same content, so
-        // position + length pin the spelling.
-        bool cursorOnName(const Token& tok, const std::string& name, int astLine, int astCol)
+        // The IDENTIFIER token as long as `name` under the (0-based) cursor, or
+        // kNoToken. `name` is the word under the cursor in the same content, so
+        // position + length pin the spelling. MYT-756 — looked up once, not for
+        // each node with the name.
+        std::size_t nameTokenAt(const std::vector<Token>& tokens, int line, int col, const std::string& name)
         {
-            if (tok.type != TokenType::IDENTIFIER || tok.length != name.size()) return false;
-            const int start = tok.location.getColumn();
-            return tok.location.getLine() == astLine
-                && astCol >= start && astCol < start + static_cast<int>(tok.length);
+            const auto at = std::find_if(tokens.begin(), tokens.end(), [&](const Token& tok) {
+                if (tok.type != TokenType::IDENTIFIER || tok.length != name.size()) return false;
+                const int start = tok.location.getColumn() - 1;
+                return tok.location.getLine() - 1 == line
+                    && col >= start && col < start + static_cast<int>(tok.length);
+            });
+            return at != tokens.end() ? static_cast<std::size_t>(at - tokens.begin()) : kNoToken;
         }
 
-        // `[super] .|?. IDENT(name) <op>` ending at the operator token `op`.
-        bool nameBeforeOperator(const std::vector<Token>& tokens, std::size_t op,
-                                const std::string& name, int astLine, int astCol, bool afterSuper)
+        // `.|?. IDENT <op>` around the token `name`; `super.` before it when `afterSuper`.
+        bool isWritten(const std::vector<Token>& tokens, std::size_t name, bool afterSuper)
         {
-            if (op == kNoToken || op < 2 || !isAssignOperator(tokens[op].type)) return false;
-            if (!cursorOnName(tokens[op - 1], name, astLine, astCol)) return false;
-            const TokenType dot = tokens[op - 2].type;
-            if (afterSuper) return dot == TokenType::DOT && op >= 3 && tokens[op - 3].type == TokenType::SUPER;
+            if (name == kNoToken || name < 1 || name + 1 >= tokens.size()) return false;
+            if (!isAssignOperator(tokens[name + 1].type)) return false;
+            const TokenType dot = tokens[name - 1].type;
+            if (afterSuper) return dot == TokenType::DOT && name >= 2 && tokens[name - 2].type == TokenType::SUPER;
             return dot == TokenType::DOT || dot == TokenType::QUESTION_DOT;
         }
 
@@ -96,13 +94,10 @@ namespace mtype::lsp::analysis
                             const std::vector<Token>& tokens,
                             int line, int col, const std::string& name)
         {
-            const int astLine = line + 1;
-            const int astCol = col + 1;
-            return walkAst(roots, [&](const ast::ASTNode* n) -> bool {
+            const std::size_t at = nameTokenAt(tokens, line, col, name);
+            return at != kNoToken && walkAst(roots, [&](const ast::ASTNode* n) -> bool {
                 auto* variable = dynamic_cast<const ast::nodes::expressions::VariableNode*>(n);
-                if (!variable || variable->getName() != name) return false;
-                const std::size_t i = tokenIndexAt(tokens, variable->getLocation());
-                return i != kNoToken && cursorOnName(tokens[i], name, astLine, astCol);
+                return variable && variable->getName() == name && isAnchoredAt(*variable, tokens, at);
             });
         }
 
@@ -122,6 +117,22 @@ namespace mtype::lsp::analysis
             if (!cls) return std::nullopt;
             return MemberTarget{hit->isStatic ? hit->owner : cls->getClassName(), word, hit->isStatic, true, false};
         }
+
+        // MYT-718 — a bare call of a method of the enclosing class, own or
+        // inherited: `this.word(...)`, or a static one's `Owner::word(...)`.
+        std::optional<MemberTarget> bareMethodTarget(const ReceiverTypeResolver& resolver,
+                                                     const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+                                                     int line, int col, const std::string& word)
+        {
+            const auto* call = findFunctionCallAt(roots, line, col, word);
+            const auto* cls = call ? findEnclosingClass(roots, line, col) : nullptr;
+            if (!cls) return std::nullopt;
+            for (const auto& hit : resolver.bareMethodHits(word)) {
+                if (hit.params.size() != call->getArgumentCount()) continue;
+                return MemberTarget{hit.isStatic ? hit.owner : cls->getClassName(), word, hit.isStatic, false, false};
+            }
+            return std::nullopt;
+        }
     }
 
     const ast::nodes::statements::MemberAssignmentNode* findMemberAssignmentAt(
@@ -130,14 +141,12 @@ namespace mtype::lsp::analysis
         int line, int col,
         const std::string& memberName)
     {
-        const int astLine = line + 1;
-        const int astCol = col + 1;
+        const std::size_t at = nameTokenAt(tokens, line, col, memberName);
+        if (!isWritten(tokens, at, /*afterSuper*/ false)) return nullptr;
         const ast::nodes::statements::MemberAssignmentNode* match = nullptr;
         walkAst(roots, [&](const ast::ASTNode* n) -> bool {
             auto* write = dynamic_cast<const ast::nodes::statements::MemberAssignmentNode*>(n);
-            if (!write || write->getMemberName() != memberName) return false;
-            const std::size_t op = tokenIndexAt(tokens, write->getLocation());
-            if (!nameBeforeOperator(tokens, op, memberName, astLine, astCol, /*afterSuper*/ false)) return false;
+            if (!write || write->getMemberName() != memberName || !isAnchoredAt(*write, tokens, at + 1)) return false;
             match = write;
             return true;
         });
@@ -150,22 +159,16 @@ namespace mtype::lsp::analysis
         int line, int col,
         const std::string& memberName)
     {
-        const int astLine = line + 1;
-        const int astCol = col + 1;
+        const std::size_t at = nameTokenAt(tokens, line, col, memberName);
+        if (at == kNoToken || at < 2) return false;
+        if (tokens[at - 2].type != TokenType::SUPER || tokens[at - 1].type != TokenType::DOT) return false;
+        const bool written = isWritten(tokens, at, /*afterSuper*/ true);
         return walkAst(roots, [&](const ast::ASTNode* n) -> bool {
             if (auto* read = dynamic_cast<const ast::nodes::classes::SuperMemberAccessNode*>(n)) {
-                if (read->getMemberName() != memberName) return false;
-                const std::size_t i = tokenIndexAt(tokens, read->getLocation());
-                return i != kNoToken && i + 2 < tokens.size()
-                    && tokens[i].type == TokenType::SUPER && tokens[i + 1].type == TokenType::DOT
-                    && cursorOnName(tokens[i + 2], memberName, astLine, astCol);
+                return read->getMemberName() == memberName && isAnchoredAt(*read, tokens, at - 2);
             }
-            if (auto* write = dynamic_cast<const ast::nodes::classes::SuperMemberAssignmentNode*>(n)) {
-                if (write->getMemberName() != memberName) return false;
-                const std::size_t op = tokenIndexAt(tokens, write->getLocation());
-                return nameBeforeOperator(tokens, op, memberName, astLine, astCol, /*afterSuper*/ true);
-            }
-            return false;
+            auto* write = dynamic_cast<const ast::nodes::classes::SuperMemberAssignmentNode*>(n);
+            return write && written && write->getMemberName() == memberName && isAnchoredAt(*write, tokens, at + 1);
         });
     }
 
@@ -180,17 +183,17 @@ namespace mtype::lsp::analysis
         const ReceiverTypeResolver resolver(environment, &roots, line, col);
 
         if (const auto* call = findMethodCallAt(roots, line, col, word)) {
-            std::string type = resolver.resolveTypeName(call->getObject());
+            std::string type = resolver.resolveTypeName(call->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, call->getIsStaticCall(), false, false};
         }
         if (const auto* access = findMemberAccessAt(roots, line, col, word)) {
-            std::string type = resolver.resolveTypeName(access->getObject());
+            std::string type = resolver.resolveTypeName(access->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, access->getIsStaticAccess(), true, false};
         }
         if (const auto* write = findMemberAssignmentAt(roots, tokens, line, col, word)) {
-            std::string type = resolver.resolveTypeName(write->getObject());
+            std::string type = resolver.resolveTypeName(write->getObject(), word);
             if (type.empty()) return std::nullopt;
             return MemberTarget{std::move(type), word, false, true, false};
         }
@@ -202,6 +205,7 @@ namespace mtype::lsp::analysis
             target.isField = true;
             return target;
         }
+        if (auto target = bareMethodTarget(resolver, roots, line, col, word)) return target;
         return bareFieldTarget(resolver, roots, tokens, line, col, word);
     }
 

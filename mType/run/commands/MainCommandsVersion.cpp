@@ -27,19 +27,22 @@ namespace runMain::commands
 
         std::cout << "mType " << mType::version::getVersionString() << "\n\n";
         std::cout << "Usage:\n";
-        std::cout << "  " << argv[0] << " <script_file.mt>           - Run a script file\n";
+        std::cout << "  " << argv[0] << " <file.mt | file.mtc>       - Run a script, or a compiled one\n";
         std::cout << "  " << argv[0] << " --debug <script.mt>        - Run with debugger (breakpoints, stepping)\n";
         std::cout << "  " << argv[0] << " --gc-stats <script.mt>     - Run and print GC statistics after execution\n";
         std::cout << "  " << argv[0] << " --jit-stats <script.mt>    - Run and print JIT statistics after execution\n";
         std::cout << "  " << argv[0] << " --no-jit <script.mt>       - Disable JIT compilation (JIT is on by default)\n";
+        std::cout << "  " << argv[0] << " --jit-threshold=N          - Compile a function on its N-th call (default 100)\n";
+        std::cout << "  " << argv[0] << " --osr-threshold=N          - Compile a running loop after N iterations (default 500)\n";
         std::cout << "  " << argv[0] << " --no-stack-scope-release   - Treat STACK_SCOPE_ENTER/LEAVE as no-ops (A/B testing)\n";
         std::cout << "  " << argv[0] << " --profile <script.mt>      - Run with profiler (light mode: function timing)\n";
         std::cout << "  " << argv[0] << " --profile=full <script.mt> - Run with full profiler (timing + call graph + opcodes)\n";
         std::cout << "  " << argv[0] << " --profile-output=json      - Output profiler report as JSON\n";
         std::cout << "  " << argv[0] << " --no-color                 - Disable colored diagnostic output (also: NO_COLOR env var)\n";
+        std::cout << "  MTYPE_LIB env var            - Standard library folder for getClass() without an import\n";
         std::cout << "  " << argv[0] << " --color=always|auto|never  - Force color mode (default: auto / TTY-detect)\n";
         std::cout << "  " << argv[0] << " --compile <script.mt>      - Compile to bytecode file (.mtc)\n";
-        std::cout << "  " << argv[0] << " --run-cached <file.mtc>    - Run pre-compiled bytecode file\n";
+        std::cout << "  " << argv[0] << " --run-cached <file.mtc>    - Run a compiled file (the flag may be left out)\n";
         std::cout << "  " << argv[0] << " --build [project.mtproj]   - Build project (compile all files to bytecode)\n";
         std::cout << "  " << argv[0] << " --build --lib [.mtproj]    - Build project into single .mtcLib file\n";
         std::cout << "  " << argv[0] << " --build --exe [.mtproj]    - Build standalone executable with embedded bytecode\n";

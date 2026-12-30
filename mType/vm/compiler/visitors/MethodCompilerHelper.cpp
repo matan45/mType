@@ -1,7 +1,9 @@
 #include "MethodCompilerHelper.hpp"
 #include "ConstructorAutoBind.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "ElementRead.hpp"
 #include "ExpectedTypeScope.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -10,9 +12,35 @@
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
+#include "../registration/MemberLinkName.hpp"
+#include "../types/DeclaredParent.hpp"
+#include "TrivialConstructorMarker.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // The implicit super() of a constructor that does not call
+        // super(...): the parent's no-arg constructor, unless running it does
+        // nothing (TrivialConstructorMarker::constructorIsEmpty). MYT-498:
+        // finding a generic parent made `new ArrayList()` run AbstractList's
+        // and AbstractCollection's empty constructors.
+        void emitImplicitSuperConstructor(CompilerContext& ctx,
+                                          const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& parentClassDef,
+                                          const std::string& className, ast::ASTNode* node)
+        {
+            const auto* parentDefaultCtor = parentClassDef ? parentClassDef->findConstructor(0) : nullptr;
+            if (!parentDefaultCtor || TrivialConstructorMarker::constructorIsEmpty(parentDefaultCtor))
+            {
+                return;
+            }
+            size_t classNameIndex = ctx.program.getConstantPool().addString(className);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
+                                         static_cast<uint64_t>(classNameIndex), static_cast<uint64_t>(0), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // a constructor returns `this`
+        }
+    }
+
     MethodCompilerHelper::MethodCompilerHelper(CompilerContext& context)
         : ctx(context)
     {
@@ -57,20 +85,10 @@ namespace vm::compiler::visitors
 
         if (node->hasParentClass())
         {
-            std::string parentClassName = node->getParentClassName();
-            auto parentClassDef = ctx.env->getClassRegistry()->findClass(parentClassName);
-            if (parentClassDef)
-            {
-                auto parentDefaultCtor = parentClassDef->findConstructor(0);
-                if (parentDefaultCtor)
-                {
-                    std::string currentClassName = node->getClassName();
-                    size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                                     static_cast<uint64_t>(classNameIndex),
-                                     static_cast<uint64_t>(0), node);
-                }
-            }
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base;
+            // its no-arg constructor and field initializers never ran.
+            emitImplicitSuperConstructor(ctx, types::declaredParentClass(*ctx.env, *node), node->getClassName(),
+                                         node);
         }
 
         initializeInstanceFields(node);
@@ -154,9 +172,11 @@ namespace vm::compiler::visitors
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, fieldNode);
 
                     FieldStoreCheck storeCheck(ctx);
+                    ElementRead::setTakesNull(fieldNode->getInitialValue(),
+                                              storeCheck.takesNull(enclosingClassName, fieldNode->getName()));
                     {
                         // MYT-606: a literal initializer takes the field's type.
-                        ExpectedTypeScope scope(ctx, storeCheck.literalContext(
+                        ExpectedTypeScope scope(ctx, storeCheck.valueContext(
                             enclosingClassName, fieldNode->getName(), fieldNode->getInitialValue()));
                         fieldNode->getInitialValue()->accept(ctx.visitor);
                     }
@@ -237,34 +257,14 @@ namespace vm::compiler::visitors
         MethodParameters params = collectMethodParameters(node, isStatic);
 
         // Pre-register so exception tables can be added during body compilation.
-        // MYT-279: route through MethodSignature so the mangled name matches
-        // both finalizeMethodCompilation's overwrite and ClassRegistrar's
-        // pre-registration. Skip "this" for instance methods.
-        std::string qualifiedMethodName = node->getName();
-        if (ctx.currentClassNode)
-        {
-            std::vector<std::string> sigTypes(
-                params.paramTypes.begin() + (isStatic ? 0 : 1),
-                params.paramTypes.end());
-            qualifiedMethodName = vm::MethodSignature(node->getName(), sigTypes)
-                .toMangledName(ctx.currentClassNode->getClassName(), isStatic);
-        }
+        // MYT-279 / MYT-545: the link name matches finalizeMethodCompilation's
+        // overwrite, ClassRegistrar's pre-registration and the class metadata.
+        std::string qualifiedMethodName = ctx.currentClassNode
+            ? registration::MemberLinkName::method(*node, ctx.currentClassNode->getClassName())
+            : node->getName();
 
-        bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
-        tempMetadata.name = qualifiedMethodName;
-        tempMetadata.startOffset = methodStart;
-        tempMetadata.instructionCount = 0;
-        tempMetadata.localCount = 0;
-        tempMetadata.parameterCount = params.paramNames.size();
-        tempMetadata.parameterNames = params.paramNames;
-        tempMetadata.parameterTypes = params.paramTypes;
-        tempMetadata.parameterNullable = params.paramNullable;
-        tempMetadata.returnType = params.returnTypeStr;
-        tempMetadata.isAsync = node->getIsAsync();
-        tempMetadata.isStatic = isStatic;
-        tempMetadata.isNative = false;
-
-        ctx.program.registerFunction(qualifiedMethodName, tempMetadata);
+        ctx.program.registerFunction(qualifiedMethodName,
+                                     declaredMetadata(*node, params, isStatic, qualifiedMethodName, methodStart));
 
         MethodBodyInfo bodyInfo = compileMethodBodyWithFrame(node, params, isStatic, qualifiedMethodName);
 
@@ -303,20 +303,8 @@ namespace vm::compiler::visitors
 
         std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
 
-        // MYT-282: ParameterType overload preserves `int[]` etc. for ARRAY-tag
-        // parameters in constructor overload-resolution keys.
-        std::string typeSignature;
-        for (size_t i = 0; i < params.size(); ++i) {
-            if (i > 0) typeSignature += ",";
-            typeSignature += ::types::TypeConversionUtils::getTypeDisplayName(params[i].second);
-        }
-
-        std::string constructorName;
-        if (typeSignature.empty()) {
-            constructorName = className + "::<init>";
-        } else {
-            constructorName = className + "::<init>/" + typeSignature;
-        }
+        // MYT-282 / MYT-545: one link name for the function table and metadata.
+        const std::string constructorName = registration::MemberLinkName::constructor(params, className);
 
         bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
         tempMetadata.name = constructorName;
@@ -375,43 +363,28 @@ namespace vm::compiler::visitors
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
                                              static_cast<uint64_t>(bound.parameterIndex + 1), node);
-                storeCheck.emitWidening(className, bound.fieldName, &paramRef);
+                storeCheck.emitConversion(className, bound.fieldName, &paramRef);
 
-                size_t fieldNameIndex = ctx.program.getConstantPool().addString(bound.fieldName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                             static_cast<uint64_t>(fieldNameIndex), node);
+                FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, bound.fieldName, className, node);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             }
         }
 
-        if (ctx.currentClassNode && ctx.currentClassNode->hasParentClass())
+        // The constructor that `this(...)` calls does both; here they would run twice.
+        if (ctx.currentClassNode && !node->startsWithThisCall())
         {
-            std::string parentClassName = ctx.currentClassNode->getParentClassName();
-            auto parentClassDef = ctx.env->getClassRegistry()->findClass(parentClassName);
-
-            if (node->hasSuperInitializer())
+            if (auto* superInitializer = node->getSuperInitializer();
+                superInitializer && ctx.currentClassNode->hasParentClass())
             {
-                auto* superInit = node->getSuperInitializer();
-                if (superInit)
-                {
-                    superInit->accept(ctx.visitor);
-                }
+                superInitializer->accept(ctx.visitor);
             }
-            else if (parentClassDef)
+            else
             {
-                auto parentDefaultCtor = parentClassDef->findConstructor(0);
-                if (parentDefaultCtor)
-                {
-                    std::string currentClassName = ctx.currentClassNode->getClassName();
-                    size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                                     static_cast<uint64_t>(classNameIndex),
-                                     static_cast<uint64_t>(0), node);
-                }
+                // MYT-498: as in compileDefaultConstructor, a generic parent is
+                // found by its base name.
+                emitImplicitSuperConstructor(ctx, types::declaredParentClass(*ctx.env, *ctx.currentClassNode),
+                                             ctx.currentClassNode->getClassName(), node);
             }
-        }
-
-        if (ctx.currentClassNode)
-        {
             initializeInstanceFields(ctx.currentClassNode);
         }
 
@@ -482,7 +455,8 @@ namespace vm::compiler::visitors
         if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
         {
             std::string fullClassName = ctx.currentClassNode->getFullClassName();
-            std::string genericConstructorName = fullClassName + "::<init>/" + typeSignature;
+            std::string genericConstructorName =
+                fullClassName + "::<init>/" + registration::MemberLinkName::constructorSignature(params);
             ctx.program.registerFunction(genericConstructorName, metadata);
         }
 

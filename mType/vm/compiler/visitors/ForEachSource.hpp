@@ -31,6 +31,16 @@ namespace vm::compiler::visitors::foreachSource
     // the value was an Iterable. The iterator loop serves both.
     bool isUntyped(CompilerContext& ctx, ast::ASTNode* collection);
 
+    // MYT-734: the elements of an array of static type `arrayType` are
+    // assigned to the loop variable, by the rule of an assignment. They were
+    // not checked: `for (Dog d : ints)` compiled. Nothing is checked when the
+    // type is unknown.
+    void requireArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node);
+
+    // Converts the array element on the stack for the loop variable: an int for
+    // a float, a box for its primitive.
+    void convertArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node);
+
     // The static type of the source; empty when unknown.
     //
     // MYT-620: a call whose return type mentions a type parameter of the
@@ -48,4 +58,12 @@ namespace vm::compiler::visitors::foreachSource
     // was the bound one.
     std::string iterableBoundOfTypeParameter(CompilerContext& ctx, const std::string& sourceType,
                                              ast::ASTNode* node);
+
+    // A source that may be null needs a check before the loop.
+    void requireNonNull(CompilerContext& ctx, ast::ASTNode* source);
+
+    // MYT-735: the elements of an `Iterable<Apple?>` may be null, so the loop
+    // variable must be declared `Apple?`. `sourceType` is an array type or an
+    // Iterable's; an unknown one is not checked.
+    void requireNonNullElement(CompilerContext& ctx, const std::string& sourceType, const ast::ForEachNode& loop);
 }

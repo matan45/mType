@@ -2,6 +2,7 @@
 #include <string>
 #include "CompilerContext.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -16,7 +17,7 @@ namespace vm::compiler::visitors
             {
                 return function->getFunctionName() + "()";
             }
-            if (auto* method = dynamic_cast<ast::MethodCallNode*>(call))
+            if (auto* method = ast::nodes::classes::methodCallOf(call))
             {
                 return method->getMethodName() + "()";
             }
@@ -45,6 +46,28 @@ namespace vm::compiler::visitors
         {
             requireValue(ctx, argument.get());
         }
+    }
+
+    void VoidValueCheck::requireStatement(CompilerContext& ctx, ast::ASTNode* call)
+    {
+        if (call != ctx.currentStatement)
+        {
+            requireValue(ctx, call);
+        }
+    }
+
+    VoidValueCheck::StatementCall::StatementCall(CompilerContext& ctx, ast::ASTNode* node)
+        : ctx(ctx), enclosing(ctx.currentStatement)
+    {
+        if (voidCallIn(ctx, node))
+        {
+            ctx.currentStatement = node;
+        }
+    }
+
+    VoidValueCheck::StatementCall::~StatementCall()
+    {
+        ctx.currentStatement = enclosing;
     }
 
     ast::ASTNode* VoidValueCheck::voidCallIn(CompilerContext& ctx, ast::ASTNode* value)

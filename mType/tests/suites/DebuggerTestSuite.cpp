@@ -348,6 +348,52 @@ namespace tests::testSuite
                 debugger::DebugContext::shutdown();
             });
 
+        // MYT-549: the same through a reflective invoke. runReflective is
+        // called through the interop static entry and invokes step through
+        // Method.invoke (MYT-555: the raw __reflect_invokeMethod is gone), so
+        // the breakpoint sits two interop calls deep, in a frame pushed by the
+        // resolved-target runner.
+        const std::string reflectiveFixture =
+            "mType/tests/testFiles/debugger/reflectiveBreakpoint.mt";
+
+        addInterpreterCallbackTest(
+            "interop: breakpoint pauses inside a reflectively invoked method (MYT-549)",
+            reflectiveFixture,
+            [reflectiveFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);  // the debugger runs in the interpreter
+
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+
+                // line 16 is `this.total = this.total + delta;` inside step().
+                ctx.addBreakpoint(reflectiveFixture, 16);
+
+                bool hit = false;
+                ctx.setEventCallback([&](const debugger::DebugEvent& event) {
+                    if (event.type == debugger::DebugEvent::Type::BREAKPOINT_HIT &&
+                        event.location.getLine() == 16)
+                    {
+                        hit = true;
+                    }
+                    ctx.continueExecution();
+                });
+
+                interp.enableDebugging();
+
+                value::Value target = interp.createObject("ReflectiveBreakTarget");
+                require(value::isObject(target), "fixture object should construct");
+
+                std::vector<value::Value> args{ target, value::Value(int64_t{5}) };
+                value::Value result = interp.callStaticMethod("ReflectiveBreakTarget", "runReflective", args);
+
+                ctx.setEventCallback(nullptr);
+                require(hit, "breakpoint inside a reflectively invoked method did not pause");
+                require(value::isInt(result) && value::asInt(result) == 5,
+                    "runReflective should return step's value after the debug pause");
+
+                debugger::DebugContext::shutdown();
+            });
+
         const std::string methodLocalsFixture =
             "mType/tests/testFiles/debugger/methodFrameLocalNames.mt";
 
@@ -719,5 +765,77 @@ namespace tests::testSuite
 
                 debugger::DebugContext::shutdown();
             });
+
+        // MYT-757: the static initializers of a library are such calls, made
+        // before the first line of the script.
+        addInterpreterCallbackTest(
+            "context: a call from native code is on the stack, and only while it runs",
+            arrayLocalsFixture,
+            [arrayLocalsFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+                ctx.addBreakpoint(arrayLocalsFixture, 18);
+                ctx.pushCallFrame("<main>", errors::SourceLocation(arrayLocalsFixture, 1, 1));
+
+                std::string frames;
+                ctx.setEventCallback([&](const debugger::DebugEvent&) {
+                    for (const auto& frame : ctx.getCallStack()) frames += frame.functionName + " ";
+                    ctx.continueExecution();
+                });
+                interp.enableDebugging();
+                value::Value target = interp.createObject("ArrayLocalsTarget");
+                std::vector<value::Value> args{ value::Value(int64_t{5}) };
+                interp.callMethod(target, "step", args);
+
+                ctx.setEventCallback(nullptr);
+                require(frames == "<main> ArrayLocalsTarget::step/int ", "the stack at the breakpoint was: " + frames);
+                require(ctx.getCurrentDepth() == 1, "the frame of the caller should stay");
+                debugger::DebugContext::shutdown();
+            });
+
+        const std::string mapFieldsFixture = "mType/tests/testFiles/debugger/mapFieldsExpansion.mt";
+
+        addInterpreterCallbackTest(
+            "inspector: fields of a HashMap and a HashSet show their entries",
+            mapFieldsFixture,
+            [mapFieldsFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+                ctx.addBreakpoint(mapFieldsFixture, 20);
+
+                std::unordered_map<std::string, std::string> counts;
+                debugger::VMVariableInspector inspector;
+                ctx.setEventCallback([&](const debugger::DebugEvent& event) {
+                    if (event.type == debugger::DebugEvent::Type::BREAKPOINT_HIT)
+                    {
+                        for (const auto& local : inspector.getLocalVariables(interp.getVM()))
+                        {
+                            if (local.name != "map" && local.name != "set") continue;
+                            for (const auto& field : inspector.getVariableChildren(interp.getVM(), local.referenceId))
+                            {
+                                if (field.name == "count") counts[local.name] = field.value;
+                            }
+                        }
+                    }
+                    ctx.continueExecution();
+                });
+                interp.enableDebugging();
+
+                value::Value target = interp.createObject("MapFieldsTarget");
+                std::vector<value::Value> args{ value::Value(int64_t{4}) };
+                value::Value result = interp.callMethod(target, "step", args);
+
+                ctx.setEventCallback(nullptr);
+                require(counts["map"] == "4", "map.count should be 4, got '" + counts["map"] + "'");
+                require(counts["set"] == "4", "set.count should be 4, got '" + counts["set"] + "'");
+                require(value::isInt(result) && value::asInt(result) == 20,
+                    "the program goes on with the same entries: 8 + 4 + 8 = 20");
+                debugger::DebugContext::shutdown();
+            });
+
+        setupStopTests();
+        setupSessionTests();
     }
 }

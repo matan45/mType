@@ -12,7 +12,6 @@ namespace diagnostics::detail
         DiagnosticBuilder b(codes::NameClassNotFound);
         b.withMessage("cannot find class '" + e.getClassName() + "'")
          .withPrimary(e.getLocation(), "not found in this scope")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("ClassNotFoundException");
         attachDidYouMean(b, e.getClassName(), e.getIdentifierPool(), "class");
         return std::move(b).build();
@@ -27,7 +26,6 @@ namespace diagnostics::detail
               + "' on class '" + e.getClassName() + "'";
         b.withMessage(headline)
          .withPrimary(e.getLocation(), "not found")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("MethodNotFoundException");
         attachDidYouMean(b, e.getMethodName(), e.getIdentifierPool(), "method");
         return std::move(b).build();
@@ -42,7 +40,6 @@ namespace diagnostics::detail
               + "' on class '" + e.getClassName() + "'";
         b.withMessage(headline)
          .withPrimary(e.getLocation(), "not found")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("FieldNotFoundException");
         attachDidYouMean(b, e.getFieldName(), e.getIdentifierPool(), "field");
         return std::move(b).build();
@@ -53,7 +50,6 @@ namespace diagnostics::detail
         DiagnosticBuilder b(codes::RuntimeNullPointer);
         b.withMessage(stripRuntimePrefix(e.getMessage()))
          .withPrimary(e.getLocation(), "null dereference here")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("NullPointerException");
         if (!e.getOperation().empty())
         {
@@ -107,7 +103,6 @@ namespace diagnostics::detail
         DiagnosticBuilder b(codes::RuntimeDivisionByZero);
         b.withMessage(stripRuntimePrefix(e.getMessage()))
          .withPrimary(e.getLocation(), "divisor is zero")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("DivisionByZeroException");
         if (!e.getOperation().empty())
         {
@@ -121,7 +116,6 @@ namespace diagnostics::detail
         DiagnosticBuilder b(codes::RuntimeStackUnderflow);
         b.withMessage(stripRuntimePrefix(e.getMessage()))
          .withPrimary(e.getLocation(), "stack too shallow")
-         .withStackTrace(e.getStackTrace())
          .withNote("required " + std::to_string(e.getRequired())
                    + ", available " + std::to_string(e.getAvailable()))
          .withSourceException("StackUnderflowException");
@@ -135,7 +129,6 @@ namespace diagnostics::detail
                       + "' taking " + std::to_string(e.getParamCount())
                       + " argument(s)")
          .withPrimary(e.getLocation(), "no matching constructor")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("ConstructorNotFoundException");
         return std::move(b).build();
     }
@@ -145,7 +138,6 @@ namespace diagnostics::detail
         DiagnosticBuilder b(codes::NameFunctionNotFound);
         b.withMessage("cannot find function '" + e.getFunctionName() + "'")
          .withPrimary(e.getLocation(), "not found")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("FunctionNotFoundException");
         return std::move(b).build();
     }
@@ -195,7 +187,6 @@ namespace diagnostics::detail
                      + e.getExceptionTypeName() + "'"
                      + (detail.empty() ? std::string() : ": " + detail))
          .withPrimary(e.getLocation(), "thrown here")
-         .withStackTrace(e.getStackTrace())
          .withSourceException("UserException");
         return std::move(b).build();
     }
@@ -228,7 +219,6 @@ namespace diagnostics::detail
         return DiagnosticBuilder(codes::RuntimeGeneric)
             .withMessage(stripRuntimePrefix(e.getMessage()))
             .withPrimary(e.getLocation())
-            .withStackTrace(e.getStackTrace())
             .withSourceException("RuntimeException")
             .build();
     }
@@ -270,6 +260,11 @@ namespace diagnostics::detail
     Diagnostic convertFile(const errors::FileException& e)
     {
         return plainFromScript(e, codes::FileError, "FileException");
+    }
+
+    Diagnostic convertCircularImport(const errors::CircularImportException& e)
+    {
+        return plainFromScript(e, codes::ImportCircularDependency, "CircularImportException");
     }
 
     Diagnostic convertArgument(const errors::ArgumentException& e)

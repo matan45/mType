@@ -1,4 +1,5 @@
 #pragma once
+#include "OperandKind.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../errors/SourceLocation.hpp"
@@ -8,6 +9,7 @@
 #include <string>
 #include <memory>
 #include <unordered_set>
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -49,10 +51,10 @@ namespace vm::compiler::types
 
         // Can a value of class `source` be stored where `target` is declared?
         // Generic arguments are compared after viewing `source` as `target`'s
-        // class (SupertypeProjector). An argument that is not concrete (an
-        // unbound type parameter, an unknown name) never causes a mismatch;
-        // `calleeTypeParameters` adds the callee's own parameter names, which
-        // can survive substitution at a call site.
+        // class (SupertypeProjector). A type parameter in scope is a type of its
+        // own. An argument that is not concrete never causes a mismatch: an
+        // unknown name, or one of `calleeTypeParameters`, those a call leaves
+        // open.
         ObjectAssignability classifyObjectAssignment(
             const std::string& target,
             const std::string& source,
@@ -62,28 +64,36 @@ namespace vm::compiler::types
         // Names the type parameters in scope at the current compile point
         // (class, method, function). Set by BytecodeCompiler.
         void setTypeParameterOracle(std::function<bool(const std::string&)> oracle);
+        // The bounds of a type parameter in scope ("Named" for `T extends
+        // Named`). Set by BytecodeCompiler.
+        void setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds);
+        // The function, method or class that declares a type parameter in scope,
+        // for messages. Set by BytecodeCompiler.
+        void setTypeParameterOwner(std::function<std::string(const std::string&)> owner);
+        bool isTypeParameterInScope(const std::string& name) const;
+        std::vector<std::string> boundsOfTypeParameter(const std::string& name) const;
+        // The end of a message that refuses a `source` for a `target`: what the
+        // type parameter in scope that sets them apart stands for (" (T is a
+        // type parameter of 'wrap' and may be any type)"), else "".
+        std::string typeParameterNote(const std::string& target, const std::string& source) const;
 
-        // Binary operation validation
-        void validateBinaryOperation(
-            value::ValueType leftType,
-            value::ValueType rightType,
-            token::TokenType op,
-            bool leftIsNull,
-            bool rightIsNull,
-            const ast::SourceLocation& location
-        ) const;
+        // What the operands of an operator are here (MYT-755).
+        OperandKinds operandKinds() const;
 
-        // Binary operation validation with class names (for object comparison checking)
-        void validateBinaryOperation(
-            value::ValueType leftType,
-            const std::string& leftClassName,
-            value::ValueType rightType,
-            const std::string& rightClassName,
-            token::TokenType op,
-            bool leftIsNull,
-            bool rightIsNull,
-            const ast::SourceLocation& location
-        ) const;
+        // Throws unless `left op right` compiles; a null literal has NULL_TYPE.
+        void validateBinaryOperation(value::ValueType leftType, const std::string& leftClassName,
+                                     value::ValueType rightType, const std::string& rightClassName,
+                                     token::TokenType op, const ast::SourceLocation& location) const;
+
+        // The operator as written ("+"), for messages.
+        static std::string binaryOperatorText(token::TokenType op);
+        // The type of an operand, for messages.
+        static std::string operandText(value::ValueType type, const std::string& className);
+
+        // Whether `left == right` compiles for operands of these types (a type
+        // that is not known, and null, compare with anything).
+        bool isEqualityComparable(value::ValueType leftType, const std::string& leftClassName,
+                                  value::ValueType rightType, const std::string& rightClassName) const;
 
         // Iterator type validation
         std::string validateAndExtractIterableElementType(
@@ -104,6 +114,8 @@ namespace vm::compiler::types
     private:
         std::shared_ptr<environment::Environment> environment;
         std::function<bool(const std::string&)> typeParameterOracle;
+        std::function<std::vector<std::string>(const std::string&)> typeParameterBounds;
+        std::function<std::string(const std::string&)> typeParameterOwner;
 
         // MYT-600 (TypeValidator_Generics.cpp)
         bool typeArgumentsConflict(
@@ -113,6 +125,10 @@ namespace vm::compiler::types
         bool isConcreteTypeArgument(
             const std::string& typeArgument,
             const std::unordered_set<std::string>* calleeTypeParameters) const;
+        // A value typed by the type parameter `source` is an Object and
+        // everything the parameter's bounds are.
+        bool typeParameterWidensTo(const std::string& target, const std::string& source,
+                                   const std::unordered_set<std::string>* calleeTypeParameters) const;
         ObjectAssignability classifyArrayAssignment(
             const std::string& target,
             const std::string& source,
@@ -149,26 +165,11 @@ namespace vm::compiler::types
 
         // Helper methods for validateAssignment
         std::string normalizeArrayType(const std::string& type) const;
-        bool validatePromiseTypeAssignment(const std::string& varClassName, const std::string& valueClassName) const;
         void validateObjectTypeAssignment(const std::string& varClassName, const std::string& valueClassName,
                                           const ast::SourceLocation& location) const;
         void validatePrimitiveToObjectAssignment(value::ValueType varType, const std::string& varClassName,
                                                  value::ValueType valueType, const ast::SourceLocation& location) const;
         void validatePrimitiveTypeAssignment(value::ValueType varType, value::ValueType valueType,
                                              const ast::SourceLocation& location) const;
-
-        // Helper methods for validateBinaryOperation
-        bool isArithmeticOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op) const;
-        bool isComparisonOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
-                                       bool leftIsNull, bool rightIsNull) const;
-        bool isComparisonOperationValid(value::ValueType leftType, const std::string& leftClassName,
-                                       value::ValueType rightType, const std::string& rightClassName,
-                                       token::TokenType op, bool leftIsNull, bool rightIsNull) const;
-        bool isLogicalOperationValid(value::ValueType leftType, value::ValueType rightType) const;
-        bool isBitwiseOperationValid(value::ValueType leftType, value::ValueType rightType) const;
-        void throwBinaryOperationError(const std::string& leftText, const std::string& rightText, token::TokenType op,
-                                       const ast::SourceLocation& location) const;
-        void throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
-                                       const ast::SourceLocation& location) const;
     };
 }

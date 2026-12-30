@@ -1,0 +1,13 @@
+list: 1 2 3 4 5 
+subclass that keeps iterator(): 1 2 3 4 5 
+overridden: 5 4 3 2 1 
+inherited override: 5 4 3 2 1 
+closed: 2
+field: 5 4 3 2 1 
+empty: []
+break: 543 closed: 5
+no elements of its own: 101
+nested: 51 52 41 42 31 32 21 22 11 12 
+wrong: 0
+long loop: 292608
+expected: 292608

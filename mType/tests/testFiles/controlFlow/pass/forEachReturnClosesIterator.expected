@@ -1,0 +1,21 @@
+10 | value close:a 
+112 | close:inner close:outer 
+10 | value finally close:a 
+10 | value in close:a around 
+7 | value close:a 
+thrown: close failed | finally close:broken 
+caught close failed | close:broken finally 
+e1 | close:a 
+from finally | body close:a 
+default 3 | close:a 
+2 | close:list 
+2 | 
+nothing | close:a 
+true | close:a 
+2.5 true 1 | close:a close:a close:a 
+5 | close:a 
+303 | close:lambda close:lambda close:lambda close:around 
+012 | close:a close:a 
+3 | close:async 
+10112default 3222.55close failedvalue close:a close:inner close:outer close:a close:list close:a close:a value close:broken 
+700

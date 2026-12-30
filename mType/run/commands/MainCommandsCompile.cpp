@@ -3,7 +3,6 @@
 #include "../ErrorReporting.hpp"
 #include "../ScriptAnalyzer.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../vm/runtime/VirtualMachine.hpp"
 
 #include <exception>
 #include <iostream>
@@ -48,51 +47,13 @@ namespace runMain::commands
             std::cout << "Compiling " << sourceFile << " to " << outputFile << "...\n";
 
             services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
-            interpreter.compileToFile(sourceFile, outputFile);
-            return 0;
-        }
-        catch (const std::exception& e)
-        {
-            runMain::reportException(e);
-            return 1;
-        }
-    }
-
-    // `--run-cached FILE`, with an optional `--no-jit` before or after it
-    // (MYT-592: the pair used to fall through to the source path, which lexed
-    // the .mtc as a script).
-    std::optional<int> handleRunCachedCommand(int argc, char* argv[])
-    {
-        std::string cachedFile;
-        bool runCached = false;
-        bool enableJit = true;
-        for (int i = 1; i < argc; ++i)
-        {
-            const std::string arg = argv[i];
-            if (arg == "--run-cached")
-                runCached = true;
-            else if (arg == "--no-jit")
-                enableJit = false;
-            else if (cachedFile.empty())
-                cachedFile = arg;
-            else
-                return std::nullopt;
-        }
-        if (!runCached || cachedFile.empty())
-        {
-            return std::nullopt;
-        }
-
-        try
-        {
-            std::cout << "Loading cached bytecode from " << cachedFile << "...\n";
-
-            services::ScriptInterpreter interpreter;
-            if (enableJit)
-            {
-                interpreter.getVM()->setJitEnabled(true);
-            }
-            interpreter.runCompiledBytecode(cachedFile);
+            // The .mtproj a direct run of the file would use (MYT-718).
+            interpreter.tryLoadAmbientProject(sourceFile);
+            const auto compiled = interpreter.compileToFile(sourceFile, outputFile);
+            std::cout << "Successfully compiled to " << outputFile << "\n"
+                      << "  Instructions: " << compiled.instructions << "\n"
+                      << "  Classes: " << compiled.classes << "\n";
+            runMain::reportWarnings(interpreter.getCompilerWarnings());
             return 0;
         }
         catch (const std::exception& e)
@@ -138,6 +99,7 @@ namespace runMain::commands
             std::cout << "(Parsing and registering classes for analysis)\n\n";
 
             services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
+            interpreter.tryLoadAmbientProject(scriptFile);  // MYT-757: its packages, as for a run
 
             // Parse and register classes without executing the script
             interpreter.parseAndRegisterClasses(scriptFile);

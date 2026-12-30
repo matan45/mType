@@ -1,0 +1,5 @@
+concat: Box<Num>
+Num[]
+int: int, void: void
+field: T
+toString == getName: true

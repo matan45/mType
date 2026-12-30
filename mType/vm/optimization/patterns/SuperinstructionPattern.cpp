@@ -56,12 +56,11 @@ namespace vm::optimization::patterns
             return Kind::LoadStoreLocal;
         }
 
-        // Pair: LOAD_LOCAL + GET_FIELD. GET_FIELD always carries exactly one
-        // operand (field-name index); anything else would indicate a format
-        // change the fused executor hasn't been updated for. LOAD_LOCAL
-        // likewise must carry exactly one operand.
+        // Pair: LOAD_LOCAL + GET_FIELD. GET_FIELD carries the field-name index
+        // and, when the compiler knows it, the declaring class; the fused form
+        // keeps both. LOAD_LOCAL must carry exactly one operand.
         if (a.opcode == OpCode::LOAD_LOCAL && b.opcode == OpCode::GET_FIELD &&
-            a.numOperands() == 1 && b.numOperands() == 1)
+            a.numOperands() == 1 && (b.numOperands() == 1 || b.numOperands() == 2))
         {
             return Kind::LoadGetField;
         }
@@ -181,8 +180,10 @@ namespace vm::optimization::patterns
             const auto& a = program.getInstruction(offset);
             const auto& b = program.getInstruction(offset + 1);
             result.originalLength = 2;
-            result.instructions.emplace_back(
-                OpCode::LOAD_GET_FIELD, a.inlineOperands[0], b.inlineOperands[0]);
+            std::vector<uint64_t> operands{a.inlineOperands[0], b.inlineOperands[0]};
+            if (b.numOperands() > 1)
+                operands.push_back(b.inlineOperands[1]);
+            result.instructions.emplace_back(OpCode::LOAD_GET_FIELD, std::move(operands));
             break;
         }
         case Kind::AddIntStoreLocal:

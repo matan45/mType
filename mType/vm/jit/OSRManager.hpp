@@ -33,17 +33,28 @@ namespace vm::jit
                     JitCompiler& compiler,
                     JitCodeCache& codeCache);
 
-        const OSRResult& getLastResult() const { return lastResult; }
-
         LoopProfiler& getLoopProfiler() { return loopProfiler; }
         const LoopProfiler& getLoopProfiler() const { return loopProfiler; }
 
+        // MYT-719: forgets every compiled loop and profile (the native code
+        // is JitCodeCache's).
+        void clear();
+        // Whether a compiled loop is on the native stack.
+        bool isRunning() const { return runningLoops > 0; }
+
     private:
         LoopProfiler loopProfiler;
-        OSRResult lastResult;
 
-        // Cache of compiled OSR loops: jumpBackOffset -> compiled code
-        std::unordered_map<size_t, OSRLoopFunction> osrCache;
+        size_t runningLoops = 0;
+
+        // Compiled OSR loops, by program and jumpBackOffset (MYT-719).
+        std::unordered_map<LoopId, OSRLoopFunction, bytecode::SiteKeyHash> osrCache;
+
+        // Whether no lambda assigns a variable that the loop could be using. It
+        // may run compiled then, while lambdas hold the frame's variables.
+        bool lambdasOnlyRead(size_t jumpBackOffset, size_t loopStartOffset, size_t loopEndOffset,
+                             const bytecode::BytecodeProgram& program);
+        std::unordered_map<LoopId, bool, bytecode::SiteKeyHash> readOnlyLambdas;
 
         // Analyze loop structure and build OSR state from current interpreter
         // state. Returns OSRBailoutReason::NONE on success, or the specific
@@ -62,14 +73,16 @@ namespace vm::jit
                            vm::runtime::VirtualMachine& vm,
                            JitCodeCache& codeCache);
 
-        // Write updated locals back to interpreter stack
-        void writeBackState(const OSRResult& result,
+        // Writes the loop's locals back to the interpreter's frame, which goes
+        // on at `resumeIP`.
+        void writeBackState(const std::vector<value::Value>& locals,
+                           size_t resumeIP,
                            const OSRState& state,
                            vm::runtime::ExecutionContext& context);
 
         // Resume the interpreter at the loop's back edge with `locals` (the
         // locals at OSR entry, or the loop's current ones after a fault exit).
-        void resumeAtBackEdge(std::vector<value::Value> locals,
+        void resumeAtBackEdge(const std::vector<value::Value>& locals,
                               const OSRState& state,
                               vm::runtime::ExecutionContext& context);
 

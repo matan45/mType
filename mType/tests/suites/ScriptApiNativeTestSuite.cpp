@@ -8,6 +8,13 @@
 #include "../../errors/ObjectException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../../errors/UserException.hpp"
+#include "../../environment/Environment.hpp"
+#include "../../environment/registry/NativeRegistry.hpp"
+#include "../../reflection/ReflectionNatives.hpp"
+#include "../../reflection/core/ReflectionContext.hpp"
+#include "../../constants/StdlibContract.hpp"
+#include "../../value/ObjectInstance.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -51,6 +58,39 @@ namespace tests::testSuite
         const std::string kMyt612Functions =
             "mType/tests/testFiles/scriptapi/myt612Functions.mt";
 
+        const std::string kMyt552HostCalls =
+            "mType/tests/testFiles/scriptapi/myt552HostCallsUnwrapped.mt";
+
+        // MYT-552: `call` throws the script's own IllegalStateException.
+        template <class Call>
+        void requireOwnException(Call&& call, const std::string& what)
+        {
+            try
+            {
+                call();
+            }
+            catch (const errors::UserException& e)
+            {
+                require(e.getExceptionTypeName() == "IllegalStateException",
+                        what + " should throw the script's IllegalStateException, got " + e.getExceptionTypeName());
+                return;
+            }
+            throw std::runtime_error(what + " threw nothing");
+        }
+
+        // MYT-538: two builds of one script; only the name of Foo's field
+        // differs (firstBuild / secondBuild).
+        const std::string kMyt538FooFirst =
+            "mType/tests/testFiles/scriptapi/myt538ReflectFooFirst.mt";
+        const std::string kMyt538FooSecond =
+            "mType/tests/testFiles/scriptapi/myt538ReflectFooSecond.mt";
+        const std::string kMyt544Interface =
+            "mType/tests/testFiles/scriptapi/myt544InterfaceMirror.mt";
+
+        // MYT-549: two builds of one script; only Target.answer's result differs.
+        const std::string kMyt549First = "mType/tests/testFiles/scriptapi/myt549TargetFirst.mt";
+        const std::string kMyt549Second = "mType/tests/testFiles/scriptapi/myt549TargetSecond.mt";
+
         // `source` compiled by an interpreter of its own and read back from
         // its .mtc: a program that has never run, as a host loads one.
         vm::bytecode::BytecodeProgram compileAfresh(const std::string& source)
@@ -73,16 +113,98 @@ namespace tests::testSuite
             return program;
         }
 
-        // Extract an int64 from a Class value's _nativeHandle field.
-        // Proves identity checks without leaking internals to the test.
-        int64_t handleOf(ScriptAPI& api, const Class& cls)
+        // MYT-555: the raw reflection id a mirror carries (its _nativeHandle):
+        // lib/reflect has no getNativeHandle(), so a host reads the field.
+        value::Value mirrorIdOf(const value::Value& mirror)
         {
-            value::Value nameValue = api.callMethod(cls.asValue(), "getNativeHandle", {});
-            if (!value::isInt(nameValue))
+            require(value::isAnyObject(mirror), "expected a reflection mirror");
+            return value::asObjectInstanceRaw(mirror)->getFieldValue(constants::stdlib::reflect::NATIVE_HANDLE);
+        }
+
+        // The raw id of Foo's mirror, for the host to keep across a rebuild
+        // or to pass to another interpreter.
+        value::Value fooHandleOf(services::ScriptInterpreter& interp)
+        {
+            return mirrorIdOf(interp.callFunction("fooClass"));
+        }
+
+        std::string stringOf(const value::Value& value)
+        {
+            require(value::isAnyString(value), "expected a string result");
+            return std::string(value::asStringView(value));
+        }
+
+        // The message `fn` throws, or "" when it returns.
+        template <typename Fn>
+        std::string errorOf(Fn&& fn)
+        {
+            try
             {
-                throw std::runtime_error("Class.getNativeHandle() did not return an int");
+                fn();
             }
-            return value::asInt(nameValue);
+            catch (const std::exception& e)
+            {
+                return e.what();
+            }
+            return "";
+        }
+
+        // MYT-538 / MYT-540: a handle minted by one interpreter, passed to
+        // another, must not resolve there. With one process-wide registry
+        // the second interpreter reflected on the first one's Foo.
+        void checkForeignHandleRejected()
+        {
+            services::ScriptInterpreter alpha;
+            alpha.parseAndRegisterClasses(kMyt538FooFirst);
+            services::ScriptInterpreter beta;
+            beta.parseAndRegisterClasses(kMyt538FooSecond);
+            const value::Value alphaHandle = fooHandleOf(alpha);
+            std::string resolved;
+            const std::string error = errorOf([&] {
+                resolved = stringOf(beta.callFunction("firstFieldOfHandle", {alphaHandle}));
+            });
+            require(!error.empty(),
+                    "MYT-540: the second interpreter resolved the first interpreter's handle (to field '" +
+                        resolved + "')");
+            require(error.find("belongs to another interpreter") != std::string::npos,
+                    "MYT-540: a foreign handle should be rejected as another interpreter's, got: " + error);
+        }
+
+        // MYT-540: the reflection context the interpreter's natives use.
+        reflection::ReflectionContext& contextOf(services::ScriptInterpreter& interp)
+        {
+            return reflection::ReflectionContext::of(*interp.getEnvironment());
+        }
+
+        // MYT-540: each interpreter's Environment owns its own context, ids
+        // carry that context's epoch, and one interpreter's reflection adds
+        // nothing to another's context.
+        void checkIdsDistinctAcrossInterpreters()
+        {
+            services::ScriptInterpreter alpha;
+            alpha.parseAndRegisterClasses(kMyt538FooFirst);
+            services::ScriptInterpreter beta;
+            beta.parseAndRegisterClasses(kMyt538FooSecond);
+            const int64_t alphaHandle = value::asInt(fooHandleOf(alpha));
+            const size_t alphaLive = contextOf(alpha).liveHandleCount();
+            const int64_t betaHandle = value::asInt(fooHandleOf(beta));
+
+            require(&contextOf(alpha) != &contextOf(beta),
+                    "MYT-540: each interpreter's Environment must own its own ReflectionContext");
+            require(alphaHandle != betaHandle, "MYT-540: two interpreters must not issue the same reflection id");
+            require(reflection::ReflectionId::epochOf(alphaHandle) == contextOf(alpha).currentEpoch() &&
+                        reflection::ReflectionId::epochOf(betaHandle) == contextOf(beta).currentEpoch(),
+                    "MYT-540: an id must carry the epoch of the context that issued it");
+            require(contextOf(alpha).liveHandleCount() == alphaLive,
+                    "MYT-540: the second interpreter's reflection must not add entries to the first one's context");
+        }
+
+        // MYT-543: whether two values are the same script object (the
+        // canonical mirror), by pointer.
+        bool sameObject(const value::Value& a, const value::Value& b)
+        {
+            return value::isAnyObject(a) && value::isAnyObject(b) &&
+                   value::asObjectInstanceRaw(a) == value::asObjectInstanceRaw(b);
         }
 
         std::string classNameOf(ScriptAPI& api, const Class& cls)
@@ -347,24 +469,19 @@ namespace tests::testSuite
                 value::Value box = api.callFunction("makeBox", {});
                 Class viaGetClass = api.getClass(box);
                 Class viaClassOf = api.classOf("Box<Int>");
-                require(handleOf(api, viaGetClass) == handleOf(api, viaClassOf),
-                    "getClass(box) and classOf(\"Box<Int>\") must return the same interned handle");
+                require(sameObject(viaGetClass.asValue(), viaClassOf.asValue()),
+                    "MYT-543: getClass(box) and classOf(\"Box<Int>\") must return the same Class object");
             });
 
-        addCallbackTest("classOf handle matches language-side Class.forName handle",
+        addCallbackTest("classOf identity equals script forName",
             kBootstrap,
             [](ScriptAPI& api) {
-                // langForNameHandle() captures the native handle from the
-                // language-side Class.forName("Box<Int>"). If the native
-                // classOf handle matches, the same ReflectionHandleRegistry
-                // is shared across both surfaces.
-                value::Value langHandleVal = api.callFunction("langForNameHandle", {});
-                require(value::isInt(langHandleVal),
-                    "langForNameHandle() must return an int");
-                int64_t langHandle = value::asInt(langHandleVal);
+                // MYT-543: language-side Class::forName("Box<Int>") and the
+                // native classOf return the one canonical Class.
+                value::Value langClass = api.callFunction("langForNameClass", {});
                 Class nativeCls = api.classOf("Box<Int>");
-                require(handleOf(api, nativeCls) == langHandle,
-                    "native classOf and language forName must converge on the same handle");
+                require(sameObject(langClass, nativeCls.asValue()),
+                    "native classOf and language forName must return the same Class object");
             });
 
         // ---- Error paths ----
@@ -381,17 +498,21 @@ namespace tests::testSuite
                 require(threw, "classOf on unknown type must throw");
             });
 
-        addCallbackTest("getClass on non-object throws cleanly",
+        // MYT-547: getClass answers every value, as language-side getClass()
+        // does: a raw int gives the Int class (it used to throw).
+        addCallbackTest("getClass on an int value gives the Int class",
             kBootstrap,
             [](ScriptAPI& api) {
-                value::Value notAnObject(int64_t{1});
+                const Class viaInt = api.getClass(value::Value(int64_t{1}));
+                require(sameObject(viaInt.asValue(), api.classOf("Int").asValue()),
+                    "MYT-547: getClass(1) must return the same Class object as classOf(\"Int\")");
                 bool threw = false;
                 try {
-                    api.getClass(notAnObject);
+                    api.getClass(value::Value(nullptr));
                 } catch (const errors::ObjectException&) {
                     threw = true;
                 }
-                require(threw, "getClass on int value must throw ObjectException");
+                require(threw, "getClass on null must throw ObjectException");
             });
 
         addCallbackTest("getGenericArguments on non-object throws cleanly",
@@ -461,7 +582,245 @@ namespace tests::testSuite
                 }
             });
 
+        // === MYT-538: reflection state across a rebuild and between interpreters ===
+        // Class.forName after a rebuild reflects on the rebuilt class.
+        addInterpreterCallbackTest("MYT-538 forName after resetForRebuild returns the rebuilt class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                require(stringOf(interp.callFunction("fooFieldName")) == "firstBuild",
+                        "the first build's Foo has the field firstBuild");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                require(stringOf(interp.callFunction("fooFieldName")) == "secondBuild",
+                        "MYT-538: forName after resetForRebuild must reflect on the rebuilt Foo");
+            });
+
+        // A raw handle the host kept across the rebuild names a class that
+        // is gone: it must fail, never reflect on the rebuilt Foo.
+        addInterpreterCallbackTest("MYT-538 a handle kept across resetForRebuild does not resolve to the rebuilt class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const value::Value stale = fooHandleOf(interp);
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                const value::Value fresh = fooHandleOf(interp);
+                require(value::asInt(fresh) != value::asInt(stale),
+                        "the rebuilt Foo should get a handle of its own");
+                std::string resolved;
+                const std::string error = errorOf([&] {
+                    resolved = stringOf(interp.callFunction("firstFieldOfHandle", {stale}));
+                });
+                require(!error.empty(),
+                        "MYT-538: a handle from before the rebuild resolved (to field '" + resolved + "')");
+                require(error.find("Stale reflection handle: issued before the environment was rebuilt") !=
+                            std::string::npos,
+                        "MYT-540: a handle from before the rebuild should be rejected as stale, got: " + error);
+            });
+
+        // A MYT-538 canary until MYT-540 gave each Environment its own
+        // reflection context: with one process-wide registry the second
+        // interpreter resolved the first one's handle to that one's Foo.
+        addCallbackTest("MYT-538 an interpreter's reflection handle does not resolve in another interpreter",
+            "",
+            [](ScriptAPI&) { checkForeignHandleRejected(); });
+
+        // === MYT-547: getClass without lib/reflect names the missing import ===
+        // myt549TargetFirst.mt imports nothing: the FFI getClass reaches the
+        // mirror factory, which reports what to import (catchable in a script
+        // that loaded lib/exceptions, a plain error here).
+        addCallbackTest("MYT-547 getClass without lib/reflect names the import",
+            kMyt549First,
+            [](ScriptAPI& api) {
+                const value::Value target = api.createObject("Target");
+                const std::string error = errorOf([&] { api.getClass(target); });
+                require(error.find("import lib/reflect/Class.mt") != std::string::npos,
+                        "MYT-547: getClass without lib/reflect should name the import, got: " + error);
+            });
+
+        // === MYT-549: a resolved call target is valid for one program set ===
+        // A host keeps a resolved target (MYT-408's method handles): it runs
+        // without a name lookup while the VM's programs are unchanged, and is
+        // rejected once they change. The name-based entries re-resolve.
+        addInterpreterCallbackTest("MYT-549 a resolved target kept across resetForRebuild is rejected",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt549First);
+                auto vm = interp.getVM();
+                const value::Value target = interp.createObject("Target");
+                const auto* instance = value::asObjectInstanceRaw(target);
+                require(instance != nullptr, "Target should construct");
+                const auto resolved = vm->resolveInstanceTarget(*instance->getClassDefinition(), "answer", 0);
+                require(vm->isCurrent(resolved), "a freshly resolved target is current");
+                require(stringOf(vm->invokeResolved(resolved, target, {})) == "first build",
+                        "invokeResolved runs the resolved body");
+
+                // Any change of the program set makes it stale, even re-setting the same program.
+                vm->setProgram(vm->getProgram());
+                require(!vm->isCurrent(resolved), "setProgram must invalidate resolved targets");
+                const auto again = vm->resolveInstanceTarget(*instance->getClassDefinition(), "answer", 0);
+                require(again.function == resolved.function, "re-resolving finds the same body");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt549Second);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+                auto rebuiltVm = interp.getVM();
+                require(!rebuiltVm->isCurrent(again), "a target from before the rebuild must not be current");
+                const std::string error = errorOf([&] { rebuiltVm->invokeResolved(again, target, {}); });
+                require(error.find("Stale call target 'Target::answer'") != std::string::npos,
+                        "MYT-549: a target from before the rebuild should be rejected as stale, got: " + error);
+
+                const value::Value fresh = interp.createObject("Target");
+                require(stringOf(interp.callMethod(fresh, "answer", {})) == "second build",
+                        "callMethod resolves the rebuilt body");
+            });
+
+        // === MYT-540: per-Environment reflection context ===
+        addCallbackTest("MYT-540 each interpreter has its own reflection context and ids",
+            "",
+            [](ScriptAPI&) { checkIdsDistinctAcrossInterpreters(); });
+
+        // EnvironmentBuilder and ScriptInterpreter both call registerAll.
+        addInterpreterCallbackTest("MYT-540 registerAll is idempotent per Environment",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const int64_t before = value::asInt(fooHandleOf(interp));
+                auto env = interp.getEnvironment();
+                reflection::ReflectionContext* context = &reflection::ReflectionContext::of(*env);
+                const size_t live = context->liveHandleCount();
+
+                reflection::ReflectionNatives::registerAll(env);
+
+                require(&reflection::ReflectionContext::of(*env) == context,
+                        "MYT-540: a second registerAll must keep the installed context");
+                require(env->getNativeRegistry()->findNativeFunction("__reflect_forNameMirror").userData == context,
+                        "MYT-540: every reflection native gets the Environment's context as userData");
+                require(context->liveHandleCount() == live,
+                        "MYT-540: a second registerAll must keep the context's entries");
+                require(value::asInt(fooHandleOf(interp)) == before,
+                        "MYT-540: Foo must keep its id across a second registerAll");
+            });
+
+        addInterpreterCallbackTest("MYT-540 resetForRebuild moves reflection to a new epoch and drops every entry",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const int64_t handle = value::asInt(fooHandleOf(interp));
+                reflection::ReflectionContext& context = contextOf(interp);
+                const uint32_t epoch = context.currentEpoch();
+                require(reflection::ReflectionId::epochOf(handle) == epoch, "an id carries its context's epoch");
+                require(context.liveHandleCount() > 0, "forName should have registered Foo");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+
+                require(&contextOf(interp) == &context,
+                        "MYT-540: the context is reset in place, never replaced (natives keep it as userData)");
+                require(context.liveHandleCount() == 0, "MYT-540: resetForRebuild must drop every reflection entry");
+                require(context.currentEpoch() != epoch, "MYT-540: resetForRebuild must move to a new epoch");
+
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+                const int64_t fresh = value::asInt(fooHandleOf(interp));
+                require(reflection::ReflectionId::epochOf(fresh) == context.currentEpoch(),
+                        "MYT-540: ids issued after the rebuild carry the new epoch");
+            });
+
+        // A host that keeps an api::Class across a rebuild gets the stale
+        // error instead of a silently different class.
+        addInterpreterCallbackTest("MYT-540 a host's Class kept across resetForRebuild is rejected as stale",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const Class kept(interp.callFunction("fooClass"));
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                ScriptAPI api(interp.getEnvironment(), interp.getVM().get());
+                const value::Value foo = interp.callFunction("newFoo");
+                const std::string error = errorOf([&] { (void)api.isInstanceOf(foo, kept); });
+                require(error.find("Stale reflection handle: issued before the environment was rebuilt") !=
+                            std::string::npos,
+                        "MYT-540: a Class kept across the rebuild should be rejected as stale, got: " + error);
+            });
+
+        // === MYT-543: canonical mirrors follow the reflection context's lifecycle ===
+        addInterpreterCallbackTest("MYT-543 resetForRebuild replaces the canonical Class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const value::Value first = interp.callFunction("fooClass");
+                require(sameObject(first, interp.callFunction("fooClass")),
+                        "MYT-543: forName must return the canonical Class every time");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                const value::Value second = interp.callFunction("fooClass");
+                require(!sameObject(first, second), "MYT-543: the rebuilt Foo must get a new Class mirror");
+                require(sameObject(second, interp.callFunction("fooClass")),
+                        "MYT-543: the rebuilt Foo's Class must be canonical too");
+            });
+
+        // === MYT-544: an interface mirror does not outlive its interface ===
+        addInterpreterCallbackTest("MYT-544 removing an interface drops its mirrors",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt544Interface);
+                const int64_t handle = value::asInt(mirrorIdOf(interp.callFunction("drawableClass")));
+                reflection::ReflectionContext& context = contextOf(interp);
+                const size_t live = context.liveHandleCount();
+                auto env = interp.getEnvironment();
+                require(env->removeInterface("Drawable"), "Drawable should be registered");
+                // The interface's handle and its method mirror go.
+                require(context.liveHandleCount() + 2 <= live,
+                        "MYT-544: removing Drawable must drop its Class and Method mirrors");
+                const std::string error = errorOf([&] { (void)context.mirrorOf(env, handle); });
+                require(error.find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-544: a removed interface's handle must be stale, got: " + error);
+            });
+
+        addInterpreterCallbackTest("MYT-544 cleanupUnusedInterfaces drops the mirrors of what it removes",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt544Interface);
+                const int64_t handle = value::asInt(mirrorIdOf(interp.callFunction("goneClass")));
+                reflection::ReflectionContext& context = contextOf(interp);
+                auto env = interp.getEnvironment();
+                // The mirror holds the interface weakly: it does not keep it registered.
+                require(env->cleanupUnusedInterfaces() > 0, "Gone is used by nothing and should be removed");
+                require(!env->findInterface("Gone"), "Gone should be gone");
+                const std::string error = errorOf([&] { (void)context.mirrorOf(env, handle); });
+                require(error.find("Stale reflection handle") != std::string::npos,
+                        "MYT-544: a cleaned-up interface's handle must be stale, got: " + error);
+            });
+
+        // ---- MYT-552: host calls are not reflection: no InvocationTargetException ----
+        addCallbackTest("MYT-552 host calls get the script's own exception",
+            kMyt552HostCalls,
+            [](ScriptAPI& api) {
+                value::Value thrower = api.createObject("Myt552Thrower", {});
+                requireOwnException([&] { api.callMethod(thrower, "run", {}); }, "callMethod");
+                requireOwnException([&] { api.callStaticMethod("Myt552Thrower", "runStatic", {}); },
+                                    "callStaticMethod");
+                requireOwnException([&] { api.createObject("Myt552Thrower", {value::Value(int64_t{1})}); },
+                                    "createObject");
+            });
+
         setupNativeStackTests();
         setupNestedUnwindTests();
+        setupAsyncLambdaTests();
+        setupRebuildTests();
+        setupCallNameTests();
     }
 }

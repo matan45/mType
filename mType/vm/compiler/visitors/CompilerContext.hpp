@@ -14,14 +14,18 @@
 #include "../types/ExpectedTypeContext.hpp"
 #include "../types/NullNarrowingTracker.hpp"
 #include "../analysis/ClosureAssignmentScan.hpp"
+#include "../analysis/NestedReferenceCollector.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
-#include "../../../circularDependency/CircularDependencyDetector.hpp"
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_set>
 #include <string>
+#include <utility>
 
 namespace vm::compiler
 {
@@ -38,10 +42,10 @@ namespace vm::compiler
     // Runtime cap on CallFrame::stackObjectScopeStack. MUST match
     // CallFrame::kStackObjectScopeStackCap in vm/runtime/context/
     // ExecutionContext.hpp — the compiler suppresses ENTER/LEAVE emission
-    // once the live compile-time scope depth would push past this cap, so
-    // a silently-skipped ENTER can't desynchronise the runtime stack on
-    // the next LEAVE. Mirrored as a compiler-local constant to avoid
-    // dragging the runtime header into every compiler TU.
+    // once the live compile-time scope depth would push past this cap,
+    // where the runtime releases nothing at a LEAVE. Mirrored as a
+    // compiler-local constant to avoid dragging the runtime header into
+    // every compiler TU.
     inline constexpr uint32_t kCompilerStackObjectScopeStackCap = 8;
 }
 
@@ -52,6 +56,18 @@ namespace vm::compiler::validation
 
 namespace vm::compiler::visitors
 {
+    class CompoundRead;  // Forward declaration
+
+    // How a call on a value object gets its receiver, instead of evaluating
+    // the receiver expression (ValueFieldWriteBack::emitCall).
+    struct CallReceiver
+    {
+        const ast::ASTNode* call;
+        std::function<void()> emit;
+        size_t depth;         // how many values `emit` pushes, the receiver last
+        bool afterArguments;  // the arguments may change it: they are evaluated first
+    };
+
     /**
      * Shared context for all visitor compilers
      * Provides access to all compiler components and state
@@ -76,7 +92,6 @@ namespace vm::compiler::visitors
         types::TypeValidator& typeValidator;
         ::types::TypeSubstitutionService& typeSubstitutionService;
         validation::CompileTimeValidator* compileTimeValidator = nullptr;
-        std::shared_ptr<circularDependency::CircularDependencyDetector> staticFieldInitDetector;
 
         // Class context (for member access)
         ast::ClassNode* currentClassNode = nullptr;
@@ -92,17 +107,19 @@ namespace vm::compiler::visitors
         // it is analysed against (analysis::LambdaCaptureStability). Set with
         // EnclosingBodyScope.
         ast::ASTNode* enclosingBodyRoot = nullptr;
+        // The names that lambdas and other callables anywhere in that body use,
+        // once something asked for them.
+        std::optional<analysis::NestedReferenceResult> namesInNestedCallables;
         // MYT-612: the statement being compiled as a statement (its value is
         // unused), set by statementCleanup::compileStatement.
         ast::ASTNode* currentStatement = nullptr;
-        // MYT-631: the method call whose receiver is already on the operand
-        // stack (ValueFieldWriteBack::emitCall put an instance of the value
-        // object there), so compileInstanceMethodCall must not evaluate the
-        // receiver expression again. Cleared as soon as it is consumed.
-        ast::ASTNode* receiverOnStackCall = nullptr;
+        // Set for the next compileInstanceMethodCall (ValueFieldWriteBack).
+        const CallReceiver* callReceiver = nullptr;
+        // The read half of the compound assignment being compiled, when its
+        // target is evaluated already.
+        CompoundRead* compoundRead = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
-        bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer
 
         // Generic type binding stack for functions and methods
         std::vector<std::unordered_map<std::string, std::string>> genericTypeBindingStack;
@@ -113,11 +130,11 @@ namespace vm::compiler::visitors
         // Null narrowing tracker for smart casts
         types::NullNarrowingTracker nullNarrowing;
 
-        // PHASE 3: Cache for resolved generic function call return types
-        // Maps FunctionCallNode* -> resolved className (e.g., "Int" instead of "T")
-        // This cache is populated during function call compilation (while bindings are active)
-        // and queried later during type checking (after bindings are popped)
-        std::unordered_map<const ast::ASTNode*, std::string> resolvedFunctionCallTypes;
+        // The types found while an expression was compiled, for what is
+        // checked after it: the result of a generic function call ("Int"
+        // instead of "T"; its bindings are popped by then), and what the
+        // branches of a conditional expression left ("" when not known).
+        std::unordered_map<const ast::ASTNode*, std::string> resolvedTypes;
 
         // MYT-XXX (top-level decl promotion): identifier names referenced from
         // any nested non-lambda function/method body in the program. A
@@ -272,13 +289,15 @@ namespace vm::compiler::visitors
     {
     public:
         EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body, bool programLevel = false)
-            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedAssigned_(assignedIn(ctx, body, programLevel))
+            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedNames_(std::exchange(ctx.namesInNestedCallables, {})),
+              savedAssigned_(assignedIn(ctx, body, programLevel))
         {
             ctx_.enclosingBodyRoot = body;
         }
         ~EnclosingBodyScope()
         {
             ctx_.enclosingBodyRoot = saved_;
+            ctx_.namesInNestedCallables = std::move(savedNames_);
             ctx_.nullNarrowing.setClosureAssigned(std::move(savedAssigned_));
         }
         EnclosingBodyScope(const EnclosingBodyScope&) = delete;
@@ -300,6 +319,7 @@ namespace vm::compiler::visitors
 
         CompilerContext& ctx_;
         ast::ASTNode* saved_;
+        std::optional<analysis::NestedReferenceResult> savedNames_;
         types::NullNarrowingTracker::ClosureAssigned savedAssigned_;
     };
 }

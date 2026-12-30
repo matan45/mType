@@ -1,5 +1,8 @@
 #include "TypeInferenceEngine.hpp"
 #include <cstddef>
+#include <unordered_set>
+#include "GenericPatternAnalyzer.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
@@ -13,6 +16,13 @@
 // argument compiled, and a static call's result had no type.
 namespace vm::compiler::types
 {
+    bool TypeInferenceEngine::hasInstanceMethod(const std::string& className, const std::string& methodName,
+                                                size_t argCount) const
+    {
+        const auto classDef = environment ? environment->findClass(className) : nullptr;
+        return classDef && classDef->findInstanceMethodInHierarchy(methodName, argCount) != nullptr;
+    }
+
     namespace
     {
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
@@ -69,11 +79,12 @@ namespace vm::compiler::types
             return {};
         }
 
-        ResolvedMethod findMethod(const ClassPtr& receiver, const std::string& name, bool isStatic, size_t argCount)
+        ResolvedMethod findMethod(const ClassPtr& receiver, const std::string& name, bool isStatic, size_t argCount,
+                                  const environment::Environment& environment)
         {
             if (!isStatic)
             {
-                auto lookup = receiver->findInstanceMethodForCallNameCached(name, argCount);
+                auto lookup = receiver->findDeclaredMethodForCallName(name, argCount, environment);
                 if (lookup.method && !lookup.method->isStatic())
                 {
                     return {lookup.method, lookup.definingClassName};
@@ -109,11 +120,11 @@ namespace vm::compiler::types
         {
             return nullptr;
         }
-        const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount);
-        // A method with a body is compiled in this program: its own function
-        // metadata answers (the synthesized `equals(Object)` is one, and takes
-        // a literal null by design).
-        if (!resolved.method || resolved.method->getBody())
+        const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount, *environment);
+        // Also a method with a body: its class may be declared further down, so
+        // that it has no function metadata yet. Such calls were not checked.
+        // The synthesized `equals(Object)` answers false for null by design.
+        if (!resolved.method || resolved.method->isSynthetic())
         {
             return nullptr;
         }
@@ -157,9 +168,14 @@ namespace vm::compiler::types
             {
                 signature->returnType = ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType());
             }
-            for (const auto& typeParameter : method.getGenericTypeParameters())
+            registration::recordTypeParameters(method.getGenericTypeParameters(), signature->genericTypeParameters,
+                                               signature->genericTypeParameterBounds);
+            const std::unordered_set<std::string> typeParameters(signature->genericTypeParameters.begin(),
+                                                                 signature->genericTypeParameters.end());
+            for (const auto& type : signature->parameterTypes)
             {
-                signature->genericTypeParameters.push_back(typeParameter.name);
+                signature->parameterTypeParameterUsage.push_back(
+                    GenericPatternAnalyzer::nestedTypeParameters(type, typeParameters));
             }
         }
         return classMethodSignatures.emplace(resolved.method.get(), std::move(signature)).first->second.get();

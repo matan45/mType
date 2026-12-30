@@ -91,10 +91,12 @@ public value class Int implements Comparable<Int> {
     }
 
     // Utility methods (Object interface)
+    @Override
     public function toString(): string {
         return parsePrimitive(this.value);
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.value);
     }

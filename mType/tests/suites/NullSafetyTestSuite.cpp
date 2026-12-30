@@ -1,4 +1,7 @@
 #include "NullSafetyTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -325,5 +328,119 @@ namespace tests::testSuite
                         "Cannot pass nullable value to non-nullable parameter 1 of 'check'");
         addOutputVerificationTest("MYT-615 Nullable Interface Parameters And Null Receivers",
                         passPath + "myt615NullThroughInterface.mt");
+
+        // === A cast keeps null and drops the `?` ===
+        addOutputVerificationTest("Cast Null, Then A Field",
+                        passPath + "castNullThenField.mt");
+        addMtcRoundTripTest("Cast Null, Then A Field (.mtc)",
+                        passPath + "castNullThenField.mt");
+
+        // === Every null dereference is a NullPointerException a catch takes ===
+        addOutputVerificationTest("Null Dereferences Are Caught",
+                        passPath + "nullDereferenceCaught.mt");
+        addMtcRoundTripTest("Null Dereferences Are Caught (.mtc)",
+                        passPath + "nullDereferenceCaught.mt");
+        addOutputVerificationTest("Null Dereferences In Compiled Functions",
+                        passPath + "nullDereferenceHotFunctions.mt");
+        addTestFromFile("Value Of An Assignment Of Null",
+                        errorPath + "assignmentValueNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign nullable value to non-nullable type 'Note'");
+        addOutputVerificationTest("Awaiting Null Is Caught",
+                        passPath + "nullAwaitCaught.mt");
+        addTestFromFile("Uncaught Null Element Field Has A Location",
+                        errorPath + "nullElementField.mt",
+                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Element 0 of the 'P[]' was never set");
+        addTestFromFile("Uncaught Null Array Length Has A Location",
+                        errorPath + "nullArrayLength.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayLength.mt:4:11: Runtime error: Cannot get the length of a null array");
+        addTestFromFile("Uncaught Null Array Element Has A Location",
+                        errorPath + "nullArrayElement.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayElement.mt:4:10: Runtime error: Cannot access an element of a null array");
+
+        // === A null box in `==` and `!=` equals only null ===
+        addOutputVerificationTest("Null Boxes In == And !=", passPath + "nullBoxEquality.mt");
+        addMtcRoundTripTest("Null Boxes In == And != (.mtc)", passPath + "nullBoxEquality.mt");
+        addOutputVerificationTest("Null Boxes In == And != In Compiled Code",
+                        passPath + "nullBoxEqualityHotLoops.mt");
+        addOutputVerificationTest("Safe Navigation In Compiled Code",
+                        passPath + "safeNavigationHotLoops.mt");
+
+        // === The other operators need an operand that is not null ===
+        addOutputVerificationTest("Operators On Boxes That Were Checked",
+                        passPath + "nullableOperandChecked.mt");
+        for (const auto& [fixture, op] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullableOperandLess", "<"}, {"nullableOperandRight", ">="}, {"nullableOperandAdd", "+"},
+                 {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}, {"nullableOperandTextPlusInt", "+"},
+                 {"nullableOperandTextCompound", "+"}, {"nullableOperandFieldCompound", "+"},
+                 {"nullableOperandObject", "+"}, {"nullableOperandIntPlusObject", "+"}})
+        {
+            addTestFromFile("Operator On A Nullable Value: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
+        }
+        addTestFromFile("Operator On The Literal null", errorPath + "nullableOperandNull.mt",
+                        TestType::ERROR_EXPECTED, "cannot apply '+' to Point and null");
+
+        // === MYT-749: what is known about null follows the ways through the code ===
+        for (const std::string fixture : {"narrowAfterAssignInIf", "narrowBothBranches", "narrowElseReturns",
+                                          "narrowLoopExit", "narrowBreak", "narrowSwitch", "narrowMatch",
+                                          "narrowTryCatchFinally", "narrowFieldPath", "narrowAssignInCondition",
+                                          "narrowShadowed", "narrowHotLoop", "nullToTypeParameterConstructor"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+        }
+        addMtcRoundTripTest("Null Flow: narrowTryCatchFinally (.mtc)", passPath + "narrowTryCatchFinally.mt");
+        for (const std::string fixture : {"guardInNestedIf", "guardInElse", "guardInTry", "guardInCase",
+                                          "guardInMatchArm", "guardInForEach", "narrowLostInLoop",
+                                          "narrowLostInOneBranch", "narrowLostAfterCatch", "narrowLostBySafeStore",
+                                          "narrowMapGetMiss"})
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot access field 'v' on nullable receiver");
+        }
+        addTestFromFile("Null Flow Error: nullToBoundConstructor", errorPath + "nullToBoundConstructor.mt",
+                        TestType::ERROR_EXPECTED, "Cannot pass nullable value to non-nullable constructor parameter 1");
+        setupEvaluationOrderTests();
+    }
+
+    // MYT-749: every part of an expression and every label is checked with what
+    // is known where it runs.
+    void NullSafetyTestSuite::setupEvaluationOrderTests()
+    {
+        for (const std::string fixture : {"orderOfParts", "orderOfLabels", "overloadByNullState",
+                                          "safeCallProvesReceiver", "storedValueIsNotNull", "forUpdateAfterGuard",
+                                          "staticFieldFacts", "nestedCallsUnderChecks", "fieldClearedByCall"})
+        {
+            addOutputVerificationTest("Null Flow: " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("Null Flow: " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        const std::string argument = "Cannot pass nullable value to non-nullable parameter ";
+        const std::string field = "Cannot access field 'v' on nullable receiver";
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"orderFunction", argument + "2 of 'need'"},
+                 {"orderMethod", argument + "2 of 'need'"},
+                 {"orderInterface", argument + "2 of 'need'"},
+                 {"orderReceiver", argument + "1 of 'need'"},
+                 {"orderConditional", argument + "2 of 'need'"},
+                 {"orderIndex", argument + "1 of 'first'"},
+                 {"orderConstructor", "Cannot pass nullable value to non-nullable constructor parameter 2"},
+                 {"orderLiteral", "Cannot store a value that may be null in an element of 'Node[]'"},
+                 {"orderCompound", field},
+                 {"switchLaterLabel", field},
+                 {"switchLabelToDefault", field},
+                 {"matchLabelToLaterArm", field},
+                 {"matchLabelSetsSubject", field},
+                 {"safeCallSetsReceiver", field},
+                 {"typeParameterMayBeNull", "Cannot call method 'toString' on nullable receiver"},
+                 {"forUpdateContinue", "Cannot access field 'next' on nullable receiver"},
+                 {"forUpdateAssigned", "Cannot access field 'next' on nullable receiver"},
+                 {"staticFieldLost", field},
+                 {"staticFieldLostInSubclass", field},
+                 {"staticFieldUnchecked", field},
+                 {"staticFieldOfSubclassUnchecked", field},
+             })
+        {
+            addTestFromFile("Null Flow Error: " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

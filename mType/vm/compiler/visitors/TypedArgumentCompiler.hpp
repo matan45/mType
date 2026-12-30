@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "CompilerContext.hpp"
+#include "../types/ExpectedTypeContext.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -10,16 +11,13 @@
 namespace vm::compiler::visitors
 {
     /**
-     * MYT-606: compiles call arguments against the callee's declared
-     * parameter types, for the calls that used to compile them untyped:
-     * `super(...)` / `this(...)` constructor calls, `super.m(...)` and
-     * unqualified method calls inside a class. An int argument for a float
-     * parameter is widened, and an array literal is built with the
-     * parameter's element type, as for other calls.
+     * MYT-606: compiles the arguments of every call against the callee's
+     * declared parameter types. A primitive is boxed for its box class and the
+     * reverse, an int argument for a float parameter is widened, and a literal
+     * is built as the parameter's type.
      *
-     * The parameter types come from the single overload taking that many
-     * arguments; with none or several, the arguments compile as before
-     * (widening could otherwise change which overload runs).
+     * The lookups below take the single overload with that many arguments,
+     * for callers that have not resolved one.
      */
     class TypedArgumentCompiler
     {
@@ -27,12 +25,12 @@ namespace vm::compiler::visitors
         using Arguments = std::vector<std::unique_ptr<ast::ASTNode>>;
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
 
-        // `parameterTypes` may be empty (unknown callee).
+        // `parameters` may be empty (unknown callee). A native converts an int
+        // for a float itself: `widens` is false for it.
         static void compile(CompilerContext& ctx, const Arguments& arguments,
-                            const std::vector<std::string>& parameterTypes);
-
-        // The single constructor of `classDef` taking `argCount` arguments.
-        static std::vector<std::string> constructorParameters(const ClassPtr& classDef, size_t argCount);
+                            const std::vector<types::ExpectedParameter>& parameters, bool widens = true);
+        static void compileOne(CompilerContext& ctx, ast::ASTNode* argument, const types::ExpectedParameter& parameter,
+                               bool widens = true);
 
         // The single method `name` (instance or static) taking `argCount`
         // arguments, from the nearest class in `classDef`'s parent chain

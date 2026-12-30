@@ -1,4 +1,7 @@
 #include "ArrayTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -57,7 +60,8 @@ namespace tests::testSuite
         addOutputVerificationTest("Compound Index Assignment",
                                   passPath + "compoundIndexAssignment.mt");
 
-        // Phase 6: SIMD and SoA Optimization Tests
+        // Phase 6: large arrays (the names say SoA: object arrays of 16 or more
+        // were stored by field until MYT-655; every size is plain storage now)
         addOutputVerificationTest("SIMD Primitive Arrays (int/float/bool) - 1D, 2D, 3D",
                                   passPath + "simdPrimitiveArrays.mt");
 
@@ -299,7 +303,8 @@ namespace tests::testSuite
         // === NULL & SPECIAL VALUES ERROR TESTS ===
         addTestFromFile("Array Uninitialized Access",
                         errorPath + "arrayUninitializedAccess.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'uninitializedArray' of type 'int[]' is read before it is assigned");
 
         // === TYPE SYSTEM ERROR TESTS ===
         addTestFromFile("Array Dimension Type Check",
@@ -392,12 +397,11 @@ namespace tests::testSuite
         addOutputVerificationTest("Array HashCode Stable",
                         passPath + "objectSubtype/arrayHashCodeStable.mt");
 
-        // === MYT-378: polymorphic object arrays (SoA -> heterogeneous fallback) ===
-        // Object arrays of size >= 16 use SoA storage that can only faithfully
-        // hold the exact declared class. Storing a subtype (or anything into
-        // Object[]) now falls back to heterogeneous Value storage instead of
-        // throwing "ObjectInstance class mismatch", preserving subtype fields
-        // and polymorphic identity. The homogeneous case stays on the fast path.
+        // === MYT-378: polymorphic object arrays ===
+        // Object arrays of 16 or more used a by-field (SoA) storage that could
+        // hold only the exact declared class: storing a subtype threw
+        // "ObjectInstance class mismatch". MYT-655 removed that storage; the
+        // size-16 fixtures keep both sides of the old threshold covered.
         addOutputVerificationTest("Array Holds Subtypes Size16",
                         passPath + "objectSubtype/objectArrayHoldsSubtypes_size16.mt");
         addOutputVerificationTest("Object Slot Array Size16",
@@ -407,19 +411,14 @@ namespace tests::testSuite
         addOutputVerificationTest("Multidim Object Array Subtypes",
                         passPath + "objectSubtype/multidimObjectArraySubtypes.mt");
 
-        // --- MYT-378 small arrays (< 16, non-SoA Value[] path) ---
+        // --- MYT-378 small arrays (below the old SoA threshold) ---
         // The ticket's literal repro is small (`new Animal[1]`, `Object[4]`).
-        // These never touch SoA; they pin the plain Value[] store path.
         addOutputVerificationTest("Array Holds Subtypes Small",
                         passPath + "objectSubtype/objectArrayHoldsSubtypes_small.mt");
         addOutputVerificationTest("Object Slot Array Small",
                         passPath + "objectSubtype/objectSlotArray_small.mt");
 
-        // --- MYT-378 SoA -> heterogeneous conversion mid-stream ---
-        // Populate the SoA fast path with the exact declared class first, then
-        // store a subtype: convertToHeterogeneous() must migrate the existing
-        // columns intact. (The size16 fixture above stores a subtype at index
-        // 0, so SoA is bypassed; this exercises the populated-then-demoted path.)
+        // --- MYT-378 a subtype stored after exact-class elements ---
         addOutputVerificationTest("Array SoA Then Subtype Size16",
                         passPath + "objectSubtype/objectArraySoaThenSubtype_size16.mt");
 
@@ -429,9 +428,7 @@ namespace tests::testSuite
         addOutputVerificationTest("Array Overwrite Element Size16",
                         passPath + "objectSubtype/objectArrayOverwriteElement_size16.mt");
 
-        // --- MYT-378 interface / null / value-class at SoA size ---
-        // Each is non-exact vs the declared element class, so each rides the
-        // heterogeneous fallback at size 16.
+        // --- MYT-378 interface / null / value-class elements at size 16 ---
         addOutputVerificationTest("Interface Array Holds Implementors Size16",
                         passPath + "objectSubtype/interfaceArrayHoldsImplementors_size16.mt");
         addOutputVerificationTest("Array Null Interleaved Size16",
@@ -513,7 +510,7 @@ namespace tests::testSuite
         addTestFromFile("Jagged Row Reassign Rejected (view semantics)",
                         errorPath + "jaggedRowReassign_error.mt",
                         TestType::ERROR_EXPECTED,
-                        "single index");
+                        "Cannot replace a row of a multi-dimensional array");
         // arrayDeclCovarianceStrict_error.mt is intentionally left
         // unregistered: it pins MYT-137 strict-invariance, which is blocked
         // on array-literal target-type inference. Flip on with MYT-137.
@@ -614,6 +611,14 @@ namespace tests::testSuite
                         errorPath + "myt608JitNewArrayNegativeSizeHotFn.mt",
                         TestType::ERROR_EXPECTED,
                         "Array size cannot be negative: -1");
+        addTestFromFile("MYT-748 Element Of An Object That Holds No Array",
+                        errorPath + "elementOfAnObjectWithoutArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access an element of Int: it is not an array");
+        addTestFromFile("MYT-748 Grid With Too Many Elements In Compiled Function",
+                        errorPath + "hugeGridHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array exceeds maximum element count");
         addOutputVerificationTest("MYT-608 OSR Array Fault Caught With Current Locals",
                         passPath + "myt608OsrArrayOobCaughtLocals.mt");
         addOutputVerificationTest("MYT-608 JIT Array Fault Caught By Caller",
@@ -639,11 +644,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 JIT Element Field Read On Unset Element",
                         errorPath + "myt611JitArrayFieldOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot access field 'value' on non-object array element");
+                        "Element 1 of the 'Box[]' was never set");
         addTestFromFile("MYT-611 JIT Element Field Write On Unset Element",
                         errorPath + "myt611JitArrayFieldSetOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot set field 'value' on non-object array element");
+                        "Element 1 of the 'Box[]' was never set");
         addOutputVerificationTest("MYT-611 Array Store Of Instance With Unknown Type Arguments",
                         passPath + "myt611ArrayStoreUnknownTypeArguments.mt");
 
@@ -709,5 +714,207 @@ namespace tests::testSuite
                         errorPath + "myt627NullableReceiverLength.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access field 'length' on nullable receiver");
+
+        // === MYT-654: Object methods on an array receiver in JIT code ===
+        // The JIT's method-call helpers had no array branch: toString,
+        // hashCode and equals on an array threw "JIT: cannot call method"
+        // once the calling function was compiled or its loop OSR-compiled.
+        addOutputVerificationTest("MYT-654 Array Object Methods In Hot Functions",
+                        passPath + "myt654ArrayObjectMethodsHotFunction.mt");
+        addOutputVerificationTest("MYT-654 Array Object Methods In OSR Loops And A Hot Method",
+                        passPath + "myt654ArrayObjectMethodsOsr.mt");
+
+        // === MYT-729: ARRAY_GET_ALIAS and the storage operand are gone ===
+        addOutputVerificationTest("MYT-729 Element Into A Local In A Hot Loop",
+                        passPath + "myt729ElementIntoLocalMtc.mt");
+        addMtcRoundTripTest("MYT-729 Element Into A Local In A Hot Loop (.mtc)",
+                        passPath + "myt729ElementIntoLocalMtc.mt");
+        addOutputVerificationTest("MYT-729 Array Creation Of T[], T[][] And A Literal",
+                        passPath + "myt729ArrayCreationOperands.mt");
+
+        // === MYT-655: an object array holds the objects, at every size ===
+        // `new T[n]` with n >= 16 stored one column per field in the
+        // interpreter: fresh slots were default objects (null in JIT code),
+        // and stored objects were copied.
+        addOutputVerificationTest("MYT-655 Default Slot Is Null Before And After Tier-Up",
+                        passPath + "myt655TierUpDefaultNull.mt");
+        addMtcRoundTripTest("MYT-655 Default Slot Is Null (.mtc)",
+                        passPath + "myt655TierUpDefaultNull.mt");
+        addOutputVerificationTest("MYT-655 Default Slot Is Null In An OSR Loop",
+                        passPath + "myt655OsrDefaultNull.mt");
+        addOutputVerificationTest("MYT-655 Default Slot Is Null At Sizes 15, 16, 17, 64",
+                        passPath + "myt655DefaultNullSizes.mt");
+        addOutputVerificationTest("MYT-655 A Store Leaves Other Slots Null",
+                        passPath + "myt655StoreKeepsOtherSlots.mt");
+        addOutputVerificationTest("MYT-655 A Stored Object Is Shared, Not Copied",
+                        passPath + "myt655StoredObjectIsShared.mt");
+        addOutputVerificationTest("MYT-655 An Element Keeps Its Inherited Fields",
+                        passPath + "myt655InheritedFieldElement.mt");
+        addOutputVerificationTest("MYT-655 Value, Abstract, Interface And Generic Elements",
+                        passPath + "myt655ElementKinds.mt");
+        addOutputVerificationTest("MYT-655 Rows Of A Multi-Dimensional Array Start Null",
+                        passPath + "myt655MultiDimensionalRows.mt");
+
+        // === MYT-723: Object's methods on an array receiver ===
+        addOutputVerificationTest("MYT-723 Object Methods On An Array",
+                        passPath + "myt723ObjectMethodsOnArray.mt");
+        addTestFromFile("MYT-723 Unknown Method On An Array",
+                        errorPath + "myt723UnknownArrayMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found");
+        // LocalArrayFusionPass fused the load on one path with a length that
+        // both paths reach.
+        addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
+                        passPath + "lengthOfChosenArray.mt");
+
+        // === `target op= value` evaluates its target once ===
+        addOutputVerificationTest("Compound Assignment Evaluates An Element Once",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates An Element Once (.mtc)",
+                        passPath + "compoundTargetEvaluatedOnce.mt");
+        addOutputVerificationTest("Compound Assignment Evaluates And Unboxes An Int Index Once",
+                        passPath + "compoundBoxedIndex.mt");
+        addMtcRoundTripTest("Compound Assignment Evaluates And Unboxes An Int Index Once (.mtc)",
+                        passPath + "compoundBoxedIndex.mt");
+        addTestFromFile("Compound Assignment With A String Index",
+                        errorPath + "compoundStringIndex.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addOutputVerificationTest("Compound Assignment In Hot Loops",
+                        passPath + "compoundTargetHotLoops.mt");
+        addOutputVerificationTest("Assignment To An Element As A Value",
+                        passPath + "assignmentAsValue.mt");
+        addMtcRoundTripTest("Assignment To An Element As A Value (.mtc)",
+                        passPath + "assignmentAsValue.mt");
+
+        // === MYT-738: an index and a size are an int, or an Int that is unboxed ===
+        addOutputVerificationTest("MYT-738 An Int As Index And Size Is Unboxed",
+                        passPath + "arrayIndexUnboxesInt.mt");
+        addMtcRoundTripTest("MYT-738 An Int As Index And Size Is Unboxed (.mtc)",
+                        passPath + "arrayIndexUnboxesInt.mt");
+        addTestFromFile("MYT-738 String Index",
+                        errorPath + "arrayIndexString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addTestFromFile("MYT-738 Float Index",
+                        errorPath + "arrayIndexFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got float");
+        addTestFromFile("MYT-738 Bool Index",
+                        errorPath + "arrayIndexBool.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got bool");
+        addTestFromFile("MYT-738 Null Index",
+                        errorPath + "arrayIndexNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got null");
+        addTestFromFile("MYT-738 Unchecked Int? Index",
+                        errorPath + "arrayIndexNullableInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'int'");
+        addTestFromFile("MYT-738 Type Parameter Index",
+                        errorPath + "arrayIndexTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got T");
+        addTestFromFile("MYT-738 String Index Before A Field Store",
+                        errorPath + "arrayIndexObjectField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index must be an int, got string");
+        addTestFromFile("MYT-738 String Size",
+                        errorPath + "arraySizeString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size must be an int, got string");
+        addTestFromFile("MYT-738 Null Size",
+                        errorPath + "arraySizeNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size must be an int, got null");
+
+        // === MYT-748: only an array has elements ===
+        addOutputVerificationTest("Index On An Object That May Be An Array", passPath + "indexOnMaybeArray.mt");
+        addMtcRoundTripTest("Index On An Object That May Be An Array (.mtc)", passPath + "indexOnMaybeArray.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"indexOnList", "Cannot index a value of type 'List<Int>': only arrays have elements. Use get(...) and set(...)"},
+                 {"indexStoreOnMap", "Cannot index a value of type 'HashMap<Int, Int>': only arrays have elements. Use get(...) and put(...)"},
+                 {"indexOnString", "Cannot index a value of type 'string': only arrays have elements"},
+                 {"indexIncrementOnInt", "Cannot index a value of type 'int': only arrays have elements"},
+                 {"indexCompoundOnClass", "Cannot index a value of type 'A': only arrays have elements"},
+                 {"indexFieldOfElementOnClass", "Cannot index a value of type 'A': only arrays have elements"},
+                 {"indexFieldStoreOnClass", "Cannot index a value of type 'A': only arrays have elements"}})
+        {
+            addTestFromFile("Index On No Array: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+
+        // === MYT-752: literals of a generic element type ===
+        addOutputVerificationTest("MYT-752 Literal Of Lambdas",
+                        passPath + "myt752LiteralOfLambdas.mt");
+        addMtcRoundTripTest("MYT-752 Literal Of Lambdas (.mtc)",
+                        passPath + "myt752LiteralOfLambdas.mt");
+        addOutputVerificationTest("MYT-752 Literal Of Subclasses",
+                        passPath + "myt752LiteralOfSubclasses.mt");
+        addTestFromFile("MYT-752 Lambda In A Literal With Another Result",
+                        errorPath + "myt752LiteralLambdaResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to String");
+        addTestFromFile("MYT-752 Literal Element With Another Type Argument",
+                        errorPath + "myt752LiteralOtherArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected 'List<Int>' but got 'ArrayList<String>' at index 0");
+        addOutputVerificationTest("MYT-749 Literal As A Row", passPath + "myt749RowLiteral.mt");
+        addMtcRoundTripTest("MYT-749 Literal As A Row (.mtc)", passPath + "myt749RowLiteral.mt");
+        addTestFromFile("MYT-749 Wrong Element Of A Literal Row",
+                        errorPath + "myt749RowLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected 'Int' but got 'string' at index 1");
+        addTestFromFile("MYT-752 Array Of A Type Parameter As Object[]",
+                        errorPath + "myt752TypeParameterArrayArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'sizeOf' parameter 1 expects Object[] but got U[] "
+                        "(U is a type parameter of 'countAll' and may be any type)");
+        setupNullElementTests();
+    }
+
+    // MYT-749: null in the elements of a class array.
+    void ArrayTestSuite::setupNullElementTests()
+    {
+        for (const std::string name : {"nullableElements", "nullableElementsThroughGeneric", "nullableElementsHotLoop",
+                                       "nullableElementsInTypes", "nullableArrayChecked", "arrayWidensToNullableElements",
+                                       "unsetElementCaught", "unsetElementField", "unsetElementAllowedPlaces",
+                                       "newArrayOfNullableRows"})
+        {
+            addOutputVerificationTest("Null Elements: " + name, passPath + name + ".mt");
+            addMtcRoundTripTest("Null Elements: " + name + " (.mtc)", passPath + name + ".mt");
+        }
+        for (const auto& [name, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullIntoElement", "Cannot assign null to non-nullable type 'Int'. Declare the array as 'Int?[]'"},
+                 {"nullableIntoElement", "Cannot assign nullable value to non-nullable type 'Int'. "
+                                         "Add a null check, or declare the array as 'Int?[]'"},
+                 {"nullIntoIntElement", "Cannot assign null to primitive type 'int'. "
+                                        "Use the box type and declare the array as 'Int?[]'"},
+                 {"nullableRowIntoElement", "Cannot assign nullable value to non-nullable type 'Int[]'. "
+                                            "Add a null check, or declare the array as 'Int[]?[]'"},
+                 {"nullInLiteral", "Cannot store a value that may be null in an element of 'Int[]'. Declare the array as 'Int?[]'"},
+                 {"nullableElementOperand", "Cannot apply '+' to a nullable operand"},
+                 {"nullableElementReceiver", "on nullable receiver"},
+                 {"nullableElementField", "Cannot access field 'x' on nullable receiver"},
+                 {"nullableElementFieldStore", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableElementFieldStep", "Cannot assign field 'x' on nullable receiver"},
+                 {"nullableRowLength", "Cannot access field 'length' on nullable receiver"},
+                 {"newArrayRowsUnchecked", "Cannot access field 'length' on nullable receiver"},
+                 {"nullableArrayLength", "Cannot access field 'length' on nullable receiver"},
+                 {"nullableArrayIndex", "Cannot index an array that may be null"},
+                 {"nullableArrayStore", "Cannot index an array that may be null"},
+                 {"nullableArrayStep", "Cannot index an array that may be null"},
+                 {"nullableArrayForEach", "Cannot iterate over a value that may be null"},
+                 {"nullableElementForEach", "Cannot assign nullable value to non-nullable type 'Int'"},
+                 {"nullableArrayToNonNull", "Cannot assign 'Int?[]' to 'Int[]': its elements may be null"},
+                 {"primitiveNullableElement", "Primitive types cannot be nullable"},
+                 {"primitiveNullableCreation", "Primitive types cannot be nullable"},
+                 {"unsetElementOperand", "Element 1 of the 'Int[]' was never set"},
+             })
+        {
+            addTestFromFile("Null Elements Error: " + name, errorPath + name + ".mt", TestType::ERROR_EXPECTED,
+                            message);
+        }
     }
 }

@@ -1,4 +1,5 @@
 #include "FunctionCallHelper.hpp"
+#include "CallTypeArguments.hpp"
 #include "../types/UnqualifiedCallTarget.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
@@ -9,7 +10,7 @@
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include <optional>
+#include <utility>
 
 namespace vm::compiler::visitors
 {
@@ -40,122 +41,40 @@ namespace vm::compiler::visitors
         return !function || function->isNative;
     }
 
-    std::string FunctionCallHelper::inferTypeFromArgument(ast::ASTNode* argument)
+    types::TypeArgumentInference::Bindings FunctionCallHelper::typeArgumentsOf(const ast::FunctionCallNode& node,
+                                                                               const std::string& functionName) const
     {
-        value::ValueType argType = ctx.typeInference.inferExpressionType(argument);
-
-        if (argType == value::ValueType::VOID)
+        const auto* function = ctx.typeInference.calledFunction(functionName, node.getArgumentCount());
+        if (!function)
         {
-            return "";
+            return {};
         }
-
-        // MYT-282: arrays bind generic type parameters to their precise full form
-        // ("int[]", "Animal[]") rather than the coarse "array" string — otherwise
-        // `<T extends Object> wrap(T)` called with `int[]` infers T="array" and
-        // conflicts with any return-context binding to "Object".
-        if (argType == value::ValueType::ARRAY)
+        if (function->genericTypeParameters.empty())
         {
-            std::string arrayName = ctx.typeInference.inferExpressionClassName(argument);
-            if (!arrayName.empty())
+            if (node.hasGenericTypeArguments())
             {
-                return arrayName;
+                throw errors::TypeException(
+                    "Function '" + node.getFunctionName() + "' is not generic but generic type arguments were provided",
+                    node.getLocation());
             }
-            return ::types::TypeConversionUtils::getTypeDisplayName(argType);
+            return {};
         }
-
-        if (argType != value::ValueType::OBJECT)
-        {
-            return ::types::TypeConversionUtils::getTypeDisplayName(argType);
-        }
-
-        return ctx.typeInference.inferExpressionClassName(argument);
+        const CallTypeArguments::Call call{"function", node.getFunctionName(), node.getArguments(), node.getLocation()};
+        auto bindings = node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
+                                                       : CallTypeArguments::infer(ctx, call, *function);
+        CallTypeArguments::requireBounds(ctx, call, *function, bindings);
+        return bindings;
     }
 
-    bool FunctionCallHelper::setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName)
+    void FunctionCallHelper::cacheReturnType(ast::FunctionCallNode* node, const std::string& resolvedFunctionName)
     {
-        const auto* funcMetadata = ctx.program.getFunction(functionName);
-        // `functionName` can be a resolved overload ("f/Bx<Num>",
-        // "Cls::m/T$static"); messages name the function as written.
-        const std::string& displayName = node->getFunctionName();
-        if (!funcMetadata)
+        const auto* function = ctx.typeInference.calledFunction(resolvedFunctionName, node->getArgumentCount());
+        if (function && function->returnType != "int" && function->returnType != "float" &&
+            function->returnType != "string" && function->returnType != "bool" &&
+            function->returnType != "void" && function->returnType != "object")
         {
-            return false;
+            ctx.resolvedTypes[node] = ctx.resolveGenericType(function->returnType);
         }
-
-        if (funcMetadata->genericTypeParameters.empty())
-        {
-            if (node->hasGenericTypeArguments())
-            {
-                throw errors::TypeException(
-                    "Function '" + displayName + "' is not generic but generic type arguments were provided",
-                    node->getLocation());
-            }
-            return false;
-        }
-
-        std::unordered_map<std::string, std::string> typeBindings;
-
-        // PHASE 3 three-tier inference: explicit args > argument-shape > return-context.
-        if (node->hasGenericTypeArguments())
-        {
-            const auto& genericTypeArgs = node->getGenericTypeArguments();
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-
-            if (genericTypeArgs.size() != genericTypeParams.size())
-            {
-                throw errors::TypeException(
-                    "Function '" + displayName + "' expects " +
-                    std::to_string(genericTypeParams.size()) + " type argument(s) but got " +
-                    std::to_string(genericTypeArgs.size()),
-                    node->getLocation());
-            }
-
-            for (size_t i = 0; i < genericTypeParams.size(); ++i)
-            {
-                typeBindings[genericTypeParams[i]] = genericTypeArgs[i];
-            }
-        }
-        else
-        {
-            const auto& arguments = node->getArguments();
-
-            if (!funcMetadata->parameterTypes.empty() && !arguments.empty())
-            {
-                inferFromArguments(funcMetadata, arguments, typeBindings);
-            }
-
-            inferFromReturnType(funcMetadata, typeBindings, node->getLocation());
-
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-            std::vector<std::string> uninferredParams;
-
-            for (const auto& param : genericTypeParams)
-            {
-                if (typeBindings.find(param) == typeBindings.end())
-                {
-                    uninferredParams.push_back(param);
-                }
-            }
-
-            if (!uninferredParams.empty())
-            {
-                std::string paramList;
-                for (size_t i = 0; i < uninferredParams.size(); ++i)
-                {
-                    if (i > 0) paramList += ", ";
-                    paramList += "'" + uninferredParams[i] + "'";
-                }
-
-                throw errors::TypeException(
-                    "Cannot infer type parameter(s) " + paramList + " for function '" +
-                    displayName + "'. " +
-                    "Provide explicit type arguments like '" + displayName + "<Type>(...)'",
-                    node->getLocation());
-            }
-        }
-
-        ctx.pushGenericTypeBindings(typeBindings);
-        return true;
     }
 
     value::Value FunctionCallHelper::compileFunctionCall(ast::FunctionCallNode* node)
@@ -174,11 +93,23 @@ namespace vm::compiler::visitors
         // MYT-608: an unqualified static call inside a class compiles as its
         // qualified form `S::m(...)`, so it gets that path's overload
         // resolution, type-argument inference and argument checks.
-        if (auto qualified = types::UnqualifiedCallTarget::staticCall(
-                ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env,
-                functionName, arguments.size()))
+        // A free function imported under an alias compiles under its own name.
+        else
         {
-            functionName = *qualified;
+            functionName = types::UnqualifiedCallTarget::nameOf(
+                *node, ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env);
+        }
+
+        // Such a call never names a method, whatever the class calls its own.
+        const bool callsImport = functionName != node->getFunctionName() && functionName == node->getImportedName();
+
+        // The class's own instance method, called on `this`.
+        if (!callsImport &&
+            types::UnqualifiedCallTarget::instanceMethod(ctx.currentClassNode, ctx.inInstanceMethod,
+                                                         functionName, arguments.size()))
+        {
+            emitOwnInstanceMethodCall(node);
+            return std::monostate{};
         }
 
         // Resolve overload FIRST for regular function calls — generic type binding
@@ -190,82 +121,43 @@ namespace vm::compiler::visitors
             // overload's metadata, like a free generic function call.
             resolvedFunctionName = resolveStaticCallMetadataName(node, functionName);
         }
-        else if (!(ctx.inInstanceMethod || ctx.inStaticMethod))
-        {
-            bool hasGenericTypeArgs = node->hasGenericTypeArguments();
-            std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
-            resolvedFunctionName = overloadResolver->resolveFunctionOverload(
-                functionName, arguments, node->getLocation(), hasGenericTypeArgs, genericTypeArgs);
-        }
-
-        bool hasGenericBindings = setupGenericTypeBindings(node, resolvedFunctionName);
-
-        // PHASE 3: cache resolved return type for generic functions while bindings are active.
-        if (hasGenericBindings)
-        {
-            const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
-            if (funcMetadata && !funcMetadata->genericTypeParameters.empty())
-            {
-                std::string returnType = funcMetadata->returnType;
-
-                if (returnType != "int" && returnType != "float" &&
-                    returnType != "string" && returnType != "bool" &&
-                    returnType != "void" && returnType != "object")
-                {
-                    std::string resolvedReturnType = ctx.resolveGenericType(returnType);
-                    ctx.resolvedFunctionCallTypes[node] = resolvedReturnType;
-                }
-            }
-        }
-
-        validateFunctionParameters(node, functionName, resolvedFunctionName, arguments);
-
-        // MYT-228: stash bindings for THIS call so the terminal CALL emit can
-        // prepend BIND_TYPE_ARGS. Save/restore the previous slot so a nested
-        // generic call (when args themselves contain generic calls) doesn't
-        // clobber our bindings.
-        std::optional<std::unordered_map<std::string, std::string>> savedBindings = std::move(pendingBindings_);
-        if (hasGenericBindings)
-        {
-            pendingBindings_ = ctx.getCurrentGenericTypeBindings();
-        }
         else
         {
-            pendingBindings_.reset();
+            // MYT-721: inside a class too (the last registered overload ran there).
+            resolvedFunctionName = overloadResolver->resolveFunctionOverload(
+                functionName, arguments, node->getLocation(), node->getGenericTypeArguments());
         }
 
+        // Pushed when there are none too: the bindings of a call this one is an
+        // argument of are not this function's.
+        const auto bindings = typeArgumentsOf(*node, resolvedFunctionName);
+        ctx.pushGenericTypeBindings(bindings);
+        if (!bindings.empty())
+        {
+            cacheReturnType(node, resolvedFunctionName);
+        }
+        validateFunctionParameters(node, functionName, resolvedFunctionName, arguments);
+
+        auto outerBindings = std::exchange(pendingBindings_, bindings);
         if (functionName.find("::") != std::string::npos)
         {
             emitStaticMethodCall(node, functionName, arguments);
-        }
-        else if ((ctx.inInstanceMethod || ctx.inStaticMethod) && ctx.currentClassNode)
-        {
-            emitMethodCallInClassContext(node, functionName, arguments);
         }
         else
         {
             // Use pre-resolved name to avoid double resolution.
             emitRegularFunctionCall(node, resolvedFunctionName, arguments);
         }
-
-        pendingBindings_ = std::move(savedBindings);
-
-        if (hasGenericBindings)
-        {
-            ctx.popGenericTypeBindings();
-        }
+        pendingBindings_ = std::move(outerBindings);
+        ctx.popGenericTypeBindings();
 
         return std::monostate{};
     }
 
     void FunctionCallHelper::emitBindTypeArgsIfNeeded(ast::ASTNode* node)
     {
-        // MYT-228: if the current call has generic bindings, emit BIND_TYPE_ARGS
-        // that stages them onto ExecutionContext::pendingTypeArgs. The next
+        // MYT-228: stages them onto ExecutionContext::pendingTypeArgs. The next
         // pushCallFrame (triggered by the terminal CALL_*) consumes them.
-        if (pendingBindings_)
-        {
-            emitBindTypeArgs(ctx, node, *pendingBindings_);
-        }
+        emitBindTypeArgs(ctx, node, pendingBindings_);
     }
 }

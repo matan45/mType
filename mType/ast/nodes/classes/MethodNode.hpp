@@ -28,6 +28,7 @@ namespace ast::nodes::classes
         bool abstractMethod;  // NEW: Flag to indicate abstract method
         bool finalMethod;  // NEW: Flag to indicate final method (cannot be overridden)
         bool synthetic = false;  // MYT-274: compiler-synthesized method (e.g. auto-generated hashCode/equals)
+        bool generated = false;  // MYT-743: written by an annotation (@Getter ...), still public API
         AccessModifier accessModifier;
         std::vector<std::shared_ptr<annotations::AnnotationNode>> annotations;  // NEW: Annotations for this method
 
@@ -101,6 +102,10 @@ namespace ast::nodes::classes
         // MYT-274: synthetic flag for compiler-generated methods
         [[nodiscard]] bool isSynthetic() const noexcept { return synthetic; }
         void setSynthetic(bool s) noexcept { synthetic = s; }
+
+        // MYT-743: there is no source of it to annotate, so no style warning.
+        [[nodiscard]] bool isGenerated() const noexcept { return generated; }
+        void setGenerated(bool g) noexcept { generated = g; }
 
         // NEW: Generic-related methods
         [[nodiscard]] const std::vector<GenericTypeParameter>& getGenericTypeParameters() const noexcept;

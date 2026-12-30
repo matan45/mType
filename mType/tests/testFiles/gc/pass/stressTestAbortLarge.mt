@@ -1,5 +1,5 @@
 // Test: Large stress test to trigger GC abort due to time limit
-// Purpose: Create many interconnected objects to exceed MAX_CYCLE_DETECTION_TIME_MS (5ms)
+// Purpose: Create many interconnected objects to exceed the time a collection takes suspects for
 
 class Node {
     private Node? next;

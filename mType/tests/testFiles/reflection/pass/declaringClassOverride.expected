@@ -1,0 +1,6 @@
+override greet: Derived
+inherited method: Base
+shadowing field: Derived
+inherited field: Base
+constructor: Derived
+parent's own greet: Base

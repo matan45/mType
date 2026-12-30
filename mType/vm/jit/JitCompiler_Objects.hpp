@@ -73,11 +73,6 @@ namespace vm::jit
     const void* resolveCachedJit(JitEmissionState& s,
                                   const ic::MethodICEntry& entry);
 
-    // Defined in JitCompiler_ObjectCallMethod.cpp. Shared marshal+cleanup
-    // sequence for direct-dispatch sites. Mirrors emitCallMethodOpGeneric's
-    // first half (copy receiver, box args, pop+destroy) without the cc.invoke.
-    void emitMethodCallMarshalAndCleanup(JitEmissionState& s, size_t argCount);
-
     // Per-opcode emitters routed by emitObjectOps in JitCompiler_Objects.cpp.
     // Each is defined in the indicated TU.
 
@@ -88,6 +83,10 @@ namespace vm::jit
                         const bytecode::BytecodeProgram::Instruction& instr);
     bool emitSetFieldOp(JitEmissionState& s,
                         const bytecode::BytecodeProgram::Instruction& instr);
+
+    // JitCompiler_StaticFields.cpp
+    bool emitGetStaticOp(JitEmissionState& s);
+    bool emitSetStaticOp(JitEmissionState& s);
 
     // JitCompiler_ObjectCallMethod.cpp
     bool emitCallStaticOp(JitEmissionState& s,
@@ -103,8 +102,11 @@ namespace vm::jit
     bool tryEmitProtocolFastMethodCall(JitEmissionState& s,
                                         const bytecode::BytecodeProgram::Instruction& instr);
 
+    // JitCompiler_StringBuild.cpp
+    bool emitStringBuildOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr);
+
     // JitCompiler_ObjectIteration.cpp
-    bool emitGetIteratorOp(JitEmissionState& s);
+    bool emitGetIteratorOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr);
     bool emitIteratorHasNextOp(JitEmissionState& s);
     bool emitIteratorNextOp(JitEmissionState& s);
     bool emitIteratorCloseOp(JitEmissionState& s);
@@ -122,6 +124,8 @@ namespace vm::jit
                               const bytecode::BytecodeProgram::Instruction& instr);
     bool emitCastOp(JitEmissionState& s,
                      const bytecode::BytecodeProgram::Instruction& instr);
+    bool emitCheckTypeOp(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr);
     bool emitStructHashIntOp(JitEmissionState& s,
                               const bytecode::BytecodeProgram::Instruction& instr);
     bool emitStructEqIntOp(JitEmissionState& s,
@@ -141,6 +145,7 @@ namespace vm::jit
     bool emitCreatePromiseOp(JitEmissionState& s);
     // MYT-625: THROW through jit_throw_value and the pending-exception exit.
     bool emitThrowOp(JitEmissionState& s);
+    bool emitRethrowOp(JitEmissionState& s);
     bool emitObjectToValueCreatePromiseOp(JitEmissionState& s);
     bool emitAwaitOp(JitEmissionState& s);
 }

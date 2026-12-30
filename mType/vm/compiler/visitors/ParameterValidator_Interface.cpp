@@ -1,4 +1,6 @@
 #include "ParameterValidator.hpp"
+#include "../types/NullFlowPreview.hpp"
+#include "ElementRead.hpp"
 #include <cstddef>
 #include "../../../errors/EnvironmentException.hpp"
 
@@ -30,10 +32,11 @@ namespace vm::compiler::visitors
         const std::string& methodName,
         const std::string& receiverType,
         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::vector<std::string>& typeArguments,
         const ast::SourceLocation& location)
     {
-        const auto expectedTypes =
-            ctx.typeInference.interfaceMethodParameterTypeNames(receiverType, methodName, arguments.size());
+        const auto expectedTypes = ctx.typeInference.interfaceMethodParameterTypeNames(
+            receiverType, methodName, arguments.size(), typeArguments);
         if (!expectedTypes)
         {
             // Not an interface receiver, or no signature with this many
@@ -50,16 +53,23 @@ namespace vm::compiler::visitors
         // `?` is rejected, as on a class receiver (the signature now records
         // the `?`; every parameter used to count as nullable).
         const std::vector<bool> takesNull =
-            ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size());
+            ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size(),
+                                                                typeArguments);
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size() && i < expectedTypes->size(); ++i)
         {
             const std::string& expectedType = (*expectedTypes)[i];
             if (expectedType.empty())
             {
-                continue; // still names a type parameter: nothing is provable
+                // Still names a type parameter: nothing is provable.
+                ElementRead::setTakesNull(arguments[i].get(), true);
             }
-            const bool nullable = i >= takesNull.size() || takesNull[i];
-            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, nullable);
+            else
+            {
+                const bool nullable = i >= takesNull.size() || takesNull[i];
+                validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, nullable);
+            }
+            flow.evaluate(arguments[i].get());
         }
     }
 }

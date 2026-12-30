@@ -1,5 +1,6 @@
 #include "TypeParser.hpp"
 #include <cstddef>
+#include "../constants/SecurityConstants.hpp"
 #include "../errors/ParseException.hpp"
 #include "../ast/GenericType.hpp"
 #include "../types/UnifiedType.hpp"
@@ -54,6 +55,78 @@ namespace parser
 
     std::shared_ptr<ast::GenericType> TypeParser::parseGenericType(TokenStream& stream)
     {
+        int nesting = 0;
+        return parseNestedGenericType(stream, nesting);
+    }
+
+    std::shared_ptr<ast::GenericType> TypeParser::parseNonNullType(TokenStream& stream)
+    {
+        int nesting = 0;
+        return parseNestedNonNullType(stream, nesting, false);
+    }
+
+    void TypeParser::countNesting(const TokenStream& stream, int& nesting)
+    {
+        if (++nesting > constants::security::MAX_TYPE_NESTING)
+        {
+            throw ParseException("A type can have at most " +
+                std::to_string(constants::security::MAX_TYPE_NESTING) +
+                " array dimensions and type-argument lists", stream.location());
+        }
+    }
+
+    std::shared_ptr<ast::GenericType> TypeParser::parseNestedGenericType(TokenStream& stream, int& nesting)
+    {
+        auto type = parseNestedNonNullType(stream, nesting);
+        // MYT-600: same pending-'>' rule as `[]`.
+        if (stream.checkInGenericList(TokenType::QUESTION))
+        {
+            parseNullableSuffix(stream, *type);
+        }
+        return type;
+    }
+
+    void TypeParser::parseNullableSuffix(TokenStream& stream, ast::GenericType& type)
+    {
+        if (!type.isGenericParameter() && !type.isParameterized())
+        {
+            const ValueType vt = type.getConcreteType();
+            if (vt == ValueType::INT || vt == ValueType::FLOAT ||
+                vt == ValueType::BOOL || vt == ValueType::STRING)
+            {
+                throw ParseException(
+                    "Primitive types cannot be nullable. Use boxed type instead",
+                    stream.location());
+            }
+            if (vt == ValueType::VOID)
+            {
+                throw ParseException("void cannot be nullable", stream.location());
+            }
+        }
+        stream.advance(); // consume '?'
+        type.setNullable(true);
+    }
+
+    void TypeParser::requireValueType(ValueType type, const std::string& place, const errors::SourceLocation& location)
+    {
+        if (type == ValueType::VOID)
+        {
+            throw ParseException(place + " cannot be void: only a function returns void", location);
+        }
+    }
+
+    void TypeParser::requireValueType(const ast::GenericType& type, const std::string& place,
+                                      const errors::SourceLocation& location)
+    {
+        if (!type.isGenericParameter() && !type.isParameterized())
+        {
+            requireValueType(type.getConcreteType(), place, location);
+        }
+    }
+
+    std::shared_ptr<ast::GenericType> TypeParser::parseNestedNonNullType(TokenStream& stream, int& nesting,
+                                                                         bool takesNullableElements)
+    {
         TokenType currentType = stream.current().type;
 
         // Parse base type first
@@ -86,21 +159,17 @@ namespace parser
             }
             else
             {
-                // Check if this might be a generic type parameter (single letter, capitalized)
-                if (typeName.length() == 1 && std::isupper(typeName[0]))
+                // A one-letter name too: `H` can be a generic class.
+                if (stream.check(TokenType::LESS))
                 {
-                    // This is a generic type parameter (T, K, V, etc.)
-                    baseType = std::make_shared<ast::GenericType>(typeName);
-                }
-                else if (stream.check(TokenType::LESS))
-                {
+                    countNesting(stream, nesting);
                     stream.advance(); // consume '<'
                     std::vector<std::shared_ptr<ast::GenericType>> typeArgs;
 
                     // Parse type arguments
                     do
                     {
-                        auto typeArg = parseGenericType(stream);
+                        auto typeArg = parseNestedGenericType(stream, nesting);
 
                         // Validate: Reject primitive types in generic type arguments
                         // Users must use boxed class versions (Int, Bool, String, Float)
@@ -179,53 +248,24 @@ namespace parser
         // Now check for array brackets: int[], string[][], T[], etc.
         // MYT-600: after a split `>>` the pending '>' closes the enclosing list
         // first, so in `Bx<Bx<Num>>[]` the `[]` belongs to the outer type.
-        int arrayDimensions = 0;
-        while (stream.checkInGenericList(TokenType::LBRACKET))
+        // MYT-749: `Int?[]`, an array whose elements may be null.
+        const auto isNullableElement = [&stream, takesNullableElements] {
+            return takesNullableElements && stream.checkInGenericList(TokenType::QUESTION) && stream.peek().type == TokenType::LBRACKET &&
+                   stream.peekAhead(2).type == TokenType::RBRACKET;
+        };
+        while (stream.checkInGenericList(TokenType::LBRACKET) || isNullableElement())
         {
-            stream.advance(); // consume '['
-            stream.expect(TokenType::RBRACKET); // consume ']'
-            arrayDimensions++;
-        }
-
-        // Handle array type declarations (T[], int[], etc.)
-        if (arrayDimensions > 0)
-        {
-            auto currentType = baseType;
-
-            // Create array type for each dimension
-            for (int i = 0; i < arrayDimensions; i++)
+            if (stream.check(TokenType::QUESTION))
             {
-                // For generic types, we create a special array type
-                std::vector<std::shared_ptr<ast::GenericType>> typeArgs = {currentType};
-                currentType = std::make_shared<ast::GenericType>("Array", typeArgs);
+                parseNullableSuffix(stream, *baseType);
             }
-
-            baseType = currentType;
+            requireValueType(*baseType, "An element of an array", stream.location());
+            countNesting(stream, nesting);
+            stream.expect(TokenType::LBRACKET);
+            stream.expect(TokenType::RBRACKET);
+            baseType = std::make_shared<ast::GenericType>("Array",
+                                                          std::vector<std::shared_ptr<ast::GenericType>>{baseType});
         }
-
-        // Check for nullable type suffix '?' (MYT-600: same pending-'>' rule as `[]`)
-        if (stream.checkInGenericList(TokenType::QUESTION))
-        {
-            // Validate: primitive types cannot be nullable
-            if (!baseType->isGenericParameter() && !baseType->isParameterized())
-            {
-                ValueType vt = baseType->getConcreteType();
-                if (vt == ValueType::INT || vt == ValueType::FLOAT ||
-                    vt == ValueType::BOOL || vt == ValueType::STRING)
-                {
-                    throw ParseException(
-                        "Primitive types cannot be nullable. Use boxed type instead",
-                        stream.location());
-                }
-                if (vt == ValueType::VOID)
-                {
-                    throw ParseException("void cannot be nullable", stream.location());
-                }
-            }
-            stream.advance(); // consume '?'
-            baseType->setNullable(true);
-        }
-
         return baseType;
     }
 
@@ -290,7 +330,7 @@ namespace parser
 
     std::string TypeParser::parseQualifiedName(TokenStream& stream)
     {
-        std::string typeName = std::string(stream.current().stringValue);
+        std::string typeName = stream.typeName();
         stream.advance();
 
         // Handle qualified names like ClassName::staticMember
@@ -413,7 +453,8 @@ namespace parser
                     // Build array type name with brackets
                     // The recursive call already handles nested Array types,
                     // so we just need to add one [] for this level
-                    std::string arrayTypeName = elementTypeInfo.toString() + "[]";
+                    std::string arrayTypeName = elementTypeInfo.toString() +
+                        (elementTypeInfo.isNullable ? "?[]" : "[]");
 
                     TypeInfo result(ValueType::OBJECT, arrayTypeName);
                     result.isNullable = isNullableType;
@@ -432,6 +473,7 @@ namespace parser
                     if (i > 0) fullTypeName += ", ";
                     TypeInfo argTypeInfo = convertGenericTypeToTypeInfo(typeArgs[i]);
                     fullTypeName += argTypeInfo.toString();
+                    if (argTypeInfo.isNullable) fullTypeName += "?";  // MYT-499: as parameters keep it
                 }
 
                 fullTypeName += ">";
@@ -469,6 +511,7 @@ namespace parser
                 if (i > 0) fullTypeName += ", ";
                 TypeInfo argTypeInfo = convertGenericTypeToTypeInfo(typeArgs[i]);
                 fullTypeName += argTypeInfo.toString();
+                if (argTypeInfo.isNullable) fullTypeName += "?";  // MYT-499: as parameters keep it
             }
 
             fullTypeName += ">";

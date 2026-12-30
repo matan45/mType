@@ -1,6 +1,7 @@
 #include "InlineCacheExecutor.hpp"
 #include "ObjectExecutor.hpp"
 #include "../VirtualMachine.hpp"
+#include "../utils/EqualsOverload.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../../../value/HashUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -251,7 +252,9 @@ namespace vm::runtime
         // (500 today) before OSR tiers up, and dispatchDirectFromCachedTarget
         // is ObjectInstance-only by design. The critical bit of Stage C is
         // the populate path in slowMethodLookup — not this hit path.
-        if (entry->receiverIsValueObject || receiverIsValueObject)
+        const bool argumentUnchecked = entry->checksArgument &&
+            !utils::EqualsOverload::isExactly(context.stackManager->peek(0), entry->argumentClass);
+        if (entry->receiverIsValueObject || receiverIsValueObject || argumentUnchecked)
         {
             objectExecutor->handleCallMethod(instr);
             return true;
@@ -284,27 +287,28 @@ namespace vm::runtime
     {
         using namespace vm::jit::ic;
 
+        // MYT-719: the call may switch context.program to the callee's (a
+        // library method calling an override in the main program); the operand
+        // indexes the caller's constant pool.
+        const bytecode::BytecodeProgram* const callerProgram = context.program;
+        const std::string& rawMethodName =
+            callerProgram->getConstantPool().getString(instr.inlineOperands[0]);
+
         objectExecutor->handleCallMethod(instr);
 
         // Try to populate the cache for next time. Population is allowed for
         // every state — the wide tier absorbs entries past the inline POLY tier;
         // addEntry returns false only when the wide tier is full.
-        const std::string& rawMethodName =
-            context.program->getConstantPool().getString(instr.inlineOperands[0]);
         const std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-        auto lookupResult =
-            classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
+        const auto& lookupResult =
+            classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *vm->getEnvironment());
         if (!lookupResult.method) return;
 
         // MYT-182: resolve across main + loaded library programs so the IC entry
         // carries the owning program identity. Library callees would otherwise
         // dispatch against context.program and jump into unrelated bytecode.
-        auto resolution = utils::MethodResolver::resolve(
-            lookupResult.qualifiedName,
-            lookupResult.definingClassName,
-            simpleMethodName,
-            context, *vm);
+        auto resolution = utils::MethodResolver::resolve(lookupResult.qualifiedName, context, *vm);
         if (!resolution.funcMetadata) return;
 
         MethodICEntry entry;
@@ -324,6 +328,11 @@ namespace vm::runtime
         // Stage C: record the receiver kind so the JIT speculative inliner sees
         // the same IC data whether population happened here or in jit_call_method_ic.
         entry.receiverIsValueObject = receiverIsValueObject;
+        entry.checksArgument = utils::EqualsOverload::needsArgumentCheck(rawMethodName, *lookupResult.method);
+        if (entry.checksArgument)
+        {
+            entry.argumentClass = utils::EqualsOverload::parameterClass(lookupResult, *vm->getEnvironment());
+        }
         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
             classDef, simpleMethodName, argCount,
             lookupResult.definingClassName);
@@ -336,7 +345,7 @@ namespace vm::runtime
         if (vm) {
             if (auto* codeCache = vm->getJitCodeCache()) {
                 entry.cachedJit = reinterpret_cast<const void*>(
-                    codeCache->lookup(entry.qualifiedName));
+                    codeCache->lookup(entry.program->id(), entry.qualifiedName));
             }
         }
         // MYT-183: re-fetch cache reference immediately before the write.
@@ -344,7 +353,7 @@ namespace vm::runtime
         // been invalidated by nested CALL_METHODs that inserted into the same
         // methodCaches map and triggered rehash. Cheap: one hash lookup on
         // the slow path, which we already are on.
-        MethodInlineCache& freshCache = icTable.getMethodIC(icKey);
+        MethodInlineCache& freshCache = icTable.getMethodIC(callerProgram->siteKey(icKey));
         const ICState prevState = freshCache.state;
         bool added = freshCache.addEntry(entry);
         const bool transitionedToMega =
@@ -355,8 +364,11 @@ namespace vm::runtime
         // beyond shapes (they live in cache.wide). The POLY_CACHED fused opcode
         // still needs to be demoted on the POLY → MEGA transition, because its
         // dispatcher only walks the inline POLY array.
+        const bytecode::BytecodeProgram* const calleeProgram = context.program;
         if (transitionedToMega)
         {
+            // The site's instruction is the caller's (restored below).
+            context.program = callerProgram;
             auto& mut = context.getMutableInstructionAt(icKey);
             if (mut.opcode == bytecode::OpCode::CALL_METHOD_POLY_CACHED ||
                 mut.opcode == bytecode::OpCode::LOAD_LOCAL_CALL_POLY_CACHED)
@@ -379,9 +391,12 @@ namespace vm::runtime
                 cs.polyEntryCount = 0;
                 if (cs.polyCachedDeoptCount < 255) ++cs.polyCachedDeoptCount;
             }
+            context.program = calleeProgram;
         }
 
-        if (added)
+        // The promotions rewrite the current program's code, which after a
+        // cross-program call is not the site's.
+        if (added && calleeProgram == callerProgram)
         {
             // MYT-173: once the site stabilizes to MONO, promote the opcode so
             // subsequent dispatches skip the icTable hashmap probe and per-entry
@@ -411,7 +426,7 @@ namespace vm::runtime
             return;
         }
 
-        MethodInlineCache& cache = icTable.getMethodIC(context.instructionPointer);
+        MethodInlineCache& cache = icTable.getMethodIC(context.program->siteKey(context.instructionPointer));
         size_t argCount = instr.inlineOperands[1];
 
         // Stack layout: ... object arg0 arg1 ... argN-1. Object is at peek(argCount).

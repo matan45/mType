@@ -4,16 +4,12 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../../../ast/nodes/expressions/IntegerNode.hpp"
-#include "../../../ast/nodes/expressions/FloatNode.hpp"
-#include "../../../ast/nodes/expressions/BoolNode.hpp"
-#include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
-#include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
+#include "ReturnValueCheck.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -39,29 +35,17 @@ namespace vm::compiler::visitors
             return true;
         }
 
-        value::ValueType declaredTypeToValueType(const std::string& typeName)
+        // What a function that declares `returnType` returns: no `?`, and
+        // the X of an async function's Promise<X>.
+        std::string resultType(const std::string& returnType, bool isAsync)
         {
-            if (typeName == "int") return value::ValueType::INT;
-            if (typeName == "float") return value::ValueType::FLOAT;
-            if (typeName == "string") return value::ValueType::STRING;
-            if (typeName == "bool") return value::ValueType::BOOL;
-            if (typeName == "void") return value::ValueType::VOID;
-            if (typeName.find("Array<") == 0 || ::types::TypeConversionUtils::hasArraySuffix(typeName)) {
-                return value::ValueType::ARRAY;
-            }
-            return value::ValueType::OBJECT;
-        }
-
-        bool isPrimitiveWrapperForValueType(const std::string& className, value::ValueType type)
-        {
-            return (className == "Int" && type == value::ValueType::INT) ||
-                   (className == "Float" && type == value::ValueType::FLOAT) ||
-                   (className == "Bool" && type == value::ValueType::BOOL) ||
-                   (className == "String" && type == value::ValueType::STRING);
+            const std::string declared = ::types::TypeConversionUtils::stripNullable(returnType);
+            std::string promiseInnerType;
+            return isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType) ? promiseInnerType : declared;
         }
     }
 
-    void FunctionCompiler::validateReturnType(ast::ReturnNode* node, ast::ASTNode* returnValue)
+    void FunctionCompiler::validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue)
     {
         if (!ctx.functionFrameManager.isInFunction())
         {
@@ -88,142 +72,18 @@ namespace vm::compiler::visitors
             std::string promiseInnerType;
             if (unwrapAsyncPromiseReturn(expectedReturnType, promiseInnerType))
             {
-                validationReturnType = promiseInnerType;
+                // MYT-727: `return null` in a `Promise<Apple?>` function.
+                returnTypeNullable = returnTypeNullable || ::types::TypeConversionUtils::isNullableType(promiseInnerType);
+                validationReturnType = ::types::TypeConversionUtils::stripNullable(promiseInnerType);
             }
         }
 
         if (returnValue)
         {
-            // MYT-613: `return <value>;` where there is nothing to return to.
-            // It compiled; only using such a call's value was an error
-            // (MYT-612). The top-level script frame (no name) is left alone.
-            if (ctx.functionFrameManager.currentFrame().isConstructor)
-            {
-                throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
-            }
-            if (expectedReturnType == "void" && !ctx.functionFrameManager.getCurrentFunctionName().empty())
-            {
-                throw errors::TypeException(
-                    "Cannot return a value from a function with return type 'void'. "
-                    "Declare the return type, or use a bare 'return;'.",
-                    node->getLocation());
-            }
+            requireReturnsValue(node, validationReturnType);
 
-            // MYT-280: only skip the null-safety check when the return type is a
-            // generic parameter that COULD be instantiated nullable (unbound, or
-            // any constraint nullable). A T bound by a non-nullable type cannot
-            // be null at any legal instantiation. The cheap syntactic gate stays
-            // as a fast-path (skips the helper for any type name that isn't a
-            // single uppercase letter).
-            bool skipForGeneric =
-                ::types::TypeConversionUtils::isGenericTypeParameter(expectedReturnType)
-                && isGenericParamWithPossiblyNullableInstantiation(expectedReturnType);
-            if (!returnTypeNullable && !skipForGeneric && ctx.typeInference.inferExpressionNullable(returnValue))
-            {
-                throw errors::TypeException(
-                    "Cannot return nullable value from function with non-nullable return type '" +
-                    expectedReturnType + "'. Use '" + expectedReturnType + "?' to allow null returns.",
-                    node->getLocation()
-                );
-            }
-
-            value::ValueType actualType = ctx.typeInference.inferExpressionType(returnValue);
-
-            value::ValueType expectedType = declaredTypeToValueType(validationReturnType);
-
-            if (actualType != value::ValueType::VOID && expectedType != value::ValueType::VOID)
-            {
-                if (actualType != expectedType)
-                {
-                    if (!(expectedType == value::ValueType::OBJECT && dynamic_cast<ast::NullNode*>(returnValue)))
-                    {
-                        if (!(expectedType == value::ValueType::FLOAT && actualType == value::ValueType::INT))
-                        {
-                            bool canAutoBox = false;
-                            if (expectedType == value::ValueType::OBJECT)
-                            {
-                                if (isPrimitiveWrapperForValueType(validationReturnType, actualType))
-                                {
-                                    canAutoBox = true;
-                                }
-
-                                // MYT-281: arrays widen to Object on return, mirroring
-                                // assignment / parameter passing.
-                                if (expectedReturnType == "Object" &&
-                                    actualType == value::ValueType::ARRAY)
-                                {
-                                    canAutoBox = true;
-                                }
-                            }
-
-                            if (!canAutoBox && expectedType != value::ValueType::OBJECT &&
-                                actualType == value::ValueType::OBJECT)
-                            {
-                                std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-                                if (isPrimitiveWrapperForValueType(actualClassName, expectedType))
-                                {
-                                    canAutoBox = true;
-                                }
-                            }
-
-                            if (!canAutoBox)
-                            {
-                                std::string actualTypeStr =
-                                    ::types::TypeConversionUtils::getTypeDisplayName(actualType);
-                                throw errors::TypeException(
-                                    "Return type mismatch: expected " + expectedReturnType + " but got " + actualTypeStr,
-                                    node->getLocation()
-                                );
-                            }
-                        }
-                    }
-                }
-                else if (expectedType == value::ValueType::OBJECT && actualType == value::ValueType::OBJECT)
-                {
-                    std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-
-                    bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
-
-                    if (!(isGenericArrayReturn && isConcreteArrayReturn))
-                    {
-                        if (!actualClassName.empty() && expectedReturnType != "object")
-                        {
-                            bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);
-                            ctx.typeValidator.validateAssignment(
-                                expectedType, validationReturnType,
-                                actualType, actualClassName,
-                                isNullValue, node->getLocation()
-                            );
-                        }
-                    }
-                }
-                // MYT-278: ARRAY-vs-ARRAY needs element-type comparison via class name,
-                // mirroring the assignment path.
-                else if (expectedType == value::ValueType::ARRAY && actualType == value::ValueType::ARRAY)
-                {
-                    std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-
-                    bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
-
-                    if (!(isGenericArrayReturn && isConcreteArrayReturn) && !actualClassName.empty())
-                    {
-                        // MYT-606: `return [new Dog()]` from an `Animal[]`
-                        // function is checked like the declaration
-                        // `Animal[] a = [new Dog()]` (MYT-137).
-                        actualClassName = retypeArrayLiteralForTarget(ctx, returnValue,
-                                                                      expectedReturnType, actualClassName,
-                                                                      node->getLocation());
-                        bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);
-                        ctx.typeValidator.validateAssignment(
-                            expectedType, expectedReturnType,
-                            actualType, actualClassName,
-                            isNullValue, node->getLocation()
-                        );
-                    }
-                }
-            }
+            const ReturnValueCheck check(ctx, {expectedReturnType, validationReturnType, returnTypeNullable});
+            check.require(returnValue, node->getLocation());
         }
         else
         {
@@ -242,117 +102,55 @@ namespace vm::compiler::visitors
         }
     }
 
+    // MYT-613: `return <value>;` where there is nothing to return to. It
+    // compiled; only using such a call's value was an error (MYT-612). MYT-744:
+    // also in an async function with Promise<void> and in a lambda's block. The
+    // top-level script frame (no name) is left alone.
+    void FunctionCompiler::requireReturnsValue(ast::ASTNode* node, const std::string& resultType) const
+    {
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        if (frame.isConstructor)
+        {
+            throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
+        }
+        if (resultType != "void" || ctx.functionFrameManager.getCurrentFunctionName().empty())
+        {
+            return;
+        }
+        const bool isLambda = ctx.functionFrameManager.isInLambda();
+        throw errors::TypeException(
+            std::string("Cannot return a value from a ") + (isLambda ? "lambda for a method" : "function") +
+                " with return type '" + frame.returnType + "'. " +
+                (isLambda ? "Use" : "Declare the return type, or use") + " a bare 'return;'.",
+            node->getLocation());
+    }
+
     value::Value FunctionCompiler::compileReturn(ast::ReturnNode* node)
     {
         auto* returnValue = node->getReturnValue();
 
-        validateReturnType(node, returnValue);
-
-        if (returnValue)
+        if (returnValue && ctx.functionFrameManager.isInLambda())
         {
-            compileReturnValue(returnValue);
-        }
-
-        if (ctx.functionFrameManager.isInFunction())
-        {
-            // If we're already inside the finally block, return directly — don't
-            // jump to finally again.
-            if (ctx.exceptionManager.hasPendingFinally() && !ctx.exceptionManager.isInFinally())
-            {
-                emitReturnWithFinally(node, returnValue);
-            }
-            else if (ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else if (!ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else
-            {
-                emitReturnValueBytecode(node, returnValue);
-            }
+            compileLambdaResult(node, returnValue);
         }
         else
         {
-            // Not in a function context — fallback.
+            validateReturnType(node, returnValue);
             if (returnValue)
             {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-            else
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+                compileReturnValue(returnValue);
             }
         }
 
+        if (!returnValue)
+        {
+            emitBareReturnValue(node);
+        }
+        // Fallback to ReturnNode when the value's location is missing/invalid.
+        const bool hasPlace = returnValue && returnValue->getLocation().getLine() > 0;
+        exits.leave(control::TryExit::RETURN, hasPlace ? returnValue : node);
+        ctx.nullNarrowing.leave();
         return std::monostate{};
-    }
-
-    bool FunctionCompiler::tryEmitReturnAutoBoxing(ast::ASTNode* returnValue)
-    {
-        if (!ctx.functionFrameManager.isInFunction() || !returnValue)
-        {
-            return false;
-        }
-
-        std::string expectedReturnType = ctx.functionFrameManager.currentFrame().returnType;
-
-        bool isBoxType = (expectedReturnType == "Int" || expectedReturnType == "Float" ||
-                          expectedReturnType == "Bool" || expectedReturnType == "String");
-        if (!isBoxType)
-        {
-            return false;
-        }
-
-        bool needsBoxing = false;
-        ast::ASTNode* literalToBox = nullptr;
-
-        if (expectedReturnType == "Int" && dynamic_cast<ast::IntegerNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "Float" && dynamic_cast<ast::FloatNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "Bool" && dynamic_cast<ast::BoolNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "String" && dynamic_cast<ast::StringNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-
-        if (!needsBoxing)
-        {
-            return false;
-        }
-
-        literalToBox->accept(ctx.visitor);
-
-        size_t classNameIndex = ctx.program.getConstantPool().addString(expectedReturnType);
-        auto boxClassDef = ctx.env->findClass(expectedReturnType);
-        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-        if (boxIsValue) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, literalToBox);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, literalToBox);
-        } else {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, literalToBox);
-        }
-
-        return true;
     }
 
     bool FunctionCompiler::tryEmitReturnAutoUnboxing(ast::ASTNode* returnValue)
@@ -368,7 +166,7 @@ namespace vm::compiler::visitors
             return false;
         }
 
-        value::ValueType expectedType = declaredTypeToValueType(effectiveType);
+        const value::ValueType expectedType = ReturnValueCheck::valueTypeOf(effectiveType);
         if (expectedType != value::ValueType::INT &&
             expectedType != value::ValueType::FLOAT &&
             expectedType != value::ValueType::BOOL &&
@@ -383,37 +181,39 @@ namespace vm::compiler::visitors
         }
 
         std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-        if (!isPrimitiveWrapperForValueType(actualClassName, expectedType))
+        if (!::types::TypeConversionUtils::isBoxClassFor(expectedType, actualClassName) ||
+            !BoxUnboxing::isLoaded(ctx, actualClassName))
         {
             return false;
         }
 
-        // Push the wrapper, then unbox via Box.getValue() — mirrors the assignment
-        // path in StatementCompiler_Assignment.cpp:169-187 and the argument path
-        // in FunctionCallHelper_Emit.cpp.
+        // Push the wrapper, then unbox via Box.getValue(), like every other
+        // store into a primitive slot (BoxUnboxing).
         returnValue->accept(ctx.visitor);
-        size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-        ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                     static_cast<uint64_t>(methodNameIndex),
-                                     0u,
-                                     returnValue);
+        BoxUnboxing::emitGetValue(ctx, returnValue);
         return true;
     }
 
     void FunctionCompiler::compileReturnValue(ast::ASTNode* returnValue)
     {
-        if (tryEmitReturnAutoBoxing(returnValue) || tryEmitReturnAutoUnboxing(returnValue))
+        if (tryEmitReturnAutoUnboxing(returnValue))
         {
             return;
         }
         const std::string returnType = effectiveReturnType();
         {
             // MYT-606: a returned literal is built as the return type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(returnValue, returnType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(
+                ctx, returnValue, returnType.empty() ? uncheckedReturnType() : returnType));
             returnValue->accept(ctx.visitor);
         }
-        // MYT-606: `return 2;` from a float function returns a float.
-        NumericWidening::widenTo(ctx, returnType, returnValue);
+        // An Int function returns an Int, also for `return this.count;`, and a
+        // float function a float for `return 2;` (MYT-606).
+        if (returnType.empty() || !BoxUnboxing::boxTo(ctx, returnType, returnValue))
+        {
+            BoxUnboxing::unboxTo(ctx, returnType, returnValue);
+            NumericWidening::widenTo(ctx, returnType, returnValue);
+        }
     }
 
     std::string FunctionCompiler::effectiveReturnType() const
@@ -423,16 +223,16 @@ namespace vm::compiler::visitors
             return "";
         }
         const auto& frame = ctx.functionFrameManager.currentFrame();
-        if (frame.returnType == "auto")
+        return frame.returnType == "auto" ? "" : resultType(frame.returnType, frame.isAsync);
+    }
+
+    std::string FunctionCompiler::uncheckedReturnType() const
+    {
+        if (!ctx.functionFrameManager.isInFunction())
         {
             return "";
         }
-        const std::string declared = ::types::TypeConversionUtils::stripNullable(frame.returnType);
-        std::string promiseInnerType;
-        if (frame.isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType))
-        {
-            return promiseInnerType;
-        }
-        return declared;
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        return resultType(frame.uncheckedReturnType, frame.isAsync);
     }
 }

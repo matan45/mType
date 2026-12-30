@@ -28,7 +28,6 @@ namespace constants
         constexpr size_t MAX_FUNCTION_COUNT          = 100'000;
         constexpr size_t MAX_PARAMETERS_PER_FUNCTION = 256;
         constexpr size_t MAX_EXCEPTION_TABLE_ENTRIES = 100'000;
-        constexpr size_t MAX_STRING_BYTES            = 1 << 24; // 16 MiB cap on individual serialized strings
 
         // === VM runtime caps ===
         constexpr size_t MAX_LOCAL_STACK_PER_FRAME   = 100'000;
@@ -42,7 +41,25 @@ namespace constants
         // pathological depth before the C++ call stack runs out (typically
         // ~5000 frames on default thread stacks).
         constexpr size_t MAX_PARSER_RECURSION_DEPTH  = 1024;
-        constexpr size_t MAX_OPTIMIZER_DEPTH         = 256;
+        // How tall a syntax tree the parser builds. A long chain (`a + b + c`,
+        // `x.f().g()`) is parsed in a loop, but it is a left-deep tree, and
+        // the compiler, the language server and the nodes' destructors recurse
+        // once per level. The levels are weighted by the native stack the
+        // compiler needs for them (ParserContextState: 0.9 KB per unit at
+        // most), so the tallest tree takes about 0.75 MB of the 1 MB that is
+        // the Windows default. A Debug build needs up to 6 MB
+        // (reserveNativeStack in premake5.lua).
+        constexpr size_t MAX_SYNTAX_TREE_HEIGHT      = 800;
+        // How many ancestors a class (Object included) or an interface (its
+        // longest path of `extends`) can have. The compiler reports more
+        // (InheritanceException::tooDeep) and every walk up the ancestors
+        // stops here, so that none misses one of a program that compiled.
+        constexpr size_t MAX_INHERITANCE_DEPTH       = 100;
+        // Above every tree the parser accepts: a backstop for trees that
+        // optimizer passes build.
+        constexpr size_t MAX_OPTIMIZER_DEPTH         = 1024;
+        // The `<...>` and `[]` in one type.
+        constexpr int    MAX_TYPE_NESTING            = 255;
         constexpr size_t MAX_IDENTIFIER_LENGTH       = 1024;
         constexpr size_t MAX_NUMBER_LITERAL_LENGTH   = 256;
         constexpr size_t MAX_STRING_LITERAL_LENGTH   = 1 << 20;   // 1 MiB
@@ -54,6 +71,5 @@ namespace constants
         constexpr size_t MAX_MTCLIB_DEPENDENCIES   = 1'000;
         constexpr size_t MAX_MTCLIB_EXPORTS        = 100'000;
         constexpr size_t MAX_MTCLIB_IMPORTS        = 100'000;
-        constexpr size_t MAX_MTCLIB_PAYLOAD_SIZE   = 256 * 1024 * 1024;  // 256 MiB
     }
 }

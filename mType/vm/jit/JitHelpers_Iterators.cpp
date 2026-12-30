@@ -2,18 +2,17 @@
 #include "JitIteratorSlotCache.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../errors/NullPointerException.hpp"
 #include "../../environment/Environment.hpp"
-#include "../../environment/registry/ClassRegistry.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../value/NativeArray.hpp"
-#include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/LoopSource.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -21,8 +20,8 @@
 #include "../../constants/StdlibContract.hpp"
 
 // MYT-147: Shape-A runtime helpers for the iterator protocol. Each helper is
-// invoked from JIT-compiled code; the JIT emitter marshals the receiver into
-// ctx->callArgs[0] before calling. Helpers mirror the interpreter behavior in
+// invoked from JIT-compiled code with the receiver in the operand slot its
+// result goes to. Helpers mirror the interpreter behavior in
 // ObjectExecutor::handleGetIterator / handleIteratorHasNext / handleIteratorNext /
 // handleIteratorClose exactly.
 
@@ -32,30 +31,6 @@ namespace vm::jit
 
     namespace
     {
-        // Wrap a raw array receiver in an ArrayIteratorHelper instance.
-        // Mirrors ObjectExecutor::handleGetIterator in ObjectExecutor_Iteration.cpp.
-        value::Value buildArrayIteratorHelper(vm::runtime::VirtualMachine* vm,
-                                              const value::Value& arrayVal)
-        {
-            if (!vm)
-                throw errors::RuntimeException("JIT iterator: null VM");
-            auto env = vm->getEnvironment();
-            if (!env)
-                throw errors::RuntimeException("JIT iterator: null environment");
-            auto classRegistry = env->getClassRegistry();
-            if (!classRegistry)
-                throw errors::RuntimeException("JIT iterator: null class registry");
-            auto iteratorHelperClass = classRegistry->findClass(stdlib::arrayIteratorHelper::NAME);
-            if (!iteratorHelperClass)
-                throw errors::RuntimeException(
-                    "ArrayIteratorHelper class not found - required for array iteration");
-            auto iteratorInstance =
-                value::ObjectInstancePool::getInstance().acquire(iteratorHelperClass);
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::ARRAY, arrayVal);
-            iteratorInstance->setField(stdlib::arrayIteratorHelper::INDEX, static_cast<int64_t>(0));
-            return value::Value(iteratorInstance);
-        }
-
         std::shared_ptr<runtimeTypes::klass::ObjectInstance>
         asInstance(const value::Value& v)
         {
@@ -116,6 +91,9 @@ namespace vm::jit
                 return it->second.shape == IteratorShape::UNKNOWN
                     ? nullptr : &it->second;
             }
+            // MYT-745: its next() has no code any more; the generic call says
+            // so. (The cache is dropped when a library is unloaded.)
+            if (classDef->isUnloaded()) return nullptr;
 
             IteratorFastSlots slots;
             const std::string& name = classDef->getName();
@@ -225,25 +203,21 @@ namespace vm::jit
         }
     }
 
-    // GET_ITERATOR: pop collection from callArgs[0], push iterator via *dest.
-    void jit_iterator_get(value::Value* dest, JitContext* ctx)
+    // GET_ITERATOR: the iterator replaces the collection in *dest.
+    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t sourceKind)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
+            if (!ctx->vm)
+                throw errors::RuntimeException("JIT iterator: null VM");
 
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
+            if (auto opened = vm::runtime::utils::LoopSource::open(receiver, sourceKind, ctx->program,
+                                                                   static_cast<size_t>(ip),
+                                                                   ctx->vm->getEnvironment()))
             {
-                throw errors::NullPointerException(
-                    "Cannot get iterator from null collection");
-            }
-
-            // Array fast path: wrap in ArrayIteratorHelper directly.
-            if (value::isNativeArray(receiver))
-            {
-                *dest = buildArrayIteratorHelper(ctx->vm, receiver);
+                *dest = std::move(*opened);
                 return;
             }
 
@@ -253,14 +227,12 @@ namespace vm::jit
             if (!value::isAnyObject(receiver) && !value::isValueObject(receiver))
                 throw errors::RuntimeException(
                     "GET_ITERATOR requires an object instance");
-            if (!ctx->vm)
-                throw errors::RuntimeException("JIT iterator: null VM");
 
             *dest = ctx->vm->callMethodFromJit(receiver, stdlib::iterable::ITERATOR, {});
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -269,20 +241,18 @@ namespace vm::jit
         g_iteratorSlotCache.clear();
     }
 
-    // ITERATOR_HAS_NEXT: receiver is in callArgs[0] (emitter copies it from the
-    // operand-stack receiver slot then pops, MYT-156). Push bool via *dest.
-    void jit_iterator_has_next(value::Value* dest, JitContext* ctx)
+    // ITERATOR_HAS_NEXT: the bool replaces the iterator in *dest.
+    void jit_iterator_has_next(value::Value* dest, JitContext* ctx, uint64_t ip)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
+            const value::Value receiver = std::move(*dest);
 
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
+            if (vm::runtime::utils::isNullValue(receiver))
             {
-                throw errors::NullPointerException(
-                    "Cannot call hasNext() on null iterator");
+                jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::iterator());
+                return;
             }
 
             auto iterator = asInstance(receiver);
@@ -300,25 +270,17 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
-    // ITERATOR_NEXT: receiver is in callArgs[0] (emitter copies and pops,
-    // MYT-156). Push next element via *dest.
+    // ITERATOR_NEXT: the element replaces the iterator in *dest.
     void jit_iterator_next(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
         try
         {
-            value::Value& receiver = ctx->callArgs[0];
-
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
-            {
-                throw errors::NullPointerException(
-                    "Cannot call next() on null iterator");
-            }
+            const value::Value receiver = std::move(*dest);
 
             auto iterator = asInstance(receiver);
             if (!iterator)
@@ -334,35 +296,38 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
-    // ITERATOR_CLOSE: pop receiver from callArgs[0], call close(), swallow all
-    // exceptions (matches interpreter's try-with-resources behavior in
-    // ObjectExecutor_Iteration.cpp). No dest - close() return is discarded.
-    void jit_iterator_close(JitContext* ctx)
+    // ITERATOR_CLOSE: the result replaces the iterator in *dest. MYT-738: an
+    // exception of close() goes to the script, as in the interpreter; it was
+    // lost here.
+    void jit_iterator_close(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
-        value::Value& receiver = ctx->callArgs[0];
-
-        if (value::isNullType(receiver) ||
-            value::isVoid(receiver))
-        {
-            return;  // null is fine - nothing to close
-        }
-
-        auto iterator = asInstance(receiver);
-        if (!iterator) return;  // non-object receiver - just ignore (matches interpreter)
-        if (!ctx->vm) return;
-
         try
         {
-            (void)ctx->vm->callMethodFromJit(iterator, stdlib::iterator::CLOSE, {});
+            const value::Value receiver = std::move(*dest);
+
+            if (value::isNullType(receiver))
+            {
+                *dest = receiver;  // a `break` out of a loop that indexes a list
+                return;
+            }
+
+            auto iterator = asInstance(receiver);
+            if (!iterator)
+                throw errors::RuntimeException(
+                    "ITERATOR_CLOSE requires an iterator instance");
+            if (!ctx->vm)
+                throw errors::RuntimeException("JIT iterator: null VM");
+
+            *dest = ctx->vm->callMethodFromJit(iterator, stdlib::iterator::CLOSE, {});
         }
         catch (...)
         {
-            // Swallow: close() is best-effort cleanup.
+            keepPendingException(ctx);
         }
     }
 }

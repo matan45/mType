@@ -344,6 +344,7 @@ namespace types
 
             // Recursively resolve the element type
             std::string resolvedElementType = resolveGenericType(elementType, substitutions);
+            // MYT-749: "T[]" with T bound to "Num?" is "Num?[]".
 
             // Reconstruct array type with resolved element type
             return resolvedElementType + arrayDimensions;

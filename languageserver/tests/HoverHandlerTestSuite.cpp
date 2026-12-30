@@ -105,6 +105,21 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "hover should mention return type 'void'");
     });
 
+    harness.addTest("MYT-723 hover on Object's method behind an interface", []() {
+        const std::string src =
+            "interface Shape {\n"
+            "    function area(): float;\n"
+            "}\n"
+            "function f(Shape s): string {\n"
+            "    return s.toString();\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {4, 15});
+        require(result.has_value() && result->contents.find("Object::toString()") != std::string::npos,
+            "s.toString() should resolve to Object::toString()");
+    });
+
     harness.addTest("hover on static method Class::method shows static signature", []() {
         const std::string src =
             "class MyCls {\n"
@@ -879,6 +894,42 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(ping.has_value(), "expected hover for ping");
         require(ping->contents == "```mtype\npublic static Foo::ping(int n) : int\n```",
             "got: " + ping->contents);
+    });
+
+    harness.addTest("MYT-718 hover on a bare call of an inherited method", []() {
+        const std::string src =
+            "class Base {\n"
+            "    public function step(int by): int { return by; }\n"
+            "}\n"
+            "class Child extends Base {\n"
+            "    public function run(): int { return step(2); }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {4, 42});
+        require(result.has_value(), "expected hover for step");
+        require(result->contents == "```mtype\npublic Base::step(int by) : int\n```", "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-749 hover through an array whose elements may be null", []() {
+        const std::string src =
+            "class Foo {\n"
+            "    public static function pick(Foo?[] all, Foo[]?[] rows): Foo?[] { return all; }\n"
+            "    public function play(): void {}\n"
+            "}\n"
+            "Foo?[] arr = new Foo?[3];\n"
+            "arr[0]?.play();\n"             // play at 8
+            "Foo::pick(arr, [arr])[1]?.play();\n";  // pick at 5, play at 27
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        const auto requireHover = [&](Position at, const std::string& expected) {
+            auto result = handler.handleHover("file:///t.mt", at);
+            require(result.has_value(), "expected hover: " + expected);
+            require(result->contents == "```mtype\n" + expected + "\n```", "got: " + result->contents);
+        };
+        requireHover({5, 9}, "public Foo::play() : void");
+        requireHover({6, 6}, "public static Foo::pick(Foo?[] all, Foo[]?[] rows) : Foo?[]");
+        requireHover({6, 28}, "public Foo::play() : void");
     });
 }
 

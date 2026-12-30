@@ -1,32 +1,55 @@
 #include "ClassCompiler.hpp"
+#include "DiamondTypeArguments.hpp"
 #include "ExpectedTypeScope.hpp"
-#include "NumericWidening.hpp"
+#include "GenericScopeHelper.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
+#include "../overload/ConstructorSelector.hpp"
+#include "../types/ConstructorAccess.hpp"
+#include "../types/DiamondSpelling.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AbstractClassException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
     namespace
     {
-        // MYT-606: the declared type of constructor parameter `i` ("Animal[]"),
-        // with the class's type arguments substituted; "" when unknown.
-        std::string declaredParameterType(const runtimeTypes::klass::ConstructorDefinition* constructor, size_t i,
-                                          const std::unordered_map<std::string, std::string>& bindings)
+        std::unordered_set<std::string> typeParametersOf(const runtimeTypes::klass::ClassDefinition& classDef)
         {
-            if (!constructor || i >= constructor->getParameterCount())
+            std::unordered_set<std::string> names;
+            for (const auto& parameter : classDef.getGenericParameters())
             {
-                return "";
+                names.insert(parameter.name);
             }
-            const std::string declared = ::types::TypeConversionUtils::getTypeDisplayName(
-                constructor->getParametersWithTypes()[i].second);
-            return bindings.empty() ? declared : ::types::TypeSubstitutionService().resolveGenericType(declared, bindings);
+            return names;
+        }
+
+        // `(K<Animal>) new K<>(dog)`: a constructor that gives the type of the
+        // cast comes before all others, although a cast takes any object.
+        template <typename Select>
+        overload::ConstructorSelector::Choice selectForTarget(CompilerContext& ctx, const Select& select)
+        {
+            using Place = types::ExpectedTypeContext::Place;
+            auto expected = ctx.getCurrentExpectedTypeContext();
+            if (expected.isActive && expected.place == Place::CAST_OPERAND)
+            {
+                expected.place = Place::VALUE;
+                const ExpectedTypeScope asValue(ctx, expected);
+                try
+                {
+                    return select();
+                }
+                catch (const errors::TypeException&)
+                {
+                    // None gives it.
+                }
+            }
+            return select();
         }
     }
 
@@ -67,7 +90,7 @@ namespace vm::compiler::visitors
 
         std::string argsStr = fullClassName.substr(genericStart + 1, genericEnd - genericStart - 1);
 
-        // PHASE 4: diamond operator <> for type inference; types inferred from context.
+        // PHASE 4: diamond operator <> for type inference (newDiamond).
         if (argsStr.empty() || (argsStr.find_first_not_of(" \t") == std::string::npos)) {
             return typeArguments;
         }
@@ -99,20 +122,7 @@ namespace vm::compiler::visitors
             typeArguments.push_back(lastTypeArg);
         }
 
-        // PHASE 4: Generics only support object types (Int/Float/Bool/String, not primitives).
-        for (const auto& typeArg : typeArguments) {
-            if (typeArg == "int" || typeArg == "float" || typeArg == "bool" || typeArg == "string" || typeArg == "void") {
-                throw errors::TypeException(
-                    "Generic type argument '" + typeArg + "' is a primitive type. " +
-                    "Generics only support object types. Use wrapper classes instead:\n" +
-                    "  - Use 'Int' instead of 'int'\n" +
-                    "  - Use 'Float' instead of 'float'\n" +
-                    "  - Use 'Bool' instead of 'bool'\n" +
-                    "  - Use 'String' instead of 'string'",
-                    location
-                );
-            }
-        }
+        requireObjectTypeArguments(typeArguments, location);
 
         auto classDef = ctx.env->findClass(baseClassName);
         if (classDef) {
@@ -138,94 +148,54 @@ namespace vm::compiler::visitors
         return typeArguments;
     }
 
-    void ClassCompiler::emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
-                                              const runtimeTypes::klass::ConstructorDefinition* constructor,
-                                              const std::unordered_map<std::string, std::string>& genericTypeBindings)
+    const runtimeTypes::klass::ConstructorDefinition* ClassCompiler::selectConstructor(
+        const runtimeTypes::klass::ClassDefinition& classDef,
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::unordered_map<std::string, std::string>& bindings, const ast::SourceLocation& location)
     {
-        const auto& arguments = node->getArguments();
+        return overload::ConstructorSelector(ctx, *paramValidator)
+            .select(classDef, arguments, bindings, location).constructor;
+    }
 
-        ::types::TypeSubstitutionService service;
-
-        // Push constructor arguments onto stack (left to right) with auto-boxing
-        for (size_t i = 0; i < arguments.size(); ++i)
+    void ClassCompiler::emitConstructorArguments(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                                 const runtimeTypes::klass::ClassDefinition* classDef,
+                                                 const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                                 const std::unordered_map<std::string, std::string>& bindings)
+    {
+        std::vector<types::ExpectedParameter> parameters;
+        if (classDef && constructor)
         {
-            bool needsAutoBoxing = false;
-            std::string boxClassName;
-
-            if (constructor && i < constructor->getParameterCount())
+            const auto typeParameters = typeParametersOf(*classDef);
+            for (const auto& [name, type] : constructor->getParametersWithTypes())
             {
-                const auto& params = constructor->getParametersWithTypes();
-                const auto& paramType = params[i].second;
-
-                if (paramType.basicType == value::ValueType::OBJECT && paramType.className.has_value())
-                {
-                    std::string expectedClass = paramType.className.value();
-
-                    if (!genericTypeBindings.empty())
-                    {
-                        expectedClass = service.resolveGenericType(expectedClass, genericTypeBindings);
-                    }
-
-                    value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
-
-                    if ((expectedClass == "Int" && argType == value::ValueType::INT) ||
-                        (expectedClass == "Float" && argType == value::ValueType::FLOAT) ||
-                        (expectedClass == "Bool" && argType == value::ValueType::BOOL) ||
-                        (expectedClass == "String" && argType == value::ValueType::STRING))
-                    {
-                        needsAutoBoxing = true;
-                        boxClassName = expectedClass;
-                    }
-                }
-            }
-
-            {
-                // MYT-606: a literal argument is built as the parameter's array type.
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(
-                    arguments[i].get(), declaredParameterType(constructor, i, genericTypeBindings)));
-                arguments[i]->accept(ctx.visitor);
-            }
-
-            // MYT-606: an int argument to a float parameter is a float.
-            if (!needsAutoBoxing && constructor && i < constructor->getParameterCount())
-            {
-                NumericWidening::widenTo(ctx, constructor->getParametersWithTypes()[i].second.basicType,
-                                         arguments[i].get());
-            }
-
-            if (needsAutoBoxing)
-            {
-                size_t classNameIndex = ctx.program.getConstantPool().addString(boxClassName);
-                auto boxClassDef = ctx.env->findClass(boxClassName);
-                bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-                if (boxIsValue) {
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                               static_cast<uint64_t>(classNameIndex),
-                                               1u, arguments[i].get());
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, arguments[i].get());
-                } else {
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                               static_cast<uint64_t>(classNameIndex),
-                                               1u, arguments[i].get());
-                }
+                parameters.push_back(expectedParameter(::types::TypeConversionUtils::getTypeDisplayName(type),
+                                                       typeParameters, bindings));
             }
         }
+        TypedArgumentCompiler::compile(ctx, arguments, parameters);
+    }
 
-        // Store the FULL class name including generics (e.g., "Box<Int>")
-        size_t classNameIndex = ctx.program.getConstantPool().addString(fullClassName);
-
-        std::string baseClassName = fullClassName;
-        size_t genStart = fullClassName.find('<');
-        if (genStart != std::string::npos) {
-            baseClassName = fullClassName.substr(0, genStart);
-        }
-        auto classDef = ctx.env->findClass(baseClassName);
+    void ClassCompiler::emitNewObjectBytecode(ast::NewNode* node, const NewObject& created)
+    {
+        auto classDef = ctx.env->findClass(created.type.substr(0, created.type.find('<')));
         bool isValueClass = classDef && classDef->isValueClass();
 
+        const auto& arguments = node->getArguments();
+        emitConstructorArguments(arguments, classDef.get(), created.constructor, created.bindings);
+
+        // Store the FULL class name including generics (e.g., "Box<Int>"),
+        // without a nested `?`: `Box<Int?>` is no other type at run time.
+        size_t classNameIndex = ctx.program.getConstantPool().addString(
+            markTypeParameters(ctx, ::types::TypeConversionUtils::eraseNullableArguments(created.type)));
+
+        std::vector<uint64_t> operands{classNameIndex, arguments.size()};
+        if (classDef)
+        {
+            overload::ConstructorSelector::appendSignature(ctx, operands, *classDef, created.constructor);
+        }
+
         if (isValueClass) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(arguments.size()), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT, operands, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, node);
         } else {
             // MYT-134: escape analysis may have flagged this allocation as
@@ -234,84 +204,75 @@ namespace vm::compiler::visitors
             bytecode::OpCode op = node->getIsStackAllocated()
                 ? bytecode::OpCode::NEW_STACK
                 : bytecode::OpCode::NEW_OBJECT;
-            ctx.emitter.emitWithLocation(op,
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(arguments.size()), node);
+            ctx.emitter.emitWithLocation(op, operands, node);
         }
+    }
+
+    ClassCompiler::NewObject ClassCompiler::newObject(const ast::NewNode& node,
+                                                      const runtimeTypes::klass::ClassDefinition& classDef,
+                                                      const std::vector<std::string>& typeArguments)
+    {
+        const auto& genericParams = classDef.getGenericParameters();
+        if (types::DiamondSpelling::isDiamond(node.getClassName()) && !genericParams.empty())
+        {
+            return newDiamond(node, classDef);
+        }
+        // Build generic type bindings map (e.g., {T -> Int}) for parameter validation.
+        NewObject created{node.getClassName()};
+        for (size_t i = 0; i < genericParams.size() && i < typeArguments.size(); ++i)
+        {
+            created.bindings[genericParams[i].name] = typeArguments[i];
+        }
+        created.constructor = selectConstructor(classDef, node.getArguments(), created.bindings, node.getLocation());
+        return created;
+    }
+
+    ClassCompiler::NewObject ClassCompiler::newDiamond(const ast::NewNode& node,
+                                                       const runtimeTypes::klass::ClassDefinition& classDef)
+    {
+        const DiamondTypeArguments typeArguments(ctx, classDef, node);
+        const auto select = [&] {
+            return overload::ConstructorSelector(ctx, *paramValidator).select(
+                classDef, node.getArguments(), {}, node.getLocation(),
+                [&typeArguments](const auto& constructor) { return typeArguments.with(&constructor); });
+        };
+        const auto choice = selectForTarget(ctx, select);
+        const auto bindings = choice.constructor ? choice.bindings : typeArguments.with(nullptr);
+        const std::string type = typeArguments.typeOf(bindings);
+        ctx.resolvedTypes[&node] = type;
+        return {type, choice.constructor, bindings};
     }
 
     value::Value ClassCompiler::compileNew(ast::NewNode* node)
     {
-        std::string fullClassName = node->getClassName();
+        const std::string& className = node->getClassName();
 
         // Parse and validate generic type arguments (e.g., "Box<Int>" -> ["Int"])
-        std::vector<std::string> typeArguments = parseAndValidateGenericTypeArguments(fullClassName, node->getLocation());
+        const auto typeArguments = parseAndValidateGenericTypeArguments(className, node->getLocation());
 
-        std::string baseClassName = fullClassName;
-        size_t genericStart = fullClassName.find('<');
-        if (genericStart != std::string::npos)
-        {
-            baseClassName = fullClassName.substr(0, genericStart);
-        }
-
-        const auto& arguments = node->getArguments();
+        const std::string baseClassName = className.substr(0, className.find('<'));
         if (ctx.compileTimeValidator)
         {
-            ctx.compileTimeValidator->validateConstructorExists(baseClassName, arguments.size(), node->getLocation());
+            ctx.compileTimeValidator->validateConstructorExists(baseClassName, node->getArgumentCount(),
+                                                                node->getLocation());
         }
 
-        auto classDef = ctx.env->findClass(baseClassName);
-        runtimeTypes::klass::ConstructorDefinition* matchingConstructor = nullptr;
-        std::unordered_map<std::string, std::string> genericTypeBindings;
-
-        if (classDef)
+        const auto classDef = ctx.env->findClass(baseClassName);
+        if (classDef && classDef->isAbstract())
         {
-            if (classDef->isAbstract()) {
-                throw errors::AbstractClassException(
-                    "Cannot instantiate abstract class '" + baseClassName + "'",
-                    node->getLocation()
-                );
-            }
-
-            // Build generic type bindings map (e.g., {T -> Int}) for parameter validation.
-            const auto& genericParams = classDef->getGenericParameters();
-            std::unordered_set<std::string> classTypeParameters;
-            for (size_t i = 0; i < genericParams.size(); ++i)
-            {
-                classTypeParameters.insert(genericParams[i].name);
-                if (i < typeArguments.size())
-                {
-                    genericTypeBindings[genericParams[i].name] = typeArguments[i];
-                }
-            }
-
-            // Try each ctor with matching parameter count and pick the first that validates.
-            const auto& constructors = classDef->getConstructors();
-            std::string lastError;
-
-            for (const auto& constructor : constructors)
-            {
-                if (constructor->getParameterCount() == arguments.size())
-                {
-                    try {
-                        paramValidator->validateConstructorParameters(arguments, constructor.get(), node->getLocation(),
-                                                                      genericTypeBindings, &classTypeParameters);
-                        matchingConstructor = constructor.get();
-                        break;
-                    }
-                    catch (const std::exception& e) {
-                        lastError = e.what();
-                        continue;
-                    }
-                }
-            }
-
-            if (!matchingConstructor && !lastError.empty()) {
-                throw std::runtime_error(lastError);
-            }
+            throw errors::AbstractClassException("Cannot instantiate abstract class '" + baseClassName + "'",
+                                                 node->getLocation());
         }
-
-        emitNewObjectBytecode(node, fullClassName, matchingConstructor, genericTypeBindings);
+        const NewObject created = classDef ? newObject(*node, *classDef, typeArguments) : NewObject{className};
+        if (created.constructor)
+        {
+            // A lambda body compiles in the class it is written in
+            // (FunctionCompiler_Lambda), so that is the caller.
+            types::ConstructorAccess::require(*ctx.env, baseClassName, *created.constructor,
+                                              ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "",
+                                              node->getLocation());
+        }
+        emitNewObjectBytecode(node, created);
 
         return std::monostate{};
     }

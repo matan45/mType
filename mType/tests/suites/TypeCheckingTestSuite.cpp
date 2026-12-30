@@ -1,4 +1,7 @@
 ﻿#include "TypeCheckingTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -278,10 +281,12 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Type Bounds Multiple Violation Error",
                         errorPath + "typeBoundsMultipleViolation_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "does not satisfy 'T extends Cloneable'");
         addTestFromFile("Type Bounds Upper Violation Error",
                         errorPath + "typeBoundsUpperViolation_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Text' of 'BoundedBox<Text>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Type Error Message Detailed Error",
                         errorPath + "typeErrorMessageDetailed_error.mt",
                         TestType::ERROR_EXPECTED);
@@ -621,7 +626,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-609 Void Call Initializer Cannot Be Inferred",
                         errorPath + "myt609InferVoidCallLocal.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x'");
+                        "Cannot use the result of 'nothing()' as a value: it returns void");
 
         // === MYT-611: a box compares with a variable of its primitive ===
         addOutputVerificationTest("MYT-611 Box Ordered Against An Int Or Float Variable",
@@ -631,29 +636,29 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 Comparison Error Names The Operator",
                         errorPath + "myt611CompareOperatorNameInError.mt",
                         TestType::ERROR_EXPECTED,
-                        "cannot apply '<' to object and int");
+                        "cannot apply '<' to Thing and int");
         addTestFromFile("MYT-611 Non-Box Object Equals Int Rejected",
                         errorPath + "myt611ObjectEqualsIntRejected.mt",
                         TestType::ERROR_EXPECTED,
-                        "cannot apply '==' to object and int");
+                        "cannot apply '==' to Thing and int");
 
         // === MYT-611: a void call cannot initialize an inferred local, wherever the method is declared ===
         addTestFromFile("MYT-611 Void Method Declared Later In The Class",
                         errorPath + "myt611VoidInstanceMethodLaterDeclared.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'later()' as a value: it returns void");
         addTestFromFile("MYT-611 Void Method Called By Its Bare Name",
                         errorPath + "myt611VoidBareInstanceMethodCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'later()' as a value: it returns void");
         addTestFromFile("MYT-611 Inherited Void Method",
                         errorPath + "myt611VoidInheritedMethodInferred.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
         addTestFromFile("MYT-611 Void Method Through An Interface",
                         errorPath + "myt611VoidInterfaceMethodInferred.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot infer type for local variable 'x': its initializer returns void");
+                        "Cannot use the result of 'go()' as a value: it returns void");
         addOutputVerificationTest("MYT-611 Later-Declared Method Types An Inferred Local",
                         passPath + "myt611LaterDeclaredMethodInferred.mt");
 
@@ -707,6 +712,18 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Cannot use the result of 'quiet()' as a value: it returns void");
 
+        // === MYT-748: a void call is a statement and nothing else ===
+        for (const std::string place : {"Interpolation", "Concat", "CompoundConcat", "Equality", "Not", "Condition",
+                                        "And", "Cast", "IsClassOf", "Switch", "Match", "Receiver", "Sum", "Throw"})
+        {
+            addTestFromFile("MYT-748 Void Call As A Value: " + place, errorPath + "voidValue" + place + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot use the result of 'quiet()' as a value: it returns void");
+        }
+        addTestFromFile("MYT-748 Void Call As A Value: Method", errorPath + "voidValueMethod.mt",
+                        TestType::ERROR_EXPECTED, "Cannot use the result of 'ring()' as a value: it returns void");
+        addOutputVerificationTest("MYT-748 Void Call Statements", passPath + "voidCallStatements.mt");
+        addMtcRoundTripTest("MYT-748 Void Call Statements (.mtc)", passPath + "voidCallStatements.mt");
+
         // === MYT-612: `==` between references follows Java's rule ===
         addOutputVerificationTest("MYT-612 Parent And Child References Compare",
                         passPath + "myt612ParentChildRefEquality.mt");
@@ -739,9 +756,282 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-613 Bare Returns Still Compile",
                         passPath + "myt613BareReturnsCompile.mt");
 
+        // === MYT-649: an object goes into a primitive slot only as its box, and is unboxed there ===
+        // (any object went into a string variable, field or element, and any object
+        // was a primitive method argument; primitive array elements were not checked)
+        addTestFromFile("MYT-649 Object To String At Top Level",
+                        errorPath + "myt649ObjectToStringTopLevel.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object To String Local",
+                        errorPath + "myt649ObjectToStringLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Reassigned To A String",
+                        errorPath + "myt649ObjectToStringReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into A String Field",
+                        errorPath + "myt649ObjectToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 String Field Initialized With An Object",
+                        errorPath + "myt649ObjectToStringFieldInit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into A String Array Element",
+                        errorPath + "myt649ObjectToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Class Mirror To String",
+                        errorPath + "myt649ClassHandleToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object-Typed Value To String",
+                        errorPath + "myt649ObjectTypedToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Type Parameter Value To String Local",
+                        errorPath + "myt649TypeParamToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Type Parameter Value To String Field",
+                        errorPath + "myt649TypeParamToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Int Box To String",
+                        errorPath + "myt649WrongBoxToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into An Int Array Element",
+                        errorPath + "myt649ObjectToIntArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to int");
+        addTestFromFile("MYT-649 Int Stored Into A String Array Element",
+                        errorPath + "myt649IntToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("MYT-649 Float Stored Into An Int Array Element",
+                        errorPath + "myt649FloatToIntArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+        addTestFromFile("MYT-649 Array Stored Into A String Array Element",
+                        errorPath + "myt649ArrayToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign array to string");
+        addTestFromFile("MYT-649 Object Argument For A String Method Parameter",
+                        errorPath + "myt649ObjectToStringMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'show' parameter 1 expects string but got object");
+        addTestFromFile("MYT-649 Object Argument For An Int Method Parameter",
+                        errorPath + "myt649ObjectToIntMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects int but got object");
+        addTestFromFile("MYT-649 Object Argument For A String Static Method Parameter",
+                        errorPath + "myt649ObjectToStringStaticMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'Util::show' parameter 1 expects string but got object");
+        addTestFromFile("MYT-649 Int Box Argument For A String Method Parameter",
+                        errorPath + "myt649WrongBoxToStringMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'show' parameter 1 expects string but got object");
+        addOutputVerificationTest("MYT-649 String Box Into Every String Slot",
+                        passPath + "myt649StringBoxToString.mt");
+        addOutputVerificationTest("MYT-649 Int Float Bool Boxes Into Primitive Slots",
+                        passPath + "myt649PrimitiveBoxesToSlots.mt");
+
         // === A long chain of binary operations is inferred once per operation ===
         // (it was 2^n: this file did not finish compiling)
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
+
+        // === A call to a builtin native has the native's return type ===
+        addOutputVerificationTest("Native Return Types Convert",
+                        passPath + "nativeReturnTypes.mt");
+        addTestFromFile("Native Int Result Into A String",
+                        errorPath + "nativeReturnTypeIntToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("Native Void Result Used As A Value",
+                        errorPath + "nativeVoidResultUsed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'print()' as a value: it returns void");
+
+        // === MYT-724: a promise is an Object, and nothing else ===
+        addTestFromFile("MYT-724 A Promise Is Not Its Result",
+                        errorPath + "myt724PromiseToOtherClass_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Done> to Done");
+        // === MYT-720: null goes into no primitive, `string` included ===
+        addTestFromFile("MYT-720 Null To A String Variable",
+                        errorPath + "myt720NullToStringVar.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null Reassigned To A String",
+                        errorPath + "myt720NullToStringReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Field",
+                        errorPath + "myt720NullToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null Initializes A String Field",
+                        errorPath + "myt720NullToStringFieldInit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Array Element",
+                        errorPath + "myt720NullToStringElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type and declare the array as 'String?[]'");
+        addTestFromFile("MYT-720 Null To An Int Variable",
+                        errorPath + "myt720NullToIntVar.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'int'. Use the box type");
+        addTestFromFile("MYT-720 Null To A Bool Field",
+                        errorPath + "myt720NullToBoolField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'bool'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Parameter",
+                        errorPath + "myt720NullToStringParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "use the box type 'String?' to allow null");
+        addTestFromFile("MYT-720 Null To A String Constructor Parameter",
+                        errorPath + "myt720NullToCtorParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "use the box type 'String?' to allow null");
+        addTestFromFile("MYT-720 Null Returned As A String",
+                        errorPath + "myt720NullToReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Use the box type 'String?' to allow null returns");
+        addTestFromFile("MYT-720 Ternary Null To An Int",
+                        errorPath + "myt720TernaryNullToInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'int'");
+        addTestFromFile("MYT-720 Ternary Null To A String Argument",
+                        errorPath + "myt720TernaryNullToStringArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'show'");
+        addTestFromFile("MYT-720 Ternary Null Returned As A String",
+                        errorPath + "myt720TernaryNullToStringReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return nullable value");
+        addOutputVerificationTest("MYT-720 The Box Types Hold Null",
+                        passPath + "myt720BoxHoldsNull.mt");
+        addOutputVerificationTest("MYT-720 Primitives Without An Initializer",
+                        passPath + "myt720PrimitiveDefaults.mt");
+        addOutputVerificationTest("MYT-720 Primitives Without An Initializer, Hot",
+                        passPath + "myt720DefaultsHot.mt");
+        addOutputVerificationTest("MYT-720 A String Compared With Null",
+                        passPath + "myt720StringNullCompare.mt");
+
+        // Arguments of a method whose class is declared below the call: they
+        // were checked only for a class already compiled.
+        addOutputVerificationTest("Method Of A Later Class: Arguments",
+                        passPath + "lateClassMethodArguments.mt");
+        addTestFromFile("Method Of A Later Class: Null Argument",
+                        errorPath + "lateClassMethodNullArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'put'");
+        addTestFromFile("Method Of A Later Class: Wrong Argument Type",
+                        errorPath + "lateClassMethodArgumentType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
+        addTestFromFile("Method Of A Later Class: Inherited Method",
+                        errorPath + "lateClassMethodInheritedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
+
+        // An assignment that is read has the type of its target.
+        addTestFromFile("Value Of An Assignment To A Variable",
+                        errorPath + "assignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("Value Of An Assignment To An Element",
+                        errorPath + "elementAssignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to bool");
+        addTestFromFile("Value Of An Assignment To A Field",
+                        errorPath + "fieldAssignmentValueType.mt", TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+
+        addPrimitiveToObjectTests();
+        addTextOfPlusTests();
+        addOperatorTableTests();
+        addConditionalTypeTests();
+    }
+
+    void TypeCheckingTestSuite::addConditionalTypeTests()
+    {
+        // MYT-744: `c ? a : b` has one type, and each branch is checked at its
+        // own place against what the value is used for.
+        addOutputVerificationTest("MYT-744 Types Of Conditional Expressions",
+                        passPath + "myt744ConditionalTypes.mt");
+        addMtcRoundTripTest("MYT-744 Types Of Conditional Expressions (.mtc)",
+                        passPath + "myt744ConditionalTypes.mt");
+        addTestFromFile("MYT-744 Conditional: A Declaration",
+                        errorPath + "myt744ConditionalLocalClass.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLocalClass.mt:17:28: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Assignment",
+                        errorPath + "myt744ConditionalAssignment.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalAssignment.mt:18:30: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Argument",
+                        errorPath + "myt744ConditionalArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalArgument.mt:18:33: Function 'pet' parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Method Argument",
+                        errorPath + "myt744ConditionalMethodArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalMethodArgument.mt:18:44: Method 'pet' parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Constructor Argument",
+                        errorPath + "myt744ConditionalConstructorArgument.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalConstructorArgument.mt:18:38: Constructor parameter 1 expects Cat but got Dog");
+        addTestFromFile("MYT-744 Conditional: A Return",
+                        errorPath + "myt744ConditionalReturn.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalReturn.mt:17:58: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: A Field",
+                        errorPath + "myt744ConditionalField.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalField.mt:19:67: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Element",
+                        errorPath + "myt744ConditionalElement.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalElement.mt:18:28: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Array Literal",
+                        errorPath + "myt744ConditionalLiteral.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLiteral.mt:17:10: Array literal type mismatch: expected 'Animal' but got 'Car' at index 0");
+        addTestFromFile("MYT-744 Conditional: A Lambda Result",
+                        errorPath + "myt744ConditionalLambdaResult.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalLambdaResult.mt:17:25: Cannot return nullable value from function with non-nullable return type 'int'");
+        addTestFromFile("MYT-744 Conditional: A Nested Conditional",
+                        errorPath + "myt744ConditionalNested.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNested.mt:17:59: Type mismatch: cannot assign Dog to Cat");
+        addTestFromFile("MYT-744 Conditional: An Int And A String",
+                        errorPath + "myt744ConditionalNoCommonType.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNoCommonType.mt:17:12: The branches of a conditional expression have no common type: int and string");
+        addTestFromFile("MYT-744 Conditional: An Int And An Object",
+                        errorPath + "myt744ConditionalPrimitiveObject.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalPrimitiveObject.mt:17:17: The branches of a conditional expression have no common type: Dog and int");
+        addTestFromFile("MYT-744 Conditional: A Primitive For A Box",
+                        errorPath + "myt744ConditionalBoxedFloat.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalBoxedFloat.mt:17:18: Type mismatch: cannot assign primitive int to object type Float");
+        addTestFromFile("MYT-744 Conditional: A Box That May Be Null",
+                        errorPath + "myt744ConditionalNullableBox.mt", TestType::ERROR_EXPECTED,
+                        "myt744ConditionalNullableBox.mt:18:20: Cannot assign nullable value to non-nullable type 'int'");
+        addTestFromFile("MYT-744 Result Of A Generic Call Stored Into An Element",
+                        errorPath + "myt744GenericCallElement.mt", TestType::ERROR_EXPECTED,
+                        "myt744GenericCallElement.mt:19:9: Type mismatch: cannot assign Dog to Cat");
+
+        // === MYT-748: isClassOf names a type that exists ===
+        addOutputVerificationTest("MYT-748 Known Types Of Tests", passPath + "myt748KnownTypesOfTests.mt");
+        addMtcRoundTripTest("MYT-748 Known Types Of Tests (.mtc)", passPath + "myt748KnownTypesOfTests.mt");
+        addTestFromFile("MYT-748 Unknown Type Of A Test", errorPath + "myt748UnknownTypeOfTest.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        addTestFromFile("MYT-748 Unknown Type Argument Of A Test",
+                        errorPath + "myt748UnknownTypeArgumentOfTest.mt",
+                        TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        addTestFromFile("MYT-749 Static Field Through A Subclass", errorPath + "staticFieldThroughSubclass.mt",
+                        TestType::ERROR_EXPECTED, "Type mismatch: cannot assign int to string");
+        for (const auto& [fixture, place] : std::vector<std::pair<std::string, std::string>>{
+                 {"voidParameter", "A parameter"}, {"voidConstructorParameter", "A parameter"},
+                 {"voidInterfaceParameter", "A parameter"}, {"voidField", "A field"}, {"voidStaticField", "A field"},
+                 {"voidVariable", "A variable"}, {"voidElement", "An element of an array"}})
+        {
+            addTestFromFile("MYT-748 No Value Is void: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, place + " cannot be void: only a function returns void");
+        }
     }
 }

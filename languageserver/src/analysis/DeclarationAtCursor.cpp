@@ -1,6 +1,6 @@
 #include "DeclarationAtCursor.hpp"
 
-#include "../utils/LSPUtils.hpp"
+#include "EnclosingTypes.hpp"
 
 #include "../../../mType/token/TokenType.hpp"
 
@@ -73,6 +73,7 @@ namespace mtype::lsp::analysis
             if (k == 0) return kNoToken;
             --k;
         }
+        if (tokens[k].type == TokenType::ASYNC && k > 0) --k;
         return tokens[k].type == TokenType::FUNCTION ? k : kNoToken;
     }
 
@@ -88,33 +89,8 @@ namespace mtype::lsp::analysis
         return kNoToken;
     }
 
-    std::string enclosingTypeName(const std::vector<Token>& tokens, const std::string& content, std::size_t index)
-    {
-        std::vector<std::string> bodies;  // one per open `{`: its type's name, or ""
-        std::string pending;               // a type whose body hasn't opened yet
-        bool expectName = false;
-        for (std::size_t i = 0; i < index && i < tokens.size(); ++i) {
-            switch (tokens[i].type) {
-                case TokenType::CLASS:
-                case TokenType::INTERFACE: expectName = true; break;
-                case TokenType::IDENTIFIER:
-                    if (expectName) pending = utils::tokenText(content, tokens[i]);
-                    expectName = false;
-                    break;
-                case TokenType::LBRACE: bodies.push_back(pending); pending.clear(); break;
-                case TokenType::RBRACE: if (!bodies.empty()) bodies.pop_back(); break;
-                case TokenType::SEMICOLON: pending.clear(); expectName = false; break;
-                default: break;
-            }
-        }
-        for (auto it = bodies.rbegin(); it != bodies.rend(); ++it) {
-            if (!it->empty()) return *it;
-        }
-        return {};
-    }
-
     std::optional<MethodDeclaration> methodDeclarationAt(const std::vector<Token>& tokens,
-                                                         const std::string& content, int line, int character)
+                                                         const utils::TokenOffsets& offsets, int line, int character)
     {
         const std::size_t idx = identifierTokenAt(tokens, line, character);
         if (idx == kNoToken) return std::nullopt;
@@ -123,9 +99,9 @@ namespace mtype::lsp::analysis
         if (idx + 1 >= tokens.size() || tokens[idx + 1].type != TokenType::LPAREN) return std::nullopt;
 
         MethodDeclaration decl;
-        decl.owner = enclosingTypeName(tokens, content, idx);
+        decl.owner = EnclosingTypes(tokens, offsets).at(idx);
         if (decl.owner.empty()) return std::nullopt;  // a top-level function
-        decl.name = utils::tokenText(content, tokens[idx]);
+        decl.name = offsets.text(tokens[idx]);
         decl.arity = parameterCount(tokens, idx + 1);
         decl.isStatic = hasStaticModifier(tokens, functionIdx);
         decl.line = tokens[idx].location.getLine() - 1;

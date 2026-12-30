@@ -22,7 +22,7 @@ print("isClosed: " + c.isClosed());
 print("isOpen: " + c.isOpen());
 
 Class byName = Class::forName("Box<Num[]>");
-print("Handle matches forName: " + (c.getNativeHandle() == byName.getNativeHandle()));
+print("Same Class as forName: " + (c == byName));
 
 Class primGrid = Class::forName("Box<int[][]>");
 print("Primitive grid getName: " + primGrid.getName());
@@ -39,7 +39,7 @@ print("Test passed");
 // getRawName: Box
 // isClosed: true
 // isOpen: false
-// Handle matches forName: true
+// Same Class as forName: true
 // Primitive grid getName: Box<int[][]>
 // Nested arg getName: Box<Num[]>
 // Nested arg isClosed: true

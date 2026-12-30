@@ -41,12 +41,4 @@ namespace vm::jit
         // Where interpreter resumes after OSR loop exit
         size_t resumeOffset = 0;
     };
-
-    struct OSRResult
-    {
-        bool success = false;
-        bool deoptimized = false;
-        size_t resumeIP = 0;
-        std::vector<value::Value> updatedLocals;
-    };
 }

@@ -1,0 +1,10 @@
+declaration true 5
+reassignment true
+field true 5
+unqualified field true
+static field true
+element true 5
+method hello:5
+static hello!
+cast true
+hot 3000

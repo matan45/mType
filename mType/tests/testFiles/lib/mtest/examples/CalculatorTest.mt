@@ -52,7 +52,7 @@ public class CalculatorTest extends TestSuite {
 
     @Test(expected = "Exception")
     public function testDivideByZero(): void {
-        int x = this.calc.divide(1, 0);
+        this.calc.divide(1, 0);
     }
 
     @Disabled(reason = "pending feature")

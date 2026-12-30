@@ -1,6 +1,8 @@
 #include "DependencyResolver.hpp"
+#include "SemVerRange.hpp"
 #include <cstddef>
-#include <queue>
+#include <exception>
+#include <set>
 #include <algorithm>
 
 namespace project::mtclib
@@ -141,10 +143,12 @@ namespace project::mtclib
             revInDegree[node] = static_cast<int>(deps.size());
         }
 
-        std::queue<std::string> ready;
+        // By name: the order of the static initializers must not depend on the
+        // hash of a name, which every standard library computes its own way.
+        std::set<std::string> ready;
         for (const auto& [node, deg] : revInDegree) {
             if (deg == 0) {
-                ready.push(node);
+                ready.insert(node);
             }
         }
 
@@ -158,14 +162,14 @@ namespace project::mtclib
 
         std::vector<std::string> order;
         while (!ready.empty()) {
-            auto node = ready.front();
-            ready.pop();
+            const std::string node = *ready.begin();
+            ready.erase(ready.begin());
             order.push_back(node);
 
             for (const auto& dependent : reverseGraph[node]) {
                 revInDegree[dependent]--;
                 if (revInDegree[dependent] == 0) {
-                    ready.push(dependent);
+                    ready.insert(dependent);
                 }
             }
         }
@@ -207,5 +211,17 @@ namespace project::mtclib
         }
 
         return "";
+    }
+
+    bool DependencyResolver::satisfies(const std::string& version, const std::string& constraint)
+    {
+        if (constraint.empty() || constraint == version) return true;
+        try {
+            const auto range = packagemanager::SemVerRange::parse(constraint);
+            return range.isAny() || range.satisfiedBy(packagemanager::SemVer::parse(version));
+        }
+        catch (const std::exception&) {
+            return false;  // one is no version number: only the same text will do
+        }
     }
 }

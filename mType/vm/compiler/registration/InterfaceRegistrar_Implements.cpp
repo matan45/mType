@@ -1,8 +1,13 @@
 #include "InterfaceRegistrar.hpp"
 #include <cstddef>
 #include <optional>
+#include "../../../analysis/InterfaceClauseCheck.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../environment/registry/InterfaceAncestor.hpp"
+#include "../../../environment/registry/InterfaceCallSignature.hpp"
+#include "../../../environment/registry/OverrideSignature.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../types/SupertypeProjector.hpp"
@@ -25,10 +30,7 @@ namespace vm::compiler::registration
 {
     namespace
     {
-        // Interface hierarchies are cycle-checked at registration; this only
-        // guards definitions loaded from bytecode.
-        constexpr int kMaxInterfaceClosureDepth = 20;
-        constexpr int kMaxClassChainDepth = 100;
+        using constants::security::MAX_INHERITANCE_DEPTH;
 
         // Removes spaces so "Function<String, Bool>" equals "Function<String,Bool>".
         std::string normalizeTypeString(const std::string& typeStr)
@@ -45,30 +47,23 @@ namespace vm::compiler::registration
             return normalized;
         }
 
+        // MYT-499: whether two types are the same apart from `?`. The outer
+        // `?`, declared or from a binding (T bound to `Apple?`), is judged by
+        // the nullability rules; a nested one never causes a mismatch, as in
+        // an assignment.
+        bool sameTypeApartFromNullability(const std::string& left, const std::string& right)
+        {
+            using ::types::TypeConversionUtils;
+            const auto compared = [](const std::string& type) {
+                return TypeConversionUtils::eraseNullableArguments(
+                    TypeConversionUtils::stripNullable(normalizeTypeString(type)));
+            };
+            return compared(left) == compared(right);
+        }
+
         std::string viaSuffix(const std::string& viaName)
         {
             return viaName.empty() ? std::string() : " (via '" + viaName + "')";
-        }
-
-        // The class as seen from inside itself: "Cls<T1,T2>", or "Cls" when
-        // it is not generic. Projecting it onto an ancestor gives the
-        // ancestor's type parameters in the class's own scope.
-        std::string selfType(const runtimeTypes::klass::ClassDefinition& classDef)
-        {
-            const auto& parameters = classDef.getGenericParameters();
-            std::string self = classDef.getName();
-            if (parameters.empty())
-            {
-                return self;
-            }
-            self += '<';
-            for (size_t i = 0; i < parameters.size(); ++i)
-            {
-                if (i > 0) self += ',';
-                self += parameters[i].name;
-            }
-            self += '>';
-            return self;
         }
 
         // The declaration of `methodName` with `arity` parameters, else the
@@ -98,31 +93,12 @@ namespace vm::compiler::registration
             return (!method.isStatic() && count > 0) ? count - 1 : count;
         }
 
-        // The overload of `methodName` declared by `owner` itself (instance
-        // methods first, then static), matching `arity` when one is given.
-        std::shared_ptr<runtimeTypes::klass::MethodDefinition> ownOverload(
-            const runtimeTypes::klass::ClassDefinition& owner,
-            const std::string& methodName,
-            std::optional<size_t> arity)
-        {
-            if (!arity) return owner.getMethod(methodName);
-            for (const auto& overloads : {owner.getAllInstanceMethodOverloads(methodName),
-                                          owner.getAllStaticMethodOverloads(methodName)})
-            {
-                for (const auto& method : overloads)
-                {
-                    if (method && userArity(*method) == *arity) return method;
-                }
-            }
-            return nullptr;
-        }
-
         // How many overloads of `methodName` the class and its ancestors declare.
         size_t overloadCount(std::shared_ptr<runtimeTypes::klass::ClassDefinition> current,
                              const std::string& methodName)
         {
             size_t count = 0;
-            for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
+            for (size_t depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
             {
                 count += current->getAllInstanceMethodOverloads(methodName).size() +
                          current->getAllStaticMethodOverloads(methodName).size();
@@ -165,6 +141,8 @@ namespace vm::compiler::registration
         {
             validateRequiredMethods(classDef, classNode, required);
         }
+        if (const auto error = ::analysis::InterfaceClauseCheck::implementsOnce(
+                *environment, ::analysis::AbstractMethodCheck::linkedChain(classDef), classLocation)) throw *error;
     }
 
     InterfaceRegistrar::RequiredInterface InterfaceRegistrar::resolveImplementsEntry(
@@ -210,10 +188,10 @@ namespace vm::compiler::registration
         const RequiredInterface& node,
         std::vector<RequiredInterface>& out,
         std::unordered_set<std::string>& seen,
-        int depth
+        size_t depth
     ) const
     {
-        if (depth >= kMaxInterfaceClosureDepth) return;
+        if (depth >= MAX_INHERITANCE_DEPTH) return;
 
         auto interfaceRegistry = environment->getInterfaceRegistry();
         const types::SupertypeProjector projector(*environment);
@@ -243,31 +221,61 @@ namespace vm::compiler::registration
     InterfaceRegistrar::ImplementingMethod InterfaceRegistrar::findImplementingMethod(
         const ClassDefPtr& classDef,
         const std::string& methodName,
-        std::optional<size_t> arity
+        const Fits& fits
     ) const
     {
-        ImplementingMethod found;
         ClassDefPtr current = classDef;
-        for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
+        for (size_t depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
         {
-            if (auto method = ownOverload(*current, methodName, arity)) {
-                found.method = method;
-                found.declaringClass = current;
-                found.inherited = (current != classDef);
-                if (found.inherited) {
-                    // The declaring class's type parameters in the class's
-                    // scope, e.g. ArrayColl<T> extends AbstractColl<T>:
-                    // {E -> T}. A raw `extends` on the way leaves them as
-                    // written (empty scope).
-                    found.classScope = types::SupertypeProjector(*environment)
-                        .ownerBindings(selfType(*classDef), current->getName())
-                        .value_or(SubstitutionMap{});
+            // The declaring class's type parameters in the class's scope, e.g.
+            // ArrayColl<T> extends AbstractColl<T>: {E -> T}. A raw `extends`
+            // on the way leaves them as written (empty scope).
+            const bool inherited = current != classDef;
+            const SubstitutionMap scope = inherited
+                ? types::SupertypeProjector(*environment)
+                      .ownerBindings(classDef->selfType(), current->getName()).value_or(SubstitutionMap{})
+                : SubstitutionMap{};
+            for (const auto& overloads : {current->getAllInstanceMethodOverloads(methodName),
+                                          current->getAllStaticMethodOverloads(methodName)})
+            {
+                for (const auto& method : overloads)
+                {
+                    if (method && fits(*method, scope)) return {method, current, scope, inherited};
                 }
-                return found;
             }
             current = current->getParentClass();
         }
-        return found;
+        return {};
+    }
+
+    InterfaceRegistrar::ImplementingMethod InterfaceRegistrar::implementingMethod(
+        const ClassDefPtr& classDef,
+        const RequiredInterface& required,
+        const runtimeTypes::klass::MethodSignature& signature
+    ) const
+    {
+        using runtimeTypes::klass::MethodDefinition;
+        using runtimeTypes::klass::OverrideSignature;
+        const std::string wanted = OverrideSignature::ignoringNullability(
+            runtimeTypes::klass::InterfaceCallSignature::bound(signature, required.substitutions));
+        const size_t arity = signature.parameters.size();
+        const auto hasTypes = [&](const MethodDefinition& method, const SubstitutionMap& scope) {
+            return userArity(method) == arity &&
+                   OverrideSignature::ignoringNullability(OverrideSignature::of(method, scope)) == wanted;
+        };
+        // First what a call can run: Bag<U>'s private put(U) does not stand
+        // before its put(Apple) in a class that extends Bag<Apple>.
+        const ImplementingMethod callable = findImplementingMethod(
+            classDef, signature.name, [&](const MethodDefinition& method, const SubstitutionMap& scope) {
+                return !method.isStatic() && method.getAccessModifier() == ast::AccessModifier::PUBLIC &&
+                       hasTypes(method, scope);
+            });
+        const ImplementingMethod exact =
+            callable.method ? callable : findImplementingMethod(classDef, signature.name, hasTypes);
+        return exact.method ? exact : findImplementingMethod(
+            classDef, signature.name, [arity](const MethodDefinition& method, const SubstitutionMap&) {
+                return userArity(method) == arity;
+            });
     }
 
     void InterfaceRegistrar::validateRequiredMethods(
@@ -291,12 +299,14 @@ namespace vm::compiler::registration
     {
         const ast::SourceLocation classLocation = classNode ? classNode->getLocation() : ast::SourceLocation();
         const size_t arity = signature.parameters.size();
-        const ast::SourceLocation methodLocation = findMethodLocation(classNode, signature.name, arity, classLocation);
-        ImplementingMethod impl = findImplementingMethod(classDef, signature.name, arity);
+        ImplementingMethod impl = implementingMethod(classDef, required, signature);
+        const ast::SourceLocation methodLocation = impl.method && !impl.inherited
+            ? impl.method->getSourceLocation() : findMethodLocation(classNode, signature.name, arity, classLocation);
 
         // MYT-581: no overload with the interface's parameter count.
         if (!impl.method) {
-            impl = findImplementingMethod(classDef, signature.name, std::nullopt);
+            impl = findImplementingMethod(classDef, signature.name,
+                                          [](const auto&, const SubstitutionMap&) { return true; });
             if (impl.method && overloadCount(classDef, signature.name) > 1) {
                 throw errors::TypeException(
                     "Class '" + classDef->getName() + "' has no overload of method '" + signature.name +
@@ -322,11 +332,13 @@ namespace vm::compiler::registration
         const std::string suffix = viaSuffix(required.viaName) +
             (impl.inherited ? " (inherited from '" + impl.declaringClass->getName() + "')" : std::string());
 
-        // Validate that interface methods are implemented as public
-        if (impl.method->getAccessModifier() != ast::AccessModifier::PUBLIC) {
+        // A call through the interface runs a public method of the object.
+        const bool isPublic = impl.method->getAccessModifier() == ast::AccessModifier::PUBLIC;
+        if (impl.method->isStatic() || !isPublic) {
             throw errors::TypeException(
-                "Method '" + signature.name + "' in class '" + classDef->getName() +
-                "' must be public when implementing interface '" + required.displayName + "'" + suffix,
+                "Method '" + signature.name + "' in class '" + classDef->getName() + "' must " +
+                (impl.method->isStatic() ? "not be static" : "be public") +
+                " when implementing interface '" + required.displayName + "'" + suffix,
                 methodLocation
             );
         }
@@ -357,8 +369,8 @@ namespace vm::compiler::registration
         const std::string methodReturnType = toClassScope(impl, methodReturnText);
 
         // MYT-630: compared with the methods' own type parameters matched by position.
-        if (normalizeTypeString(implTypeCompared(impl, methodReturnText, match)) !=
-            normalizeTypeString(interfaceTypeCompared(interfaceReturnText, match))) {
+        if (!sameTypeApartFromNullability(implTypeCompared(impl, methodReturnText, match),
+                                          interfaceTypeCompared(interfaceReturnText, match))) {
             throw errors::TypeException(
                 "Method '" + signature.name + "' in class '" + classDef->getName() +
                 "' has return type '" + methodReturnType +
@@ -371,12 +383,17 @@ namespace vm::compiler::registration
         // MYT-596: `T?` is wider than `T`. A caller holding the interface
         // uses the result without a null check, so the implementation may not
         // return null there. The other way round (interface `T?`,
-        // implementation `T`) is sound and stays allowed. The type strings
-        // above omit the `?`.
-        if (impl.method->isReturnNullable() && !signature.returnNullable) {
+        // implementation `T`) is sound and stays allowed. A type string
+        // ends in `?` only when a binding put it there (MYT-499).
+        using ::types::TypeConversionUtils;
+        const bool implNullable =
+            impl.method->isReturnNullable() || TypeConversionUtils::isNullableType(methodReturnType);
+        const bool interfaceNullable =
+            signature.returnNullable || TypeConversionUtils::isNullableType(resolvedReturnType);
+        if (implNullable && !interfaceNullable) {
             throw errors::TypeException(
                 "Method '" + signature.name + "' in class '" + classDef->getName() +
-                "' has return type '" + methodReturnType +
+                "' has return type '" + TypeConversionUtils::stripNullable(methodReturnType) +
                 "?' but interface '" + required.displayName + "' requires the non-nullable '" +
                 resolvedReturnType + "'" + suffix,
                 location
@@ -426,8 +443,8 @@ namespace vm::compiler::registration
             const std::string resolvedParamType = interfaceTypeShown(interfaceParamText, match);
 
             // MYT-630: compared with the methods' own type parameters matched by position.
-            if (normalizeTypeString(implTypeCompared(impl, methodParamText, match)) !=
-                normalizeTypeString(interfaceTypeCompared(interfaceParamText, match))) {
+            if (!sameTypeApartFromNullability(implTypeCompared(impl, methodParamText, match),
+                                              interfaceTypeCompared(interfaceParamText, match))) {
                 throw errors::TypeException(
                     "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
                     " in class '" + classDef->getName() +
@@ -442,13 +459,18 @@ namespace vm::compiler::registration
             // interface may pass null to a `T?` parameter, so the
             // implementation must accept it; accepting more (interface `T`,
             // implementation `T?`) is sound.
-            if (signature.isParameterNullable(i) && !impl.method->isParameterNullable(i)) {
+            using ::types::TypeConversionUtils;
+            const bool interfaceNullable =
+                signature.isParameterNullable(i) || TypeConversionUtils::isNullableType(resolvedParamType);
+            const bool implNullable =
+                impl.method->isParameterNullable(i) || TypeConversionUtils::isNullableType(methodParamType);
+            if (interfaceNullable && !implNullable) {
                 throw errors::TypeException(
                     "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
                     " in class '" + classDef->getName() +
                     "' has type '" + methodParamType +
                     "' but interface '" + required.displayName + "' requires the nullable '" +
-                    resolvedParamType + "?'" + suffix,
+                    TypeConversionUtils::stripNullable(resolvedParamType) + "?'" + suffix,
                     location
                 );
             }

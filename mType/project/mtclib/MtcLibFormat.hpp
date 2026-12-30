@@ -25,10 +25,14 @@ namespace project::mtclib
     struct MtcLibHeader
     {
         char magic[6] = {'M', 'T', 'C', 'L', 'I', 'B'};
-        uint16_t version = 1;
+        // 2: the tables are a SealedBlock, which starts with the flags (MYT-739).
+        // 3: a dependency has no hash; the program lists the builds of the
+        //    libraries it was compiled with (MYT-757).
+        static constexpr uint16_t CURRENT_VERSION = 3;
+
+        uint16_t version = CURRENT_VERSION;
         uint32_t flags = 0;   // bit 0: has_debug_info, bit 1: has_native_deps
 
-        static constexpr uint16_t CURRENT_VERSION = 1;
         static constexpr uint32_t FLAG_HAS_DEBUG_INFO = 0x01;
         static constexpr uint32_t FLAG_HAS_NATIVE_DEPS = 0x02;
     };
@@ -45,7 +49,6 @@ namespace project::mtclib
     {
         std::string name;
         std::string versionConstraint;
-        uint64_t contentHash = 0;
     };
 
     struct MtcLibExport
@@ -73,5 +76,6 @@ namespace project::mtclib
         std::vector<MtcLibExport> exports;
         std::vector<MtcLibImport> imports;
         vm::bytecode::BytecodeProgram bytecodeProgram;
+        std::string path;  // where readFile read it; not in the file
     };
 }

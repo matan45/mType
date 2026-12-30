@@ -12,7 +12,9 @@ namespace parser::utilities
         if (isVisibilityModifier(currentToken.type))
         {
             VisibilityModifier modifier = tokenTypeToVisibilityModifier(currentToken.type);
-            tokenStream.advance(); // Consume the modifier token
+            // Consume the modifier token
+            if (modifier == defaultModifier) tokenStream.advanceOverDefault();
+            else tokenStream.advance();
             return modifier;
         }
 

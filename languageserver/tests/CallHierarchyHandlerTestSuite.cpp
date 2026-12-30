@@ -267,14 +267,14 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 "calls inside lambda must attribute to enclosing 'run'");
     });
 
-    harness.addTest("incomingCalls_topLevelCaller_dropped", []() {
+    harness.addTest("incomingCalls_topLevelCaller_isTheFile", []() {
         auto docMgr = makeDocManager("file:///t.mt",
             "function ping(): void {}\n"
             "ping();\n");
         CallHierarchyHandler h(docMgr.get());
         auto calls = h.handleIncoming(makeItem("function", "", "ping"));
-        require(calls.empty(),
-                "top-level call sites must not appear as incoming callers");
+        require(calls.size() == 1 && hasIncomingFrom(calls, "file", "", "t.mt"),
+                "expected 't.mt' as caller of 'ping'");
     });
 
     harness.addTest("incomingCalls_noCallers_returnsEmpty", []() {
@@ -310,6 +310,26 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto calls = h.handleOutgoing(makeItem("function", "", "main"));
         require(hasOutgoingTo(calls, "function", "", "a"), "expected outgoing call to 'a'");
         require(hasOutgoingTo(calls, "function", "", "b"), "expected outgoing call to 'b'");
+    });
+
+    harness.addTest("outgoingCalls_compoundAssignment_listsTargetOnce", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Box { public int v; public int[] cells; }\n"
+            "function a(): Box { return new Box(); }\n"
+            "function b(): int { return 0; }\n"
+            "function c(): int { return 1; }\n"
+            "function main(): void { a().v += c(); }\n"
+            "function other(): void { a().cells[b()] *= c(); }\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto field = h.handleOutgoing(makeItem("function", "", "main"));
+        require(field.size() == 2, "expected 'a' and 'c'");
+        auto element = h.handleOutgoing(makeItem("function", "", "other"));
+        require(element.size() == 3, "expected 'a', 'b' and 'c'");
+        field.insert(field.end(), element.begin(), element.end());
+        for (const auto& call : field) {
+            require(call.fromRanges.size() == 1,
+                    itemName(call.to) + " is written once, got " + std::to_string(call.fromRanges.size()));
+        }
     });
 
     harness.addTest("outgoingCalls_method_includesThisCall", []() {
@@ -592,6 +612,8 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!hasOutgoingTo(calls, "constructor", "P", ""),
                 "a parent without a declared constructor has no item to point at (stub dropped)");
     });
+
+    registerMyt756CallHierarchyHandlerTests(harness);
 }
 
 } // namespace mtype::lsp::test

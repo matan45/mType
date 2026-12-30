@@ -3,6 +3,7 @@
 #include "../../ASTNode.hpp"
 #include "../../GenericTypeParameter.hpp"
 #include "../../VisibilityModifier.hpp"
+#include "../annotations/AnnotationNode.hpp"
 #include <vector>
 #include <memory>
 
@@ -17,6 +18,8 @@ namespace ast::nodes::classes
         std::vector<std::string> extendsInterfaces; // Parent interfaces
         bool finalInterface; // NEW: Final modifier to prevent extension
         VisibilityModifier visibility; // NEW: Top-level visibility for imports
+        // MYT-545: `@X interface I` annotations, as on a class.
+        std::vector<std::shared_ptr<annotations::AnnotationNode>> annotations;
     public:
         explicit InterfaceNode(const std::string& interfaceName,
                                const std::vector<GenericTypeParameter>& generics = {},
@@ -45,6 +48,10 @@ namespace ast::nodes::classes
         // NEW: Visibility modifier methods (for import/export system)
         VisibilityModifier getVisibility() const;
         void setVisibility(VisibilityModifier vis);
+
+        // MYT-545: annotations on the interface declaration
+        const std::vector<std::shared_ptr<annotations::AnnotationNode>>& getAnnotations() const;
+        void addAnnotation(std::shared_ptr<annotations::AnnotationNode> annotation);
 
         Value accept(ASTVisitor<Value>& visitor) override;
         std::unique_ptr<ASTNode> clone() const override;

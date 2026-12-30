@@ -24,7 +24,7 @@ class Resource {
 
     public function use(int value) : int {
         if (!this.isOpen) {
-            throw "Resource is closed";
+            throw new Exception("Resource is closed");
         }
         return value * 2;
     }

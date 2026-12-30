@@ -3,13 +3,14 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/ClasslessObjectMethods.hpp"
+#include "../utils/EqualsOverload.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
+#include "../utils/UnloadedClass.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 
 using vm::runtime::utils::autoBoxPrimitive;
@@ -37,7 +38,7 @@ namespace
         if (!callerClass) {
             return false;
         }
-        auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount);
+        auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount, environment);
         return declared.method &&
                declared.method->getAccessModifier() != ast::AccessModifier::PRIVATE;
     }
@@ -80,50 +81,29 @@ namespace vm::runtime
         auto* instance = value::asObjectInstanceRaw(receiverValue);
         auto classDef = instance->getClassDefinition();
 
-        std::string simpleMethodName =
+        const std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
+        bool runsObjectEquals = false;
+        utils::MethodResolution resolution;
 
-        // If methodName already contains a signature (indicated by '/'),
-        // use it directly instead of looking up by count only.
-        // The compiler already resolved the correct overload.
-        std::string qualifiedName = methodName;
-        std::string definingClassName = classDef->getName();
-
-        if (methodName.find('/') == std::string::npos && methodName.find("::") == std::string::npos) {
-            // Legacy path: methodName is just "add" without class or signature.
-            // Cached lookup returns method, defining class, AND qualified name.
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            if (!lookupResult.method) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "Instance method not found: " + methodName +
-                    " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
-            }
-
-            definingClassName = lookupResult.definingClassName;
-            qualifiedName = lookupResult.qualifiedName;
-
+        // The method of the object's own class that the call name, with or
+        // without a class and a signature, dispatches to.
+        const auto& lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount, *environment);
+        if (lookupResult.method) {
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
-        } else {
-            // New path: methodName already contains full signature like "Container::describe/int".
-            // For virtual dispatch, replace the declared class with the ACTUAL object class
-            // BUT preserve the signature part to maintain overload resolution.
-            // Signed call names must bind the exact overload selected by the compiler.
-            auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            if (lookupResult.method) {
-                definingClassName = lookupResult.definingClassName;
-
-                validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
-
-                qualifiedName = lookupResult.qualifiedName;
-            }
+            utils::UnloadedClass::requireCallable(*classDef, lookupResult, environment);
+            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
+            resolution = utils::MethodResolver::resolve(lookupResult.qualifiedName, context, *vm);
+        } else if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
+            utils::ErrorLocationHelper::throwRuntimeError(context,
+                "Instance method not found: " + simpleMethodName +
+                " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
         }
 
-        auto resolution = utils::MethodResolver::resolve(
-            qualifiedName, definingClassName, simpleMethodName, context, *vm);
-        auto funcMetadata = resolution.funcMetadata;
+        auto funcMetadata = runsObjectEquals ? nullptr : resolution.funcMetadata;
         size_t targetProgramIndex = resolution.programIndex;
         const bytecode::BytecodeProgram* targetProgram = resolution.program;
-        qualifiedName = resolution.qualifiedName;
+        const std::string& qualifiedName = resolution.qualifiedName;
 
         if (!funcMetadata && utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
             // Native Object method fallback — when no bytecode exists for an Object method,
@@ -174,7 +154,7 @@ namespace vm::runtime
         } else {
             frame.thisInstance = value::asObject(receiverValue);
         }
-        frame.definingClassName = definingClassName;
+        frame.definingClassName = lookupResult.definingClassName;
         frame.programIndex = targetProgramIndex;
 
         context.pushCallFrame(std::move(frame));
@@ -185,22 +165,6 @@ namespace vm::runtime
         }
 
         vm::profiler::ProfilerHookHelper::onFunctionEntry(qualifiedName);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-            } else {
-                auto methodStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (methodStartLoc) {
-                    errors::SourceLocation errorsLoc(methodStartLoc->filename, methodStartLoc->line, methodStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(qualifiedName, errors::SourceLocation());
-                }
-            }
-        }
 
         // Reserve and initialize local variable slots beyond 'this' + parameters.
         // localCount for instance methods = 'this' (slot 0) + parameters + locals.
@@ -247,6 +211,12 @@ namespace vm::runtime
         utils::checkNullReceiver(instr, objectValue, context, environment, "call method", methodName);
 
         if (value::isLambda(objectValue)) {
+            // MYT-723: Object's own methods do not run the lambda's body.
+            value::Value answer;
+            if (utils::ClasslessObjectMethods::tryInvoke(objectValue, methodName, args.span(), environment, answer)) {
+                context.stackManager->push(std::move(answer));
+                return;
+            }
             auto lambda = value::asLambda(objectValue);
             invokeLambdaMethod(lambda, args.span(), methodName);
             return;
@@ -267,9 +237,10 @@ namespace vm::runtime
         // intercept. The compile-time path resolves these against
         // lib/Object.mt; the runtime never enters invokeInstanceMethod for
         // arrays because they have no ClassDefinition. Anything else on an
-        // array receiver throws "method not found on array".
-        if (objectValue.tag() == value::ValueType::ARRAY) {
-            invokeArrayObjectMethod(objectValue, methodName, args.span());
+        // array receiver throws "method not found on array". MYT-724: a
+        // promise is an Object without a ClassDefinition too.
+        if (utils::ClasslessObjectMethods::accepts(objectValue)) {
+            invokeClasslessObjectMethod(objectValue, methodName, args.span());
             return;
         }
 

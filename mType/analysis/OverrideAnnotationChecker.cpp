@@ -1,5 +1,7 @@
 #include "OverrideAnnotationChecker.hpp"
 
+#include <string>
+
 #include "../diagnostics/DiagnosticBuilder.hpp"
 #include "../diagnostics/ErrorCodeRegistry.hpp"
 #include "../diagnostics/SourceFileCache.hpp"
@@ -46,7 +48,7 @@ namespace analysis
             // method declaration. Zero-width edit at the method's start.
             diagnostics::Suggestion fix;
             fix.label = "add '@Override'";
-            fix.renderedHint = "help: add '@Override' before the method";
+            fix.renderedHint = "add '@Override' before the method";
             fix.edits.push_back(diagnostics::TextEdit{
                 child.getSourceLocation(),
                 child.getSourceLocation(),
@@ -65,34 +67,22 @@ namespace analysis
         }
     } // namespace
 
-    std::vector<diagnostics::Diagnostic> OverrideAnnotationChecker::check(
-        const runtimeTypes::klass::ClassDefinition& cls)
+    std::vector<diagnostics::Diagnostic> OverrideAnnotationChecker::check(const AbstractMethodCheck::ClassChain& chain)
     {
         std::vector<diagnostics::Diagnostic> out;
 
-        // Skip the check entirely if there's no parent — nothing to override.
-        auto parentClass = cls.getParentClass();
-        if (!parentClass)
-        {
-            return out;
-        }
-
-        for (const auto& [methodName, overloads] : cls.getInstanceMethods())
+        for (const auto& [methodName, overloads] : chain.front().cls->getInstanceMethods())
         {
             for (const auto& method : overloads)
             {
                 if (!method) continue;
                 if (method->hasAnnotation("Override")) continue;
+                if (method->isGenerated()) continue;
 
-                // Walk ANCESTORS only — start from parentClass, not cls,
-                // so the local method itself can't shadow itself.
-                auto inherited = parentClass->findInstanceMethodBySignatureInHierarchy(
-                    method->getName(), method->getParameters());
-                if (!inherited) continue;
-
-                // Skip private parents — not actually visible to subclasses,
-                // so the child isn't really overriding.
-                if (inherited->getAccessModifier() == ast::AccessModifier::PRIVATE)
+                // A private method is not visible to subclasses, so the child
+                // isn't really overriding it.
+                const auto inherited = AbstractMethodCheck::overridden(chain, *method);
+                if (!inherited || inherited->getAccessModifier() == ast::AccessModifier::PRIVATE)
                 {
                     continue;
                 }

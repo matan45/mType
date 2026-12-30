@@ -38,6 +38,13 @@ namespace vm::jit
         }
     }
 
+    void emitBoxInPlace(JitEmissionState& s, int stackIdx, SlotType type)
+    {
+        Gp dest = s.cc.new_gp64();
+        s.cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * JitEmissionState::VALUE_SIZE)));
+        emitBox(s, dest, stackIdx, type);
+    }
+
     void emitUnbox(JitEmissionState& s, Gp srcAddr, int stackOff, SlotType type)
     {
         // MYT-211: emitUnbox crosses a cc.invoke boundary; flush any pending
@@ -81,22 +88,6 @@ namespace vm::jit
         emitUnbox(s, addr, stackIdx, targetType);
     }
 
-    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        Gp addr = cc.new_gp64();
-        cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_unbox_int),
-                  FuncSignature::build<int64_t, const value::Value*>());
-        inv->set_arg(0, addr);
-        Gp payload = cc.new_gp64();
-        inv->set_ret(0, payload);
-        cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
-        clearSlotHint(s, stackIdx);  // MYT-611: memory only
-    }
-
     void emitBoxOrCopy(JitEmissionState& s, Gp destAddr,
                        int stackOff, SlotType type)
     {
@@ -138,12 +129,19 @@ namespace vm::jit
         // cleanup helper (when usesBoxedTypes) reads the locals memory range.
         // Cheap no-op in the !boxed path when the cache is already empty.
         flushAllHints(s);
-        if (!s.usesBoxedTypes) return;
         auto& cc = s.cc;
+        if (s.isAsyncFunction)
+        {
+            InvokeNode* reject;
+            cc.invoke(Out(reject), reinterpret_cast<uint64_t>(jit_reject_async),
+                      FuncSignature::build<void, JitContext*>());
+            reject->set_arg(0, s.ctxPtr);
+        }
+        if (!s.usesBoxedTypes) return;
         Gp bBase = cc.new_gp64();
         cc.mov(bBase, s.boxedBase);
         Gp bCount = cc.new_gp64();
-        cc.mov(bCount, static_cast<int64_t>(JitEmissionState::MAX_OP_STACK));
+        s.frameExtent.loadOperandCount(cc, bCount);
         InvokeNode* cleanBoxed;
         cc.invoke(Out(cleanBoxed), reinterpret_cast<uint64_t>(jit_locals_cleanup),
                   FuncSignature::build<void, value::Value*, size_t>());
@@ -156,7 +154,7 @@ namespace vm::jit
         // monostate (zero-inited by setupCompilationFrame), so destroy is a
         // cheap no-op there — but any slot written by an inlined callee must
         // be destroyed to avoid shared_ptr leaks.
-        cc.mov(lCount, static_cast<int64_t>(s.localCount + JitEmissionState::INLINE_LOCALS_SLACK));
+        s.frameExtent.loadLocalCount(cc, lCount);
         InvokeNode* cleanLocals;
         cc.invoke(Out(cleanLocals), reinterpret_cast<uint64_t>(jit_locals_cleanup),
                   FuncSignature::build<void, value::Value*, size_t>());

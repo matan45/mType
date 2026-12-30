@@ -2,8 +2,8 @@
 #include <cstddef>
 #include <iostream>
 #include <typeinfo>
+#include "JitActivation.hpp"
 #include "JitHelpers.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/ScriptException.hpp"
@@ -15,8 +15,7 @@ namespace vm::jit
     namespace
     {
         // MYT-608: a script error (UserException / RuntimeException) raised
-        // through a JIT helper, as opposed to an internal helper failure or
-        // an AWAIT deopt (OSRDeoptException).
+        // through a JIT helper, as opposed to an internal helper failure.
         bool isScriptException(const std::exception_ptr& ep)
         {
             try
@@ -32,6 +31,14 @@ namespace vm::jit
                 return false;
             }
         }
+
+        // Counts a compiled loop as running (OSRManager::isRunning).
+        struct RunningLoop
+        {
+            size_t& count;
+            explicit RunningLoop(size_t& c) : count(c) { ++count; }
+            ~RunningLoop() { --count; }
+        };
 
         std::vector<value::Value> entryLocals(const OSRState& state)
         {
@@ -69,7 +76,10 @@ namespace vm::jit
 
         try
         {
-            func(&jitCtx);
+            {
+                const RunningLoop running(runningLoops);
+                runCompiled(func, jitCtx);
+            }
 
             if (jitCtx.pendingException)
             {
@@ -79,43 +89,25 @@ namespace vm::jit
                 // catch in this function sees them.
                 if (jitCtx.osrFaultExit && isScriptException(jitCtx.pendingException))
                 {
-                    resumeAtBackEdge(std::move(outputLocals), state, context);
+                    resumeAtBackEdge(outputLocals, state, context);
                 }
                 // MYT-254: any other exception thrown by a JIT helper was
                 // caught at the helper's site and stored on the JIT context,
                 // since exceptions can't unwind through asmjit-generated
                 // frames. Rethrow BEFORE inspecting osrExited / writing back
-                // updatedLocals so the catches below restore the pre-OSR
+                // outputLocals so the catches below restore the pre-OSR
                 // locals.
                 std::rethrow_exception(jitCtx.pendingException);
             }
 
             if (jitCtx.osrExited)
             {
-                lastResult.success = true;
-                lastResult.deoptimized = false;
-                lastResult.resumeIP = jitCtx.osrExitOffset;
-                lastResult.updatedLocals = std::move(outputLocals);
-                writeBackState(lastResult, state, context);
+                writeBackState(outputLocals, jitCtx.osrExitOffset, state, context);
                 return true;
             }
 
             // Loop function returned without setting osrExited.
             return false;
-        }
-        catch (const OSRDeoptException& e)
-        {
-            guards::DeoptState deoptState;
-            deoptState.reason = guards::DeoptReason::EXCEPTION_THROWN;
-            deoptState.bytecodeOffset = e.bytecodeOffset;
-            deoptState.locals = std::move(outputLocals);
-
-            guards::DeoptimizationHandler::handleDeopt(deoptState, state, context);
-
-            lastResult.success = false;
-            lastResult.deoptimized = true;
-            lastResult.resumeIP = e.bytecodeOffset;
-            return true;
         }
         catch (const std::exception& e)
         {
@@ -158,29 +150,26 @@ namespace vm::jit
         }
     }
 
-    void OSRManager::resumeAtBackEdge(std::vector<value::Value> locals,
+    void OSRManager::resumeAtBackEdge(const std::vector<value::Value>& locals,
                                       const OSRState& state,
                                       vm::runtime::ExecutionContext& context)
     {
-        lastResult.success = false;
-        lastResult.deoptimized = true;
-        lastResult.resumeIP = state.jumpBackOffset;
-        lastResult.updatedLocals = std::move(locals);
-        writeBackState(lastResult, state, context);
+        writeBackState(locals, state.jumpBackOffset, state, context);
     }
 
-    void OSRManager::writeBackState(const OSRResult& result,
+    void OSRManager::writeBackState(const std::vector<value::Value>& locals,
+                                     size_t resumeIP,
                                      const OSRState& state,
                                      vm::runtime::ExecutionContext& context)
     {
         size_t localBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
 
-        for (size_t i = 0; i < result.updatedLocals.size() && i < state.localCount; ++i)
+        for (size_t i = 0; i < locals.size() && i < state.localCount; ++i)
         {
             size_t stackIdx = localBase + i;
             if (stackIdx < context.stackManager->size())
             {
-                context.stackManager->getStack()[stackIdx] = result.updatedLocals[i];
+                context.stackManager->getStack()[stackIdx] = locals[i];
             }
         }
 
@@ -190,21 +179,21 @@ namespace vm::jit
         // store (speculative bookkeeping for potential lambda capture), and
         // handleLoadLocal reads from it *before* the stack — so skipping the
         // update here leaves post-OSR reads serving the captured pre-OSR
-        // values. captureState already rejects `originatingLambda` frames
-        // and frames with external sharedFrame owners, so any sharedFrame
-        // reaching this point is the ordinary per-function bookkeeping copy.
+        // values. A lambda that shares the frame only reads it (captureState
+        // rejects the others, and a lambda's own frame), and has to see the
+        // values of the loop here.
         if (!context.callStack.empty() &&
             !context.callStack.back().originatingLambda &&
             context.callStack.back().sharedFrame)
         {
             auto sharedFrame = context.callStack.back().sharedFrame;
-            for (size_t i = 0; i < result.updatedLocals.size() && i < state.localCount; ++i)
+            for (size_t i = 0; i < locals.size() && i < state.localCount; ++i)
             {
-                sharedFrame->setLocal(i, result.updatedLocals[i]);
+                sharedFrame->mirrorLocal(i, locals[i]);
             }
         }
 
         // -1 because the interpreter loop increments after the OSR return.
-        context.instructionPointer = result.resumeIP - 1;
+        context.instructionPointer = resumeIP - 1;
     }
 }

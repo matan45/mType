@@ -13,6 +13,12 @@
     <Filter Include="mType\services">
       <UniqueIdentifier>{E754535B-D322-4761-BCB6-B787A82323C6}</UniqueIdentifier>
     </Filter>
+    <Filter Include="mType\util">
+      <UniqueIdentifier>{619CC86E-4D54-0ABC-B65B-E317A232A5AC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="mType\util\windows">
+      <UniqueIdentifier>{BBAF20D4-A793-E129-10F4-DB7CFCF6CBAB}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src">
       <UniqueIdentifier>{2DAB880B-99B4-887C-2230-9F7C8E38947C}</UniqueIdentifier>
     </Filter>
@@ -31,6 +37,9 @@
       <Filter>mType\project</Filter>
     </ClInclude>
     <ClInclude Include="..\mType\project\ProjectConfigParser.hpp">
+      <Filter>mType\project</Filter>
+    </ClInclude>
+    <ClInclude Include="..\mType\project\ProjectNames.hpp">
       <Filter>mType\project</Filter>
     </ClInclude>
     <ClInclude Include="..\mType\project\XmlEntityCodec.hpp">
@@ -54,6 +63,9 @@
     <ClInclude Include="src\MtModulesManager.hpp">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\PackageEntries.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\PackageInstaller.hpp">
       <Filter>src</Filter>
     </ClInclude>
@@ -69,7 +81,13 @@
     <ClInclude Include="src\Publish.hpp">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="src\Resolution.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="src\SemVer.hpp">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="src\SemVerRange.hpp">
       <Filter>src</Filter>
     </ClInclude>
     <ClInclude Include="src\Sha256.hpp">
@@ -87,6 +105,9 @@
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\ProjectConfigParser.cpp">
+      <Filter>mType\project</Filter>
+    </ClCompile>
+    <ClCompile Include="..\mType\project\ProjectNames.cpp">
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\XmlEntityCodec.cpp">
@@ -113,6 +134,9 @@
     <ClCompile Include="src\MtModulesManager.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\PackageEntries.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\PackageInstaller.cpp">
       <Filter>src</Filter>
     </ClCompile>
@@ -125,11 +149,22 @@
     <ClCompile Include="src\Publish.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\Resolution.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="src\SemVer.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\SemVerRange.cpp">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="src\Sha256.cpp">
       <Filter>src</Filter>
     </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\mType\util\windows\Utf8CodePage.manifest">
+      <Filter>mType\util\windows</Filter>
+    </None>
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@
 // Phase 1: Pure function suites
 #include "LSPTypesTestSuite.hpp"
 #include "JsonRpcTestSuite.hpp"
+#include "MessageReaderTestSuite.hpp"
 #include "UriUtilsTestSuite.hpp"
 #include "LspDiagnosticConverterTestSuite.hpp"
 #include "FormattingHandlerTestSuite.hpp"
@@ -16,14 +17,15 @@
 
 // Phase 3: Handler suites
 #include "CompletionHandlerTestSuite.hpp"
-#include "CompletionRequestTestSuite.hpp"
 #include "CodeActionHandlerTestSuite.hpp"
 #include "HoverHandlerTestSuite.hpp"
 #include "DefinitionHandlerTestSuite.hpp"
 #include "DiagnosticsHandlerTestSuite.hpp"
 #include "CodeLensHandlerTestSuite.hpp"
+#include "LongFileTestSuite.hpp"
 #include "ReferencesHandlerTestSuite.hpp"
 #include "RenameHandlerTestSuite.hpp"
+#include "NameUsesTestSuite.hpp"
 #include "SignatureHelpHandlerTestSuite.hpp"
 #include "CallSiteScannerTestSuite.hpp"
 #include "SemanticTokensHandlerTestSuite.hpp"
@@ -50,6 +52,7 @@
 #include "ImportResolverTestSuite.hpp"
 #include "ImportEditsTestSuite.hpp"
 #include "OrganizeImportsTestSuite.hpp"
+#include "ImplicitReflectionTestSuite.hpp"
 #include "FormattingCorpusTestSuite.hpp"
 #include "UnresolvedTypeAnalyzerTestSuite.hpp"
 #include "UnresolvedTypeSweepTestSuite.hpp"
@@ -57,6 +60,10 @@
 
 // Phase 6: Server smoke test
 #include "MTypeLanguageServerTestSuite.hpp"
+#include "ProtocolTestSuite.hpp"
+#include "StackSizedThreadTestSuite.hpp"
+
+#include "../../mType/util/StandardLibraryLocations.hpp"
 
 #include <cstring>
 #include <iostream>
@@ -81,6 +88,10 @@ int main(int argc, char* argv[]) {
 
     int totalFailures = 0;
 
+    // MYT-718 — neither this machine's MTYPE_LIB nor the build folder may
+    // change a result; a test that needs a library sets one.
+    util::StandardLibraryLocations::replaceForTests(util::StandardLibraryLocations{});
+
     auto shouldRun = [&](const std::string& name) {
         return suiteFilter.empty() || name == suiteFilter;
     };
@@ -88,6 +99,7 @@ int main(int argc, char* argv[]) {
     // Phase 1: Pure function suites
     RUN_SUITE("lsptypes", "LSPTypes Tests", LSPTypesTestSuite)
     RUN_SUITE("jsonrpc", "JsonRpc Tests", JsonRpcTestSuite)
+    RUN_SUITE("messagereader", "MessageReader Tests", MessageReaderTestSuite)
     RUN_SUITE("uriutils", "UriUtils Tests", UriUtilsTestSuite)
     RUN_SUITE("diagnosticconverter", "LspDiagnosticConverter Tests", LspDiagnosticConverterTestSuite)
     RUN_SUITE("formatting", "FormattingHandler Tests", FormattingHandlerTestSuite)
@@ -101,7 +113,6 @@ int main(int argc, char* argv[]) {
 
     // Phase 3: Handlers
     RUN_SUITE("completion", "CompletionHandler Tests", CompletionHandlerTestSuite)
-    RUN_SUITE("completionrequest", "CompletionRequest Tests", CompletionRequestTestSuite)
     RUN_SUITE("codeaction", "CodeActionHandler Tests", CodeActionHandlerTestSuite)
     RUN_SUITE("hover", "HoverHandler Tests", HoverHandlerTestSuite)
     RUN_SUITE("definition", "DefinitionHandler Tests", DefinitionHandlerTestSuite)
@@ -109,6 +120,8 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("codelens", "CodeLensHandler Tests", CodeLensHandlerTestSuite)
     RUN_SUITE("references", "ReferencesHandler Tests", ReferencesHandlerTestSuite)
     RUN_SUITE("rename", "RenameHandler Tests", RenameHandlerTestSuite)
+    RUN_SUITE("nameuses", "NameUses Tests", NameUsesTestSuite)
+    RUN_SUITE("longfile", "Long File Tests", LongFileTestSuite)
     RUN_SUITE("signaturehelp", "SignatureHelpHandler Tests", SignatureHelpHandlerTestSuite)
     RUN_SUITE("callsitescanner", "CallSiteScanner Tests", CallSiteScannerTestSuite)
     RUN_SUITE("semantictokens", "SemanticTokensHandler Tests", SemanticTokensHandlerTestSuite)
@@ -135,6 +148,7 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("importresolver", "ImportResolver Tests", ImportResolverTestSuite)
     RUN_SUITE("importedits", "Import Edits Tests", ImportEditsTestSuite)
     RUN_SUITE("organizeimports", "Organize Imports Tests", OrganizeImportsTestSuite)
+    RUN_SUITE("implicitreflection", "Implicit Reflection Tests", ImplicitReflectionTestSuite)
     RUN_SUITE("formattingcorpus", "Formatting Corpus Tests", FormattingCorpusTestSuite)
     RUN_SUITE("unresolvedtypes", "Unresolved Type Diagnostics Tests", UnresolvedTypeAnalyzerTestSuite)
     RUN_SUITE("unresolvedtypesweep", "Unresolved Type Sweep Tests", UnresolvedTypeSweepTestSuite)
@@ -142,6 +156,8 @@ int main(int argc, char* argv[]) {
 
     // Phase 6: Server smoke test
     RUN_SUITE("server", "MTypeLanguageServer Tests", MTypeLanguageServerTestSuite)
+    RUN_SUITE("protocol", "Protocol Tests", ProtocolTestSuite)
+    RUN_SUITE("stacksizedthread", "StackSizedThread Tests", StackSizedThreadTestSuite)
 
     std::cout << "\n========================================\n";
     if (totalFailures == 0) {

@@ -14,6 +14,7 @@ namespace ast
 namespace parser
 {
     class TokenStream;
+    class ParserContextState;
 
     /// @brief Shared parser utilities — operations that don't fit neatly into a
     /// single grammar region and are used by multiple top-level parsers.
@@ -23,13 +24,20 @@ namespace parser
     {
     public:
         /// @brief Parse binary operators with left-associative precedence.
+        /// Each operator grows the tree counted in `state`.
         [[nodiscard]] static std::unique_ptr<ast::ASTNode> parseBinaryOperators(
             TokenStream& stream,
+            ParserContextState& state,
             std::function<std::unique_ptr<ast::ASTNode>()> parseNext,
             const std::vector<token::TokenType>& operators);
 
         /// @brief Convert compound assignment operator to its binary operator.
         [[nodiscard]] static token::TokenType compoundToBinaryOperator(token::TokenType compoundOp);
+
+        /// @brief Whether a parsed type argument keeps its `?`. Inheritance
+        /// clauses and `new` do (MYT-499, MYT-727: `implements Sink<Apple?>`
+        /// binds T to `Apple?`); constraints drop it.
+        enum class NullableArguments { Drop, Keep };
 
         /// @brief Parse a comma-separated list of interfaces, optionally with
         /// generic parameters. Used by both extends and implements clauses.
@@ -39,9 +47,10 @@ namespace parser
 
         /// @brief Parse a nested generic expression with depth tracking,
         /// preserving the textual representation with no space after commas
-        /// (e.g. "Map<String,List<Int[]>>"). Array suffixes are kept, `?` is
-        /// dropped (MYT-596), and any other unexpected token is a ParseException.
-        [[nodiscard]] static std::string parseNestedGenericExpression(TokenStream& stream);
+        /// (e.g. "Map<String,List<Int[]>>"). Array suffixes are kept, `?` as
+        /// `nullable` says, and any other unexpected token is a ParseException.
+        [[nodiscard]] static std::string parseNestedGenericExpression(
+            TokenStream& stream, NullableArguments nullable = NullableArguments::Drop);
 
         /// @brief Consume `[` `]` after a type and append "[]". Shared with the
         /// call-site type-argument parser (ExpressionParser, MYT-600).
@@ -61,7 +70,13 @@ namespace parser
         static void appendClosingAngle(TokenStream& stream, std::string& result, int& depth);
 
         /// @brief Append one non-angle token of a type argument list, or throw.
-        static void appendGenericArgumentToken(TokenStream& stream, std::string& result);
+        static void appendGenericArgumentToken(TokenStream& stream, std::string& result, NullableArguments nullable);
+
+        /// @brief Consume a `?` after a type, appending it when `nullable` says so.
+        static void appendNullableSuffix(TokenStream& stream, std::string& result, NullableArguments nullable);
+
+        /// @brief Whether `text` ends where a type does: a name, '>' or ']'.
+        [[nodiscard]] static bool endsWithType(const std::string& text);
 
         /// @brief Throw a uniform "primitive in generic argument" ParseException.
         /// Shared between parseNestedGenericExpression and TypeParser so error

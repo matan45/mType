@@ -162,9 +162,9 @@ class InMemoryRepository<T extends Entity> implements Repository<T> {
     }
 
     public function delete(int id): bool {
-        T? removed = this.storage.remove(new Int(id));
+        bool removed = this.storage.remove(new Int(id));
 
-        if (removed != null) {
+        if (removed) {
             print("Deleted entity with ID: " + id);
             return true;
         }

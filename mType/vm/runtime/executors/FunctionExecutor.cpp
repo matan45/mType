@@ -1,11 +1,9 @@
 #include "FunctionExecutor.hpp"
 #include <cstddef>
 #include "../../../constants/LambdaConstants.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../../environment/NativeContext.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
-#include "../../../errors/SourceLocation.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -15,9 +13,32 @@
 #include "../../jit/JitContext.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
+#include "../utils/FunctionOwner.hpp"
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // MYT-659: a native call with the profiler hooks. `name` is a
+        // reference into the calling program's constant pool and is not read
+        // after the native returns: the native may unload the library whose
+        // program holds it. Only the profiler needs it then, so it gets a copy.
+        template <class NativeFn>
+        value::Value callNativeProfiled(const NativeFn& native, const std::string& name,
+                                        environment::NativeContext& nativeCtx, std::span<const value::Value> args)
+        {
+            if (!vm::profiler::ProfilerHookHelper::isProfilingEnabled())
+            {
+                return native(nativeCtx, args);
+            }
+            const std::string profiledName = name;
+            vm::profiler::ProfilerHookHelper::onFunctionEntry(profiledName);
+            value::Value result = native(nativeCtx, args);
+            vm::profiler::ProfilerHookHelper::onFunctionExit(profiledName);
+            return result;
+        }
+    }
+
     FunctionExecutor::FunctionExecutor(ExecutionContext& ctx,
                                        std::shared_ptr<environment::Environment> env,
                                        VirtualMachine* vmPtr)
@@ -29,7 +50,10 @@ namespace vm::runtime
 
     void FunctionExecutor::handleCall(const bytecode::BytecodeProgram::Instruction& instr)
     {
-        std::string functionName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        // MYT-659: by reference: a copy was a heap allocation on every call
+        // of a name longer than the small-string buffer
+        // ("__reflect_methodInvoke"). Natives: see callNativeProfiled.
+        const std::string& functionName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
 
         // frameBase must be captured BEFORE popping arguments.
@@ -61,10 +85,8 @@ namespace vm::runtime
             {
                 // FFI cache hit — skip both unordered_map::find calls into the
                 // native registry. The slot is populated below on first dispatch.
-                vm::profiler::ProfilerHookHelper::onFunctionEntry(functionName);
                 environment::NativeContext nativeCtx{ environment, vm->shared_from_this() };
-                value::Value result = cached->cachedNativeFunc(nativeCtx, args.span());
-                vm::profiler::ProfilerHookHelper::onFunctionExit(functionName);
+                value::Value result = callNativeProfiled(cached->cachedNativeFunc, functionName, nativeCtx, args.span());
                 context.stackManager->push(result);
                 return;
             }
@@ -77,40 +99,36 @@ namespace vm::runtime
                 auto nativeFunc = nativeRegistry->findNativeFunction(functionName);
                 if (nativeFunc)
                 {
-                    vm::profiler::ProfilerHookHelper::onFunctionEntry(functionName);
-
                     auto& newCached = context.getOrCreateCachedState(callIp);
                     newCached.cachedNativeFunc = nativeFunc;
 
                     environment::NativeContext nativeCtx{ environment, vm->shared_from_this() };
-                    value::Value result = nativeFunc(nativeCtx, args.span());
-
-                    vm::profiler::ProfilerHookHelper::onFunctionExit(functionName);
+                    value::Value result = callNativeProfiled(nativeFunc, functionName, nativeCtx, args.span());
 
                     context.stackManager->push(result);
                     return;
                 }
             }
 
-            funcMetadata = context.program->getFunction(functionName);
+            const auto owner = utils::findFunctionOwner(functionName, targetProgram, targetProgramIndex,
+                                                        vm->getLoadedPrograms());
 
-            if (!funcMetadata) {
-                const auto& loaded = vm->getLoadedPrograms();
-                for (size_t i = 0; i < loaded.size(); ++i) {
-                    auto libFunc = loaded[i]->getFunction(functionName);
-                    if (libFunc) {
-                        funcMetadata = libFunc;
-                        targetProgramIndex = i;
-                        targetProgram = loaded[i];
-                        break;
-                    }
-                }
+            // MYT-757: a class of the script that a library it was compiled
+            // with has too: the library's initializer has run, and its value
+            // stays, as in a built executable.
+            if (owner.metadata && vm->hasRunStaticInitializer(functionName))
+            {
+                context.stackManager->push(std::monostate{});
+                return;
             }
 
             // Allocate the IC side-table entry only on first successful resolve —
             // keeps the generic path allocation-free for native-only and
             // missing-function sites.
-            if (funcMetadata) {
+            if (owner.metadata) {
+                funcMetadata = owner.metadata;
+                targetProgram = owner.program;
+                targetProgramIndex = owner.programIndex;
                 auto& cached = context.getOrCreateCachedState(callIp);
                 cached.cachedFuncMetadata = funcMetadata;
                 cached.cachedStartOffset = funcMetadata->startOffset;
@@ -144,30 +162,6 @@ namespace vm::runtime
 
             vm::profiler::ProfilerHookHelper::onFunctionEntry(functionName);
 
-            if (debugger::DebugHookHelper::isDebuggingEnabled())
-            {
-                auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-                if (sourceLoc)
-                {
-                    errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(functionName, errorsLoc);
-                }
-                else
-                {
-                    auto funcStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                    if (funcStartLoc)
-                    {
-                        errors::SourceLocation errorsLoc(funcStartLoc->filename, funcStartLoc->line,
-                                                         funcStartLoc->column);
-                        debugger::DebugHookHelper::enterFunctionHook(functionName, errorsLoc);
-                    }
-                    else
-                    {
-                        debugger::DebugHookHelper::enterFunctionHook(functionName, errors::SourceLocation());
-                    }
-                }
-            }
-
             for (size_t i = 0; i < argCount; ++i)
             {
                 context.stackManager->push(args[i]);
@@ -184,7 +178,7 @@ namespace vm::runtime
             return;
         }
 
-        throw errors::RuntimeException("Function not found: " + functionName);
+        utils::throwFunctionNotFound(functionName, environment);
     }
 
     void FunctionExecutor::handleCallFast(const bytecode::BytecodeProgram::Instruction& instr)
@@ -229,30 +223,6 @@ namespace vm::runtime
         // reports the frame's interned name on exit.
         vm::profiler::ProfilerHookHelper::onFunctionEntry(
             funcMetadata->mangledName.empty() ? funcMetadata->name : funcMetadata->mangledName);
-
-        if (debugger::DebugHookHelper::isDebuggingEnabled())
-        {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc)
-            {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errorsLoc);
-            }
-            else
-            {
-                auto funcStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (funcStartLoc)
-                {
-                    errors::SourceLocation errorsLoc(funcStartLoc->filename, funcStartLoc->line,
-                                                     funcStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errorsLoc);
-                }
-                else
-                {
-                    debugger::DebugHookHelper::enterFunctionHook(funcMetadata->name, errors::SourceLocation());
-                }
-            }
-        }
 
         for (size_t i = 0; i < argCount; ++i)
         {

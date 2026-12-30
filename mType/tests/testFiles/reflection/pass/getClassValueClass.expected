@@ -1,0 +1,3 @@
+class: Vec isValueClass=true
+same as forName: true
+value unchanged: 1,2

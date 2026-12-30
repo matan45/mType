@@ -651,8 +651,40 @@ namespace tests::testSuite
                                   benchmarkPath + "primitive_method_dispatch.mt");
         addOutputVerificationTest("Benchmark: recursive",
                                   benchmarkPath + "recursive.mt");
+        // MYT-539: reflection invoke, construction, field access, getClass and
+        // discovery (the static-invoke and newInstance entries follow lookup_hot).
+        addOutputVerificationTest("Benchmark: reflection_array_getset_hot",
+                                  benchmarkPath + "reflection_array_getset_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_discovery_scan",
+                                  benchmarkPath + "reflection_discovery_scan.mt");
+        addOutputVerificationTest("Benchmark: json_deserialize_hot",
+                                  benchmarkPath + "json_deserialize_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_direct_hot",
+                                  benchmarkPath + "reflection_handle_direct_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_invoke_hot",
+                                  benchmarkPath + "reflection_handle_invoke_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_bound_hot",
+                                  benchmarkPath + "reflection_handle_bound_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_lambda_hot",
+                                  benchmarkPath + "reflection_handle_lambda_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_field_getset_hot",
+                                  benchmarkPath + "reflection_field_getset_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_getclass_hot",
+                                  benchmarkPath + "reflection_getclass_hot.mt");
+        // MYT-650: the same native Object methods with and without a class of
+        // 300 methods (the cost no longer grows with the program).
+        addOutputVerificationTest("Benchmark: object_native_methods_hot",
+                                  benchmarkPath + "object_native_methods_hot.mt");
+        addOutputVerificationTest("Benchmark: object_native_methods_filler_hot",
+                                  benchmarkPath + "object_native_methods_filler_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_invoke_hot",
+                                  benchmarkPath + "reflection_invoke_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_lookup_hot",
                                   benchmarkPath + "reflection_lookup_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_newinstance_hot",
+                                  benchmarkPath + "reflection_newinstance_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_static_invoke_hot",
+                                  benchmarkPath + "reflection_static_invoke_hot.mt");
         addOutputVerificationTest("Benchmark: short_circuit_chain",
                                   benchmarkPath + "short_circuit_chain.mt");
         addOutputVerificationTest("Benchmark: static_call_hot",
@@ -717,6 +749,11 @@ namespace tests::testSuite
         // MYT-612: value-class element-field writes.
         addOutputVerificationTest("Benchmark: value_class_array_field_write",
                                   benchmarkPath + "value_class_array_field_write.mt");
+        addOutputVerificationTest("Benchmark: value_receiver_argument_hot",
+                                  benchmarkPath + "value_receiver_argument_hot.mt");
+        // MYT-655: element fields of an object array of 16+ elements.
+        addOutputVerificationTest("Benchmark: object_array_field_hot",
+                                  benchmarkPath + "object_array_field_hot.mt");
         // MYT-568: collection/stream baseline before the MYT-573 refactor.
         // list_sort_sorted_probe is intentionally unregistered: it sorts an
         // already-sorted list deeper than the VM call-depth limit and fails
@@ -852,10 +889,7 @@ namespace tests::testSuite
 
         // MYT-291: regression guard for the asmjit cc.finalize crash on a
         // regular loop containing a 3+ JUMP_IF_*_OR_POP short-circuit
-        // chain (JsonCursor::skipWs shape). Currently passes because
-        // canCompile bails the pattern; once the underlying JIT codegen
-        // issue is fixed, the canCompile heuristic comes out and this
-        // test continues passing as a real JIT-compiled regression check.
+        // chain (JsonCursor::skipWs shape). MYT-738: the JIT compiles it.
         addOutputVerificationTest("MYT-291 JIT OR-chain in loop",
                         passPath + "jitOrChainInLoop_pass.mt");
         addOutputVerificationTest("MYT-291 code-editor JSON LSP startup",
@@ -888,12 +922,14 @@ namespace tests::testSuite
                         passPath + "myt308JitHeapDeadStoreSentinel.mt");
         // MYT-308 follow-up: same heap-over-global-arrays shape *without*
         // the dead-store sentinel (the variant rts_step13.mt actually uses).
-        // shouldCompileFunction() rejects it via hasGlobalArrayLoopShape, but
-        // OSR's shouldCompileLoopForOSR previously did not — so back-edge
-        // tier-up still compiled the inner while and crashed after ~3s of
-        // demo runtime. Pins the OSR gate so it cannot silently regress.
+        // Back-edge tier-up compiled the inner while and crashed after ~3s of
+        // demo runtime. MYT-738: both functions and their loops are compiled.
         addOutputVerificationTest("MYT-308 JIT heap global-array OSR",
                         passPath + "myt308JitHeapGlobalArrayOsr.mt");
+        // MYT-738: the program that the JIT's refusals of loop shapes were
+        // made for, with a scripted user.
+        addOutputVerificationTest("MYT-738 Code Editor Without A Window",
+                        passPath + "headlessEditor/headlessEditor.mt");
 
         // MYT-314 regression: a hot non-looping leaf function must tier up
         // via PROFILE_ENTER -> JitProfiler::recordEntry -> JitCompiler::
@@ -905,12 +941,25 @@ namespace tests::testSuite
         // MYT-322 regression: free-function direct JIT-to-JIT dispatch.
         // Warms two function callees — one above MIN_DIRECT_CALL_INSTRUCTION_
         // COUNT (routes through jit_call_function_direct's pre-cached IC
-        // fields), one below (stays on the cheaper callFunctionFromJitDirect
+        // fields), one below (stays on the cheaper callFunctionFromJit
         // mini-interpret path). Also exercises pendingException propagation
         // across the direct-dispatch boundary by throwing from a large
         // callee. Result correctness is the signal — perf is covered by the
         // benchmark suite.
         addOutputVerificationTest("MYT-322 JIT direct function dispatch",
                         passPath + "jitDirectFunctionDispatch_pass.mt");
+
+        // Programs that use generics, overloads, lambdas and promises together.
+        for (const std::string program : {"programOrders", "programLoader", "programCacheOverloads"})
+        {
+            addOutputVerificationTest(program, passPath + program + ".mt");
+            addMtcRoundTripTest(program + " (.mtc)", passPath + program + ".mt");
+        }
+
+        setupMyt646Tests();
+        setupMyt745Tests();
+        setupLargeFrameTests();
+        setupCallArgumentTests();
+        setupHostFunctionTests();
     }
 }

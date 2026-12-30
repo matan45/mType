@@ -2,19 +2,24 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <optional>
-#include <unordered_set>
+#include <unordered_map>
+#include <utility>
 
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
+#include "../../../mType/environment/registry/FunctionalMethod.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../../mType/token/TokenType.hpp"
+#include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
-#include "../analysis/ReceiverTypeResolver.hpp"
+#include "../analysis/CallReceiverTypes.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../analysis/TypeNames.hpp"
 #include "../utils/LSPUtils.hpp"
@@ -170,25 +175,14 @@ std::string returnBaseName(const std::optional<analysis::MethodHit>& hit)
 }
 
 // MYT-497 — the method `receiverName.method(...)` calls. A chain link's
-// pre-resolved class wins; then the `Type name` token pair; and only when
-// those miss — `Box<Int> b` (the token before `b` is `>`), `this`, a bare
-// field, a pair naming a generic parameter (`T engine`) — the receiver as
-// ReceiverTypeResolver types it at the call line, generic arguments kept.
+// pre-resolved class wins over the type of the name.
 std::optional<analysis::MethodHit> receiverMethodHit(
-    const Document* doc,
-    const std::unordered_map<std::string, std::string>& receiverTypes,
+    const Document* doc, analysis::CallReceiverTypes& receivers,
     const std::string& receiverClass, const std::string& receiverName,
     int callLine, const std::string& method)
 {
-    if (!receiverClass.empty()) return firstMethodHit(doc, receiverClass, method, /*isStatic*/ false);
-    if (auto it = receiverTypes.find(receiverName); it != receiverTypes.end() && !it->second.empty()) {
-        if (auto hit = firstMethodHit(doc, it->second, method, /*isStatic*/ false)) return hit;
-    }
-    if (!doc || !doc->environment) return std::nullopt;
-    const ReceiverTypeResolver resolver(doc->environment, &doc->ast, callLine, 0);
-    // MYT-533 — a `T` receiver's methods are its bound's.
-    const auto receiverType = resolver.eraseTypeParameter(resolver.lookupVariableType(receiverName));
-    return firstMethodHit(doc, analysis::typeNameOf(receiverType), method, /*isStatic*/ false);
+    const std::string type = receiverClass.empty() ? receivers.typeOf(receiverName, method, callLine) : receiverClass;
+    return firstMethodHit(doc, type, method, /*isStatic*/ false);
 }
 
 } // namespace
@@ -197,12 +191,8 @@ InlayHintHandler::InlayHintHandler(DocumentManager* docMgr)
     : documentManager_(docMgr) {}
 
 bool InlayHintHandler::isBuiltInName(const std::string& name) {
-    // The names of analysis::builtinSignatures() (BuiltinSignatures.hpp). Per
-    // MYT-295 user choice, built-ins do not receive parameter-name hints.
-    static const std::unordered_set<std::string> kBuiltins = {
-        "print", "hashCode", "strLength", "parsePrimitive"
-    };
-    return kBuiltins.count(name) > 0;
+    // Per MYT-295 user choice, built-ins do not receive parameter-name hints.
+    return environment::registry::builtin::findBuiltinSignature(name) != nullptr;
 }
 
 bool InlayHintHandler::inRange(const Position& p, const Range& r) {
@@ -246,9 +236,9 @@ std::vector<InlayHint> InlayHintHandler::handleInlayHint(
     try {
         std::vector<CallSite> calls;
         std::vector<LambdaSite> lambdas;
-        ReceiverTypeMap receiverTypes;
-        collectSites(doc, range, calls, lambdas, receiverTypes);
-        emitParameterHints(doc, calls, receiverTypes, out);
+        analysis::CallReceiverTypes receivers(*doc);
+        collectSites(doc, range, calls, lambdas, receivers);
+        emitParameterHints(doc, calls, receivers, out);
         emitLambdaTypeHints(doc, lambdas, out);
     } catch (...) {
         // Any per-document failure → empty hint list. Better no hints
@@ -263,7 +253,7 @@ void InlayHintHandler::collectSites(
     const Range& range,
     std::vector<CallSite>& calls,
     std::vector<LambdaSite>& lambdas,
-    ReceiverTypeMap& receiverTypes) const
+    analysis::CallReceiverTypes& receivers) const
 {
     const auto& toks = doc->tokens;
 
@@ -273,19 +263,6 @@ void InlayHintHandler::collectSites(
     // next link in a `.method(...).method(...)` chain by treating the
     // closed call's return type as the receiver class.
     std::unordered_map<std::size_t, std::string> closedReturnTypes;
-
-    // Build the variable-name → declared-class-name map in this same
-    // pass. Rule mirrors the old resolveReceiverClassName: take the
-    // FIRST `IDENTIFIER IDENTIFIER` pair we see for a given var name.
-    // try_emplace keeps the first binding so subsequent shadowing
-    // (later in the file) does not overwrite earlier visible scopes.
-    for (std::size_t i = 1; i < toks.size(); ++i) {
-        if (toks[i].type != TT::IDENTIFIER) continue;
-        if (toks[i - 1].type != TT::IDENTIFIER) continue;
-        std::string varName = tokenText(doc, toks[i]);
-        if (varName.empty()) continue;
-        receiverTypes.try_emplace(std::move(varName), tokenText(doc, toks[i - 1]));
-    }
 
     // Stack frame for one open '('. Tracks the in-flight argument so
     // we can emit one CallArg per top-level comma and one at RPAREN.
@@ -557,7 +534,7 @@ void InlayHintHandler::collectSites(
                                     break;
                                 case CalleeKind::Method:
                                     retType = returnBaseName(receiverMethodHit(
-                                        doc, receiverTypes, top.call.receiverClassName,
+                                        doc, receivers, top.call.receiverClassName,
                                         top.call.receiverName, top.call.callLine, top.call.calleeName));
                                     break;
                                 case CalleeKind::StaticMethod:
@@ -672,49 +649,53 @@ std::vector<std::string> parseParamNamesFromTokenList(
     return names;
 }
 
-// Resolve a constructor's parameter names by walking the token stream
-// to the matching `class <className> { ... constructor(...) ... }`.
+// The token of `class` by the name of the class, the first one of a name. One
+// pass for all lookups: a long file constructs as many classes as it declares.
+std::unordered_map<std::string, std::size_t> classTokens(const Document* doc)
+{
+    std::unordered_map<std::string, std::size_t> out;
+    if (!doc) return out;
+    const auto& toks = doc->tokens;
+    for (std::size_t i = 0; i + 2 < toks.size(); ++i) {
+        if (toks[i].type != TT::CLASS || toks[i + 1].type != TT::IDENTIFIER) continue;
+        out.try_emplace(tokenText(doc, toks[i + 1]), i);
+    }
+    return out;
+}
+
+// Resolve a constructor's parameter names from the tokens of its class,
+// `class <className> { ... constructor(...) ... }`; classToken is `class`.
 // SymbolRegistrationVisitor (the LSP-side AST walker) does not register
 // constructors into ClassDefinition, so `findConstructor` would always
 // return null here — fall back to the textual scan, picking the first
 // constructor whose param count matches `argCount`. Multiple overloads
 // are uncommon in mType source; v1 prefers any matching overload.
 std::vector<std::string> lookupConstructorParams(
-    const Document* doc, const std::string& className, std::size_t argCount)
+    const Document* doc, std::size_t classToken, std::size_t argCount)
 {
-    std::vector<std::string> out;
-    if (!doc) return out;
     const auto& toks = doc->tokens;
 
-    for (std::size_t i = 0; i + 2 < toks.size(); ++i) {
-        if (toks[i].type != TT::CLASS) continue;
-        if (toks[i + 1].type != TT::IDENTIFIER) continue;
-        if (tokenText(doc, toks[i + 1]) != className) continue;
+    // Find the class body opening brace.
+    std::size_t j = classToken + 2;
+    while (j < toks.size() && toks[j].type != TT::LBRACE) j++;
 
-        // Find the class body opening brace.
-        std::size_t j = i + 2;
-        while (j < toks.size() && toks[j].type != TT::LBRACE) j++;
-        if (j == toks.size()) return out;
-
-        // Walk the class body, looking for `constructor(` at depth 1
-        // (immediate body, not inside a nested method body).
-        int braceDepth = 1;
-        for (std::size_t k = j + 1; k < toks.size() && braceDepth > 0; ++k) {
-            if (toks[k].type == TT::LBRACE) braceDepth++;
-            else if (toks[k].type == TT::RBRACE) braceDepth--;
-            else if (toks[k].type == TT::CONSTRUCTOR && braceDepth == 1
-                     && k + 1 < toks.size()
-                     && toks[k + 1].type == TT::LPAREN) {
-                auto names = parseParamNamesFromTokenList(doc, toks, k + 1);
-                if (names.size() == argCount) {
-                    return names;
-                }
-                // Wrong overload — keep looking.
+    // Walk the class body, looking for `constructor(` at depth 1
+    // (immediate body, not inside a nested method body).
+    int braceDepth = 1;
+    for (std::size_t k = j + 1; k < toks.size() && braceDepth > 0; ++k) {
+        if (toks[k].type == TT::LBRACE) braceDepth++;
+        else if (toks[k].type == TT::RBRACE) braceDepth--;
+        else if (toks[k].type == TT::CONSTRUCTOR && braceDepth == 1
+                 && k + 1 < toks.size()
+                 && toks[k + 1].type == TT::LPAREN) {
+            auto names = parseParamNamesFromTokenList(doc, toks, k + 1);
+            if (names.size() == argCount) {
+                return names;
             }
+            // Wrong overload — keep looking.
         }
-        return out;  // class found but no matching constructor
     }
-    return out;
+    return {};  // no matching constructor
 }
 
 } // namespace
@@ -722,9 +703,12 @@ std::vector<std::string> lookupConstructorParams(
 void InlayHintHandler::emitParameterHints(
     const Document* doc,
     const std::vector<CallSite>& calls,
-    const ReceiverTypeMap& receiverTypes,
+    analysis::CallReceiverTypes& receivers,
     std::vector<InlayHint>& out) const
 {
+    const auto classes = classTokens(doc);
+    // By class and number of arguments: each lookup reads the tokens of the class.
+    std::map<std::pair<std::string, std::size_t>, std::vector<std::string>> constructors;
     for (const auto& call : calls) {
         if (call.args.empty()) continue;
         if (isBuiltInName(call.calleeName)) continue;
@@ -734,15 +718,18 @@ void InlayHintHandler::emitParameterHints(
             case CalleeKind::Function:
                 paramNames = lookupFunctionParams(doc, call.calleeName);
                 break;
-            case CalleeKind::Constructor:
-                paramNames = lookupConstructorParams(doc, call.calleeName, call.args.size());
+            case CalleeKind::Constructor: {
+                const auto [known, isNew] = constructors.try_emplace({call.calleeName, call.args.size()});
+                const auto declared = classes.find(call.calleeName);
+                if (isNew && declared != classes.end()) {
+                    known->second = lookupConstructorParams(doc, declared->second, call.args.size());
+                }
+                paramNames = known->second;
                 break;
+            }
             case CalleeKind::Method:
-                // MYT-363 — chained links carry the prior link's return
-                // type. MYT-497 — receivers the token map can't type
-                // (`Box<Int> b`, `this`, a bare field) go through
-                // ReceiverTypeResolver.
-                paramNames = paramNamesOf(receiverMethodHit(doc, receiverTypes, call.receiverClassName,
+                // MYT-363 — chained links carry the prior link's return type.
+                paramNames = paramNamesOf(receiverMethodHit(doc, receivers, call.receiverClassName,
                                                             call.receiverName, call.callLine, call.calleeName));
                 break;
             case CalleeKind::StaticMethod:
@@ -780,15 +767,16 @@ void InlayHintHandler::emitLambdaTypeHints(
         if (lam.targetInterface.empty()) continue;
         auto iface = doc->environment->findInterface(lam.targetInterface);
         if (!iface) continue;
-        const auto* sam = iface->getFunctionalMethod();
+        const auto sam = runtimeTypes::klass::FunctionalMethod::of(*doc->environment, *iface);
         if (!sam) continue;
-        const auto& params = sam->parameters;
+        const auto& params = sam->signature->parameters;
         if (params.size() != lam.params.size()) continue;
 
         for (std::size_t i = 0; i < lam.params.size(); ++i) {
             const auto& sigParam = params[i];
             if (!sigParam.second) continue;
-            std::string typeName = sigParam.second->toString();
+            const std::string typeName = types::TypeSubstitutionService().resolveGenericType(
+                sigParam.second->toString(), sam->bindings);
             if (typeName.empty() || typeName == "unknown") continue;
 
             InlayHint h;

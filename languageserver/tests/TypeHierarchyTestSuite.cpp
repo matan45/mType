@@ -198,7 +198,7 @@ void registerChainTests(LspTestHarness& harness) {
 
     harness.addTest("walk stops at the depth guard", []() {
         auto classes = std::make_shared<environment::registry::ClassRegistry>();
-        constexpr int kChainLength = 40;
+        constexpr int kChainLength = TypeHierarchy::kMaxDepth + 8;
         for (int i = 0; i < kChainLength; ++i) {
             const std::string parent = i + 1 < kChainLength ? "C" + std::to_string(i + 1) : "";
             classes->registerClass("C" + std::to_string(i), makeClass("C" + std::to_string(i), parent));
@@ -311,12 +311,16 @@ void registerInterfaceTests(LspTestHarness& harness) {
             "Q.get() should render as P.get(): Impl, got " + get->owner + ".get(): " + get->returnType);
     });
 
-    harness.addTest("interface receivers list the extends graph but not Object", []() {
+    harness.addTest("interface receivers list the extends graph, then Object's methods", []() {
         auto docMgr = openFixture(kClassSource);
         auto hits = hierarchyOf(*docMgr).methods("Shape", MemberScope::Instance);
         require(findHit(hits, "area") && findHit(hits, "area")->owner == "Shape", "area() from Shape");
         require(findHit(hits, "name") && findHit(hits, "name")->owner == "Named", "name() from Named");
-        require(findHit(hits, "toString") == nullptr, "interfaces do not inherit Object members");
+        // MYT-723: callable on every interface receiver.
+        const auto* toString = findHit(hits, "toString");
+        require(toString && toString->owner == "Object" && toString->returnType == "string", "toString() from Object");
+        require(findHit(hits, "equals") && findHit(hits, "hashCode"), "equals() and hashCode() from Object");
+        require(toString->depth > findHit(hits, "name")->depth, "Object's methods rank after the interface's own");
     });
 
     harness.addTest("abstract classes also list their interfaces' methods", []() {
@@ -376,8 +380,7 @@ void registerMemberTests(LspTestHarness& harness) {
     });
 
     harness.addTest("queries never link ClassDefinition parents", []() {
-        // The @Override checker (MT-W2002) stays quiet in the LSP only
-        // because getParentClass() is null; TypeHierarchy must keep it so.
+        // The documents that import a class share its definition.
         auto docMgr = openFixture(kClassSource);
         auto hierarchy = hierarchyOf(*docMgr);
         for (const char* type : {"Puppy", "AppleBox", "Base", "Square"}) {
@@ -398,19 +401,25 @@ void registerMemberTests(LspTestHarness& harness) {
 // MYT-496 — arrays, superTypeOf, and full-spelling member types.
 void registerMyt496Tests(LspTestHarness& harness) {
 
-    harness.addTest("MYT-496 array receivers list length only", []() {
+    harness.addTest("MYT-496 array receivers list length and Object's methods", []() {
         auto docMgr = openFixture(kClassSource);
         auto hierarchy = hierarchyOf(*docMgr);
         require(hierarchy.isKnownType("Apple[]"), "an array spelling is a known type");
-        require(hierarchy.methods("Apple[]", MemberScope::Instance).empty(),
-            "arrays expose no methods: the compiler rejects `a.toString()` (MT-E2007)");
+        // MYT-723: Object's four methods, and no others.
+        auto methods = hierarchy.methods("Apple[]", MemberScope::Instance);
+        require(methods.size() == 4, "an array has Object's four methods");
+        for (const char* name : {"toString", "equals", "hashCode", "getClass"}) {
+            require(findHit(methods, name) && findHit(methods, name)->owner == "Object",
+                std::string(name) + "() should come from Object");
+        }
         auto fields = hierarchy.fields("Apple[]", MemberScope::Instance);
         require(fields.size() == 1 && fields[0].name == "length",
             "the only array member is length");
         require(fields[0].owner == "Array" && fields[0].type == "int",
             "length is owned by the implicit Array and typed int, got " + fields[0].owner + ": " + fields[0].type);
         require(hierarchy.fields("Apple[]", MemberScope::Static).empty(), "arrays have no statics");
-        require(hierarchy.methods("int[][]", MemberScope::Instance).empty(), "multi-dim arrays too");
+        auto multiDim = hierarchy.methods("int[][]", MemberScope::Instance);
+        require(multiDim.size() == 4, "multi-dim arrays too");
         require(chainNames(classChain(hierarchy, "Apple[]")) == std::vector<std::string>{"Array"},
             "the Array root does not reach Object");
     });
@@ -505,25 +514,32 @@ void registerMyt496Tests(LspTestHarness& harness) {
 }
 
 void registerMyt497Tests(LspTestHarness& harness) {
-    // The engine parser drops '[' / ']' from `extends` clauses (MYT-499), so
-    // the `B<List<T[]>>` clause is registered by hand.
     harness.addTest("MYT-497 interface extends with a nested array argument substitutes", []() {
         auto docMgr = openFixture(
             "interface B<U> {\n"
             "    function take(U u): void;\n"
             "}\n"
-            "interface A<T> {\n"
+            "interface A<T> extends B<List<T[]>> {\n"
             "}\n");
-        auto interfaces = docMgr->getDocument(kUri)->environment->getInterfaceRegistry();
-        auto a = interfaces->findInterface("A");
-        require(a != nullptr && a->getGenericParameters().size() == 1, "A<T> must parse with one parameter");
-        interfaces->registerInterface("A2", std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
-            "A2", a->getGenericParameters(), std::vector<std::string>{"B<List<T[]>>"}));
-
-        auto take = hierarchyOf(*docMgr).methodsNamed("A2<Int>", "take", MemberScope::Instance);
+        auto take = hierarchyOf(*docMgr).methodsNamed("A<Int>", "take", MemberScope::Instance);
         require(take.size() == 1 && take[0].owner == "B" && take[0].params.size() == 1
                 && take[0].params[0].second == "List<Int[]>",
-            "A2<Int>.take should be B.take(List<Int[]> u), got "
+            "A<Int>.take should be B.take(List<Int[]> u), got "
+                + (take.empty() || take[0].params.empty() ? std::string("none") : take[0].params[0].second));
+    });
+
+    harness.addTest("MYT-499 a nullable argument of an extends clause reaches the members", []() {
+        auto docMgr = openFixture(
+            "class Apple {}\n"
+            "interface B<U> {\n"
+            "    function take(U u): U;\n"
+            "}\n"
+            "interface A extends B<Apple?> {\n"
+            "}\n");
+        auto take = hierarchyOf(*docMgr).methodsNamed("A", "take", MemberScope::Instance);
+        require(take.size() == 1 && take[0].owner == "B" && take[0].params.size() == 1
+                && take[0].params[0].second == "Apple?",
+            "A.take should be B.take(Apple? u), got "
                 + (take.empty() || take[0].params.empty() ? std::string("none") : take[0].params[0].second));
     });
 }

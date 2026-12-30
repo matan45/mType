@@ -1,0 +1,12 @@
+{
+    "__type": "Shape",
+    "name": "square",
+    "origin": {
+        "__type": "Point",
+        "x": 3,
+        "y": 4
+    }
+}
+square
+7
+30

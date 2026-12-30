@@ -4,6 +4,7 @@
 #include <string>
 
 #include "../../services/ScriptAPI.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -70,6 +71,38 @@ namespace tests::testSuite
         // Aliased then returned — union-find must escalate both locals to escaped.
         addOutputVerificationTest("Aliased Then Returned",
                         passPath + "aliased_then_returned.mt");
+
+        // Ways an object outlives its scope that the pass used to miss: a
+        // ternary or cast alias, a switch, a reassigned outer local, field or
+        // global, a return written before the store, a lambda's switch.
+        addOutputVerificationTest("Objects That Outlive Their Scope",
+                        passPath + "outlives_scope.mt");
+
+        // The object's own code keeps it: a constructor that stores `this` or
+        // makes a lambda, toString() called by + or a cast. These crashed.
+        addOutputVerificationTest("Objects Kept By Their Own Code",
+                        passPath + "kept_by_own_code.mt");
+
+        // A stack object in a function whose lambda outlives the call.
+        addOutputVerificationTest("Stack Object Beside A Lambda",
+                        passPath + "beside_a_lambda.mt");
+
+        // A global keeps its object after the script's own code has ended.
+        addInterpreterCallbackTest("Globals Read After The Run", "",
+            [passPath = passPath](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(passPath + "global_read_after_run.mt");
+                require(::value::asInt(interpreter.callFunction("bump", {})) == 2, "log.n was 1");
+                require(::value::asInt(interpreter.callFunction("bump", {})) == 3, "log.n was 2");
+                require(::value::asInt(interpreter.callFunction("readAlias", {})) == 93, "first is log");
+                const value::Value last = interpreter.getVariable("LAST");
+                require(::value::asInt(::value::asObjectInstanceRaw(last)->getFieldValue("n")) == 7, "LAST.n is 7");
+            });
+
+        // MYT-738: what `+` or a condition does with an object does not depend on
+        // where the object is allocated.
+        addOutputVerificationTest("MYT-738 A Local Object As An Operand", passPath + "local_in_operators.mt");
+        addMtcRoundTripTest("MYT-738 A Local Object As An Operand (.mtc)", passPath + "local_in_operators.mt");
+        addOutputVerificationTest("MYT-738 A Local Box Of A Plain Class", passPath + "local_box_of_plain_class.mt");
 
         // MYT-208 nested-helper allocation pattern — primary perf target.
         // Both Points bounded by distanceSq's frame; analyzer promotes to

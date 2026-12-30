@@ -35,6 +35,25 @@ namespace parser::utilities
         }
     }
 
+    void AsyncValidator::refuseAsyncBeforeFunction(const TokenStream& tokens)
+    {
+        using token::TokenType;
+        const auto first = tokens.current();
+        const bool isAbstract = first.type == TokenType::ABSTRACT;
+        const auto async = isAbstract ? tokens.peekAhead(1) : first;
+        const auto function = tokens.peekAhead(isAbstract ? 2 : 1);
+        if (async.type == TokenType::ASYNC && function.type == TokenType::FUNCTION)
+        {
+            raiseAsyncBeforeFunction(async.location);
+        }
+    }
+
+    void AsyncValidator::raiseAsyncBeforeFunction(const SourceLocation& asyncLocation)
+    {
+        throw errors::ParseException("'async' of a function comes after 'function': 'function async f()'",
+                                     asyncLocation);
+    }
+
     bool AsyncValidator::isPromiseType(const std::shared_ptr<GenericType>& type)
     {
         if (!type)

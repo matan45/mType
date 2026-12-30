@@ -14,6 +14,7 @@ namespace ast::nodes::expressions
     {
     private:
         std::vector<std::unique_ptr<ASTNode>> elements;
+        bool takesPrimitives = false;
 
     public:
         /**
@@ -35,6 +36,14 @@ namespace ast::nodes::expressions
          * @return Number of array elements
          */
         size_t getElementCount() const;
+
+        /**
+         * MYT-734: the literal of a generated proxy forwards the arguments of a
+         * call as they are, so it puts an int into an Object[]. Written code
+         * may not.
+         */
+        void setTakesPrimitives(bool takes) { takesPrimitives = takes; }
+        bool getTakesPrimitives() const { return takesPrimitives; }
 
         /**
          * Visitor pattern implementation

@@ -28,7 +28,7 @@ print(a.add(b).getValue()); // 13
 print(a.compareTo(b));      // 1  (a > b)
 ```
 
-Methods: `getValue() : int`, `compareTo(Int other) : int`, plus arithmetic helpers (`add`, `subtract`, `multiply`, `divide`).
+Methods: `getValue() : int`, `compareTo(Int other) : int`, plus arithmetic helpers (`add`, `subtract`, `multiply`, `divide`, `modulo`). `Float` has the same helpers.
 
 ## `Float`
 
@@ -64,14 +64,15 @@ print(s.getValue());
 
 ## `Box<T>`
 
-A generic single-slot container. Useful for holding a primitive by reference inside a closure, or for representing optional state.
+A generic single-slot container for a value that can be replaced. The type argument is a class: a primitive goes in as its wrapper.
 
 ```mtype
 import * from "lib/primitives/Box.mt";
+import * from "lib/primitives/Int.mt";
 
-Box<int> counter = new Box<int>(0);
-counter.set(counter.get() + 1);
-print(counter.get());  // 1
+Box<Int> counter = new Box<Int>(new Int(0));
+counter.setValue(new Int(counter.getValue() + 1));
+print(counter.getValue());  // 1
 ```
 
 ## See Also

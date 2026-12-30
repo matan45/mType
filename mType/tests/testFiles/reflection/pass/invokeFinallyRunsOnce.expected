@@ -1,0 +1,3 @@
+caught: 3
+target finally: 3
+caller finally: 3

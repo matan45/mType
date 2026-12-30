@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <vector>
 
 #include "CompletionScope.hpp"
 
 namespace ast { class ASTNode; }
+namespace ast::nodes::statements { class AssignmentNode; }
 namespace environment { class Environment; }
 
 namespace mtype::lsp::analysis
@@ -37,4 +39,27 @@ namespace mtype::lsp::analysis
     // The result borrows the AST `path` points into.
     CompletionScope resolveScope(const std::vector<const ast::ASTNode*>& path,
                                  const std::shared_ptr<environment::Environment>& env = nullptr);
+
+    // MYT-756 — resolveScope for one place after the other. For a walk in
+    // source order it looks at each declaration once; resolving every place
+    // from the root reads all the declarations before it each time.
+    class ScopeResolver
+    {
+    public:
+        explicit ScopeResolver(std::shared_ptr<environment::Environment> env = nullptr);
+        ~ScopeResolver();
+        ScopeResolver(const ScopeResolver&) = delete;
+        ScopeResolver& operator=(const ScopeResolver&) = delete;
+
+        // The same object every time; the next call changes what is in it.
+        const CompletionScope& at(const std::vector<const ast::ASTNode*>& path);
+
+        // Whether the assignment without a type that the last path led to, a
+        // statement, declares its variable.
+        bool declares(const ast::nodes::statements::AssignmentNode& assignment) const;
+
+    private:
+        class Collector;
+        std::unique_ptr<Collector> collector_;
+    };
 }

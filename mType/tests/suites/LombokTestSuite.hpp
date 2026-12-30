@@ -14,5 +14,8 @@ namespace tests::testSuite
     public:
         explicit LombokTestSuite() : TestSuite("Lombok Synthesis Test Suite") {}
         void setupTests() override;
+
+    private:
+        void addPlaceTests();
     };
 }

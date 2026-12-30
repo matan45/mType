@@ -6,6 +6,17 @@
 namespace vm::compiler::types
 {
     /**
+     * What a call expects of an argument, in the words of the caller. It is open
+     * when it names a type parameter of the callee that the call does not bind.
+     */
+    struct ExpectedParameter
+    {
+        std::string type;
+        bool isOpen = false;
+        bool takesNull = false;  // also when `type` has no `?`
+    };
+
+    /**
      * Represents expected type information that can be propagated
      * during expression compilation for bidirectional type checking.
      *
@@ -28,6 +39,26 @@ namespace vm::compiler::types
         // Whether this context is active/valid
         bool isActive;
 
+        // Set on an inactive context that hides the one around it.
+        bool hidesOuter = false;
+
+        // Whether the expression is awaited: the type is what its promise holds.
+        bool isAwaited = false;
+
+        // Whether null is expected, too: the type is written without its `?`.
+        bool takesNull = false;
+
+        // In the last two, the type says what a call leaves open, but a call that
+        // gives another type is no error of its own. For the source of a for-each
+        // it is `Iterable<X>` with the X of the loop variable: an `X[]` will do.
+        enum class Place
+        {
+            VALUE,
+            LOOP_SOURCE,
+            CAST_OPERAND
+        };
+        Place place = Place::VALUE;
+
         // Default constructor - creates inactive context
         ExpectedTypeContext()
             : expectedType(value::ValueType::VOID)
@@ -48,6 +79,24 @@ namespace vm::compiler::types
         static ExpectedTypeContext none()
         {
             return ExpectedTypeContext();
+        }
+
+        // Nothing is known here, whatever the expression around it is
+        // expected to be.
+        static ExpectedTypeContext unknown()
+        {
+            ExpectedTypeContext context;
+            context.hidesOuter = true;
+            return context;
+        }
+
+        // The same for a type whose type parameters are not resolved here, as
+        // in an argument of a generic call: only its name says something.
+        static ExpectedTypeContext openType(const std::string& className)
+        {
+            ExpectedTypeContext context = unknown();
+            context.expectedClassName = className;
+            return context;
         }
 
         // Factory method for creating context from type name

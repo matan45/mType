@@ -27,7 +27,7 @@ if (maybeNull != null) {
 }
 
 // Array of lambdas with null
-Function[] funcs = new Function[5];
+Function?[] funcs = new Function?[5];
 funcs[0] = x -> x + 1;
 funcs[1] = null;
 funcs[2] = x -> x * 2;
@@ -35,10 +35,11 @@ funcs[3] = null;
 funcs[4] = x -> x - 1;
 
 for (int i = 0; i < 5; i = i + 1) {
-    if (funcs[i] == null) {
+    Function? f = funcs[i];
+    if (f == null) {
         print("funcs[" + i + "] is null");
     } else {
-        print("funcs[" + i + "](10) = " + funcs[i].apply(10));
+        print("funcs[" + i + "](10) = " + f.apply(10));
     }
 }
 

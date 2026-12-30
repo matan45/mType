@@ -124,16 +124,14 @@ namespace diagnostics
 
         if (diagnostic.hasLocation())
         {
-            renderArrow(diagnostic.primarySpan, gutterWidth);
-            renderSnippet(diagnostic.primarySpan, gutterWidth, true);
+            renderSpan(diagnostic.primarySpan, gutterWidth, true);
 
             for (const auto& secondary : diagnostic.secondarySpans)
             {
                 if (!secondary.start.getFilename().empty()
                     && secondary.start.getFilename() != "<unknown>")
                 {
-                    renderArrow(secondary, gutterWidth);
-                    renderSnippet(secondary, gutterWidth, false);
+                    renderSpan(secondary, gutterWidth, false);
                 }
             }
         }
@@ -198,9 +196,16 @@ namespace diagnostics
         (*out_) << boldHeading << ": " << bold(d.message) << "\n";
     }
 
-    // ----- arrow line -------------------------------------------------------
+    // ----- arrow line and snippet -------------------------------------------
 
-    void DiagnosticRenderer::renderArrow(const LabeledSpan& span, int gutterWidth)
+    void DiagnosticRenderer::renderSpan(const LabeledSpan& span, int gutterWidth, bool isPrimary)
+    {
+        const auto sourceLine = SourceFileCache::instance().getLine(span.start.getFilename(), span.start.getLine());
+        renderArrow(span, gutterWidth, sourceLine ? std::string() : span.label);
+        if (sourceLine) renderSnippet(span, *sourceLine, gutterWidth, isPrimary);
+    }
+
+    void DiagnosticRenderer::renderArrow(const LabeledSpan& span, int gutterWidth, const std::string& label)
     {
         // "  --> file:line:col"
         const std::string padding(gutterWidth, ' ');
@@ -208,22 +213,18 @@ namespace diagnostics
         loc << span.start.getFilename()
             << ":" << span.start.getLine()
             << ":" << span.start.getColumn();
+        if (!label.empty()) loc << " (" << label << ")";
         (*out_) << padding << colorize("--> ", ansi::BRIGHT_BLUE)
                 << loc.str() << "\n";
     }
 
-    // ----- snippet ----------------------------------------------------------
-
     void DiagnosticRenderer::renderSnippet(const LabeledSpan& span,
+                                            const std::string& sourceLine,
                                             int gutterWidth,
                                             bool isPrimary)
     {
-        const auto& cache = SourceFileCache::instance();
-        const std::string& filename = span.start.getFilename();
         const int line = span.start.getLine();
         const int col = std::max(1, span.start.getColumn());
-
-        auto sourceLine = cache.getLine(filename, line);
 
         const std::string padding(gutterWidth, ' ');
         const std::string blankGutter = padding + " " + colorize("|", ansi::BRIGHT_BLUE);
@@ -231,16 +232,13 @@ namespace diagnostics
         // Empty gutter line above the snippet for breathing room.
         (*out_) << blankGutter << "\n";
 
-        // The numbered line itself. If we couldn't find the source line in
-        // the cache, render an em-dash placeholder so the layout still
-        // shows the file:line and the caret label.
+        // The numbered line itself.
         std::ostringstream lineNumber;
         lineNumber.width(gutterWidth);
         lineNumber << line;
         (*out_) << colorize(lineNumber.str(), ansi::BRIGHT_BLUE)
                 << " " << colorize("|", ansi::BRIGHT_BLUE) << " "
-                << (sourceLine ? *sourceLine : std::string("<source unavailable>"))
-                << "\n";
+                << sourceLine << "\n";
 
         // Caret line. Width = max(1, span columns on the same line).
         int caretWidth = 1;

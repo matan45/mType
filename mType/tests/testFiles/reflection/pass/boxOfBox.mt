@@ -26,7 +26,6 @@ print("Innermost getName: " + innerArgs[0].getName());
 // Identity: the outer getTypeArguments()[0] should converge with a
 // separately-interned Class.forName("Box<Int>") via canonical interning.
 Class separatelyInterned = Class::forName("Box<Int>");
-print("Inner handle matches forName: " +
-      (innerBox.getNativeHandle() == separatelyInterned.getNativeHandle()));
+print("Inner Class is forName's: " + (innerBox == separatelyInterned));
 
 print("Test passed");

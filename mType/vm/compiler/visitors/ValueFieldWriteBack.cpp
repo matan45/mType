@@ -1,11 +1,14 @@
 #include "ValueFieldWriteBack.hpp"
+#include "FieldAccessEmitter.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include "CompilerContext.hpp"
+#include "GenericScopeHelper.hpp"
+#include "TemporaryLocal.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../overload/StaticMemberOwner.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -25,11 +28,6 @@ namespace vm::compiler::visitors
         }
     }
 
-    ValueFieldWriteBack::ValueFieldWriteBack(CompilerContext& context)
-        : ctx(context)
-    {
-    }
-
     bool ValueFieldWriteBack::applies(ast::ASTNode* receiver) const
     {
         return isValueObject(receiver);
@@ -46,16 +44,77 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        std::string className = ::types::TypeConversionUtils::stripNullable(
-            ctx.typeInference.inferExpressionClassName(node));
+        std::string className = typeNameOf(node);
         auto* variable = dynamic_cast<ast::VariableNode*>(node);
         if (className.empty() && variable &&
             ctx.variableTracker.resolveLocal(variable->getName(), frameStart()) == SIZE_MAX)
         {
             className = ::types::TypeConversionUtils::stripNullable(staticFieldTypeOfCurrentClass(variable->getName()));
         }
+        return valueClassNamed(ctx, className);
+    }
+
+    std::string ValueFieldWriteBack::typeNameOf(ast::ASTNode* node) const
+    {
+        const std::string inferred = ctx.typeInference.inferExpressionClassName(node);
+        if (!inferred.empty())
+        {
+            return ::types::TypeConversionUtils::stripNullable(inferred);
+        }
+        if (auto* element = dynamic_cast<ast::IndexAccessNode*>(node))
+        {
+            const std::string array = typeNameOf(element->getCollection());
+            if (array.rfind("Array<", 0) == 0 && array.back() == '>')
+            {
+                return array.substr(6, array.size() - 7);
+            }
+            return ::types::TypeConversionUtils::hasArraySuffix(array) ? array.substr(0, array.size() - 2) : "";
+        }
+        auto* member = dynamic_cast<ast::MemberAccessNode*>(node);
+        if (!member)
+        {
+            return "";
+        }
+        auto field = ctx.typeInference.receiverFieldTypeName(
+            fieldOwnerType(member->getObject()), member->getMemberName(), nullptr);
+        return field.value_or("");
+    }
+
+    std::string ValueFieldWriteBack::fieldOwnerType(ast::ASTNode* object) const
+    {
+        std::string type = typeNameOf(object);
+        while (isTypeParamInScope(ctx, type))
+        {
+            // The bound that is a class: it declares the fields.
+            const auto bounds = typeParamConstraintsInScope(ctx, type);
+            const auto isClass = [&](const std::string& bound) {
+                return isTypeParamInScope(ctx, bound) ||
+                       ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(bound)) != nullptr;
+            };
+            const auto bound = std::find_if(bounds.begin(), bounds.end(), isClass);
+            if (bound == bounds.end() || *bound == type)
+            {
+                return "";
+            }
+            type = *bound;
+        }
+        return type;
+    }
+
+    std::string ValueFieldWriteBack::valueClassNamed(const CompilerContext& ctx, const std::string& typeName)
+    {
+        std::string className = ::types::TypeConversionUtils::stripNullable(typeName);
         if (className.empty() || ::types::TypeConversionUtils::hasArraySuffix(className))
         {
+            return "";
+        }
+        if (isTypeParamInScope(ctx, className))
+        {
+            for (const auto& bound : typeParamConstraintsInScope(ctx, className))
+            {
+                const std::string boundClass = bound == className ? "" : valueClassNamed(ctx, bound);
+                if (!boundClass.empty()) return boundClass;
+            }
             return "";
         }
         className = className.substr(0, className.find('<'));
@@ -76,121 +135,44 @@ namespace vm::compiler::visitors
                 "Cannot modify a field of " + blocked + ": changing a field replaces its value object",
                 site->getLocation());
         }
-        const bool asStatement = ctx.currentStatement == site;
-        const FieldPath path = emitWrite(receiver, field, emitFieldValue, site, !asStatement);
-        if (!asStatement)
+        if (!storable(receiver))
         {
-            for (const auto& step : path)
+            throw errors::TypeException(
+                "Cannot modify a field of a value-class temporary: store it in a variable, change it there "
+                "and assign it back",
+                site->getLocation());
+        }
+        const bool keep = ctx.currentStatement != site;
+        emitBase(receiver, site);
+        if (beforeReceiverIsRead)
+        {
+            beforeReceiverIsRead();
+        }
+        emitRead(receiver, site);
+        emitFieldValue();
+        emitSetField(field, site);
+        emitStore(receiver, site, keep);
+        if (keep)
+        {
+            for (const auto& step : pathInValue(receiver))
             {
                 emitGetField(step, site);
             }
+            emitGetField(field, site);
         }
     }
 
-    ValueFieldWriteBack::FieldPath ValueFieldWriteBack::emitWrite(ast::ASTNode* target, const std::string& field,
-                                                                  const Emit& emitFieldValue, ast::ASTNode* site,
-                                                                  bool keep)
+    void ValueFieldWriteBack::emitValueFirst(ast::ASTNode* receiver, const std::string& field,
+                                             const Emit& emitFieldValue, ast::ASTNode* site)
     {
-        if (!isValueObject(target))
-        {
-            // A reference object or `this`: an ordinary field store, which
-            // leaves the field's new value.
-            target->accept(ctx.visitor);
+        const TemporaryLocal value(ctx, "$stored_value", site);
+        beforeReceiverIsRead = [&] {
             emitFieldValue();
-            emitSetField(field, site);
-            return {};
-        }
-        if (auto* member = dynamic_cast<ast::MemberAccessNode*>(target))
-        {
-            // The changed copy of `target` goes into its object's field.
-            const std::string outer = member->getMemberName();
-            FieldPath path = emitWrite(member->getObject(), outer, [&] {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(outer, site);
-                emitFieldValue();
-                emitSetField(field, site);
-            }, site, keep);
-            path.push_back(field);
-            return path;
-        }
-        if (auto* variable = dynamic_cast<ast::VariableNode*>(target))
-        {
-            return emitVariableWrite(variable, field, emitFieldValue, site, keep);
-        }
-        if (dynamic_cast<ast::IndexAccessNode*>(target))
-        {
-            throw errors::TypeException(
-                "Cannot modify a field of a value-class field of an array element in place: copy the "
-                "element to a variable, change it there and store it back",
-                site->getLocation());
-        }
-        throw errors::TypeException(
-            "Cannot modify a field of a value-class temporary: store it in a variable, change it there "
-            "and assign it back",
-            site->getLocation());
-    }
-
-    // Leaves the variable's new value object (or, for a bare field, the
-    // field's new value object).
-    ValueFieldWriteBack::FieldPath ValueFieldWriteBack::emitVariableWrite(
-        ast::VariableNode* variable, const std::string& field, const Emit& emitFieldValue, ast::ASTNode* site,
-        bool keep)
-    {
-        const std::string& name = variable->getName();
-        if (ctx.variableTracker.resolveLocal(name, frameStart()) == SIZE_MAX && isInstanceFieldOfCurrentClass(name))
-        {
-            // A bare field name is `this.name`.
-            size_t thisSlot = ctx.variableTracker.resolveLocal("this", frameStart());
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), site);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-            emitGetField(name, site);
-            emitFieldValue();
-            emitSetField(field, site);
-            emitSetField(name, site);
-            return {field};
-        }
-        variable->accept(ctx.visitor);
-        emitFieldValue();
-        emitSetField(field, site);
-        emitStoreBack(name, site, keep);
-        return {field};
-    }
-
-    // Stores the changed copy on top of the stack into variable `name`. A
-    // local or a global store leaves the copy; a static store consumes it,
-    // so with `keep` it is duplicated first.
-    void ValueFieldWriteBack::emitStoreBack(const std::string& name, ast::ASTNode* site, bool keep)
-    {
-        std::string staticName = name.find("::") != std::string::npos
-            ? overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name) : staticFieldOfCurrentClass(name);
-        const size_t localSlot = ctx.variableTracker.resolveLocal(name, frameStart());
-        if (localSlot != SIZE_MAX)
-        {
-            if (ctx.variableTracker.isLocalFinal(name, frameStart()))
-            {
-                throw errors::TypeException(
-                    "Cannot modify a field of final variable '" + name + "': changing a field replaces "
-                    "its value object", site->getLocation());
-            }
-            // MYT-215: the store changes the variable.
-            ctx.variableTracker.markVariableAsMutated(localSlot + frameStart());
-            const size_t nameIndex = ctx.program.getConstantPool().addString(name);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(localSlot),
-                                         static_cast<uint64_t>(nameIndex), site);
-            return;
-        }
-        if (!staticName.empty())
-        {
-            if (keep)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-            }
-            const size_t nameIndex = ctx.program.getConstantPool().addString(staticName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), site);
-            return;
-        }
-        const size_t nameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), site);
+            value.keep();
+        };
+        readsLate = true;
+        emit(receiver, field, [&] { value.load(); }, site);
+        beforeReceiverIsRead = nullptr;
     }
 
     bool ValueFieldWriteBack::isInstanceFieldOfCurrentClass(const std::string& name) const
@@ -237,17 +219,25 @@ namespace vm::compiler::visitors
         return ctx.functionFrameManager.isInFunction() ? ctx.functionFrameManager.currentFrame().localStartSlot : 0;
     }
 
-    void ValueFieldWriteBack::emitSetField(const std::string& field, ast::ASTNode* site)
+    void ValueFieldWriteBack::emitSetField(const std::string& field, ast::ASTNode* site,
+                                           const std::string& receiverType)
     {
-        const size_t fieldNameIndex = ctx.program.getConstantPool().addString(field);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), site);
-        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, field, receiverType, site);
+        markNonNullReceiver();
     }
 
-    void ValueFieldWriteBack::emitGetField(const std::string& field, ast::ASTNode* site)
+    void ValueFieldWriteBack::markNonNullReceiver() const
     {
-        const size_t fieldNameIndex = ctx.program.getConstantPool().addString(field);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), site);
-        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        if (!readsLate)
+        {
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        }
+    }
+
+    void ValueFieldWriteBack::emitGetField(const std::string& field, ast::ASTNode* site,
+                                           const std::string& receiverType)
+    {
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, field, receiverType, site);
+        markNonNullReceiver();
     }
 }

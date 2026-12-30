@@ -50,6 +50,10 @@ public value class Float implements Comparable<Float> {
         return new Float(this.value / other.value);
     }
 
+    public function modulo(Float other): Float {
+        return new Float(this.value % other.value);
+    }
+
     public function negate(): Float {
         return new Float(-this.value);
     }
@@ -103,10 +107,12 @@ public value class Float implements Comparable<Float> {
     }
 
     // Utility methods (Object interface)
+    @Override
     public function toString(): string {
         return parsePrimitive(this.value);
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.value);
     }

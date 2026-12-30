@@ -1,5 +1,6 @@
 #include "BytecodeProgram.hpp"
 #include <stdexcept>
+#include "../../environment/registry/SignatureUtils.hpp"
 
 namespace vm::bytecode
 {
@@ -17,6 +18,16 @@ namespace vm::bytecode
             name = "__lambda_" + std::to_string(nextLambdaIndex++);
         } while (functions.find(name) != functions.end());
         return name;
+    }
+
+    void BytecodeProgram::registerTopLevelFunction(const std::string& name, const FunctionMetadata& metadata) {
+        const auto* holder = getFunction(name);
+        const bool heldByNoParameterOverload =
+            holder && !holder->isNative && holder->parameterCount == 0 && metadata.parameterCount > 0;
+        if (!heldByNoParameterOverload) {
+            registerFunction(name, metadata);
+        }
+        registerFunction(metadata.mangledName, metadata);
     }
 
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
@@ -44,6 +55,7 @@ namespace vm::bytecode
             size_t idx = functionIndexToName.size();
             functionIndexToName.push_back(name);
             functionNameToIndex[name] = idx;
+            functionIndicesByCallName[name.substr(0, name.find('/'))].push_back(idx);
         }
 
         // MYT-197: intern the name into the frame-name interner and backfill
@@ -52,6 +64,49 @@ namespace vm::bytecode
         // for the program's lifetime.
         FunctionNameHandle handle = internFrameName(name);
         frameNameToMeta[handle.id] = &functions[name];
+    }
+
+    std::vector<const BytecodeProgram::FunctionMetadata*> BytecodeProgram::findFunctionsCalled(
+        const std::string& callName) const
+    {
+        std::vector<const FunctionMetadata*> called;
+        const auto candidates = functionIndicesByCallName.find(callName.substr(0, callName.find('/')));
+        if (candidates == functionIndicesByCallName.end())
+        {
+            return called;
+        }
+        const std::string prefix = callName + "/";
+        for (const size_t index : candidates->second)
+        {
+            const std::string& name = functionIndexToName[index];
+            if (name == callName || name.starts_with(prefix))
+            {
+                called.push_back(&functions.at(name));
+            }
+        }
+        return called;
+    }
+
+    const BytecodeProgram::FunctionMetadata* BytecodeProgram::findFunctionIgnoringNullability(
+        const std::string& name) const
+    {
+        const auto candidates = functionIndicesByCallName.find(name.substr(0, name.find('/')));
+        if (candidates == functionIndicesByCallName.end())
+        {
+            return nullptr;
+        }
+        const std::string plain = runtimeTypes::klass::SignatureUtils::withoutNullability(name);
+        for (const size_t index : candidates->second)
+        {
+            const std::string& declared = functionIndexToName[index];
+            if (runtimeTypes::klass::SignatureUtils::withoutNullability(declared) == plain)
+            {
+                const FunctionNameHandle frame = internFrameName(name);
+                frameNameToMeta[frame.id] = &functions.at(declared);
+                return frameNameToMeta[frame.id];
+            }
+        }
+        return nullptr;
     }
 
     void BytecodeProgram::rebuildFrameTables() const {
@@ -234,6 +289,23 @@ namespace vm::bytecode
             }
         }
         return false;
+    }
+
+    void BytecodeProgram::clearCachedTargets() const {
+        for (auto& [ip, state] : cachedStates) {
+            state.cachedFuncMetadata = nullptr;
+            state.cachedProgram = nullptr;
+            state.cachedJitFnPtr = nullptr;
+            state.jitProbeDone = false;
+            // A shape no receiver has: the promoted opcodes (CALL_METHOD_CACHED
+            // and the like) miss and go back to their generic form.
+            state.cachedMethodShape = nullptr;
+            state.polyShapes.fill(nullptr);
+            state.cachedFieldShape = nullptr;
+        }
+        primitiveWrapperCache.clear();
+        staticFieldBindings.reset();  // they keep the fields of a removed class alive
+        objectConstructionCache.clear();
     }
 
     void BytecodeProgram::addAnnotationDeclaration(const AnnotationDeclData& declData) {

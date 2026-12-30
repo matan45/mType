@@ -1,6 +1,7 @@
 #include "ParserUtils.hpp"
 #include <algorithm>
 #include <cctype>
+#include "../ParserContextState.hpp"
 #include "../TokenStream.hpp"
 #include "../../ast/ASTNode.hpp"
 #include "../../ast/nodes/expressions/BinaryExpNode.hpp"
@@ -24,6 +25,7 @@ namespace parser
 
     std::unique_ptr<ast::ASTNode> ParserUtils::parseBinaryOperators(
         TokenStream& stream,
+        ParserContextState& state,
         std::function<std::unique_ptr<ast::ASTNode>()> parseNext,
         const std::vector<token::TokenType>& operators)
     {
@@ -39,6 +41,7 @@ namespace parser
             auto right = parseNext();
             left = std::make_unique<ast::nodes::expressions::BinaryExpNode>(
                 std::move(left), op, std::move(right), opLocation);
+            state.growTree(ParserContextState::EXPRESSION_WEIGHT, opLocation);
         }
 
         return left;
@@ -76,12 +79,12 @@ namespace parser
                 throw ParseException(message, stream.location());
             }
 
-            std::string interfaceName = std::string(stream.current().stringValue);
+            std::string interfaceName = stream.typeName();
             stream.advance();
 
             if (stream.current().type == TokenType::LESS)
             {
-                interfaceName += parseNestedGenericExpression(stream);
+                interfaceName += parseNestedGenericExpression(stream, NullableArguments::Keep);
             }
 
             interfaces.push_back(interfaceName);
@@ -100,7 +103,7 @@ namespace parser
         return interfaces;
     }
 
-    std::string ParserUtils::parseNestedGenericExpression(TokenStream& stream)
+    std::string ParserUtils::parseNestedGenericExpression(TokenStream& stream, NullableArguments nullable)
     {
         using namespace token;
 
@@ -123,7 +126,7 @@ namespace parser
             }
             else
             {
-                appendGenericArgumentToken(stream, result);
+                appendGenericArgumentToken(stream, result, nullable);
             }
         }
 
@@ -158,7 +161,7 @@ namespace parser
         }
     }
 
-    void ParserUtils::appendGenericArgumentToken(TokenStream& stream, std::string& result)
+    void ParserUtils::appendGenericArgumentToken(TokenStream& stream, std::string& result, NullableArguments nullable)
     {
         using namespace token;
         using namespace errors;
@@ -166,7 +169,8 @@ namespace parser
         switch (stream.current().type)
         {
         case TokenType::IDENTIFIER:
-            result += std::string(stream.current().stringValue);
+            // The name after `::` is a member of the type before it.
+            result += result.ends_with(':') ? std::string(stream.current().stringValue) : stream.typeName();
             break;
         case TokenType::COMMA:
             result += ",";
@@ -181,9 +185,8 @@ namespace parser
             appendArraySuffix(stream, result);
             return;
         case TokenType::QUESTION:
-            // MYT-596: this textual form does not carry nullable type
-            // arguments yet, so `?` is consumed and dropped (as it always was).
-            break;
+            appendNullableSuffix(stream, result, nullable);
+            return;
         case TokenType::INT:
             appendPrimitiveArrayElement(stream, result, "int", "Int");
             return;
@@ -206,14 +209,37 @@ namespace parser
         stream.advance();
     }
 
+    bool ParserUtils::endsWithType(const std::string& text)
+    {
+        const char last = text.empty() ? '\0' : text.back();
+        return std::isalnum(static_cast<unsigned char>(last)) || last == '_' || last == '>' || last == ']';
+    }
+
+    void ParserUtils::appendNullableSuffix(TokenStream& stream, std::string& result, NullableArguments nullable)
+    {
+        using namespace token;
+        using namespace errors;
+
+        // One `?`, after a type. (`<?>` used to become the diamond `<>`.)
+        if (!endsWithType(result) || stream.peek().type == TokenType::QUESTION)
+        {
+            throw ParseException("Expected one '?' after a type name in generic type arguments",
+                                 stream.location());
+        }
+        stream.advance();
+        if (nullable == NullableArguments::Keep)
+        {
+            result += "?";
+        }
+    }
+
     void ParserUtils::appendArraySuffix(TokenStream& stream, std::string& result)
     {
         using namespace token;
         using namespace errors;
 
-        // `[]` must follow a type: a name, a closing '>' or another `[]`.
-        const char last = result.back();
-        if (!(std::isalnum(static_cast<unsigned char>(last)) || last == '_' || last == '>' || last == ']'))
+        // `Apple?[]` holds elements that may be null (MYT-749).
+        if (!endsWithType(result) && !result.ends_with('?'))
         {
             throw ParseException("Expected a type name before '[]' in generic type arguments",
                                  stream.location());

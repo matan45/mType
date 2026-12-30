@@ -43,10 +43,12 @@ function getPerson(bool shouldReturnNull): Person? {
 }
 
 print("Test 3: Null coalescing with function returns");
-Person result4 = getPerson(true) != null ? getPerson(true) : new Person("Default Function", 50);
+Person? found4 = getPerson(true);
+Person result4 = found4 != null ? found4 : new Person("Default Function", 50);
 print(result4.toString());
 
-Person result5 = getPerson(false) != null ? getPerson(false) : new Person("Default Function", 50);
+Person? found5 = getPerson(false);
+Person result5 = found5 != null ? found5 : new Person("Default Function", 50);
 print(result5.toString());
 
 // Test 5: Null coalescing with string values
@@ -96,10 +98,12 @@ if (c1 != null) {
 }
 print(result6.toString());
 
-Person result7 = c2 != null ? (c2.getPerson() != null ? c2.getPerson() : safeDefault) : safeDefault;
+Person? inner7 = c2 != null ? c2.getPerson() : null;
+Person result7 = inner7 != null ? inner7 : safeDefault;
 print(result7.toString());
 
-Person result8 = c3 != null ? (c3.getPerson() != null ? c3.getPerson() : safeDefault) : safeDefault;
+Person? inner8 = c3 != null ? c3.getPerson() : null;
+Person result8 = inner8 != null ? inner8 : safeDefault;
 print(result8.toString());
 
 // Test 8: Null coalescing with integer values through objects

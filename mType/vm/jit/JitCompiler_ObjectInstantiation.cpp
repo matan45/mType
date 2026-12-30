@@ -12,6 +12,30 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    namespace
+    {
+        // MYT-721: a `new` that names its constructor (third operand).
+        void emitNewWithConstructor(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr,
+                                    const Gp& dest, const Gp& classIndex, const Gp& argCount)
+        {
+            auto& cc = s.cc;
+            Gp signature = cc.new_gp64();
+            cc.mov(signature, static_cast<int64_t>(instr.inlineOperands[2]));
+            Gp opcode = cc.new_gp64();
+            cc.mov(opcode, static_cast<int64_t>(instr.opcode));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_with_constructor),
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t, uint32_t, uint32_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, classIndex);
+            inv->set_arg(3, argCount);
+            inv->set_arg(4, signature);
+            inv->set_arg(5, opcode);
+        }
+    }
+
     bool emitNewObjectOp(JitEmissionState& s,
                          const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -19,31 +43,33 @@ namespace vm::jit
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t classIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         Gp ciReg = cc.new_gp64();
         cc.mov(ciReg, static_cast<int64_t>(classIndex));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
-        InvokeNode* inv;
-        const uint64_t helper =
-            (instr.opcode == OpCode::NEW_VALUE_OBJECT)
-                ? reinterpret_cast<uint64_t>(jit_new_value_object)
-                : reinterpret_cast<uint64_t>(jit_new_object);
-        cc.invoke(Out(inv), helper,
-                  FuncSignature::build<void, value::Value*, JitContext*,
-                      uint32_t, size_t>());
-        inv->set_arg(0, dest);
-        inv->set_arg(1, s.ctxPtr);
-        inv->set_arg(2, ciReg);
-        inv->set_arg(3, acReg);
+        if (instr.numOperands() > 2)
+        {
+            emitNewWithConstructor(s, instr, dest, ciReg, acReg);
+        }
+        else
+        {
+            InvokeNode* inv;
+            const uint64_t helper =
+                (instr.opcode == OpCode::NEW_VALUE_OBJECT)
+                    ? reinterpret_cast<uint64_t>(jit_new_value_object)
+                    : reinterpret_cast<uint64_t>(jit_new_object);
+            cc.invoke(Out(inv), helper,
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, ciReg);
+            inv->set_arg(3, acReg);
+        }
+        emitPendingExceptionExit(s);  // MYT-754: a constructor may throw
         s.slotTypes.push_back(instr.opcode == OpCode::NEW_VALUE_OBJECT
                                   ? SlotType::VALUE_OBJECT
                                   : SlotType::OBJECT);
@@ -62,27 +88,29 @@ namespace vm::jit
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t classIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
         Gp ciReg = cc.new_gp64();
         cc.mov(ciReg, static_cast<int64_t>(classIndex));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_stack),
-                  FuncSignature::build<void, value::Value*, JitContext*,
-                      uint32_t, size_t>());
-        inv->set_arg(0, dest);
-        inv->set_arg(1, s.ctxPtr);
-        inv->set_arg(2, ciReg);
-        inv->set_arg(3, acReg);
+        if (instr.numOperands() > 2)
+        {
+            emitNewWithConstructor(s, instr, dest, ciReg, acReg);
+        }
+        else
+        {
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_stack),
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, ciReg);
+            inv->set_arg(3, acReg);
+        }
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::STACK_OBJECT);
         s.stackDepth++;
         return true;
@@ -167,125 +195,54 @@ namespace vm::jit
         return true;
     }
 
-    // MYT-601: post-invoke exit for helpers that stash an error on
-    // ctx->pendingException (failed calls, INSTANCEOF_TYPEPARAM /
-    // CAST_TYPEPARAM). Without it compiled code ran on with the failed
-    // call's placeholder result and crashed on the next dereference. Lazily
-    // allocates the shared exit label; emitFunctionBody / emitOSRBody bind it
-    // after the codegen loop with a state-independent cleanup epilogue, so
-    // the caller (or OSRManager, which rethrows before any write-back) sees
-    // the pending exception on return.
-    asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)
+    namespace
     {
-        if (!s.hasAwaitDeoptExit)
+        void emitFunctionAwait(JitEmissionState& s, const Gp& valueAddr)
         {
-            s.functionDeoptExitLabel = s.cc.new_label();
-            s.hasAwaitDeoptExit = true;
+            auto& cc = s.cc;
+            Gp ipReg = cc.new_gp64();
+            cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
+
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await),
+                      FuncSignature::build<void, JitContext*, value::Value*, uint64_t>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, valueAddr);
+            inv->set_arg(2, ipReg);
+            emitPendingExceptionExit(s);
         }
-        return s.functionDeoptExitLabel;
-    }
 
-    void emitStatusExit(JitEmissionState& s, Gp status)
-    {
-        s.cc.test(status, status);
-        s.cc.jnz(pendingExceptionExitLabel(s));
-    }
-
-    void emitRuntimeErrorExit(JitEmissionState& s, JitRuntimeError kind)
-    {
-        auto& cc = s.cc;
-        Gp ip = cc.new_gp64();
-        cc.mov(ip, static_cast<int64_t>(s.currentIP));
-        Gp kindReg = cc.new_gp64();
-        cc.mov(kindReg, static_cast<int64_t>(kind));
-        InvokeNode* inv = nullptr;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_raise_runtime_error),
-                  FuncSignature::build<int64_t, JitContext*, uint64_t, uint32_t>());
-        inv->set_arg(0, s.ctxPtr);
-        inv->set_arg(1, ip);
-        inv->set_arg(2, kindReg);
-        cc.jmp(pendingExceptionExitLabel(s));
-    }
-
-    // MYT-625: THROW. The exception stays in its boxed stack slot:
-    // jit_throw_value copies it into the UserException it stores on
-    // ctx->pendingException, and the shared exit's emitCleanup destroys every
-    // boxed slot, so the slot is released exactly once and not here. Only an
-    // OBJECT or unknown boxed Value can be an Exception; anything else (a
-    // stack-promoted object must never escape) leaves the function to the VM.
-    bool emitThrowOp(JitEmissionState& s)
-    {
-        const SlotType thrown = topType(s);
-        if (!s.usesBoxedTypes || (thrown != SlotType::OBJECT && thrown != SlotType::BOXED))
+        // In an OSR loop a promise that is pending or rejected goes back to
+        // the interpreter with the operands below it, and the interpreter runs
+        // this AWAIT. (The loop used to run on to its end and then to resume
+        // at the AWAIT without its operand.)
+        void emitOsrAwait(JitEmissionState& s, const Gp& valueAddr, int valueSlot, const Label& settled)
         {
-            s.compileFailed = true;
-            return true;
-        }
-        auto& cc = s.cc;
-        flushAllHints(s);
-        Gp addr = cc.new_gp64();
-        cc.lea(addr, Mem(s.boxedBase,
-                         static_cast<int32_t>((s.stackDepth - 1) * JitEmissionState::VALUE_SIZE)));
-        Gp ip = cc.new_gp64();
-        cc.mov(ip, static_cast<int64_t>(s.currentIP));
-        InvokeNode* inv = nullptr;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_throw_value),
-                  FuncSignature::build<int64_t, JitContext*, const value::Value*, uint64_t>());
-        inv->set_arg(0, s.ctxPtr);
-        inv->set_arg(1, addr);
-        inv->set_arg(2, ip);
-        cc.jmp(pendingExceptionExitLabel(s));
-        // The interpreter pops the exception; keep the emitter's model in step
-        // for the (unreachable from here) code that follows.
-        popType(s);
-        s.stackDepth--;
-        return true;
-    }
+            auto& cc = s.cc;
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await_settled),
+                      FuncSignature::build<int64_t, JitContext*, value::Value*>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, valueAddr);
+            Gp isSettled = cc.new_gp64();
+            inv->set_ret(0, isSettled);
+            cc.test(isSettled, isSettled);
+            cc.jnz(settled);
 
-    void emitPendingExceptionExit(JitEmissionState& s)
-    {
-        emitJumpIfPendingException(s, pendingExceptionExitLabel(s));
-    }
-
-    // MYT-613: this test runs after every helper that can fail and at the
-    // head of every OSR-compiled loop iteration. It was a call to
-    // jit_has_pending_exception each time: in a loop of plain integer
-    // arithmetic that call was a large part of the iteration, and its cost
-    // moved with where the linker happened to put the helper, so such
-    // benchmarks shifted by several percent between builds that changed
-    // nothing in the JIT.
-    void emitJumpIfPendingException(JitEmissionState& s, const Label& target, bool whenPending)
-    {
-        auto& cc = s.cc;
-        if (pendingExceptionReadsAsFirstWord())
-        {
-            cc.cmp(qword_ptr(s.ctxPtr, offsetof(JitContext, pendingException)), 0);
-            if (whenPending) cc.jne(target); else cc.je(target);
-            return;
+            for (int slot = 0; slot < valueSlot; ++slot)
+                emitOsrPushSlot(s, slot, s.slotTypes[static_cast<size_t>(slot)]);
+            emitOsrPushSlot(s, valueSlot, SlotType::BOXED);
+            (*s.osrExit)(s, s.currentIP);
         }
-        InvokeNode* checkInv = nullptr;
-        cc.invoke(Out(checkInv),
-                  reinterpret_cast<uint64_t>(jit_has_pending_exception),
-                  FuncSignature::build<int64_t, const JitContext*>());
-        checkInv->set_arg(0, s.ctxPtr);
-        Gp pendingResult = cc.new_gp64();
-        checkInv->set_ret(0, pendingResult);
-        cc.test(pendingResult, pendingResult);
-        if (whenPending) cc.jnz(target); else cc.jz(target);
     }
 
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,
     // helper rewrites it in place. The Phase 2a fast path inlines the
     // PROMISE_INT unwrap (the dominant bench case) so it skips both cc.invoke
-    // sites. Any non-PROMISE_INT tag falls through to the helper, which still
-    // handles fulfilled heap promises and the deopt-stash path.
-    //
-    // jit_await stashes OSRDeoptException on ctx->pendingException instead of
-    // throwing (the throw form crashed silently on Windows x64 — no PE unwind
-    // data registered for the asmjit frame). After the cc.invoke we emit a
-    // jit_has_pending_exception check and jump to the per-function deopt-exit
-    // label on hit. executeCallWithJit / executeCallFastWithJit detect the
-    // stashed exception after jitCode returns and route to the interpreter.
+    // sites. Any non-PROMISE_INT tag falls through to the helper, which
+    // handles fulfilled heap promises, waits for a pending one, and stashes a
+    // rejection on ctx->pendingException; the check after the cc.invoke then
+    // leaves through the function's exception exit.
     bool emitAwaitOp(JitEmissionState& s)
     {
         if (!s.usesBoxedTypes || s.stackDepth <= 0)
@@ -320,26 +277,10 @@ namespace vm::jit
         cc.jmp(joinLabel);
 
         cc.bind(slowLabel);
-
-        Gp ipReg = cc.new_gp64();
-        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
-
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await),
-                  FuncSignature::build<void, JitContext*, value::Value*, uint64_t>());
-        inv->set_arg(0, s.ctxPtr);
-        inv->set_arg(1, valueAddr);
-        inv->set_arg(2, ipReg);
-
-        // Post-invoke deopt-exit check.
-        //
-        // OSR compilation skips this: compileLoopOSR resumes a deopted AWAIT
-        // through the back-edge check at the next iteration, which routes
-        // through osrExit. Subsequent helpers in the same iteration
-        // short-circuit via their own pendingException guard.
-        if (!s.isOSRCompilation)
-            emitPendingExceptionExit(s);
-
+        if (s.osrExit)
+            emitOsrAwait(s, valueAddr, stackIdx, joinLabel);
+        else
+            emitFunctionAwait(s, valueAddr);
         cc.bind(joinLabel);
 
         s.slotTypes.push_back(SlotType::BOXED);

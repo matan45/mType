@@ -6,7 +6,7 @@
 #include "context/SharedStackFramePool.hpp"
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/FrameTrace.hpp"
 #include "utils/LambdaProgram.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -20,13 +20,14 @@ namespace vm::runtime
     value::Value VirtualMachine::invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
                                                const std::vector<value::Value>& args)
     {
-        return invokeLambda(lambda, args.data(), args.size());
+        std::vector<value::Value> owned = args;
+        return invokeLambda(lambda, std::span<value::Value>(owned));
     }
 
     value::Value VirtualMachine::invokeLambda(std::shared_ptr<BytecodeLambda> lambda,
-                                               const value::Value* args,
-                                               size_t argCount)
+                                               std::span<value::Value> args)
     {
+        const size_t argCount = args.size();
         // MYT-643: what to put back when the call ends (see NestedEntry).
         // MYT-636: that includes the caller's program; the lambda runs in
         // the program that created it.
@@ -57,20 +58,21 @@ namespace vm::runtime
                     " arguments but got " + std::to_string(argCount));
             }
 
-            currentFinallyOffset = SIZE_MAX;
             size_t frameBase = stackManager->size();
 
             for (size_t i = 0; i < argCount; ++i)
             {
-                push(args[i]);
+                stackManager->push(std::move(args[i]));
             }
 
             const auto target = utils::resolveLambdaProgram(
                 *lambda, loadedPrograms, entry.executionProgram,
-                callStack.empty() ? 0 : callStack.back().programIndex);
+                callStack.empty() ? 0 : callStack.back().programIndex, environment);
 
+            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             CallFrame frame;
-            frame.returnAddress = program->getInstructionCount();
+            frame.startedNatively = lambdaMetadata && lambdaMetadata->isAsync;
+            frame.returnAddress = interopReturnAddress(entry, frame.startedNatively);
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             // MYT-197: copy the lambda's 4-byte handle; fall back to an
@@ -106,7 +108,7 @@ namespace vm::runtime
             {
                 if (i < lambda->parameterNames.size() && !lambda->parameterNames[i].empty())
                 {
-                    newSharedFrame->setLocal(lambda->parameterNames[i], i, args[i]);
+                    newSharedFrame->setLocal(lambda->parameterNames[i], i, (*stackManager)[frameBase + i]);
                 }
             }
 
@@ -118,7 +120,6 @@ namespace vm::runtime
                 }
             }
 
-            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             if (lambdaMetadata)
             {
                 size_t pushedSlots = argCount + lambda->capturedSlots.size();
@@ -140,8 +141,7 @@ namespace vm::runtime
             if (lambdaMetadata && lambdaMetadata->isAsync)
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
-                                     entry.finallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -149,7 +149,7 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
+                if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
@@ -167,17 +167,18 @@ namespace vm::runtime
             restoreNestedEntry(entry);
             return result;
         }
-        catch (errors::UserException&)
+        catch (errors::UserException& e)
         {
             // MYT-643: the handler stopped at the boundary, so the frames
             // below it (the caller's) are still on the stack: decorating
             // would replace the trace the throw recorded with theirs.
+            if (entry.depth == 0) utils::FrameTrace::reportUncaught(e);
             escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             escaped.emplace(std::current_exception());
         }
         catch (...)

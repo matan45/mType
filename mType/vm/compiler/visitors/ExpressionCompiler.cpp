@@ -1,13 +1,28 @@
 #include "ExpressionCompiler.hpp"
+#include "VoidValueCheck.hpp"
+#include "ConditionCompiler.hpp"
+#include "ElementRead.hpp"
+#include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
+#include "BoxUnboxing.hpp"
 #include "IncrementCompiler.hpp"
+#include "NumericOperand.hpp"
 #include "NumericWidening.hpp"
+#include "../types/DiamondSpelling.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../overload/StaticMemberOwner.hpp"
+#include "../types/DeclaredParent.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "LiteralCompiler.hpp"
 #include "ArrayCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -17,6 +32,28 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // The type of a branch, for a message.
+        std::string typeNameOf(const CompilerContext& ctx, ast::ASTNode* branch)
+        {
+            if (dynamic_cast<ast::NullNode*>(branch))
+            {
+                return "null";
+            }
+            const std::string className = ctx.typeInference.inferExpressionClassName(branch);
+            return className.empty()
+                ? ::types::TypeConversionUtils::getTypeDisplayName(ctx.typeInference.inferExpressionType(branch))
+                : className + (ctx.typeInference.inferExpressionNullable(branch) ? "?" : "");
+        }
+
+        bool isDiamond(ast::ASTNode* branch)
+        {
+            const auto* created = dynamic_cast<ast::nodes::classes::NewNode*>(branch);
+            return created && types::DiamondSpelling::isDiamond(created->getClassName());
+        }
+    }
+
     ExpressionCompiler::ExpressionCompiler(CompilerContext& context,
                                           LiteralCompiler& literalComp,
                                           ArrayCompiler& arrayComp)
@@ -36,24 +73,31 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
-        // For other unary operators
-        node->getOperand()->accept(ctx.visitor);
-
-        // Auto-unbox Bool objects for NOT operator
         if (op == token::TokenType::NOT)
         {
-            value::ValueType operandType = ctx.typeInference.inferExpressionType(node->getOperand());
-            if (operandType == value::ValueType::OBJECT)
+            auto* operand = node->getOperand();
+            operand->accept(ctx.visitor);
+            const value::ValueType type = ctx.typeInference.inferExpressionType(operand);
+            ConditionCompiler::operandToBool(
+                ctx, operand, type,
+                type == value::ValueType::OBJECT ? ctx.typeInference.inferExpressionClassName(operand) : "", "!");
+        }
+        else
+        {
+            node->getOperand()->accept(ctx.visitor);
+            const std::string symbol = op == token::TokenType::MINUS ? "-" : op == token::TokenType::PLUS ? "+" : "~";
+            if (!NumericOperand::boxClass(ctx, node->getOperand(), symbol).empty())
             {
-                std::string operandClassName = ctx.typeInference.inferExpressionClassName(node->getOperand());
-                if (operandClassName == "Bool" && ctx.env->findClass("Bool"))
-                {
-                    size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                                 static_cast<uint64_t>(methodNameIndex),
-                                                 0u,
-                                                 node->getOperand());
-                }
+                BoxUnboxing::emitGetValue(ctx, node->getOperand());
+            }
+            else if (op == token::TokenType::BITWISE_NOT)
+            {
+                BoxUnboxing::unboxTo(ctx, value::ValueType::INT, node->getOperand());
+            }
+            // `+x` is x, checked and unboxed.
+            if (op == token::TokenType::PLUS)
+            {
+                return std::monostate{};
             }
         }
 
@@ -63,35 +107,100 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // MYT-752: `K<Animal> k = c ? new K<>(dog) : new K<>(cat);`: what the
+    // conditional is expected to be, when each branch is that there.
+    types::ConditionalType::Result ExpressionCompiler::conditionalResult(ast::TernaryOpNode* node) const
+    {
+        types::ConditionalType::Result result = ctx.typeInference.conditionalType(node);
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const std::string type = expected.isActive && !expected.isAwaited && !result.type.empty()
+            ? ctx.typeInference.classNameFor(node, expected.expectedClassName) : "";
+        if (!type.empty())
+        {
+            result.type = type;
+        }
+        return result;
+    }
+
     value::Value ExpressionCompiler::compileTernaryOp(ast::TernaryOpNode* node)
     {
-        // MYT-609: an int branch facing a float one is widened, so both leave
-        // a float (TypeInferenceEngine::inferTernaryType).
-        const value::ValueType resultType = ctx.typeInference.inferExpressionType(node);
+        ctx.resolvedTypes.erase(node);
+        const types::ConditionalType::Result result = conditionalResult(node);
+        // `Object o = c ? id(1) : id("a");`: each branch gives an object there.
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const bool isObject = expected.isActive && expected.expectedClassName == "Object" &&
+            (ctx.typeInference.givesBoxFor(node->getTrueExpression(), "Object") ||
+             ctx.typeInference.givesBoxFor(node->getFalseExpression(), "Object"));
+        if (result.kind == types::ConditionalType::Kind::None && !isObject)
+        {
+            throw errors::TypeException("The branches of a conditional expression have no common type: " +
+                                            typeNameOf(ctx, node->getTrueExpression()) + " and " +
+                                            typeNameOf(ctx, node->getFalseExpression()),
+                                        node->getLocation());
+        }
+
+        // `c ? new K<>(dog) : animals` makes a K<Animal>, as its type says.
+        const bool isTarget = (!expected.isActive || expected.expectedClassName == "Object") &&
+            (isDiamond(node->getTrueExpression()) || isDiamond(node->getFalseExpression())) &&
+            ctx.typeInference.diamondsMayBe(node, result.type);
+        const ExpectedTypeScope branches(ctx, isTarget ? ExpectedTypeScope::forOwnTarget(ctx, node, result.type)
+                                                       : types::ExpectedTypeContext::none());
 
         // MYT-608: a null check in the condition narrows each branch, as `if` does.
         const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
-
-        node->getCondition()->accept(ctx.visitor);
-
-        size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
-
         {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenTrueNonNull);
-            node->getTrueExpression()->accept(ctx.visitor);
-            NumericWidening::widenTo(ctx, resultType, node->getTrueExpression());
+            // What the branches are expected to be is not what the condition is.
+            const ExpectedTypeScope scope(ctx, types::ExpectedTypeContext::unknown());
+            ConditionCompiler::compile(ctx, node->getCondition(), "?:");
         }
-        size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
+        const bool isStatement = ctx.currentStatement == node;
+        const types::NullFlowState afterCondition = ctx.nullNarrowing.state();
+        const size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+        ctx.nullNarrowing.assumeTrue(facts);
+        compileBranch(node->getTrueExpression(), result.type, isStatement);
+        const types::NullFlowState afterTrue = ctx.nullNarrowing.state();
+        const size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
         ctx.emitter.patchJump(falseJump);
-        {
-            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenFalseNonNull);
-            node->getFalseExpression()->accept(ctx.visitor);
-            NumericWidening::widenTo(ctx, resultType, node->getFalseExpression());
-        }
-
+        ctx.nullNarrowing.setState(afterCondition);
+        ctx.nullNarrowing.assumeFalse(facts);
+        compileBranch(node->getFalseExpression(), result.type, isStatement);
+        ctx.nullNarrowing.join(afterTrue);
         ctx.emitter.patchJump(endJump);
+        ctx.resolvedTypes[node] = result.type;
         return std::monostate{};
+    }
+
+    // MYT-609, MYT-744: both branches leave a value of the conditional's type:
+    // `c ? 1 : 2.5` a float, `c ? 1 : box` an int, `c ? 1 : null` an Int.
+    void ExpressionCompiler::compileBranch(ast::ASTNode* branch, const std::string& type, bool isStatement)
+    {
+        if (isStatement)
+        {
+            // `(c) ? f() : g();` calls a void function and reads nothing.
+            const VoidValueCheck::StatementCall statement(ctx, branch);
+            branch->accept(ctx.visitor);
+        }
+        else
+        {
+            ctx.typeInference.keepNullness(branch);
+            branch->accept(ctx.visitor);
+        }
+        if (type.empty() || BoxUnboxing::boxTo(ctx, type, branch))
+        {
+            return;
+        }
+        const bool isBox = types::ConditionalType::isPrimitive(type) &&
+            ctx.typeInference.inferExpressionType(branch) == value::ValueType::OBJECT;
+        if (!isBox)
+        {
+            NumericWidening::widenTo(ctx, type, branch);
+            return;
+        }
+        BoxUnboxing::emitGetValue(ctx, branch);
+        if (type == "float" && ctx.typeInference.inferExpressionClassName(branch) == "Int")
+        {
+            NumericWidening::emitIntToFloat(ctx, branch);
+        }
     }
 
     value::Value ExpressionCompiler::compileVariable(ast::VariableNode* node)
@@ -101,6 +210,7 @@ namespace vm::compiler::visitors
         // Check if this is a qualified static access. MYT-608: `Sub::COUNT`
         // reads the field where it is declared (`Base::COUNT`).
         if (name.find("::") != std::string::npos) {
+            FieldExistenceCheck(ctx).staticField(name, node->getLocation());
             size_t nameIndex = ctx.program.getConstantPool().addString(
                 overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);
@@ -138,8 +248,8 @@ namespace vm::compiler::visitors
                                 ctx.functionFrameManager.currentFrame().localStartSlot);
                             if (thisSlot != SIZE_MAX) {
                                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+                                FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, name,
+                                                             ctx.currentClassNode->getClassName(), node);
                                 return std::monostate{};
                             }
                         }
@@ -150,10 +260,10 @@ namespace vm::compiler::visitors
 
             // Check parent class hierarchy for inherited fields (recursive search)
             if (ctx.currentClassNode->hasParentClass()) {
-                std::string parentClassName = ctx.currentClassNode->getParentClassName();
-
-                // Walk up the entire inheritance chain
-                auto currentParentDef = ctx.env->getClassRegistry()->findClass(parentClassName);
+                // Walk up the entire inheritance chain. MYT-498: the extends
+                // clause keeps its type arguments ("Holder<Engine>"); the
+                // parent is registered as Holder.
+                auto currentParentDef = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
                 while (currentParentDef) {
                     auto parentField = currentParentDef->getField(name);
                     if (parentField) {
@@ -169,8 +279,8 @@ namespace vm::compiler::visitors
                                 ctx.functionFrameManager.currentFrame().localStartSlot);
                             if (thisSlot != SIZE_MAX) {
                                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+                                FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, name,
+                                                             ctx.currentClassNode->getClassName(), node);
                                 return std::monostate{};
                             }
                         }
@@ -213,139 +323,52 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileCast(ast::CastExpression* node)
     {
-        node->getExpression()->accept(ctx.visitor);
-
-        const auto* targetType = node->getTargetType();
-        std::string targetTypeName = targetType->toString();
-
-        // IMPORTANT: GenericType::isGenericParameter() is a variant-shape check
-        // (variant holds<string>), not a semantic one — it returns true for any
-        // bare class name like `Car` or `Box`. We must additionally verify the
-        // name is a declared type parameter of the enclosing generic scope,
-        // otherwise ordinary casts get misrouted to CAST_TYPEPARAM and the
-        // runtime no-op fallback silently swallows real cast errors. Mirrors
-        // the guard in compileInstanceOf, broadened to also accept method-level
-        // params on free generic functions: FunctionCompiler pushes a self-
-        // mapping {T -> T} onto genericTypeBindingStack while compiling the
-        // body, and MYT-222's erased-semantics path for `function <T> foo() {
-        // (T)x }` depends on hitting CAST_TYPEPARAM here.
-        if (targetType->isGenericParameter() && !targetType->isParameterized())
+        auto* operand = node->getExpression();
+        const std::string target = node->getTargetType()->toString();
+        if (dynamic_cast<ast::LambdaNode*>(operand))
         {
-            const std::string& candidate = targetType->getBaseTypeName();
-            bool isDeclaredParam = false;
-
-            if (ctx.currentClassNode)
-            {
-                for (const auto& p : ctx.currentClassNode->getGenericParameters())
-                {
-                    if (p.name == candidate)
-                    {
-                        isDeclaredParam = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!isDeclaredParam && !ctx.genericTypeBindingStack.empty())
-            {
-                const auto& bindings = ctx.genericTypeBindingStack.back();
-                if (bindings.find(candidate) != bindings.end())
-                {
-                    isDeclaredParam = true;
-                }
-            }
-
-            // MYT-228: also accept method/function-level T. MethodCompiler
-            // does NOT push a self-mapping onto genericTypeBindingStack
-            // (only FunctionCompiler does, for free generic functions),
-            // so without this scope walk `(T)a` inside a class's generic
-            // method falls through to plain CAST with name "T" and throws
-            // at runtime. Mirrors the analogous fall-through in
-            // compileInstanceOf.
-            if (!isDeclaredParam && isTypeParamInScope(ctx, candidate))
-            {
-                isDeclaredParam = true;
-            }
-
-            if (isDeclaredParam)
-            {
-                size_t nameIndex = ctx.program.getConstantPool().addString(candidate);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CAST_TYPEPARAM,
-                                             static_cast<uint64_t>(nameIndex), node);
-                return std::monostate{};
-            }
+            // MYT-744: the cast names the interface the lambda implements.
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forOwnTarget(ctx, operand, target));
+            operand->accept(ctx.visitor);
+            return std::monostate{};
         }
-
-        size_t typeNameIndex = ctx.program.getConstantPool().addString(targetTypeName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::CAST, static_cast<uint64_t>(typeNameIndex), node);
+        const bool isUpcast = isInterfaceUpcast(operand, target);
+        {
+            const ExpectedTypeScope scope(ctx, ExpectedTypeScope::forCastOperand(ctx, operand, target));
+            operand->accept(ctx.visitor);
+        }
+        if (!isUpcast)
+        {
+            emitCast(ctx, target, node);
+        }
 
         return std::monostate{};
     }
 
+    bool ExpressionCompiler::isInterfaceUpcast(ast::ASTNode* operand, const std::string& target) const
+    {
+        using ::types::TypeConversionUtils;
+        const std::string source = TypeConversionUtils::canonicalTypeName(
+            TypeConversionUtils::stripNullable(ctx.typeInference.inferExpressionClassName(operand)));
+        const std::string wanted = TypeConversionUtils::canonicalTypeName(TypeConversionUtils::stripNullable(target));
+        if (!ctx.env->findInterface(TypeConversionUtils::extractBaseTypeName(source)) ||
+            isTypeParamInScope(ctx, source))
+        {
+            return false;
+        }
+        const std::string wantedBase = TypeConversionUtils::extractBaseTypeName(wanted);
+        const auto projected = types::SupertypeProjector(*ctx.env).project(source, wantedBase);
+        return wanted == "Object" || (projected && (*projected == wanted || wanted == wantedBase));
+    }
+
     value::Value ExpressionCompiler::compileInstanceOf(ast::InstanceOfExpression* node)
     {
+        ElementRead::setTakesNull(node->getExpression(), true);
         node->getExpression()->accept(ctx.visitor);
 
-        const auto* targetType = node->getTargetType();
-
-        // A bare type-parameter RHS (e.g. `obj isClassOf T`) can't be resolved
-        // at compile time — `T` is only bound when the enclosing generic class
-        // is instantiated. Emit INSTANCEOF_TYPEPARAM so the runtime resolves
-        // `T` via the current receiver's generic bindings before dispatching
-        // into the normal instanceof machinery.
-        //
-        // IMPORTANT: GenericType::isGenericParameter() is an implementation
-        // check (variant holds<string>), not a semantic check — it returns
-        // true for ANY class name like `Dog` or `Box`, not just for actual
-        // type parameters. We must additionally verify the name matches a
-        // declared type parameter of the enclosing generic scope. Without
-        // this guard every `obj isClassOf UserClass` would be routed through
-        // the TYPEPARAM path and blow up at runtime.
-        if (targetType->isGenericParameter() && !targetType->isParameterized())
-        {
-            const std::string& candidate = targetType->getBaseTypeName();
-            bool isDeclaredParam = false;
-
-            // Check class-level generic parameters first — those carry
-            // reified bindings on `this` at runtime and dispatch through
-            // INSTANCEOF_TYPEPARAM via TypeExecutor::resolveTypeParameter.
-            if (ctx.currentClassNode)
-            {
-                for (const auto& p : ctx.currentClassNode->getGenericParameters())
-                {
-                    if (p.name == candidate)
-                    {
-                        isDeclaredParam = true;
-                        break;
-                    }
-                }
-            }
-
-            // MYT-228: also accept method/function-level T. The runtime
-            // resolves it via CallFrame::typeArgBindings, populated by a
-            // BIND_TYPE_ARGS opcode emitted before the call. Mirrors the
-            // analogous fall-through in compileCast.
-            if (!isDeclaredParam && isTypeParamInScope(ctx, candidate))
-            {
-                isDeclaredParam = true;
-            }
-
-            if (isDeclaredParam)
-            {
-                size_t nameIndex = ctx.program.getConstantPool().addString(candidate);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::INSTANCEOF_TYPEPARAM,
-                                             static_cast<uint64_t>(nameIndex), node);
-                return std::monostate{};
-            }
-        }
-
-        // Concrete RHS — may be raw ("Box") or parameterized ("Box<Int>").
-        // GenericType::toString() already emits the canonical parameterized
-        // form with ", " spacing, which the runtime reconstruction matches
-        // exactly so string equality does the discrimination job.
-        std::string targetTypeName = targetType->toString();
-        size_t typeNameIndex = ctx.program.getConstantPool().addString(targetTypeName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::INSTANCEOF, static_cast<uint64_t>(typeNameIndex), node);
+        // GenericType::toString() emits the canonical parameterized form
+        // ("Box<Int>") the runtime reconstruction matches exactly.
+        emitInstanceOf(ctx, node->getTargetType()->toString(), node);
 
         return std::monostate{};
     }

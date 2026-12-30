@@ -1,10 +1,12 @@
 #include "TypeGraphExtractor.hpp"
 
 #include "../utils/DeclarationRanges.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 
 #include "../../../mType/ast/GenericType.hpp"
 #include "../../../mType/ast/GenericTypeParameter.hpp"
+#include "../../../mType/ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/FieldNode.hpp"
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
@@ -42,8 +44,7 @@ namespace mtype::lsp::analysis
         // Everything one file's extraction needs, built once per extract().
         struct FileContext
         {
-            const std::string& content;
-            const std::vector<token::Token>& tokens;
+            utils::DeclarationRanges ranges;
             const std::string& fileUri;
             ImportScope imports;
             std::unordered_set<std::string> localTypes; // types declared in this file
@@ -69,9 +70,9 @@ namespace mtype::lsp::analysis
         std::string resolveImportUri(const std::string& fileUri, const std::string& importPath)
         {
             if (!isRelativeImport(importPath)) return {};
-            const std::filesystem::path importing(UriUtils::uriToFilePath(fileUri));
-            const auto target = (importing.parent_path() / importPath).lexically_normal();
-            return UriUtils::filePathToUri(target.string());
+            const auto importing = PathText::toPath(UriUtils::uriToFilePath(fileUri));
+            const auto target = (importing.parent_path() / PathText::toPath(importPath)).lexically_normal();
+            return UriUtils::filePathToUri(PathText::toUtf8(target));
         }
 
         ImportScope collectImports(const ProgramNode& program, const std::string& fileUri)
@@ -143,10 +144,9 @@ namespace mtype::lsp::analysis
         void fillRanges(const ::ast::ASTNode& node, const std::string& name,
                         const FileContext& ctx, Range& nameOut, Range& declOut)
         {
-            const auto& loc = node.getLocation();
-            nameOut = utils::nameRange(ctx.content, ctx.tokens, loc, name);
-            const Range fallback = utils::singleLineFallback(ctx.content, nameOut);
-            declOut = utils::declRange(ctx.content, ctx.tokens, loc, fallback);
+            const auto ranges = ctx.ranges.of(node.getLocation(), name);
+            nameOut = ranges.name;
+            declOut = ranges.whole;
         }
 
         // Spaces removed so "Map<K, V>" and "Map<K,V>" compare equal, the
@@ -295,6 +295,7 @@ namespace mtype::lsp::analysis
             facts.decl.isAbstract = cls.isAbstract();
             facts.decl.isFinal = cls.isFinal();
             facts.decl.isValueClass = cls.isValueClass();
+            for (const auto& annotation : cls.getAnnotations()) facts.decl.annotations.push_back(annotation->getName());
             if (cls.hasParentClass())
             {
                 facts.decl.supertypes.push_back(
@@ -332,7 +333,7 @@ namespace mtype::lsp::analysis
         const auto* prog = dynamic_cast<const ProgramNode*>(program);
         if (!prog) return out;
 
-        const FileContext ctx{content, tokens, fileUri,
+        const FileContext ctx{utils::DeclarationRanges(content, tokens), fileUri,
                               collectImports(*prog, fileUri),
                               collectLocalTypes(*prog, fileUri)};
         for (const auto& stmt : prog->getStatements())

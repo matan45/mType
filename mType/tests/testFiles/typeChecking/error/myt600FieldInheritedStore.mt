@@ -1,7 +1,6 @@
 // MYT-600: writes to fields are type-checked; they had no check at all.
-// An unqualified write to an inherited field. (With a generic parent such a
-// write still declares a local instead, MYT-498; the check applies once it is
-// a field store.)
+// An unqualified write to an inherited field. (The same write through a
+// generic parent: generics/error/myt498BareWriteTypeMismatch.mt, MYT-498.)
 
 class Num {
     public int v;

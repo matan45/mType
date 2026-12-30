@@ -1,6 +1,7 @@
 #include "JitCodeCache.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace vm::jit
 {
@@ -13,39 +14,55 @@ namespace vm::jit
         clear();
     }
 
-    JitFunction JitCodeCache::lookup(const std::string& functionName) const
+    JitFunction JitCodeCache::lookup(uint32_t programId, const std::string& functionName) const
     {
-        auto it = cache.find(functionName);
+        auto it = cache.find(ProgramFunctionView{programId, functionName});
         return it != cache.end() ? it->second : nullptr;
     }
 
-    void JitCodeCache::store(const std::string& functionName, JitFunction code)
+    void JitCodeCache::store(uint32_t programId, const std::string& functionName, JitFunction code,
+                             JitCallSites sites)
     {
-        cache[functionName] = code;
+        if (!entry) entry = makeJitEntry(runtime);
+        cache[ProgramFunctionKey{programId, functionName}] = code;
+        callSites[reinterpret_cast<const void*>(code)] = std::move(sites);
     }
 
-    void JitCodeCache::storeByIndex(size_t funcIndex, JitFunction code,
+    const JitCallSites* JitCodeCache::callSitesOf(JitFunction code) const
+    {
+        const auto it = callSites.find(reinterpret_cast<const void*>(code));
+        return it != callSites.end() ? &it->second : nullptr;
+    }
+
+    void JitCodeCache::release(JitFunction code)
+    {
+        runtime.release(reinterpret_cast<void*>(code));
+        callSites.erase(reinterpret_cast<const void*>(code));
+        framed.erase(code);  // the address may be used again
+    }
+
+    void JitCodeCache::storeByIndex(uint32_t programId, size_t funcIndex, JitFunction code,
                                     bytecode::FunctionNameHandle frameName)
     {
         if (funcIndex == SIZE_MAX) return;
-        if (funcIndex >= byIndex.size()) byIndex.resize(funcIndex + 1);
-        byIndex[funcIndex] = JitIndexedEntry{code, frameName};
+        auto& table = byIndex[programId];
+        if (funcIndex >= table.size()) table.resize(funcIndex + 1);
+        table[funcIndex] = JitIndexedEntry{code, frameName};
     }
 
-    JitFunction JitCodeCache::invalidate(const std::string& functionName)
+    JitFunction JitCodeCache::invalidate(uint32_t programId, const std::string& functionName)
     {
-        auto it = cache.find(functionName);
+        auto it = cache.find(ProgramFunctionView{programId, functionName});
         if (it == cache.end()) return nullptr;
 
         JitFunction removed = it->second;
-        // Release the native code memory
-        runtime.release(reinterpret_cast<void*>(removed));
+        release(removed);
         cache.erase(it);
 
         // Phase 2: also clear any matching index slot so stale pointers
         // aren't served from the fast path. Linear scan — invalidate is
         // only called on deopt, a rare event.
-        for (auto& entry : byIndex)
+        for (auto& entry : byIndex[programId])
         {
             if (entry.fn == removed)
             {
@@ -62,11 +79,11 @@ namespace vm::jit
     }
 
     void JitCodeCache::registerInlineEdge(
-        bytecode::FunctionNameHandle callee, const std::string& caller)
+        uint32_t programId, bytecode::FunctionNameHandle callee, const std::string& caller)
     {
         if (callee == bytecode::INVALID_FN_HANDLE) return;
         if (caller.empty()) return;
-        auto& vec = inlineCallers[callee.id];
+        auto& vec = inlineCallers[inlineKey(programId, callee)];
         for (const auto& existing : vec)
         {
             if (existing == caller) return;
@@ -75,28 +92,46 @@ namespace vm::jit
     }
 
     std::vector<std::string> JitCodeCache::invalidatedInlineCallersOf(
-        bytecode::FunctionNameHandle callee)
+        uint32_t programId, bytecode::FunctionNameHandle callee)
     {
         if (callee == bytecode::INVALID_FN_HANDLE) return {};
-        auto it = inlineCallers.find(callee.id);
+        auto it = inlineCallers.find(inlineKey(programId, callee));
         if (it == inlineCallers.end()) return {};
         std::vector<std::string> result = std::move(it->second);
         inlineCallers.erase(it);
         return result;
     }
 
-    bool JitCodeCache::contains(const std::string& functionName) const
+    bool JitCodeCache::contains(uint32_t programId, const std::string& functionName) const
     {
-        return cache.find(functionName) != cache.end();
+        return cache.find(ProgramFunctionView{programId, functionName}) != cache.end();
     }
 
     void JitCodeCache::clear()
     {
-        for (auto& [name, code] : cache)
+        retireAll();
+        releaseRetired();
+    }
+
+    void JitCodeCache::retireAll()
+    {
+        for (const auto& [key, code] : cache)
         {
-            runtime.release(reinterpret_cast<void*>(code));
+            retired.push_back(code);
         }
         cache.clear();
         byIndex.clear();
+        lastIndexedProgram = 0;
+        lastIndexed = nullptr;
+        inlineCallers.clear();
+    }
+
+    void JitCodeCache::releaseRetired()
+    {
+        for (const JitFunction code : retired)
+        {
+            release(code);
+        }
+        retired.clear();
     }
 }

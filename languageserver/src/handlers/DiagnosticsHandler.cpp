@@ -1,13 +1,13 @@
 #include "DiagnosticsHandler.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../utils/LspDiagnosticConverter.hpp"
+#include "../imports/ImportStatements.hpp"
 
 #include "../../../mType/diagnostics/DiagnosticBuilder.hpp"
 #include "../../../mType/diagnostics/ErrorCodeRegistry.hpp"
 #include "../../../mType/errors/SourceLocation.hpp"
 
-#include <sstream>
-#include <regex>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -74,68 +74,36 @@ namespace mtype::lsp
 
         if (!doc) return result;
 
-        // Parse imports from content
-        std::istringstream stream(doc->content);
-        std::string line;
-        int lineNumber = 0;
-
-        // Regex to match: import ... from "path"
-        std::regex importRegex("import\\s+.*\\s+from\\s+\"([^\"]+)\"");
-
-        // Get the directory of the current file
-        std::string currentFilePath = UriUtils::uriToFilePath(doc->uri);
-        std::string currentDir = fs::path(currentFilePath).parent_path().string();
-
-        while (std::getline(stream, line))
+        for (const auto& imported : imports::scanImportedPaths(doc->tokens, doc->content))
         {
-            std::smatch match;
-            if (std::regex_search(line, match, importRegex))
-            {
-                std::string importPath = match[1].str();
+            if (!isImportMissing(doc->uri, imported.path)) continue;
 
-                bool exists = false;
-
-                // First try: resolve using project config (search paths + aliases)
-                if (projectConfig_ && projectConfig_->isLoaded())
-                {
-                    std::string resolved = projectConfig_->resolveImport(currentDir, importPath);
-                    exists = !resolved.empty();
-                }
-
-                // Fallback: resolve relative to current file directory
-                if (!exists)
-                {
-                    std::string resolvedPath = resolveImportPath(doc->uri, importPath);
-                    exists = fs::exists(resolvedPath);
-                }
-
-                if (!exists)
-                {
-                    // Find the position of the path in the line. Source
-                    // locations use 1-based line/column; the converter
-                    // maps back to 0-based for LSP.
-                    size_t pathStart = line.find('"') + 1;
-                    size_t pathEnd = line.find('"', pathStart);
-
-                    errors::SourceLocation start(
-                        doc->uri, lineNumber + 1, static_cast<int>(pathStart) + 1);
-                    errors::SourceLocation end(
-                        doc->uri, lineNumber + 1, static_cast<int>(pathEnd) + 1);
-
-                    auto coreDiag =
-                        diagnostics::DiagnosticBuilder(diagnostics::codes::FileError)
-                            .withMessage("cannot find module '" + importPath + "'")
-                            .withPrimaryRange(start, end, "module not found")
-                            .withSourceException("ImportResolver")
-                            .build();
-                    result.push_back(toLspDiagnostic(coreDiag, doc->uri));
-                }
-            }
-
-            lineNumber++;
+            // Without its quotes.
+            const auto& place = doc->tokens[imported.token].location;
+            const int length = static_cast<int>(imported.path.size());
+            const errors::SourceLocation start(doc->uri, place.getLine(), place.getColumn() + 1);
+            const errors::SourceLocation end(doc->uri, place.getLine(), place.getColumn() + 1 + length);
+            const auto coreDiag = diagnostics::DiagnosticBuilder(diagnostics::codes::FileError)
+                                      .withMessage("cannot find module '" + imported.path + "'")
+                                      .withPrimaryRange(start, end, "module not found")
+                                      .withSourceException("ImportResolver")
+                                      .build();
+            result.push_back(toLspDiagnostic(coreDiag, doc->uri));
         }
-
         return result;
+    }
+
+    bool DiagnosticsHandler::isImportMissing(const std::string& uri, const std::string& importPath) const
+    {
+        // First with the project's search paths and aliases, then next to the file.
+        const std::string file = UriUtils::uriToFilePath(uri);
+        const auto rules = projectConfig_ ? projectConfig_->configFor(file) : nullptr;
+        if (rules && rules->isLoaded())
+        {
+            const std::string baseDir = PathText::toUtf8(PathText::toPath(file).parent_path());
+            if (!rules->resolveImport(baseDir, importPath).empty() || rules->mayBeOutside(importPath)) return false;
+        }
+        return !fs::exists(PathText::toPath(resolveImportPath(uri, importPath)));
     }
 
     std::string DiagnosticsHandler::resolveImportPath(const std::string& baseUri, const std::string& relativePath)
@@ -144,10 +112,10 @@ namespace mtype::lsp
 
         try
         {
-            fs::path currentFilePath(basePath);
+            fs::path currentFilePath = PathText::toPath(basePath);
             fs::path currentDir = currentFilePath.parent_path();
-            fs::path targetPath = currentDir / relativePath;
-            return targetPath.lexically_normal().string();
+            fs::path targetPath = currentDir / PathText::toPath(relativePath);
+            return PathText::toUtf8(targetPath.lexically_normal());
         }
         catch (...)
         {

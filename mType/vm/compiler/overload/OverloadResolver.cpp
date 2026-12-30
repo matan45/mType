@@ -1,13 +1,24 @@
 #include "OverloadResolver.hpp"
 #include <cstddef>
+#include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+#include "../../../environment/registry/FunctionalMethod.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include <algorithm>
 #include <climits>
 
 namespace vm::compiler::overload
 {
+    namespace
+    {
+        constexpr int OBJECT_DISTANCE = 900;  // Object ranks behind every other supertype
+    }
+
     bool ParameterConversion::isBetterThan(const ParameterConversion& other) const
     {
         if (!isValid() || !other.isValid()) {
@@ -78,115 +89,61 @@ namespace vm::compiler::overload
         return true;
     }
 
-    // Parses type arguments from a parameterized type like "Mapper<Bool, String>".
-    std::vector<std::string> parseTypeArguments(const std::string& parameterizedType) {
-        std::vector<std::string> args;
-        size_t openAngle = parameterizedType.find('<');
-        size_t closeAngle = parameterizedType.rfind('>');
-
-        if (openAngle == std::string::npos || closeAngle == std::string::npos || closeAngle <= openAngle) {
-            return args;
-        }
-
-        std::string typeArgsStr = parameterizedType.substr(openAngle + 1, closeAngle - openAngle - 1);
-
-        std::string currentArg;
-        int depth = 0;  // Track nested angle brackets like "Box<Pair<Int, String>>".
-
-        for (char c : typeArgsStr) {
-            if (c == '<') {
-                depth++;
-                currentArg += c;
-            } else if (c == '>') {
-                depth--;
-                currentArg += c;
-            } else if (c == ',' && depth == 0) {
-                size_t start = currentArg.find_first_not_of(' ');
-                size_t end = currentArg.find_last_not_of(' ');
-                if (start != std::string::npos && end != std::string::npos) {
-                    args.push_back(currentArg.substr(start, end - start + 1));
-                }
-                currentArg.clear();
-            } else {
-                currentArg += c;
-            }
-        }
-
-        if (!currentArg.empty()) {
-            size_t start = currentArg.find_first_not_of(' ');
-            size_t end = currentArg.find_last_not_of(' ');
-            if (start != std::string::npos && end != std::string::npos) {
-                args.push_back(currentArg.substr(start, end - start + 1));
-            }
-        }
-
-        return args;
+    static std::vector<std::string> parseTypeArguments(const std::string& parameterizedType) {
+        return ::types::TypeSubstitutionService().extractTypeArguments(parameterizedType);
     }
 
     // MYT-608: a type parameter is a name the candidate or its scope declares
-    // (T, Item, T1). A registered class never is, even with a two-letter name:
+    // (T, Item, T1). A class or interface never is, even with a short name:
     // `Bx<Num>` used to match as a generic parameter (lowest priority) because
     // user classes are not in the catalog's type map, and a longer class name
-    // then failed to resolve. An undeclared single uppercase letter that names
-    // no class still counts, as before.
-    static bool isGenericParameter(const std::string& typeName,
-                                   const environment::registry::TypeCatalog& catalog,
-                                   const OverloadResolver::TypeParameterNames* typeParameters) {
-        if (typeParameters && typeParameters->count(typeName)) {
-            return true;
-        }
-        if (catalog.findClass(typeName)) {
-            return false;
-        }
-        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
+    // then failed to resolve. Nor is a `T` of the code the call is in, which is
+    // a type of its own there (MYT-750); the spelling decides only for a caller
+    // that knows no scope.
+    bool OverloadResolver::isTypeParameter(const std::string& typeName, const environment::Environment& environment,
+                                           const TypeParameterNames* typeParameters) {
+        return typeParameters ? typeParameters->contains(typeName)
+                              : vm::compiler::types::TypeParameterSpelling::matches(environment, typeName);
     }
 
-    // MYT-608: steps from `child` up to `parent` along the registered classes'
-    // parent names; -1 when `parent` is not an ancestor. The catalog's
-    // inheritance tracker only records the built-ins (Int -> Object), so a
-    // user class never matched a parent-class parameter by inheritance: an
-    // overloaded call with a subclass argument reported "no matching
-    // overload" (single-letter classes only matched as "type parameters").
-    static int classInheritanceDistance(const environment::registry::TypeCatalog& catalog,
-                                        const std::string& child, const std::string& parent)
-    {
-        std::string current = child;
-        for (int distance = 0; distance < 64; ++distance) {
-            if (current == parent) {
-                return distance;
-            }
-            auto classDef = catalog.findClass(current);
-            if (!classDef || classDef->getParentClassName().empty()) {
-                break;
-            }
-            current = types::TypeConversionUtils::extractBaseTypeName(classDef->getParentClassName());
-        }
-        return catalog.getInheritanceDistance(child, parent);
+    static std::string removeSpaces(std::string text) {
+        text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
+        return text;
     }
 
-    OverloadResolver::TypeParameterNames OverloadResolver::classTypeParameters(
-        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
-    {
-        TypeParameterNames names;
-        for (auto current = classDef; current; current = current->getParentClass()) {
-            for (const auto& param : current->getGenericParameters()) {
-                names.insert(param.name);
-            }
+    // The class or interface name without `?` (some paths keep it in the name)
+    // and without spaces between type arguments; empty for an untyped object.
+    static std::string plainObjectName(const value::ParameterType& type) {
+        if (type.isClass()) {
+            return removeSpaces(::types::TypeConversionUtils::stripNullable(type.getClassName()));
         }
-        return names;
+        return type.isInterface()
+            ? removeSpaces(::types::TypeConversionUtils::stripNullable(type.getInterfaceName())) : std::string{};
+    }
+
+    bool OverloadResolver::takesNull(const value::ParameterType& parameter, const environment::Environment& environment,
+                                     const TypeParameterNames* typeParameters)
+    {
+        const auto& name = parameter.className ? parameter.className
+            : parameter.interfaceName ? parameter.interfaceName : parameter.arrayElementTypeName;
+        return parameter.nullable || (parameter.basicType == value::ValueType::OBJECT && !name) ||
+               (name && (::types::TypeConversionUtils::isNullableType(*name) ||
+                         (typeParameters && isTypeParameter(*name, environment, typeParameters))));
     }
 
     ConversionType OverloadResolver::getConversionType(
         const value::ParameterType& from,
         const value::ParameterType& to,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
+        const auto& catalog = *environment.getTypeCatalog();
         // Generic-parameter check must precede exact match. Single capitals
         // like T/K/V should be detected before any other check so they get
         // GENERIC_PARAMETER's lowest priority (= 10).
         if (to.basicType == value::ValueType::OBJECT && to.className.has_value()) {
-            const std::string& className = to.className.value();
+            // `U? x` of a generic class has its `?` in the name.
+            const std::string className = ::types::TypeConversionUtils::stripNullable(to.className.value());
 
             std::string baseClassName = className;
             size_t anglePos = className.find('<');
@@ -194,7 +151,7 @@ namespace vm::compiler::overload
                 baseClassName = className.substr(0, anglePos);
             }
 
-            if (isGenericParameter(baseClassName, catalog, typeParameters)) {
+            if (isTypeParameter(baseClassName, environment, typeParameters)) {
                 return ConversionType::GENERIC_PARAMETER;
             }
 
@@ -202,7 +159,8 @@ namespace vm::compiler::overload
             if (anglePos != std::string::npos) {
 
                 if (from.basicType == value::ValueType::OBJECT && from.className.has_value()) {
-                    const std::string& fromClassName = from.className.value();
+                    const std::string fromClassName =
+                        ::types::TypeConversionUtils::stripNullable(from.className.value());
                     std::string fromBaseClass = fromClassName;
                     size_t fromAngle = fromClassName.find('<');
                     if (fromAngle != std::string::npos) {
@@ -224,7 +182,7 @@ namespace vm::compiler::overload
                             const std::string& fromArg = fromArgs[i];
                             const std::string& toArg = toArgs[i];
 
-                            if (isGenericParameter(toArg, catalog, typeParameters)) {
+                            if (isTypeParameter(toArg, environment, typeParameters)) {
                                 allExact = false;
                             } else if (fromArg == toArg) {
                                 // Exact on this argument.
@@ -253,6 +211,13 @@ namespace vm::compiler::overload
         if (from == to) {
             return ConversionType::EXACT_MATCH;
         }
+        if (from.basicType == to.basicType && to.nullable) {
+            auto plain = to;  // `A` for an `A?`
+            plain.nullable = false;
+            if (from == plain) {
+                return ConversionType::EXACT_MATCH;
+            }
+        }
 
         if (from.basicType == value::ValueType::INT && to.basicType == value::ValueType::FLOAT) {
             return ConversionType::NUMERIC_WIDENING;
@@ -260,59 +225,26 @@ namespace vm::compiler::overload
 
         // Auto-boxing: primitive -> wrapper class.
         if (from.basicType != value::ValueType::OBJECT && to.basicType == value::ValueType::OBJECT) {
-            std::string fromTypeName = types::TypeConversionUtils::getTypeDisplayName(from.basicType);
+            std::string fromTypeName = ::types::TypeConversionUtils::getTypeDisplayName(from.basicType);
             std::string boxClassName = catalog.getBoxClassName(fromTypeName);
 
-            if (to.isClass() && boxClassName == to.getClassName()) {
+            if (to.isClass() && boxClassName == ::types::TypeConversionUtils::stripNullable(to.getClassName())) {
                 return ConversionType::AUTO_BOXING;
             }
         }
 
-        // Inheritance: child class -> parent class.
-        // Strip nullable suffix from class names — non-null is assignable to
-        // nullable. Nullability is encoded inconsistently across the codebase:
-        // some paths set ParameterType.nullable=true, others append '?' to
-        // className via GenericType::toString (see ClassRegistrar.cpp:218).
-        // Normalize here so the subtype lookup works either way.
-        if (from.basicType == value::ValueType::OBJECT && to.basicType == value::ValueType::OBJECT) {
-            if (from.isClass() && to.isClass()) {
-                std::string fromBase = types::TypeConversionUtils::stripNullable(from.getClassName());
-                std::string toBase = types::TypeConversionUtils::stripNullable(to.getClassName());
-                if (catalog.isSubtypeOf(fromBase, toBase) ||
-                    classInheritanceDistance(catalog, fromBase, toBase) >= 0) {
-                    return ConversionType::INHERITANCE;
-                }
-                // class -> interface fallback. FunctionNode::classifyParameterType
-                // stores every OBJECT-typed parameter as ParameterType::forClass
-                // regardless of whether the identifier names a class or an
-                // interface — so an interface-typed parameter looks like a class
-                // here. After the class-subtype check misses, ask the source
-                // class itself whether it implements the target name as an
-                // interface. Diamond-implements (one class, two unrelated
-                // interfaces, two overloads) then becomes ambiguous via the
-                // equivalent-distance path in selectBestCandidate.
-                if (auto classDef = catalog.findClass(fromBase)) {
-                    if (classDef->implementsInterface(toBase)) {
-                        return ConversionType::INHERITANCE;
-                    }
-                }
-            }
-            // If a future code path correctly stores the param as
-            // ParameterType::forInterface, honour it directly.
-            if (from.isClass() && to.isInterface()) {
-                std::string fromBase = types::TypeConversionUtils::stripNullable(from.getClassName());
-                std::string toIface = types::TypeConversionUtils::stripNullable(to.getInterfaceName());
-                if (auto classDef = catalog.findClass(fromBase)) {
-                    if (classDef->implementsInterface(toIface)) {
-                        return ConversionType::INHERITANCE;
-                    }
-                }
-            }
-            // Untyped object (no className) is assignable to Object (root class).
-            if (!from.isClass() && !from.isInterface() && to.isClass() &&
-                types::TypeConversionUtils::stripNullable(to.getClassName()) == "Object") {
-                return ConversionType::INHERITANCE;
-            }
+        const ConversionType toSupertype =
+            supertypeConversion(from, to, environment, typeParameters).conversionType;
+        if (toSupertype != ConversionType::INCOMPATIBLE) {
+            return toSupertype;
+        }
+
+        // MYT-721: a box argument for its primitive parameter, which the call
+        // unboxes. With several overloads such a call had no match at all.
+        if (from.basicType == value::ValueType::OBJECT && from.isClass() &&
+            ::types::TypeConversionUtils::isBoxClassFor(
+                to.basicType, ::types::TypeConversionUtils::stripNullable(from.getClassName()))) {
+            return ConversionType::UNBOXING;
         }
 
         // null is assignable to any object or array reference (treated as exact).
@@ -337,9 +269,13 @@ namespace vm::compiler::overload
             }
         }
 
+        if (from.isArray() && to.isArray()) {
+            return arrayConversion(from, to, environment, typeParameters);
+        }
+
         // Primitive-to-primitive compatibility. OBJECT was handled above.
         if (from.basicType != value::ValueType::OBJECT && to.basicType != value::ValueType::OBJECT) {
-            if (types::TypeConversionUtils::areTypesCompatible(from.basicType, to.basicType)) {
+            if (::types::TypeConversionUtils::areTypesCompatible(from.basicType, to.basicType)) {
                 return ConversionType::EXACT_MATCH;
             }
         }
@@ -347,34 +283,127 @@ namespace vm::compiler::overload
         return ConversionType::INCOMPATIBLE;
     }
 
-    int OverloadResolver::calculateInheritanceDistance(
-        const std::string& childType,
-        const std::string& parentType,
-        const environment::registry::TypeCatalog& catalog)
+    ParameterConversion OverloadResolver::lambdaConversion(
+        size_t parameterCount,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const TypeParameterNames* typeParameters)
     {
-        return classInheritanceDistance(catalog, childType, parentType);
+        const std::string target = plainObjectName(parameterType);
+        if (target == "Object") {
+            return {ConversionType::INHERITANCE, OBJECT_DISTANCE};
+        }
+        if (isTypeParameter(target, environment, typeParameters)) {
+            return {ConversionType::GENERIC_PARAMETER, 1};
+        }
+        const auto interfaceDef = environment.findInterface(::types::TypeConversionUtils::extractBaseTypeName(target));
+        const auto method = interfaceDef
+            ? runtimeTypes::klass::FunctionalMethod::of(environment, *interfaceDef) : std::nullopt;
+        return method && method->signature->parameters.size() == parameterCount
+            ? ParameterConversion(ConversionType::EXACT_MATCH) : ParameterConversion();
+    }
+
+    // An argument of a type parameter is what its bounds are, one step on.
+    static ParameterConversion boundsConversion(
+        const std::vector<std::string>& bounds,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const OverloadResolver::TypeParameterNames* typeParameters)
+    {
+        ParameterConversion best;
+        for (const auto& bound : bounds) {
+            auto conversion = OverloadResolver::analyzeParameterConversion(
+                value::ParameterType::forClass(bound), parameterType, environment, typeParameters);
+            if (conversion.conversionType == ConversionType::EXACT_MATCH ||
+                conversion.conversionType == ConversionType::INHERITANCE) {
+                conversion = {ConversionType::INHERITANCE, conversion.inheritanceDistance + 2};
+                best = conversion.isBetterThan(best) ? conversion : best;
+            }
+        }
+        return best;
+    }
+
+    ParameterConversion OverloadResolver::supertypeConversion(
+        const value::ParameterType& argumentType,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const TypeParameterNames* typeParameters)
+    {
+        const bool isArray = argumentType.basicType == value::ValueType::ARRAY;
+        if ((argumentType.basicType != value::ValueType::OBJECT && !isArray) ||
+            parameterType.basicType != value::ValueType::OBJECT) {
+            return {};
+        }
+
+        // Every reference is an Object: also an untyped one, a promise and an
+        // array (MYT-724), which have no declared supertypes.
+        const std::string target = plainObjectName(parameterType);
+        if (target == "Object") {
+            return {ConversionType::INHERITANCE, OBJECT_DISTANCE};
+        }
+        if (isArray) {
+            return {};
+        }
+        const std::string source = plainObjectName(argumentType);
+        if (argumentType.bounds && source != target) {
+            return boundsConversion(*argumentType.bounds, parameterType, environment, typeParameters);
+        }
+        if (source.empty() || target.empty()) {
+            return {};
+        }
+        if (source == target) {
+            return {ConversionType::INHERITANCE, 0};  // `T` for a `T?`, which has its `?` in the name
+        }
+
+        const std::string targetBase = ::types::TypeConversionUtils::extractBaseTypeName(target);
+        const auto supertype = vm::compiler::types::SupertypeProjector(environment).farthest(source, targetBase);
+        if (!supertype) {
+            return {};
+        }
+        // `Bx<Num>` is a `Source<Num>`, not a `Source<Int>`.
+        if (supertype->steps > 0 && target != targetBase && removeSpaces(supertype->type) != target) {
+            const auto arguments = getConversionType(
+                value::ParameterType::forClass(removeSpaces(supertype->type)),
+                value::ParameterType::forClass(target), environment, typeParameters);
+            if (arguments != ConversionType::EXACT_MATCH) {
+                return {arguments};
+            }
+        }
+        const bool isInterface = environment.findInterface(targetBase) != nullptr;
+        return {ConversionType::INHERITANCE, 2 * supertype->steps - (isInterface ? 1 : 0)};
     }
 
     ParameterConversion OverloadResolver::analyzeParameterConversion(
         const value::ParameterType& argumentType,
         const value::ParameterType& parameterType,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
-        ConversionType convType = getConversionType(argumentType, parameterType, catalog, typeParameters);
+        if (argumentType.nullable) {
+            if (!takesNull(parameterType, environment, typeParameters)) {
+                return {};
+            }
+            auto withoutNull = argumentType;
+            withoutNull.nullable = false;
+            return analyzeParameterConversion(withoutNull, parameterType, environment, typeParameters);
+        }
+        if (argumentType.lambdaParameterCount) {
+            return lambdaConversion(*argumentType.lambdaParameterCount, parameterType, environment, typeParameters);
+        }
+        if (argumentType.literalElements && parameterType.isArray()) {
+            return literalConversion(argumentType, parameterType, environment, typeParameters);
+        }
+
+        ConversionType convType = getConversionType(argumentType, parameterType, environment, typeParameters);
 
         if (convType == ConversionType::INCOMPATIBLE) {
-            return ParameterConversion(ConversionType::INCOMPATIBLE, 0);
+            return targetConversion(argumentType, parameterType, environment, typeParameters);
         }
 
         int distance = 0;
         if (convType == ConversionType::INHERITANCE) {
-            if (argumentType.isClass() && parameterType.isClass()) {
-                distance = calculateInheritanceDistance(
-                    argumentType.getClassName(),
-                    parameterType.getClassName(),
-                    catalog);
-            }
+            distance = supertypeConversion(argumentType, parameterType, environment, typeParameters)
+                .inheritanceDistance;
         } else if (convType == ConversionType::GENERIC_PARAMETER) {
             // Fewer generic parameters = better match (lower distance).
             if (parameterType.basicType == value::ValueType::OBJECT && parameterType.className.has_value()) {
@@ -384,7 +413,7 @@ namespace vm::compiler::overload
                     auto typeArgs = parseTypeArguments(paramClassName);
 
                     for (const auto& arg : typeArgs) {
-                        if (isGenericParameter(arg, catalog, typeParameters)) {
+                        if (isTypeParameter(arg, environment, typeParameters)) {
                             distance++;
                         }
                     }
@@ -393,23 +422,43 @@ namespace vm::compiler::overload
                     distance = 1;
                 }
             } else {
-                distance = 1;
+                // `T[]` says more about an array than `T`.
+                distance = parameterType.isArray() ? 0 : 1;
             }
         }
 
         return ParameterConversion(convType, distance);
     }
 
+    ParameterConversion OverloadResolver::targetConversion(
+        const value::ParameterType& argumentType,
+        const value::ParameterType& parameterType,
+        const environment::Environment& environment,
+        const TypeParameterNames* typeParameters)
+    {
+        auto plain = parameterType;
+        plain.nullable = false;
+        const std::string target = argumentType.typeForTarget ? plain.toString() : "";
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(target);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+            return isTypeParameter(name, environment, typeParameters);
+        });
+        const std::string type = target.empty() || isOpen ? "" : (*argumentType.typeForTarget)(target);
+        return type.empty() ? ParameterConversion()
+                            : analyzeParameterConversion(boundParameter(typeNameToParameterType(type), {}),
+                                                         parameterType, environment, typeParameters);
+    }
+
     ParameterConversion OverloadResolver::analyzeParameterConversion(
         const std::string& argumentTypeName,
         const std::string& parameterTypeName,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
         auto argType = typeNameToParameterType(argumentTypeName);
         auto paramType = typeNameToParameterType(parameterTypeName);
 
-        return analyzeParameterConversion(argType, paramType, catalog, typeParameters);
+        return analyzeParameterConversion(argType, paramType, environment, typeParameters);
     }
 
     value::ParameterType OverloadResolver::typeNameToParameterType(const std::string& typeName)
@@ -429,8 +478,9 @@ namespace vm::compiler::overload
     {
         const auto& allParams = method->getParametersWithTypes();
 
-        // Skip 'this' for instance methods.
-        if (!method->isStatic() && !allParams.empty())
+        // Without the 'this' of an instance method; the language server
+        // registers methods without one.
+        if (!method->isStatic() && !allParams.empty() && allParams.front().first == "this")
         {
             return std::vector<std::pair<std::string, value::ParameterType>>(
                 allParams.begin() + 1, allParams.end());

@@ -1,5 +1,7 @@
 #include "CompileTimeValidator.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include <cstddef>
+#include <unordered_set>
 #include "../../../errors/TypeException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -15,9 +17,13 @@ namespace vm::compiler::validation
     {
     }
 
+    bool CompileTimeValidator::isUndeclaredTypeParameter(const std::string& name) const
+    {
+        return types::TypeParameterSpelling::matches(*environment, name);
+    }
+
     void CompileTimeValidator::validateFunctionExists(const std::string& functionName,
-                                                     const ast::SourceLocation& location,
-                                                     const std::string& currentClassName)
+                                                     const ast::SourceLocation& location)
     {
         // For overload-aware validation, check if ANY function with this name exists
         // The exact overload will be resolved during compilation
@@ -44,22 +50,6 @@ namespace vm::compiler::validation
         if (nativeRegistry && nativeRegistry->hasNativeFunction(functionName))
         {
             return; // Found as native function
-        }
-
-        // If we're in a class context, check if it's a static method of the current class
-        if (!currentClassName.empty())
-        {
-            auto classRegistry = environment->getClassRegistry();
-            auto classDef = classRegistry->findClass(currentClassName);
-            if (classDef)
-            {
-                // Check if ANY static method with this name exists (overload-aware)
-                const auto& staticMethods = classDef->getStaticMethods();
-                if (staticMethods.find(functionName) != staticMethods.end())
-                {
-                    return; // Found as static method of current class
-                }
-            }
         }
 
         // MYT-289 follow-up: explicit opt-out for runtime-resolved natives.
@@ -95,7 +85,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Though static methods on generic types are unusual, we handle it consistently
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -126,7 +116,9 @@ namespace vm::compiler::validation
         auto currentClass = classDef;
         while (currentClass && currentClass->hasParentClass())
         {
-            auto parentClass = classRegistry->findClass(currentClass->getParentClassName());
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
+            auto parentClass = classRegistry->findClass(
+                ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
             if (parentClass)
             {
                 auto parentOverloads = parentClass->getAllStaticMethodOverloads(methodName);
@@ -162,7 +154,7 @@ namespace vm::compiler::validation
         // validateReceiverMethodExists) skip DECLARED type parameters of any
         // spelling before calling; this shape check is only the fallback for
         // single-letter names that leak out of their declaring scope.
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -224,7 +216,7 @@ namespace vm::compiler::validation
         if (interfaceDef)
         {
             // For interfaces, check if the method exists in this interface or any parent interfaces
-            if (!hasMethodInInterfaceHierarchy(interfaceDef, methodName))
+            if (!hasMethodInInterfaceHierarchy(baseName, methodName))
             {
                 throw errors::TypeException(
                     "Method '" + methodName + "' not found in interface '" + baseName + "' or its parent interfaces",
@@ -250,7 +242,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Generic types will be validated at runtime when instantiated
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -302,7 +294,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Generic type parameters are typically single uppercase letters
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Assume it's a generic type parameter
         }
@@ -332,7 +324,7 @@ namespace vm::compiler::validation
 
         // Not found as class or interface
         throw errors::TypeException(
-            "Class or interface '" + baseName + "' not found. Did you forget to import it?",
+            "Undefined type '" + baseName + "'. Did you forget to import it?",
             location
         );
     }
@@ -355,31 +347,21 @@ namespace vm::compiler::validation
         return className + "::" + methodName + "/" + std::to_string(argCount);
     }
 
-    bool CompileTimeValidator::hasMethodInInterfaceHierarchy(
-        std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> interfaceDef,
-        const std::string& methodName)
+    bool CompileTimeValidator::hasMethodInInterfaceHierarchy(const std::string& interfaceName,
+                                                             const std::string& methodName) const
     {
-        if (!interfaceDef)
+        std::vector<std::string> pending{interfaceName};
+        std::unordered_set<std::string> visited;
+        while (!pending.empty())
         {
-            return false;
+            const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(pending.back());
+            pending.pop_back();
+            const auto interfaceDef = visited.insert(name).second ? environment->findInterface(name) : nullptr;
+            if (!interfaceDef) continue;
+            if (interfaceDef->hasMethod(methodName)) return true;
+            const auto& extended = interfaceDef->getExtendedInterfaces();
+            pending.insert(pending.end(), extended.begin(), extended.end());
         }
-
-        // Check if the method exists in the current interface
-        if (interfaceDef->hasMethod(methodName))
-        {
-            return true;
-        }
-
-        // Recursively check parent interfaces
-        for (const auto& parentInterfaceName : interfaceDef->getExtendedInterfaces())
-        {
-            auto parentInterface = environment->findInterface(parentInterfaceName);
-            if (parentInterface && hasMethodInInterfaceHierarchy(parentInterface, methodName))
-            {
-                return true;
-            }
-        }
-
         return false;
     }
 }

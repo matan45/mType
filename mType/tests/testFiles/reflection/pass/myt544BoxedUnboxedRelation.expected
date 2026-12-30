@@ -1,0 +1,10 @@
+int boxes to Int, same as forName: true
+Int unboxes to int, same mirror: true
+float -> Float
+bool -> Bool
+string -> String
+void box is null: true
+Plain unbox is null: true
+int primitive unbox is null: true
+Int from int: false
+int from Int: false

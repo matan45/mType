@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../analysis/LibraryCodeDifferences.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -9,7 +10,7 @@
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../value/ParameterType.hpp"
 #include "InterfaceRegistrar.hpp"
-#include "ClassInheritanceValidator.hpp"
+#include "TypeDeclarations.hpp"
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -37,6 +38,7 @@ namespace vm::compiler::registration
         ClassRegistrar(
             std::shared_ptr<environment::Environment> environment,
             bytecode::BytecodeProgram& program,
+            TypeDeclarations& typeDeclarations,
             InterfaceRegistrar* interfaceRegistrar = nullptr
         );
 
@@ -50,6 +52,13 @@ namespace vm::compiler::registration
         // non-fatal Diagnostics into the compiler's warning sink.
         void setBytecodeCompiler(BytecodeCompiler* compiler) { compiler_ = compiler; }
 
+        // Drops what is kept about the nodes of the program compiled before.
+        void beginProgram();
+
+        // Warns of the classes whose code a linked library has in another
+        // version (MYT-737); once all classes are registered.
+        void reportLibraryCodeDifferences();
+
         // Main registration methods
         void registerClassesForBytecode(ast::ASTNode* node);
         void linkParentClasses(ast::ASTNode* node);
@@ -58,7 +67,7 @@ namespace vm::compiler::registration
         // MYT-594/595: checks every class's `implements` clause. Must run after
         // linkParentClasses, because inherited methods (and the type
         // substitutions stored on each `extends` link) satisfy interfaces.
-        void validateImplementedInterfaces(ast::ASTNode* node);
+        void validateInheritedContracts(ast::ASTNode* node);
 
         // Convenience aliases for cleaner API
         void registerClasses(ast::ASTNode* node) { registerClassesForBytecode(node); }
@@ -66,6 +75,9 @@ namespace vm::compiler::registration
 
         // Metadata extraction
         bytecode::BytecodeProgram::ClassMetadata extractClassMetadata(ast::ClassNode* classNode) const;
+
+        // Registers the class's static methods as callable functions.
+        void registerStaticMethodFunctions(const ast::ClassNode& classNode) const;
 
         // A static method's callable-function entries (mangled and bare).
         void registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const;
@@ -76,14 +88,21 @@ namespace vm::compiler::registration
         // when their class was registered (ValueThisMutation); read again
         // when the class metadata is written.
         std::unordered_set<const ast::MethodNode*> methodsChangingThis;
+        ::analysis::LibraryCodeDifferences libraryCodeDifferences;
         bytecode::BytecodeProgram& program;
         InterfaceRegistrar* interfaceRegistrar;
-        std::unique_ptr<ClassInheritanceValidator> inheritanceValidator;
         validation::CompileTimeValidator* compileTimeValidator = nullptr;
         BytecodeCompiler* compiler_ = nullptr;  // optional warning sink (MYT-35 follow-up)
 
         // Helper methods
         void registerSingleClass(ast::ClassNode* classNode);
+        // MYT-718: throws when the registered class of this name is a linked
+        // library's, and another one than `classNode` declares. MYT-737: notes
+        // it when only the code is another one.
+        void compareWithLibraryClass(ast::ClassNode* classNode);
+        // The program declares it too, as it records its interfaces: it has
+        // the class while the library is not loaded.
+        void recordLibraryClass(ast::ClassNode* classNode);
         void registerSingleClassConstructors(
             ast::ClassNode* classNode,
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef
@@ -106,7 +125,10 @@ namespace vm::compiler::registration
         ) const;
 
         void linkSingleClass(ast::ClassNode* classNode);
-        void validateSingleClassImplements(ast::ClassNode* classNode);
+        // What a linked class owes its parents: depth, annotations such as
+        // @Override, and an implementation of every abstract method.
+        void checkLinkedClass(ast::ClassNode* classNode);
+        void validateSingleClassInheritance(ast::ClassNode* classNode);
         void checkCircularInheritance(
             const std::string& className,
             const std::string& parentClassName,
@@ -118,60 +140,10 @@ namespace vm::compiler::registration
             const std::string& parentClassName,
             const ast::SourceLocation& location
         ) const;
-        void validateInheritanceDepth(
-            const std::string& className,
-            const ast::SourceLocation& location
-        ) const;
+        // Each method against the inherited method it overrides. Needs every
+        // ancestor linked (MYT-732).
         void validateMethodOverrides(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            ast::ClassNode* classNode
-        ) const;
-
-        // Per-error-class override validation helpers. Each throws on failure
-        // with the original SourceLocation preserved so diagnostics point at
-        // the offending method, not at the validator entry-point.
-        void validateOverrideInvariance(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& paramsWithoutThis,
-            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& parentMethodOverloads,
-            ast::ClassNode* classNode,
-            const ast::SourceLocation& classLocation
-        ) const;
-        void validateOverrideFinal(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& paramsWithoutThis,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideAccessNarrowing(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideParameterShape(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideReturnType(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& childClass) const;
 
         // Generic type substitution
         void parseAndStoreTypeSubstitutions(
@@ -191,25 +163,8 @@ namespace vm::compiler::registration
         // Type substitution service (shared across compiler)
         std::shared_ptr<::types::TypeSubstitutionService> typeSubstitutionService;
 
-        // Tracks the first ClassNode registered under each class name. Used to
-        // distinguish a legitimate diamond-import (same physical node visited
-        // through two import chains -> safe to skip) from a real redefinition
-        // (different node, same name -> error). Pre-fix, registerSingleClass
-        // queried environment->findClass() and silently skipped on either case,
-        // masking diamond-conflicting and import-then-local-redefine bugs.
-        //
-        // Lifetime contract: the AST that owns these ClassNodes must outlive
-        // the ClassRegistrar. In the current pipeline, ScriptInterpreter holds
-        // the AST root for the duration of compilation and ClassRegistrar is
-        // constructed and destroyed within that scope, so the raw pointers
-        // remain valid. If the pipeline ever moves AST ownership inside the
-        // registrar's lifetime, switch to a stable identity (e.g. ast node
-        // ID) to avoid a UAF on lookup.
-        std::unordered_map<std::string, ast::ClassNode*> firstClassNodeByName;
-
-        // Classes whose `implements` clause was already checked. Imported files
-        // are linked a second time when their ImportNode is visited, so the
-        // post-link check must not run twice for the same class.
-        std::unordered_set<const ast::ClassNode*> implementsValidated;
+        // Shared with InterfaceRegistrar. Built-in and library classes have
+        // no entry: registerSingleClass skips those that are registered.
+        TypeDeclarations& typeDeclarations;
     };
 }

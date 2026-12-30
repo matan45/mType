@@ -6,6 +6,9 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
+#include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include "NumericWidening.hpp"
@@ -23,17 +26,17 @@ namespace vm::compiler::visitors
         const AssignmentTarget target = varType == value::ValueType::VOID
             ? resolveAssignmentTarget(name) : AssignmentTarget{};
         const bool isReassignment = target.isVariable();
-        const std::string existingClassName = isReassignment ? target.className : "";
 
-        validateClassOrInterfaceType(node);
-        validateLambdaAssignment(node, isReassignment, existingClassName);
+        validateNotRawGeneric(node);
 
         // PHASE 3: reassignment type validation runs AFTER value compilation so the
         // generic-function return-type cache is populated.
 
         if (value)
         {
-            bool autoBoxed = compileAssignedValue(node, value, isReassignment, existingClassName);
+            ElementRead::setTakesNull(value, targetTakesNull(*node, target));
+            bool autoBoxed = compileAssignedValue(node, value, target);
+            ctx.typeInference.endChain();
 
             if (isReassignment)
             {
@@ -46,7 +49,7 @@ namespace vm::compiler::visitors
         }
         else
         {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            emitDefaultValue(node);
         }
 
         if (varType != value::ValueType::VOID)
@@ -61,14 +64,43 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // MYT-720: the value of a declaration without an initializer. A primitive
+    // starts as its default, like a field or an array element; it held null
+    // (`int n; n = n + 1;` was an "Invalid binary operation").
+    void StatementCompiler::emitDefaultValue(ast::AssignmentNode* node)
+    {
+        auto& constants = ctx.program.getConstantPool();
+        switch (node->getVariableType())
+        {
+        case value::ValueType::INT:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
+                                         static_cast<uint64_t>(constants.addInteger(0)), node);
+            return;
+        case value::ValueType::FLOAT:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_FLOAT,
+                                         static_cast<uint64_t>(constants.addFloat(0.0)), node);
+            return;
+        case value::ValueType::STRING:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_STRING,
+                                         static_cast<uint64_t>(constants.addString("")), node);
+            return;
+        case value::ValueType::BOOL:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 0, node);
+            return;
+        default:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+        }
+    }
+
     // Compiles the assigned value: boxed into the target Box type when that
     // applies, otherwise under an expected-type context for the target.
     // Returns true when the value was auto-boxed.
     bool StatementCompiler::compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
-                                                 bool isReassignment, const std::string& existingClassName)
+                                                 const AssignmentTarget& target)
     {
         value::ValueType varType = node->getVariableType();
-        std::string targetClassName = isReassignment ? existingClassName : ctx.resolveGenericType(node->getClassName());
+        const bool isReassignment = target.isVariable();
+        std::string targetClassName = isReassignment ? target.className : node->getClassName();
 
         bool shouldAutoBox = false;
         if (!targetClassName.empty())
@@ -92,112 +124,101 @@ namespace vm::compiler::visitors
         // A declaration compiles its value under the declared type. MYT-606:
         // a reassignment does so only for an array literal, which then takes
         // the target's element type (`a = [new Dog()]` on an Animal[]).
-        const types::ExpectedTypeContext expected = varType != value::ValueType::VOID
+        types::ExpectedTypeContext expected = varType != value::ValueType::VOID
             ? types::ExpectedTypeContext(varType, targetClassName)
-            : ExpectedTypeScope::forArrayLiteral(value, reassignmentTargetType(node, isReassignment,
-                                                                              existingClassName));
+            : ExpectedTypeScope::forOwnTarget(ctx, value, reassignmentTargetType(node, target));
+        expected.takesNull = targetTakesNull(*node, target);
         ExpectedTypeScope scope(ctx, expected);
+        ctx.typeInference.keepNullness(value);
+        ctx.typeInference.goDownTo(value);
         value->accept(ctx.visitor);
         return false;
     }
 
-    // The declared type of what `name = value` stores to: a static field
-    // (`C::f`), the local or global resolveAssignmentTarget found, else a
-    // field of the current class. "" if unknown.
-    std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
-                                                          const std::string& existingClassName) const
+    // The declared type of what `name = value` stores to: the local or global
+    // resolveAssignmentTarget found, else a field. "" if unknown.
+    std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node,
+                                                          const AssignmentTarget& target) const
     {
-        const std::string& name = node->getVariableName();
-        const size_t scope = name.rfind("::");
-        if (scope != std::string::npos)
+        if (target.isVariable())
         {
-            return FieldStoreCheck(ctx).fieldTypeName(name.substr(0, scope), name.substr(scope + 2));
+            return target.className;
         }
-        if (isReassignment)
+        const auto [className, fieldName] = assignedField(node->getVariableName());
+        return FieldStoreCheck(ctx).fieldTypeName(className, fieldName);
+    }
+
+    // The class and the name of the field `name = value` stores to: a static
+    // one (`C::f`) or one of the current class. Empty when it is no field.
+    std::pair<std::string, std::string> StatementCompiler::assignedField(const std::string& name) const
+    {
+        if (const size_t scope = name.rfind("::"); scope != std::string::npos)
         {
-            return existingClassName;
+            return {name.substr(0, scope), name.substr(scope + 2)};
         }
         if (ctx.currentClassNode && findAssignableField(name))
         {
-            return FieldStoreCheck(ctx).fieldTypeName(ctx.currentClassNode->getClassName(), name);
+            return {ctx.currentClassNode->getClassName(), name};
         }
-        return "";
+        return {};
+    }
+
+    bool StatementCompiler::targetTakesNull(const ast::AssignmentNode& node, const AssignmentTarget& target) const
+    {
+        if (node.getVariableType() != value::ValueType::VOID)
+        {
+            return node.isNullableType();
+        }
+        if (target.isVariable())
+        {
+            return target.nullable;
+        }
+        const auto [className, fieldName] = assignedField(node.getVariableName());
+        return FieldStoreCheck(ctx).takesNull(className, fieldName);
     }
 
     void StatementCompiler::validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed)
     {
+        const types::TypeInferenceEngine::InferenceScope scope(ctx.typeInference);  // each check asks for the type
         // MYT-612: `int x = quiet();` (quiet returns void) has no value.
         VoidValueCheck::requireValue(ctx, value);
-        value::ValueType varType = node->getVariableType();
-        value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        std::string varClassName = ctx.resolveGenericType(node->getClassName());
-        std::string valueClassName = ctx.resolveGenericType(ctx.typeInference.inferExpressionClassName(value));
-        bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
-
-        bool canAutoBox = autoBoxed;
-        if (!canAutoBox && varType == value::ValueType::OBJECT &&
-            ((varClassName == "Int" && valueType == value::ValueType::INT) ||
-             (varClassName == "Float" && valueType == value::ValueType::FLOAT) ||
-             (varClassName == "Bool" && valueType == value::ValueType::BOOL) ||
-             (varClassName == "String" && valueType == value::ValueType::STRING)))
-        {
-            canAutoBox = true;
-        }
-
-        if (!canAutoBox)
-        {
-            valueClassName = retypeArrayLiteralForTarget(ctx, value, varClassName,
-                                                         valueClassName, node->getLocation());
-
-            // MYT-600: generic arguments are compared here for every value
-            // (validateObjectTypeAssignment), not only for a `new` of the
-            // declared class.
-            ctx.typeValidator.validateAssignment(varType, varClassName, valueType,
-                                                 valueClassName, isNullValue, node->getLocation(),
-                                                 node->isNullableType());
-        }
-
-        // MYT-624: `Int b = a;` with a nullable `a` (only a literal null was
-        // rejected). After the type check, so a value of the wrong class is
-        // reported as that.
-        if (!node->isNullableType())
-        {
-            NullableValueCheck::requireNonNull(
-                ctx, value,
-                varClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(varType) : varClassName,
-                node->getLocation());
-        }
-
-        if (!autoBoxed && varType != value::ValueType::OBJECT)
-        {
-            emitDeclarationAutoUnbox(value, varType, valueType, valueClassName);
-        }
-        // MYT-606: `float f = 2;` holds a float.
+        const value::ValueType varType = node->getVariableType();
+        validateAssignedValue({varType, node->getClassName(), node->isNullableType()}, value, node->getLocation());
         if (!autoBoxed)
         {
+            BoxUnboxing::unboxTo(ctx, varType, value);
+            // MYT-606: `float f = 2;` holds a float.
             NumericWidening::widenTo(ctx, varType, value);
         }
     }
 
-    // Auto-unbox: Box-typed value into a primitive-typed variable.
-    void StatementCompiler::emitDeclarationAutoUnbox(ast::ASTNode* value, value::ValueType varType,
-                                                     value::ValueType valueType, const std::string& valueClassName)
+    // The value a variable is declared with or assigned, against the
+    // variable's type; every branch of a conditional expression (MYT-744).
+    void StatementCompiler::validateAssignedValue(const AssignedType& target, ast::ASTNode* value,
+                                                  const ast::SourceLocation& location) const
     {
-        if (valueType != value::ValueType::OBJECT)
-        {
-            return;
-        }
-
-        if ((varType == value::ValueType::INT && valueClassName == "Int") ||
-            (varType == value::ValueType::FLOAT && valueClassName == "Float") ||
-            (varType == value::ValueType::BOOL && valueClassName == "Bool") ||
-            (varType == value::ValueType::STRING && valueClassName == "String"))
-        {
-            size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                         static_cast<uint64_t>(methodNameIndex),
-                                         0u,
-                                         value);
-        }
+        const auto check = [&](ast::ASTNode* assigned, const ast::SourceLocation& place) {
+            const value::ValueType valueType = ctx.typeInference.inferExpressionType(assigned);
+            // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
+            // declaration `Animal[] a = [new Dog()]` (MYT-137).
+            const std::string className = retypeArrayLiteralForTarget(
+                ctx, assigned, target.className, ctx.typeInference.classNameFor(assigned, target.className), place);
+            // MYT-600: generic arguments are compared for every value, not
+            // only for a `new` of the declared class.
+            ctx.typeValidator.validateAssignment(target.type, target.className, valueType, className,
+                                                 ctx.typeInference.isEffectivelyNullLiteral(assigned), place,
+                                                 target.nullable);
+            // MYT-624: `Int b = a;` with a nullable `a`. After the type check,
+            // so a value of the wrong class is reported as that.
+            if (!target.nullable)
+            {
+                NullableValueCheck::requireNonNull(
+                    ctx, assigned,
+                    target.className.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(target.type)
+                                             : target.className,
+                    place);
+            }
+        };
+        ConditionalBranches::forEach(ctx, value, location, check);
     }
 }

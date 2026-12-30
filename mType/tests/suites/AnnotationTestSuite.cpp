@@ -164,6 +164,13 @@ namespace tests::testSuite
         addOutputVerificationTest("Annotation Const - Folded Arg On Method",
                                   passPath + "annotation_const_on_method_pass.mt");
 
+        for (const std::string fixture : {"arithmetic", "string_concat", "unary_ternary", "refs_const", "string_array_scoped",
+                                          "imported", "expr_float_widen", "on_method"})
+        {
+            addMtcRoundTripTest("Annotation Const - " + fixture + " (.mtc)",
+                                passPath + "annotation_const_" + fixture + "_pass.mt");
+        }
+
         addOutputVerificationTest("Annotation DI - Reflection Field Injection + Qualifier Constant",
                                   passPath + "di_field_injection_pass.mt");
 
@@ -492,5 +499,95 @@ namespace tests::testSuite
                         errorPath + "script_inherited_missing_update_error.mt",
                         TestType::ERROR_EXPECTED,
                         "required onUpdate method");
+
+        // ===== MYT-545: ANNOTATIONS ON AN INTERFACE DECLARATION =====
+
+        addOutputVerificationTest("MYT-545 Interface Annotations Parse",
+                                  passPath + "myt545InterfaceAnnotationParses.mt");
+        addTestFromFile("MYT-545 Interface @Script Rejected",
+                        errorPath + "myt545InterfaceScriptAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "@Script cannot be applied to interface 'Behaviour'");
+        addTestFromFile("MYT-545 Interface Duplicate Annotation",
+                        errorPath + "myt545InterfaceDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on interface");
+        addTestFromFile("MYT-545 Interface Unknown Annotation",
+                        errorPath + "myt545InterfaceUnknownAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Unknown annotation '@Nope'");
+
+        // ===== MYT-651: ANNOTATIONS ON AN INTERFACE METHOD AND ITS PARAMETERS =====
+
+        addOutputVerificationTest("MYT-651 Interface Method Annotations Parse",
+                                  passPath + "myt651InterfaceMethodAnnotationsParse.mt");
+        addOutputVerificationTest("MYT-651 Interface Method Constant Argument",
+                                  passPath + "myt651InterfaceMethodConstantArgument.mt");
+        addMtcRoundTripTest("MYT-651 Interface Method Constant Argument (.mtc)",
+                            passPath + "myt651InterfaceMethodConstantArgument.mt");
+        addOutputVerificationTest("MYT-651 Interface Method @Override",
+                                  passPath + "myt651InterfaceMethodOverride.mt");
+        addTestFromFile("MYT-750 overrideInterfaceOtherTypes", errorPath + "overrideInterfaceOtherTypes.mt",
+                        TestType::ERROR_EXPECTED, "Method 'f' in class 'C' is marked with @Override");
+        addTestFromFile("MYT-750 @Override Of A Private Method", errorPath + "overridePrivateMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "'f' of 'Base' is private; declare it public or protected");
+        addOutputVerificationTest("MYT-651 Interface Method @Throw",
+                                  passPath + "myt651InterfaceMethodThrow.mt");
+
+        addTestFromFile("MYT-651 Interface Method Unknown Annotation",
+                        errorPath + "myt651InterfaceMethodUnknownAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Unknown annotation '@Nope'");
+        addTestFromFile("MYT-651 Interface Method Target Mismatch",
+                        errorPath + "myt651InterfaceMethodTargetMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@FieldOnly' cannot be applied to a METHOD");
+        addTestFromFile("MYT-651 Interface Parameter Target Mismatch",
+                        errorPath + "myt651InterfaceParameterTargetMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@MethodOnly' cannot be applied to a PARAMETER");
+        addTestFromFile("MYT-651 Interface Method Duplicate Annotation",
+                        errorPath + "myt651InterfaceMethodDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on method");
+        addTestFromFile("MYT-651 Interface Parameter Duplicate Annotation",
+                        errorPath + "myt651InterfaceParameterDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on parameter");
+        addTestFromFile("MYT-651 Interface Method Missing Required Parameter",
+                        errorPath + "myt651InterfaceMethodMissingRequired.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@Named' is missing required parameter 'label'");
+        addTestFromFile("MYT-651 Interface Dangling Annotation",
+                        errorPath + "myt651InterfaceDanglingAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotations must precede an interface method signature");
+        addTestFromFile("MYT-651 Interface @Override Without Parent Method",
+                        errorPath + "myt651InterfaceOverrideWithoutParent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'run' in interface 'Derived' is marked with @Override but no interface it extends declares 'run' with 1 parameter(s)");
+        addTestFromFile("MYT-651 Interface @Throw Unknown Class",
+                        errorPath + "myt651InterfaceThrowUnknownClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Exception class 'NoSuchFailure' in @Throw annotation does not exist");
+
+        // === MYT-742: @Override on a method of an interface further up ===
+        addOutputVerificationTest("MYT-742 @Override Through Extended Interfaces",
+                                  passPath + "myt742OverrideThroughInterfaces.mt");
+        addMtcRoundTripTest("MYT-742 @Override Through Extended Interfaces (.mtc)",
+                            passPath + "myt742OverrideThroughInterfaces.mt");
+        addTestFromFile("MYT-742 @Override In No Extended Interface",
+                        errorPath + "myt742OverrideInNoInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'next' in class 'Counter' is marked with @Override but does not override");
+
+        // === MYT-719: annotations of a .mtc are checked once every class and interface is registered ===
+        for (const std::string name : {"myt719OverrideInterfaceMethodMtc", "myt719OverrideParentDeclaredLaterMtc",
+                                       "myt719ThrowTypeDeclaredLaterMtc"})
+        {
+            addOutputVerificationTest("MYT-719 " + name + " (source)", passPath + name + ".mt");
+            addMtcRoundTripTest("MYT-719 " + name + " (.mtc)", passPath + name + ".mt");
+        }
     }
 }

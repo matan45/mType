@@ -1,10 +1,12 @@
 #include "PluginTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
+#include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
@@ -22,9 +24,16 @@
 #include "../../plugin/PluginHost.hpp"
 #include "../../plugin/PluginLoader.hpp"
 #include "../../plugin/PluginNatives.hpp"
+#include "../../project/mtclib/LibrarySymbolProvider.hpp"
+#include "../../project/mtclib/MtcLibSerializer.hpp"
+#include "../../reflection/core/ProgramCatalog.hpp"
+#include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/TempTestFiles.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
@@ -97,6 +106,223 @@ namespace tests::testSuite
             env->getNativeRegistry()->registerNativeFunction(name, d);
             return binding;
         }
+
+        /* MYT-559: what the host's listClasses and hasClass report, collected
+         * by a synthetic plugin native (the real trampoline and context).
+         * MYT-657: with `functions`, listFunctions and hasFunction instead. */
+        struct CatalogProbe
+        {
+            std::vector<std::string> listed;
+            std::vector<std::string> queried;  // names hasClass (hasFunction) is asked about
+            std::vector<int> answers;          // hasClass (hasFunction) per queried name
+            bool functions = false;
+        };
+
+        std::unique_ptr<::plugin::PluginNativeBinding>
+        installCatalogProbe(std::shared_ptr<::environment::Environment> env,
+                            const std::string& name, CatalogProbe& probe)
+        {
+            auto fn = +[](void* ud, ::MTypeContext* ctx,
+                          const ::MTypeValue* const*, int) -> ::MTypeValue* {
+                const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                auto* p = static_cast<CatalogProbe*>(ud);
+                p->listed.clear();
+                p->answers.clear();
+                const auto list = p->functions ? host->listFunctions : host->listClasses;
+                const auto has = p->functions ? host->hasFunction : host->hasClass;
+                list(ctx, +[](void* u, const char* name) {
+                    static_cast<CatalogProbe*>(u)->listed.emplace_back(name);
+                }, p);
+                for (const auto& queried : p->queried)
+                {
+                    p->answers.push_back(has(ctx, queried.c_str()));
+                }
+                return host->makeNull(ctx);
+            };
+            return installSyntheticPlugin(std::move(env), name, fn, &probe);
+        }
+
+        size_t countOf(const std::vector<std::string>& names, const std::string& name)
+        {
+            return static_cast<size_t>(std::count(names.begin(), names.end(), name));
+        }
+
+        /* MYT-657: no internal name ('$' or "__" in front, '<' anywhere) is
+         * listed, except the plugin namespace "__native__". */
+        bool onlyVisibleFunctions(const std::vector<std::string>& names)
+        {
+            return std::none_of(names.begin(), names.end(), [](const std::string& name) {
+                if (name.rfind("__native__", 0) == 0) return false;
+                return name.empty() || name.front() == '$' || name.rfind("__", 0) == 0 ||
+                       name.find('<') != std::string::npos;
+            });
+        }
+
+        /* MYT-658: a plugin body written inline in a test. */
+        using HostProbe = std::function<::MTypeValue*(const ::MTypePluginHost&, ::MTypeContext*,
+                                                      const ::MTypeValue* const*)>;
+
+        std::unique_ptr<::plugin::PluginNativeBinding>
+        installProbe(services::ScriptAPI& api, const std::string& name, HostProbe& probe)
+        {
+            auto fn = +[](void* userData, ::MTypeContext* ctx,
+                          const ::MTypeValue* const* args, int) -> ::MTypeValue* {
+                return (*static_cast<HostProbe*>(userData))(*::plugin::getHostVTable(), ctx, args);
+            };
+            return installSyntheticPlugin(api.getEnvironment(), name, fn, &probe);
+        }
+
+        ::value::Value runProbe(services::ScriptAPI& api, HostProbe probe, std::vector<::value::Value> args)
+        {
+            auto binding = installProbe(api, "__pt_probe", probe);
+            return api.callFunction("__pt_probe", args);
+        }
+
+        /* The message `action` throws, or "" when it throws nothing. */
+        std::string errorOf(const std::function<void()>& action)
+        {
+            try { action(); }
+            catch (const std::exception& e) { return std::string("!") + e.what(); }
+            return "";
+        }
+
+        void requireContains(const std::string& text, const std::string& part)
+        {
+            require(text.find(part) != std::string::npos, "expected '" + part + "' in '" + text + "'");
+        }
+
+        std::string stringOf(const ::value::Value& v)
+        {
+            if (::value::isString(v)) return ::value::asString(v);
+            if (::value::isInternedString(v)) return ::value::asInternedString(v).getString();
+            if (::value::isInlineString(v)) return std::string(v.rawInlineChars(), v.rawInlineLen());
+            return "<not a string>";
+        }
+
+        constexpr const char* FIELD_BOOTSTRAP = "mType/tests/testFiles/plugin/pluginFields_bootstrap.mt";
+
+        ::value::Value holder(services::ScriptAPI& api, int64_t id = 7)
+        {
+            return api.callFunction("newHolder", { ::value::Value(id) });
+        }
+
+        /* objSet(args[0], field, args[1]) with the status it returned. */
+        std::string storeError(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                               const ::value::Value& v, ::MTypeStatus& status)
+        {
+            return errorOf([&] {
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    status = host.objSet(args[0], field, args[1]);
+                    return host.makeNull(ctx);
+                }, { object, v });
+            });
+        }
+
+        void requireStored(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                           const ::value::Value& v)
+        {
+            ::MTypeStatus status = MT_ERR_GENERIC;
+            const std::string error = storeError(api, object, field, v, status);
+            require(error.empty() && status == MT_OK, std::string("objSet ") + field + " failed: " + error);
+        }
+
+        /* A rejected store: MT_ERR_TYPE and a pending error, from the plugin
+         * and from ScriptAPI::setField alike. */
+        void requireRejected(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                             const ::value::Value& v, const std::string& message)
+        {
+            ::MTypeStatus status = MT_OK;
+            requireContains(storeError(api, object, field, v, status), message);
+            require(status == MT_ERR_TYPE, std::string("objSet ") + field + " should return MT_ERR_TYPE");
+            requireContains(errorOf([&] { api.setField(object, field, v); }), message);
+        }
+
+        /* MYT-730: a static store of the host that must fail with `message`. */
+        void requireStaticRejected(services::ScriptAPI& api, const char* field, const ::value::Value& v,
+                                   const std::string& message)
+        {
+            requireContains(errorOf([&] { api.setStaticField("FieldHolder", field, v); }), message);
+        }
+
+        /* MYT-730: the static store rules, through a VM or without one. */
+        void requireStaticStoreRules(services::ScriptAPI& api, services::ScriptAPI& bootstrap)
+        {
+            using ::value::Value;
+            const std::string cannot = "Cannot set field FieldHolder.";
+            api.setStaticField("FieldHolder", "total", Value(int64_t{3}));
+            requireStaticRejected(api, "total", Value(std::string("x")), cannot + "total of type int to");
+            requireStaticRejected(api, "total", Value(1.5), cannot + "total of type int to");
+            requireStaticRejected(api, "total", Value(nullptr), cannot + "total of type int to null");
+            requireStaticRejected(api, "total", Value(), cannot + "total of type int to null");
+            const Value total = api.getStaticField("FieldHolder", "total");
+            require(::value::isInt(total) && ::value::asInt(total) == 3, "total must keep 3");
+
+            api.setStaticField("FieldHolder", "rate", Value(int64_t{2}));
+            const Value rate = api.getStaticField("FieldHolder", "rate");
+            require(::value::isFloat(rate) && ::value::asFloat(rate) == 2.0, "int should widen to float");
+            api.setStaticField("FieldHolder", "boxedTotal", Value(int64_t{4}));
+            const Value boxed = api.getStaticField("FieldHolder", "boxedTotal");
+            require(::value::isObject(boxed) || ::value::isValueObject(boxed), "int should box to Int");
+
+            const Value dog = bootstrap.callFunction("newDog", {});
+            api.setStaticField("FieldHolder", "mascot", dog);
+            requireStaticRejected(api, "mascot", Value(nullptr), cannot + "mascot of type FieldPet to null");
+            requireStaticRejected(api, "mascot", holder(bootstrap), cannot + "mascot of type FieldPet to");
+            require(::value::isObject(api.getStaticField("FieldHolder", "mascot")), "mascot must keep the dog");
+            api.setStaticField("FieldHolder", "maybeMascot", dog);
+            api.setStaticField("FieldHolder", "maybeMascot", Value(nullptr));
+            require(::value::isNullType(api.getStaticField("FieldHolder", "maybeMascot")), "maybeMascot takes null");
+        }
+
+        constexpr const char* VARIABLE_BOOTSTRAP = "mType/tests/testFiles/plugin/hostVariables_bootstrap.mt";
+
+        /* The host's API on what `interpreter` ran. */
+        services::ScriptAPI apiOf(services::ScriptInterpreter& interpreter)
+        {
+            const auto machine = interpreter.getVM();
+            return services::ScriptAPI(interpreter.getEnvironment(), machine.get(), machine->getProgram());
+        }
+
+        /* MYT-730: a store into a global of the host that must fail with
+         * `message` and leave the value alone. */
+        void requireVariableRejected(services::ScriptAPI& api, const char* name, const ::value::Value& v,
+                                     const std::string& message)
+        {
+            const std::string before = stringOf(api.callFunction("describe", {}));
+            requireContains(errorOf([&] { api.setVariable(name, v); }),
+                            std::string("Cannot set variable ") + name + " of type " + message);
+            require(stringOf(api.callFunction("describe", {})) == before, std::string(name) + " must keep its value");
+        }
+
+        /* MYT-663: whether the host's makeObject makes a `className`. */
+        bool hostMakes(std::shared_ptr<::environment::Environment> env,
+                       std::shared_ptr<::vm::runtime::VirtualMachine> vm, const char* className)
+        {
+            struct Request { const char* className; bool made; } request{ className, false };
+            auto fn = +[](void* userData, ::MTypeContext* ctx, const ::MTypeValue* const*, int) -> ::MTypeValue* {
+                const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                auto* wanted = static_cast<Request*>(userData);
+                wanted->made = host->getTag(host->makeObject(ctx, wanted->className)) == MT_TAG_OBJECT;
+                return host->makeNull(ctx);
+            };
+            auto binding = installSyntheticPlugin(env, "__pt_make", fn, &request);
+            invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_make"), env, vm, {});
+            return request.made;
+        }
+
+        ::MTypeValue* returnNull(void*, ::MTypeContext* ctx, const ::MTypeValue* const*, int)
+        {
+            return ::plugin::getHostVTable()->makeNull(ctx);
+        }
+
+        /* Byte order with no name twice. */
+        bool strictlyAscending(const std::vector<std::string>& names)
+        {
+            return std::adjacent_find(names.begin(), names.end(),
+                                      [](const std::string& a, const std::string& b) { return !(a < b); })
+                   == names.end();
+        }
     }
 
     void PluginTestSuite::setupTests()
@@ -108,6 +334,8 @@ namespace tests::testSuite
         setupReentrancyTests();
         setupLoaderValidationTests();
         setupIntegrationTests();
+        setupCatalogTests();
+        setupFieldAccessTests();
     }
 
     /* ============================================================
@@ -401,6 +629,31 @@ namespace tests::testSuite
                         && msg.find("intentional failure") != std::string::npos,
                         "exception should include type and message, got: " + msg);
             });
+
+        /* MYT-748 follow-up: a script's catch sees what a plugin raises, as the
+         * class it names when the program has that exception class. */
+        addInterpreterCallbackTest("raiseError and refused files are exceptions of the script", "",
+            [](services::ScriptInterpreter& interp) {
+                auto raise = +[](void*, ::MTypeContext* ctx,
+                                 const ::MTypeValue* const* args, int) -> ::MTypeValue* {
+                    const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                    size_t length = 0;
+                    host->raiseError(ctx, host->getString(args[0], &length), host->getString(args[1], &length));
+                    return host->makeNull(ctx);
+                };
+                auto binding = installSyntheticPlugin(interp.getEnvironment(), "__native__raise", raise);
+                interp.runScript("mType/tests/testFiles/plugin/pluginErrors.mt");
+
+                const std::string raised =
+                    stringOf(interp.callStaticMethod("App", "raised", {::value::Value(int64_t{2000})}));
+                require(raised == "ShaderError(line 3) IllegalArgumentException(line 3) "
+                                  "RuntimeException(NoError: line 3) RuntimeException(TestError: line 3) "
+                                  "Function not found: __native__missing 8000",
+                        "wrong exceptions: " + raised);
+                const std::string refused = stringOf(interp.callStaticMethod("App", "refusedFiles", {}));
+                requireContains(refused, "PluginError: file not found: no_such_plugin.dll|"
+                                         "PluginError: cannot resolve plugin path for unload: ");
+            });
     }
 
     /* ============================================================
@@ -680,8 +933,9 @@ namespace tests::testSuite
                 }
             });
 
-        /* objGet of a missing field: same null-or-pending-error contract. */
-        addCallbackTest("objGet of a missing field yields null or a pending error",
+        /* objGet of a missing field: null at the C ABI and (MYT-658) a pending
+         * error, so a misspelled name is not silent. */
+        addCallbackTest("objGet of a missing field yields null and a pending error",
             "mType/tests/testFiles/plugin/pluginProbe_bootstrap.mt",
             [](services::ScriptAPI& api) {
                 auto env = api.getEnvironment();
@@ -695,24 +949,15 @@ namespace tests::testSuite
                         return host->makeNull(ctx);
                     }
                     ::MTypeValue* v = host->objGet(ctx, obj, "noSuchField");
-                    /* ObjectInstance::getFieldValue returns std::monostate{}
-                     * (a VOID value) for a missing field, so the safe answers
-                     * at the C ABI are: nullptr, a NULL-tagged value, or a
-                     * VOID-tagged value. Anything else is a junk read. */
-                    int isNullish = (v == nullptr) ||
-                                    (host->getTag(v) == MT_TAG_NULL) ||
-                                    (host->getTag(v) == MT_TAG_VOID);
-                    return host->makeBool(ctx, isNullish);
+                    if (host->getTag(v) != MT_TAG_NULL) {
+                        host->raiseError(ctx, "TestError", "objGet returned a non-null value");
+                    }
+                    return host->makeNull(ctx);
                 };
                 auto binding = installSyntheticPlugin(env, "__pt_missing_field", missingField);
 
-                try {
-                    ::value::Value out = api.callFunction("__pt_missing_field", {});
-                    require(::value::isBool(out) && ::value::asBool(out),
-                            "objGet of a missing field returned a non-null value");
-                } catch (const ::errors::RuntimeException&) {
-                    /* pending-error contract also acceptable */
-                }
+                requireContains(errorOf([&] { api.callFunction("__pt_missing_field", {}); }),
+                                "Field 'noSuchField' not found on class 'ProbeBox'");
             });
     }
 
@@ -845,6 +1090,9 @@ namespace tests::testSuite
             addSkippedTest(
                 "Integration: unload removes the registered native",
                 "fixture DLL not present");
+            addSkippedTest(
+                "Integration: a script's call after the unload is an error",
+                "fixture DLL not present");
             return;
         }
 
@@ -900,6 +1148,27 @@ namespace tests::testSuite
                         "fixture native should be gone after unload");
                 require(!::plugin::PluginLoader::instance().isLoaded(fixturePath),
                         "isLoaded should report false after unload");
+            });
+
+        // MYT-754: the program of runScript is in no list of loaded programs, so
+        // its calls kept the address of the closed library and jumped there.
+        addInterpreterCallbackTest("Integration: a script's call after the unload is an error",
+            "",
+            [fixturePath](services::ScriptInterpreter& interp) {
+                const auto env = interp.getEnvironment();
+                const auto vm = interp.getVM();
+                ::plugin::PluginLoader::instance().load(fixturePath, env, vm);
+                LoadedPluginGuard guard{fixturePath, env, vm};
+                interp.runScript("mType/tests/testFiles/plugin/callAfterUnload.mt");
+                const auto sum = [&] { return interp.callStaticMethod("App", "sum", {::value::Value(int64_t{3})}); };
+                require(::value::asInt(sum()) == 24, "the plugin's function should add 7 to 0, 1 and 2");
+
+                ::plugin::PluginLoader::instance().unload(fixturePath, env, vm);
+                std::string message = "none";
+                try { (void)sum(); }
+                catch (const std::exception& e) { message = e.what(); }
+                require(message.find("Function not found: __pt_fixture_plus_seven") != std::string::npos,
+                        "wrong error of a call after the unload: " + message);
             });
 
         addCallbackTest("Integration: double-load of the same path throws",
@@ -1032,7 +1301,7 @@ namespace tests::testSuite
                 auto env = ::environment::EnvironmentBuilder().build();
                 auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
 
-                fs::path tmp = fs::temp_directory_path() / "_mtype_garbage_plugin.dll";
+                fs::path tmp = tests::testFramework::TestTempDir::path() / "_mtype_garbage_plugin.dll";
                 {
                     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
                     f << "this is definitely not a shared library";
@@ -1151,6 +1420,489 @@ namespace tests::testSuite
                 require(env->getNativeRegistry()->hasNativeFunction(
                             "__pt_fixture_plus_seven"),
                         "fixture native should be registered");
+            });
+    }
+
+    /* ============================================================
+     * MYT-559: hasClass / listClasses answered by reflection::ProgramCatalog
+     * ============================================================ */
+
+    void PluginTestSuite::setupCatalogTests()
+    {
+        addCallbackTest("MYT-559 listClasses: one name per class, no alias or internal name, byte order",
+            "",
+            [](services::ScriptAPI&) {
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+
+                auto hostClass = std::make_shared<::runtimeTypes::klass::ClassDefinition>("PtHost");
+                env->registerClass("PtHost", hostClass);
+                env->registerClass("PtAlias", hostClass);  // what an import alias does
+                env->registerClass("__pt_hidden",
+                                   std::make_shared<::runtimeTypes::klass::ClassDefinition>("__pt_hidden"));
+                env->registerClass("$PtSynth",
+                                   std::make_shared<::runtimeTypes::klass::ClassDefinition>("$PtSynth"));
+
+                CatalogProbe probe;
+                probe.queried = { "PtHost", "PtAlias", "__pt_hidden", "$PtSynth", "PtMissing" };
+                auto binding = installCatalogProbe(env, "__pt_catalog_probe", probe);
+                invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_catalog_probe"), env, vm, {});
+
+                require(countOf(probe.listed, "PtHost") == 1, "PtHost should be listed once");
+                require(countOf(probe.listed, "PtAlias") == 0, "an alias name should not be listed");
+                require(countOf(probe.listed, "__pt_hidden") == 0, "a '__' name should not be listed");
+                require(countOf(probe.listed, "$PtSynth") == 0, "a '$' name should not be listed");
+                require(strictlyAscending(probe.listed), "listClasses should be in byte order, no duplicates");
+                require(probe.listed == ::reflection::ProgramCatalog::classNames(env, std::nullopt),
+                        "listClasses should list exactly ProgramCatalog::classNames");
+                require(probe.answers == std::vector<int>{ 1, 1, 0, 0, 0 },
+                        "hasClass should be 1 for a class and its alias, 0 for internal and missing names");
+            });
+
+        addCallbackTest("MYT-663 a library class registered under an alias is listed, found and made by its own name",
+            "",
+            [](services::ScriptAPI&) {
+                RemoveOnExit cleanup;
+                const auto root = tests::testFramework::TestTempDir::path() / "mtype_myt663_plugin";
+                cleanup.paths.push_back(root);
+                const auto path = installLibrary(
+                    TempTestFiles::copyOf("reflection/discovery") + "shapes/DiscoveryShapes.mtproj", root, cleanup);
+                std::ifstream in(path, std::ios::binary);
+                const auto library = ::project::mtclib::MtcLibSerializer::deserialize(in);
+                in.close();
+
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+                vm->addLoadedProgram(&library.bytecodeProgram);
+                ::project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(
+                    library, env, {}, { { "Circle", "Disc" } });
+
+                CatalogProbe probe;
+                probe.queried = { "Circle", "Disc", "Square" };
+                auto binding = installCatalogProbe(env, "__pt_alias_probe", probe);
+                const auto run = [&] {
+                    invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_alias_probe"), env, vm, {});
+                };
+                run();
+                require(countOf(probe.listed, "Circle") == 1, "Circle should be listed by its own name");
+                require(countOf(probe.listed, "Disc") == 0, "the alias should not be listed");
+                require(probe.answers == std::vector<int>{ 1, 1, 1 }, "hasClass should be 1 for Circle, Disc, Square");
+                probe.queried = probe.listed;
+                run();
+                require(std::all_of(probe.answers.begin(), probe.answers.end(), [](int a) { return a == 1; }),
+                        "hasClass should be 1 for every listed name");
+                require(hostMakes(env, vm, "Circle"), "makeObject should take the listed name");
+                require(vm->removeLoadedProgram(&library.bytecodeProgram), "the library's program should be loaded");
+            });
+
+        addCallbackTest("MYT-559 listClasses agrees with script discovery; every listed name has hasClass 1",
+            "mType/tests/testFiles/plugin/catalogProbe_bootstrap.mt",
+            [](services::ScriptAPI& api) {
+                auto env = api.getEnvironment();
+                CatalogProbe probe;
+                probe.queried = { "Int", "MyInt", "CatalogProbeBox" };
+                auto binding = installCatalogProbe(env, "__native__pt_catalog_agree", probe);
+                api.callFunction("__native__pt_catalog_agree", {});
+
+                require(countOf(probe.listed, "Int") == 1, "Int should be listed once");
+                require(countOf(probe.listed, "MyInt") == 0, "the alias MyInt should not be listed");
+                require(countOf(probe.listed, "CatalogProbeBox") == 1, "CatalogProbeBox should be listed");
+                require(probe.answers == std::vector<int>{ 1, 0, 1 },
+                        "hasClass should be 1 for Int and CatalogProbeBox; MyInt is a name of the script's file only");
+                require(probe.listed == ::reflection::ProgramCatalog::classNames(env, std::nullopt),
+                        "listClasses should list what Library.getClasses lists (ProgramCatalog)");
+
+                const std::vector<std::string> listed = probe.listed;
+                probe.queried = listed;
+                api.callFunction("__native__pt_catalog_agree", {});
+                for (size_t i = 0; i < listed.size(); ++i)
+                {
+                    require(probe.answers[i] == 1, "hasClass should be 1 for listed class " + listed[i]);
+                }
+            });
+
+        addCallbackTest("MYT-657 listFunctions: one byte-order list, internal names left out but __native__ ones",
+            "",
+            [](services::ScriptAPI&) {
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+
+                using ::runtimeTypes::global::FunctionDefinition;
+                for (const char* name : { "ptFn", "ptDup", "__ptHiddenFn", "$ptSynth" })
+                {
+                    env->registerFunction(name, std::make_shared<FunctionDefinition>(name));
+                }
+                auto native = installSyntheticPlugin(env, "ptNative", &returnNull);
+                auto visible = installSyntheticPlugin(env, "__native__pt_pub", &returnNull);
+                auto hidden = installSyntheticPlugin(env, "__pt_hidden_native", &returnNull);
+                auto twice = installSyntheticPlugin(env, "ptDup", &returnNull);  // a function and a native
+
+                CatalogProbe probe;
+                probe.functions = true;
+                probe.queried = { "ptFn", "ptNative", "ptDup", "__native__pt_pub", "sqrt",
+                                  "__ptHiddenFn", "$ptSynth", "__pt_hidden_native", "ptMissing" };
+                auto binding = installCatalogProbe(env, "__native__pt_function_probe", probe);
+                invokeNative(env->getNativeRegistry()->findNativeFunction("__native__pt_function_probe"), env, vm, {});
+
+                for (const char* name : { "ptFn", "ptNative", "ptDup", "__native__pt_pub", "sqrt" })
+                {
+                    require(countOf(probe.listed, name) == 1, std::string(name) + " should be listed once");
+                }
+                for (const char* name : { "__ptHiddenFn", "$ptSynth", "__pt_hidden_native" })
+                {
+                    require(countOf(probe.listed, name) == 0, std::string(name) + " should not be listed");
+                }
+                require(onlyVisibleFunctions(probe.listed), "listFunctions should leave out internal names");
+                require(strictlyAscending(probe.listed), "listFunctions should be in byte order, no duplicates");
+                require(probe.listed == ::reflection::ProgramCatalog::functionNames(env),
+                        "listFunctions should list exactly ProgramCatalog::functionNames");
+                require(probe.answers == std::vector<int>{ 1, 1, 1, 1, 1, 0, 0, 0, 0 },
+                        "hasFunction should be 1 for listed names, 0 for internal and missing ones");
+            });
+
+        addCallbackTest("MYT-657 listFunctions over a script; every listed name has hasFunction 1",
+            "mType/tests/testFiles/plugin/reentrancy_bootstrap.mt",
+            [](services::ScriptAPI& api) {
+                auto env = api.getEnvironment();
+                CatalogProbe probe;
+                probe.functions = true;
+                probe.queried = { "double", "__plugin_load" };
+                auto binding = installCatalogProbe(env, "__native__pt_function_agree", probe);
+                api.callFunction("__native__pt_function_agree", {});
+
+                require(countOf(probe.listed, "double") == 1, "the script's double should be listed once");
+                require(countOf(probe.listed, "__native__pt_function_agree") == 1, "a __native__ name is listed");
+                require(onlyVisibleFunctions(probe.listed), "no engine-internal native should be listed");
+                require(strictlyAscending(probe.listed), "listFunctions should be in byte order, no duplicates");
+                require(probe.answers == std::vector<int>{ 1, 0 },
+                        "hasFunction should be 1 for double and 0 for the internal __plugin_load");
+
+                const std::vector<std::string> listed = probe.listed;
+                probe.queried = listed;
+                api.callFunction("__native__pt_function_agree", {});
+                for (size_t i = 0; i < listed.size(); ++i)
+                {
+                    require(probe.answers[i] == 1, "hasFunction should be 1 for listed name " + listed[i]);
+                }
+            });
+
+        addCallbackTest("MYT-559 plugin ABI version stays 2 (no host-table change)",
+            "",
+            [](services::ScriptAPI&) {
+                require(MTYPE_PLUGIN_ABI_VERSION == 2u, "MTYPE_PLUGIN_ABI_VERSION should stay 2");
+                require(::plugin::getHostVTable()->abiVersion == 2u, "the host table should report ABI 2");
+            });
+    }
+
+    /* ============================================================
+     * MYT-658: field access from the host checks what a script's does
+     * ============================================================ */
+
+    void PluginTestSuite::setupFieldAccessTests()
+    {
+        using ::value::Value;
+
+        addCallbackTest("MYT-658 a set final field is not overwritten", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireRejected(api, h, "id", Value(int64_t{99}), "Cannot assign to final field 'id'");
+                requireRejected(api, h, "id", Value(), "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "id")) == 7, "id must keep 7");
+            });
+
+        /* An instance made without a constructor call: the final field is
+         * unassigned, and takes one store as in a constructor. */
+        addCallbackTest("MYT-658 an unassigned final field takes one store", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h(std::make_shared<::runtimeTypes::klass::ObjectInstance>(
+                    api.getEnvironment()->findClass("FieldHolder")));
+                requireStored(api, h, "id", Value(int64_t{5}));
+                requireRejected(api, h, "id", Value(int64_t{6}), "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "id")) == 5, "id must keep 5");
+            });
+
+        addCallbackTest("MYT-658 a value of the wrong type is rejected", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string cannot = "Cannot set field FieldHolder.";
+                requireRejected(api, h, "count", Value(std::string("x")), cannot + "count of type int to");
+                requireRejected(api, h, "count", Value(1.5), cannot + "count of type int to");
+                requireRejected(api, h, "pet", Value(int64_t{1}), cannot + "pet of type FieldPet to");
+                requireRejected(api, h, "pet", h, cannot + "pet of type FieldPet to");
+                requireRejected(api, h, "named", h, cannot + "named of type FieldNamed to");
+                require(::value::asInt(api.getField(h, "count")) == 1, "count must keep 1");
+                require(::value::isObject(api.getField(h, "pet")), "pet must keep its object");
+            });
+
+        addCallbackTest("MYT-658 null needs a nullable field", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireRejected(api, h, "pet", Value(nullptr),
+                                "Cannot set field FieldHolder.pet of type FieldPet to null");
+                requireRejected(api, h, "count", Value(),
+                                "Cannot set field FieldHolder.count of type int to null");
+                requireStored(api, h, "maybe", api.callFunction("newDog", {}));
+                require(::value::isObject(api.getField(h, "maybe")), "maybe should hold the dog");
+                requireStored(api, h, "maybe", Value(nullptr));
+                require(::value::isNullType(api.getField(h, "maybe")), "maybe should be null");
+                requireStored(api, h, "maybe", Value());
+                require(::value::isNullType(api.getField(h, "maybe")), "a void value is stored as null");
+            });
+
+        addCallbackTest("MYT-658 a missing field is an error and creates nothing", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string missing = "Field 'nope' not found on class 'FieldHolder'";
+                requireRejected(api, h, "nope", Value(int64_t{1}), missing);
+                requireContains(errorOf([&] { api.getField(h, "nope"); }), missing);
+                require(::value::isVoid(::value::asObject(h)->getFieldValue("nope")), "no dynamic field may appear");
+            });
+
+        addCallbackTest("MYT-658 values convert as an assignment converts them", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireStored(api, h, "ratio", Value(int64_t{2}));
+                const Value ratio = api.getField(h, "ratio");
+                require(::value::isFloat(ratio) && ::value::asFloat(ratio) == 2.0, "int should widen to float");
+                requireStored(api, h, "boxed", Value(int64_t{4}));
+                const Value boxed = api.getField(h, "boxed");
+                require(::value::isObject(boxed) || ::value::isValueObject(boxed), "int should box to Int");
+                requireStored(api, h, "count", boxed);
+                require(::value::asInt(api.getField(h, "count")) == 4, "Int should unbox to int");
+                requireStored(api, h, "pet", api.callFunction("newDog", {}));
+                requireStored(api, h, "named", api.callFunction("newDog", {}));
+            });
+
+        addCallbackTest("MYT-658 a plugin-built int array fits an int[] field", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                ::MTypeStatus ints = MT_ERR_GENERIC;
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    ints = host.objSet(args[0], "numbers", host.makeArray(ctx, MT_TAG_INT, 3));
+                    return host.makeNull(ctx);
+                }, { h });
+                require(ints == MT_OK, "an int array should be stored");
+                require(::value::asNativeArray(api.getField(h, "numbers"))->size() == 3, "numbers should be the new array");
+                requireContains(errorOf([&] {
+                    runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                      const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "numbers", host.makeArray(ctx, MT_TAG_STRING, 3));
+                        return host.makeNull(ctx);
+                    }, { h });
+                }), "Cannot set field FieldHolder.numbers of type int[] to");
+            });
+
+        /* Host access ignores access modifiers, as before. */
+        addCallbackTest("MYT-658 private, inherited, redeclared and static fields", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireStored(api, h, "hidden", Value(int64_t{30}));
+                require(::value::asInt(api.callFunction("hiddenOf", { h })) == 30, "private field written");
+                requireRejected(api, h, "hidden", Value(true), "Cannot set field FieldHolder.hidden of type int to");
+                requireStored(api, h, "inherited", Value(std::string("new")));
+                require(stringOf(api.getField(h, "inherited")) == "new", "inherited field written");
+                requireStored(api, h, "tag", Value(std::string("changed")));
+                require(stringOf(api.getField(h, "tag")) == "changed", "own tag written");
+                require(stringOf(api.callFunction("baseTagOf", { h })) == "base tag", "the base's tag is untouched");
+                requireStored(api, h, "total", Value(int64_t{12}));
+                require(::value::asInt(api.getStaticField("FieldHolder", "total")) == 12, "static field written");
+                require(::value::asInt(api.getField(holder(api), "total")) == 12, "static field read");
+            });
+
+        addCallbackTest("MYT-658 a type-parameter field takes its type argument", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value box = api.callFunction("newIntBox", {});
+                requireStored(api, box, "content", Value(int64_t{8}));
+                requireRejected(api, box, "content", Value(std::string("x")),
+                                "Cannot set field FieldBox<Int>.content of type Int to");
+            });
+
+        addCallbackTest("MYT-658 getField reads the instance, not the class default", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value a = holder(api, 1);
+                const Value b = holder(api, 2);
+                api.setField(a, "count", Value(int64_t{10}));
+                api.setField(b, "count", Value(int64_t{20}));
+                require(::value::asInt(api.getField(a, "id")) == 1 && ::value::asInt(api.getField(b, "id")) == 2,
+                        "ids are per instance");
+                require(::value::asInt(api.getField(a, "count")) == 10 && ::value::asInt(api.getField(b, "count")) == 20,
+                        "counts are per instance");
+                require(::value::asInt(api.getField(holder(api, 3), "count")) == 1, "the default is untouched");
+
+                /* The same without a VM. */
+                services::ScriptAPI bare(api.getEnvironment(), nullptr);
+                bare.setField(a, "count", Value(int64_t{11}));
+                require(::value::asInt(bare.getField(a, "count")) == 11 && ::value::asInt(bare.getField(b, "count")) == 20,
+                        "no-VM access is per instance");
+                requireContains(errorOf([&] { bare.setField(a, "id", Value(int64_t{9})); }), "final");
+            });
+
+        addCallbackTest("MYT-658 the script catches the exception a script-side store raises", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                HostProbe store = [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                    host.objSet(args[0], "count", host.makeString(ctx, "x", 1));
+                    return host.makeNull(ctx);
+                };
+                auto binding = installProbe(api, "__native__pt_store", store);
+                requireContains(stringOf(api.callFunction("storeCaught", { holder(api) })),
+                                "caught: Cannot set field FieldHolder.count of type int to");
+            });
+
+        addCallbackTest("MYT-658 the first field error stays pending, raiseError replaces it", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string first = errorOf([&] {
+                    runProbe(api, [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "id", host.makeInt(ctx, 1));
+                        host.objGet(ctx, args[0], "nope");
+                        host.objSet(args[0], "count", host.makeInt(ctx, 55));
+                        return host.makeNull(ctx);
+                    }, { h });
+                });
+                requireContains(first, "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "count")) == 55, "a later valid store still happens");
+                const std::string replaced = errorOf([&] {
+                    runProbe(api, [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "id", host.makeInt(ctx, 1));
+                        host.raiseError(ctx, "MyError", "mine");
+                        return host.makeNull(ctx);
+                    }, { h });
+                });
+                requireContains(replaced, "MyError: mine");
+            });
+
+        addCallbackTest("MYT-730 setStaticField checks and converts the value", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) { requireStaticStoreRules(api, api); });
+
+        addCallbackTest("MYT-730 setStaticField and setField without a VM check it too", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                services::ScriptAPI bare(api.getEnvironment(), nullptr);
+                requireStaticStoreRules(bare, api);
+                const Value h = holder(api);
+                requireContains(errorOf([&] { bare.setField(h, "count", Value(std::string("x"))); }),
+                                "Cannot set field FieldHolder.count of type int to");
+                require(::value::asInt(api.getField(h, "count")) == 1, "count must keep 1");
+            });
+
+        /* The final rule comes before the value's, and keeps its message. */
+        addCallbackTest("MYT-730 a static final field is still refused", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const std::string refused = "Cannot assign to final static field 'LIMIT'";
+                requireStaticRejected(api, "LIMIT", Value(int64_t{7}), refused);
+                requireStaticRejected(api, "LIMIT", Value(std::string("x")), refused);
+                require(::value::asInt(api.getStaticField("FieldHolder", "LIMIT")) == 5, "LIMIT must keep 5");
+            });
+
+        addCallbackTest("MYT-730 a hot script loop reads what the host stored", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                /* An Int is stored unboxed: compiled code reads the slot as an int. */
+                const Value one = api.getField(holder(api), "boxed");
+                api.setStaticField("FieldHolder", "total", one);
+                require(::value::asInt(api.callFunction("sumTotal", { Value(int64_t{20000}) })) == 20000,
+                        "sumTotal should add 1 each time");
+                requireStaticRejected(api, "total", Value(std::string("x")), "of type int to");
+                require(::value::asInt(api.callFunction("sumTotal", { Value(int64_t{20000}) })) == 20000,
+                        "a refused store changes nothing");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable converts the value as setField does", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                api.setVariable("total", Value(int64_t{3}));
+                api.setVariable("rate", Value(int64_t{2}));
+                require(::value::isFloat(api.getVariable("rate")), "int should widen to float");
+                api.setVariable("title", Value(std::string("new")));
+                api.setVariable("boxed", Value(int64_t{4}));
+                api.setVariable("maybeBoxed", Value(int64_t{4}));
+                api.setVariable("pet", api.callFunction("newDog", {}));
+                api.setVariable("maybePet", api.callFunction("newDog", {}));
+                api.setVariable("numbers", api.callFunction("newInts", {}));
+                api.setVariable("grid", api.callFunction("newGrid", {}));
+                api.setVariable("list", api.callFunction("newList", {}));
+                api.setVariable("any", api.callFunction("newInts", {}));
+                const std::string all = stringOf(api.callFunction("describe", {}));
+                require(all == "3 1 new 4 dog 3 3 false false false 0 5", "stored values: " + all);
+                api.setVariable("maybePet", Value(nullptr));
+                api.setVariable("maybeBoxed", Value());
+                require(::value::isNullType(api.getVariable("maybeBoxed")), "VOID counts as null");
+                requireContains(stringOf(api.callFunction("describe", {})), "true true false");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable refuses a value of another type", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                requireVariableRejected(api, "total", Value(1.5), "int to float");
+                requireVariableRejected(api, "total", Value(nullptr), "int to null");
+                requireVariableRejected(api, "total", Value(), "int to null");
+                requireVariableRejected(api, "title", Value(nullptr), "string to null");
+                requireVariableRejected(api, "boxed", Value(nullptr), "Int to null");
+                requireVariableRejected(api, "maybeBoxed", Value(true), "Int to bool");
+                requireVariableRejected(api, "pet", Value(int64_t{1}), "VarPet to");
+                requireVariableRejected(api, "pet", api.getVariable("boxed"), "VarPet to Int");
+                requireVariableRejected(api, "maybePet", api.getVariable("list"), "VarPet to ArrayList");
+                requireVariableRejected(api, "numbers", api.callFunction("newFloats", {}), "int[] to array");
+                requireVariableRejected(api, "grid", api.callFunction("newInts", {}), "int[][] to array");
+                requireVariableRejected(api, "list", api.callFunction("newDog", {}), "ArrayList to VarDog");
+                requireContains(errorOf([&] { api.setVariable("LIMIT", Value(int64_t{6})); }), "LIMIT");
+                require(::value::asInt(api.getVariable("LIMIT")) == 5, "LIMIT must keep 5");
+            });
+
+        addInterpreterCallbackTest("MYT-730 a hot script loop reads the variable the host stored", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                const std::vector<Value> rounds{ Value(int64_t{20000}) };
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 20000, "total starts at 1");
+                /* An Int is stored unboxed: compiled code reads the variable as an int. */
+                api.setVariable("total", api.getVariable("boxed"));
+                require(::value::isInt(api.getVariable("total")), "Int should unbox to int");
+                api.setVariable("total", Value(int64_t{2}));
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 40000, "total is 2");
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 40000, "a refused store changes nothing");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable checks a variable of a .mtc file", "",
+            [](services::ScriptInterpreter& interpreter) {
+                const auto compiled = std::filesystem::temp_directory_path() / "mtype_host_variables.mtc";
+                services::ScriptInterpreter(interpreter.getExecutionMode())
+                    .compileToFile(VARIABLE_BOOTSTRAP, compiled.string());
+                interpreter.runCompiledBytecode(compiled.string());
+                std::filesystem::remove(compiled);
+                services::ScriptAPI api = apiOf(interpreter);
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                requireVariableRejected(api, "numbers", Value(nullptr), "int[] to null");
+                api.setVariable("rate", Value(int64_t{2}));
+                require(::value::isFloat(api.getVariable("rate")), "int should widen to float");
+                api.setVariable("maybePet", Value(nullptr));
+                /* The program stays loaded after the run, as after runScript. */
+                requireContains(stringOf(api.callFunction("describe", {})), "1 1 t 1 cat 2 2 true true false 0 5");
+            });
+
+        addCallbackTest("MYT-658 a bad receiver keeps its status and raises nothing", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                ::MTypeStatus onNull = MT_OK, onInt = MT_OK, noField = MT_OK;
+                ::MTypeTag got = MT_TAG_INT;
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    ::MTypeValue* one = host.makeInt(ctx, 1);
+                    onNull = host.objSet(nullptr, "count", one);
+                    onInt = host.objSet(one, "count", one);
+                    noField = host.objSet(args[0], nullptr, one);
+                    got = host.getTag(host.objGet(ctx, one, "count"));
+                    return host.makeNull(ctx);
+                }, { holder(api) });
+                require(onNull == MT_ERR_TYPE && onInt == MT_ERR_TYPE && noField == MT_ERR_TYPE,
+                        "bad arguments should return MT_ERR_TYPE");
+                require(got == MT_TAG_NULL, "objGet on an int should be null");
+                require(::plugin::getHostVTable()->abiVersion == 2u, "the ABI version stays 2");
             });
     }
 }

@@ -1,0 +1,4 @@
+without setAccessible: Cannot invoke non-public constructor without setting accessible to true
+with setAccessible: private constructor
+Class.newInstance, private: Cannot invoke non-public constructor without setting accessible to true
+Class.newInstance, none: Class OnlyArgs has no constructor without parameters

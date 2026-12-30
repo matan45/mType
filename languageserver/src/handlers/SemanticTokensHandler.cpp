@@ -1,4 +1,5 @@
 #include "SemanticTokensHandler.hpp"
+#include "../utils/LSPUtils.hpp"
 #include <algorithm>
 #include <cctype>
 #include <sstream>
@@ -113,9 +114,9 @@ SemanticTokensHandler::SemanticTokensHandler(DocumentManager* docMgr)
 
 SemanticTokens SemanticTokensHandler::handleSemanticTokensFull(const std::string& uri) {
     auto* doc = documentManager_->getDocument(uri);
-    if (!doc) return SemanticTokens{};
+    if (!doc || !doc->tokenOffsets) return SemanticTokens{};
 
-    std::vector<std::string> knownClasses = collectKnownClasses(uri);
+    const std::unordered_set<std::string> knownClasses = collectKnownClasses(uri);
     std::vector<RawToken> tokens;
     TokenizationState state;
 
@@ -127,15 +128,22 @@ SemanticTokens SemanticTokensHandler::handleSemanticTokensFull(const std::string
         lineIndex++;
     }
 
+    // In flat numbers, out of the reach of WireColumns.
+    for (auto& token : tokens) {
+        const Position start = doc->tokenOffsets->toUtf16({token.line, token.startChar});
+        const Position end = doc->tokenOffsets->toUtf16({token.line, token.startChar + token.length});
+        token.startChar = start.character;
+        token.length = end.character - start.character;
+    }
     return deltaEncodeTokens(tokens);
 }
 
-std::vector<std::string> SemanticTokensHandler::collectKnownClasses(const std::string& uri) const {
-    std::vector<std::string> knownClasses;
+std::unordered_set<std::string> SemanticTokensHandler::collectKnownClasses(const std::string& uri) const {
+    std::unordered_set<std::string> knownClasses;
     auto symbols = documentManager_->getDocumentSymbols(uri);
     for (const auto& sym : symbols) {
         if (sym.kind == "class" || sym.kind == "interface") {
-            knownClasses.push_back(sym.name);
+            knownClasses.insert(sym.name);
         }
     }
     static const std::vector<std::string> standardTypes = {
@@ -145,14 +153,12 @@ std::vector<std::string> SemanticTokensHandler::collectKnownClasses(const std::s
         "Stream", "Streams", "Collectors", "Comparators",
         "Array", "Promise"
     };
-    for (const auto& t : standardTypes) {
-        knownClasses.push_back(t);
-    }
+    knownClasses.insert(standardTypes.begin(), standardTypes.end());
     return knownClasses;
 }
 
 void SemanticTokensHandler::processSourceLine(const std::string& rawLine, int lineIndex,
-                                              const std::vector<std::string>& knownClasses,
+                                              const std::unordered_set<std::string>& knownClasses,
                                               TokenizationState& state,
                                               std::vector<RawToken>& tokens) {
     size_t lineCommentStart = findLineCommentStart(rawLine);
@@ -630,37 +636,20 @@ void SemanticTokensHandler::tokenizeKeywords(const std::string& line, int lineIn
 
 void SemanticTokensHandler::tokenizeTypes(
     const std::string& line, int lineIndex,
-    const std::vector<std::string>& knownClasses,
+    const std::unordered_set<std::string>& knownClasses,
     std::vector<RawToken>& tokens) const
 {
-    // Build a single alternation regex for all known types.
-    // This is per-request but only one regex per call (not per-type per-line).
-    if (knownClasses.empty()) return;
-
-    std::string pattern = "\\b(";
-    for (size_t i = 0; i < knownClasses.size(); i++) {
-        if (i > 0) pattern += "|";
-        pattern += knownClasses[i];
-    }
-    pattern += ")\\b";
-
-    std::regex typesRegex(pattern);
-    auto begin = std::sregex_iterator(line.begin(), line.end(), typesRegex);
-    auto end = std::sregex_iterator();
-
-    for (auto it = begin; it != end; ++it) {
-        int pos = static_cast<int>(it->position());
+    utils::forEachWord(line, [&](size_t pos, const std::string& word) {
+        if (!knownClasses.count(word)) return;
 
         // Skip if this is part of a class/interface declaration (already handled)
-        int lookback = std::max(0, pos - 20);
+        const size_t lookback = pos > 20 ? pos - 20 : 0;
         std::string before = line.substr(lookback, pos - lookback);
-        if (std::regex_search(before, classDeclLookbehind_)) {
-            continue;
-        }
+        if (std::regex_search(before, classDeclLookbehind_)) return;
 
-        pushToken(tokens, lineIndex, pos, static_cast<int>((*it)[0].length()),
+        pushToken(tokens, lineIndex, static_cast<int>(pos), static_cast<int>(word.length()),
                   encodeTokenType("class"), 0);
-    }
+    });
 }
 
 void SemanticTokensHandler::tokenizeModifiers(const std::string& line, int lineIndex,

@@ -33,6 +33,7 @@ public value class HttpResponse {
         return v.getValue();
     }
 
+    @Override
     public function toString(): string {
         return "HttpResponse(status=" + this.status + ", bodyLen=" + this.body.length() + ")";
     }

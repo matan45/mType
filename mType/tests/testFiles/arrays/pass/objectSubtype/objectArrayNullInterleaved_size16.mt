@@ -16,7 +16,7 @@ class Dog extends Animal {
     }
 }
 
-Animal[] zoo = new Animal[16];
+Animal?[] zoo = new Animal?[16];
 for (int i = 0; i < 16; i++) {
     if (i % 2 == 0) {
         zoo[i] = new Dog();
@@ -26,10 +26,11 @@ for (int i = 0; i < 16; i++) {
 }
 
 for (int i = 0; i < 16; i++) {
-    if (zoo[i] == null) {
+    Animal? animal = zoo[i];
+    if (animal == null) {
         print("null");
     } else {
-        print(zoo[i].makeSound());
+        print(animal.makeSound());
     }
 }
 

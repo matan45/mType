@@ -16,12 +16,6 @@ namespace vm::compiler::visitors
                 "Declare it with a type.",
                 node->getLocation());
         }
-        if (ctx.typeInference.isVoidCall(value))
-        {
-            throw errors::TypeException(
-                "Cannot infer type for local variable '" + name + "': its initializer returns void.",
-                node->getLocation());
-        }
 
         InferredLocalType inferred;
         inferred.type = ctx.typeInference.inferExpressionType(value);
@@ -46,7 +40,12 @@ namespace vm::compiler::visitors
             inferred.type = value::ValueType::VOID;
             break;
         }
+        inferred.openType = inferred.type == value::ValueType::VOID ? ctx.typeInference.openTypeOf(value) : "";
+        // MYT-749: after `V? k = new V();` `j = k;` declares a V? that holds a
+        // value for now, so `j = null;` stays possible; a null check says more.
+        const bool outer = ctx.nullNarrowing.setChecksOnly(true);
         inferred.nullable = inferred.type != value::ValueType::VOID && ctx.typeInference.inferExpressionNullable(value);
+        ctx.nullNarrowing.setChecksOnly(outer);
         return inferred;
     }
 }

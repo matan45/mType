@@ -1,4 +1,5 @@
 #include "ProjectBuilder.hpp"
+#include "ParsedProject.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -9,7 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <system_error>
-#include "mtclib/LibraryLinker.hpp"
+#include <utility>
 #include "MtModulesManager.hpp"
 
 namespace project
@@ -45,7 +46,9 @@ namespace project
         {
             reportProgress(1, 2, "Compiling bytecode...");
 
-            auto program = compileToProgram(config);
+            ParsedProject parsed = parse(config, nullptr);
+            auto program = compile(parsed);
+            result.warnings = std::move(parsed.warnings);
 
             std::ostringstream bytecodeStream;
             program.serialize(bytecodeStream);
@@ -84,12 +87,6 @@ namespace project
             {
                 std::filesystem::path libsDir = outPath.parent_path() / "libs";
                 std::filesystem::create_directories(libsDir);
-
-                mtclib::LibraryLinker linker(config.projectRoot);
-                for (const auto& sp : config.imports.searchPaths) {
-                    auto absPath = std::filesystem::path(config.projectRoot) / sp;
-                    linker.addSearchPath(absPath.string());
-                }
 
                 namespace fs = std::filesystem;
                 fs::path projectRootCanonical;
@@ -178,32 +175,24 @@ namespace project
 
                 packagemanager::MtModulesManager modulesMgr(config.projectRoot);
 
+                // Source packages (mt_modules/@<name>/) are compiled in; the native
+                // binaries the user's code loads at run time still have to
+                // stand beside the exe.
                 for (const auto& dep : config.dependencies.packages) {
-                    // Source-distributed deps live in mt_modules/@<name>/ and
-                    // don't have a .mtcLib — the compiler pulls source in via
-                    // alias-driven imports (see compileToProgram). The native
-                    // binaries the user's code references at runtime still
-                    // need to ship next to the exe.
                     if (modulesMgr.isInstalled(dep.name)) {
-                        fs::path pkgRoot = fs::path(config.projectRoot)
-                            / "mt_modules" / ("@" + dep.name);
-                        mirrorNativeBinaries(pkgRoot);
-                        continue;
+                        mirrorNativeBinaries(fs::path(config.projectRoot) / "mt_modules" / ("@" + dep.name));
                     }
+                }
 
-                    // Binary-distributed dep: copy the .mtcLib and any native
-                    // binaries that sit alongside it in the package directory.
-                    auto resolved = linker.getPathResolver().resolve(dep.name);
-                    if (!resolved) continue;
-
-                    fs::path destLib = libsDir / (dep.name + ".mtcLib");
-                    fs::copy_file(*resolved, destLib,
-                        fs::copy_options::overwrite_existing);
-
+                // The very files the program was linked with (MYT-757), with
+                // the libraries they need, and the native binaries beside them.
+                for (const auto& library : parsed.packages) {
+                    const fs::path destLib = libsDir / (library.metadata.name + ".mtcLib");
+                    fs::create_directories(destLib.parent_path());  // a scoped name has a folder
+                    fs::copy_file(library.path, destLib, fs::copy_options::overwrite_existing);
                     std::error_code ec;
-                    fs::path resolvedCanonical = fs::weakly_canonical(fs::path(*resolved), ec);
-                    if (ec) continue;
-                    mirrorNativeBinaries(resolvedCanonical.parent_path());
+                    const fs::path source = fs::weakly_canonical(fs::path(library.path), ec);
+                    if (!ec) mirrorNativeBinaries(source.parent_path());
                 }
             }
 

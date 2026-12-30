@@ -5,6 +5,7 @@
 #include "MtModulesManager.hpp"
 #include <string>
 #include <functional>
+#include <vector>
 
 namespace packagemanager
 {
@@ -29,18 +30,24 @@ namespace packagemanager
 
         // When set, install() ignores any existing lockfile (bypassing
         // integrity verification) and re-resolves dependencies from scratch,
-        // rewriting the lockfile with fresh hashes.
+        // rewriting the lockfile with fresh hashes and copying every package
+        // again.
         void setForceResolve(bool value);
 
-        // Install all dependencies declared in the given list
+        // Install all dependencies declared in the given list, and remove
+        // what is installed but not needed by any of them. A locked version
+        // stays while every range that asks for the package takes it
         InstallResult install(const std::vector<PackageDependency>& dependencies);
 
-        // Add a package: resolve, install, return updated dependency list
-        InstallResult addPackage(const std::string& name,
-                                 const std::string& versionRange,
+        // Add a package, or change the one of its name: resolve, install,
+        // return updated dependency list. Without a source it keeps its own.
+        // This package gets the newest version that fits, the others keep
+        // their locked ones as install() does
+        InstallResult addPackage(const PackageDependency& package,
                                  std::vector<PackageDependency>& dependencies);
 
-        // Remove a package from mt_modules and return updated dependency list
+        // Remove a package and return updated dependency list. Its files stay
+        // when another package needs them
         InstallResult removePackage(const std::string& name,
                                     std::vector<PackageDependency>& dependencies);
 
@@ -52,6 +59,14 @@ namespace packagemanager
         bool forceResolve = false;
 
         void reportProgress(const std::string& message);
+
+        // install(), but the package named `lookedUp` does not keep its locked version.
+        InstallResult installAll(const std::vector<PackageDependency>& dependencies, const std::string& lookedUp);
+        // Empty when there is none to go by.
+        Lockfile previousLockfile();
+        void installPackages(const ResolvedPackages& resolved, const Lockfile& previous, const Lockfile& now,
+                             InstallResult& result);
+        void removeOthers(const ResolvedPackages& resolved, InstallResult& result);
 
         void copyPackageToModules(const ResolvedPackage& pkg);
 

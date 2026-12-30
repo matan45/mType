@@ -108,13 +108,27 @@ function toStringDown(int limit): int {
     return Probe::deepest;
 }
 
+// The message of the exception at the end of `e`'s cause chain (MYT-552:
+// each reflective level wraps what the level below threw).
+function rootMessage(Exception e): string {
+    Exception current = e;
+    for (int guard = 0; guard < 1000000; guard = guard + 1) {
+        Exception? cause = current.getCause();
+        if (cause == null) {
+            return current.getMessage();
+        }
+        current = cause;
+    }
+    return current.getMessage();
+}
+
 // Each throws at the bottom of its recursion and catches at the top.
 function reflectThrow(int limit): string {
     try {
         Int never = new Deep().downThenThrow(new Int(1), new Int(limit));
         return "not thrown";
     } catch (Exception e) {
-        return e.getMessage();
+        return rootMessage(e);
     }
 }
 

@@ -5,8 +5,7 @@
 //   1. A base declares no fields. Storage, constructors and the primitives the
 //      runtime detects by name (constants/StdlibContract.hpp) stay in the
 //      concrete class. The JSON deserialiser builds collections without running
-//      a constructor, and a bare read of a field inherited from a generic parent
-//      fails (MYT-498), so a base has no state of its own.
+//      a constructor, so a base has no state of its own.
 //   2. A base body calls only public methods of its interface (size, iterator,
 //      toArray, add, contains, get, put, getKeys, getValues, ...) and the
 //      protected factory its subclass provides (newEmptySet / newEmptyList,
@@ -160,6 +159,7 @@ abstract class AbstractCollection<T> implements Collection<T> {
 
     // Ordered hash over the iteration order: 31 * h + hash(element), starting at
     // 1. AbstractSet overrides it with an order-independent sum.
+    @Override
     public function hashCode(): int {
         int hash = 1;
         Iterator<T> it = this.iterator();
@@ -170,6 +170,7 @@ abstract class AbstractCollection<T> implements Collection<T> {
     }
 
     // "[a, b, c]" in iteration order; "[]" when empty.
+    @Override
     public function toString(): string {
         string out = "[";
         bool first = true;

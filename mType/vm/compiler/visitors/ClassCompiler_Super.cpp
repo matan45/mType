@@ -1,11 +1,21 @@
 #include "ClassCompiler.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
-#include "TypedArgumentCompiler.hpp"
+#include "ImplicitReceiverCall.hpp"
+#include "../overload/ConstructorSelector.hpp"
+#include "../registration/MemberLinkName.hpp"
+#include "../types/ConstructorAccess.hpp"
+#include "../types/ObjectMethodFallback.hpp"
+#include "../types/DeclaredParent.hpp"
+#include "../types/NullFactKey.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../validation/CompileTimeValidator.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AccessViolationException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
@@ -16,78 +26,103 @@
 // 500-line limit).
 namespace vm::compiler::visitors
 {
+    const runtimeTypes::klass::ConstructorDefinition* ClassCompiler::emitConstructorDelegation(
+        bytecode::OpCode opcode, ast::ASTNode* node, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target, const std::string& targetType)
+    {
+        const std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
+        std::vector<uint64_t> operands{ctx.program.getConstantPool().addString(currentClassName), arguments.size()};
+        const runtimeTypes::klass::ConstructorDefinition* constructor = nullptr;
+        std::unordered_map<std::string, std::string> bindings;
+        if (target)
+        {
+            if (ctx.compileTimeValidator)
+            {
+                ctx.compileTimeValidator->validateConstructorExists(target->getName(), arguments.size(),
+                                                                    node->getLocation());
+            }
+            // `this(...)` names the class without its type arguments.
+            bindings = types::SupertypeProjector(*ctx.env)
+                           .ownerBindings(ctx.typeInference.withOwnTypeArguments(targetType), target->getName())
+                           .value_or(std::unordered_map<std::string, std::string>{});
+            constructor = selectConstructor(*target, arguments, bindings, node->getLocation());
+            if (constructor)
+            {
+                types::ConstructorAccess::require(*ctx.env, target->getName(), *constructor, currentClassName,
+                                                  node->getLocation());
+            }
+        }
+        emitConstructorArguments(arguments, target.get(), constructor, bindings);
+        if (target)
+        {
+            overload::ConstructorSelector::appendSignature(ctx, operands, *target, constructor);
+        }
+        ctx.emitter.emitWithLocation(opcode, operands, node);
+        // MYT-738: a constructor returns `this`, which nobody reads here.
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+        return constructor;
+    }
+
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
     {
-        // MYT-606: arguments typed by the parent constructor's parameters.
-        const auto& arguments = node->getArguments();
-        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
-            currentClass ? currentClass->getParentClass() : nullptr, arguments.size()));
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
+        const auto parent = ctx.currentClassNode ? types::declaredParentClass(*ctx.env, *ctx.currentClassNode) : nullptr;
+        emitConstructorDelegation(bytecode::OpCode::SUPER_CONSTRUCTOR, node, node->getArguments(), parent,
+                                  parent ? ctx.currentClassNode->getParentClassName() : "");
         return std::monostate{};
     }
 
     value::Value ClassCompiler::compileThisConstructorCall(ast::ThisConstructorCallNode* node)
     {
-        // MYT-606: arguments typed by the called constructor's parameters.
-        const auto& arguments = node->getArguments();
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
-            ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr,
-            arguments.size()));
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::THIS_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
+        const std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
+        const auto* called = emitConstructorDelegation(
+            bytecode::OpCode::THIS_CONSTRUCTOR, node, node->getArguments(),
+            className.empty() ? nullptr : ctx.env->findClass(className), className);
+        if (called)
+        {
+            thisCalls.add(ctx.functionFrameManager.currentFrame().functionName,
+                          registration::MemberLinkName::constructor(called->getParametersWithTypes(), className),
+                          className, node->getLocation());
+        }
         return std::monostate{};
+    }
+
+    void ClassCompiler::requireSuperAccess(const std::string& parentType, const std::string& callName,
+                                           const ast::SuperMethodCallNode* node) const
+    {
+        const auto parent = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(parentType));
+        const auto called = parent
+            ? parent->findDeclaredMethodForCallName(callName, node->getArguments().size(), *ctx.env)
+            : runtimeTypes::klass::ClassDefinition::MethodLookupResult{};
+        if (called.method && called.method->getAccessModifier() == ast::AccessModifier::PRIVATE)
+        {
+            throw errors::AccessViolationException(
+                "Cannot call private method '" + node->getMethodName() + "' from parent class '" +
+                called.definingClassName + "' in child class '" + ctx.currentClassNode->getClassName() + "'",
+                node->getLocation());
+        }
     }
 
     value::Value ClassCompiler::compileSuperMethodCall(ast::SuperMethodCallNode* node)
     {
+        if (tryCompileSuperGetClass(node))
+        {
+            return std::monostate{};  // MYT-547
+        }
         std::string methodName = node->getMethodName();
 
-        // Validate access modifiers for super method calls
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto method = parentClass->getMethod(methodName);
-                        if (method) {
-                            if (method->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot call private method '" + methodName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
-
-        // MYT-606: arguments typed by the parent method's parameters.
-        const auto& arguments = node->getArguments();
-        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::methodParameters(
-            currentClass ? currentClass->getParentClass() : nullptr, methodName, arguments.size()));
+        ast::MethodCallNode& call = node->asCallOnSuper();
+        const auto& arguments = call.getArguments();
+        const std::string parentType = ctx.currentClassNode ? ctx.currentClassNode->getParentClassName() : "";
+        const std::string receiverType = parentType.empty() ? "Object" : parentType;
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {receiverType}, methodName, arguments.size(),
+                                                          node->getLocation());
+        validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
+        const std::string callName = ImplicitReceiverCall::compileArguments(ctx, *overloadResolver, parentType, call);
+        requireSuperAccess(receiverType, callName, node);
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        size_t methodNameIndex = ctx.program.getConstantPool().addString(methodName);
+        size_t methodNameIndex = ctx.program.getConstantPool().addString(callName);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_INVOKE,
                          std::vector<uint64_t>{
@@ -99,33 +134,32 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    // `super.f` takes f from the nearest class above that declares it.
+    void ClassCompiler::requireAccessibleSuperField(const std::string& memberName,
+                                                    const ast::SourceLocation& location) const
+    {
+        const auto current = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        for (auto parent = current ? current->getParentClass() : nullptr; parent; parent = parent->getParentClass())
+        {
+            const auto field = parent->getField(memberName);
+            if (field && field->getAccessModifier() == ast::AccessModifier::PRIVATE)
+            {
+                throw errors::AccessViolationException(
+                    "Cannot access private field '" + memberName + "' from parent class '" +
+                    parent->getName() + "' in child class '" + current->getName() + "'", location);
+            }
+            if (field)
+            {
+                return;
+            }
+        }
+    }
+
     value::Value ClassCompiler::compileSuperMemberAccess(ast::SuperMemberAccessNode* node)
     {
         std::string memberName = node->getMemberName();
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
+        FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
+        requireAccessibleSuperField(memberName, node->getLocation());
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
@@ -143,30 +177,8 @@ namespace vm::compiler::visitors
     value::Value ClassCompiler::compileSuperMemberAssignment(ast::SuperMemberAssignmentNode* node)
     {
         std::string memberName = node->getMemberName();
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
+        FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
+        requireAccessibleSuperField(memberName, node->getLocation());
 
         auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
         const std::string parentType = currentClass ? currentClass->getParentClassName() : "";
@@ -175,6 +187,13 @@ namespace vm::compiler::visitors
         if (currentClass)
         {
             FieldStoreCheck(ctx).checkStore(parentType, memberName, node->getValue(), node->getLocation());
+        }
+        ctx.nullNarrowing.store(types::NullFactKey::ofSuperField(memberName),
+                                ctx.typeInference.isKnownNonNull(node->getValue()));
+        if (ctx.currentStatement != node)
+        {
+            // SUPER_SET_FIELD consumes the value; something reads it here.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
         }
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";

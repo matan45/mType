@@ -25,7 +25,9 @@ mtpm --version
 mtpm add Logger@^1.0.0 --source github:owner/Logger
 ```
 
-This appends a `<dependency>` entry to your `.mtproj` and clones the source into `mt_modules/`.
+This clones the source into `mt_modules/` and writes a `<Package>` entry into your `.mtproj`. When the project lists the package already, its entry gets the new version, and the new source if you name one. The package gets the highest version of the range, also when another one is locked. The other packages keep their versions as long as those fit, as in an install. When the package cannot be installed, the `.mtproj` stays as it is.
+
+The version may be a range: see [the forms](projects.md#versions). Quote it when the shell has a meaning for its characters: `mtpm add "Logger@>=1.0.0 <2.0.0"`.
 
 ## Installing
 
@@ -34,6 +36,16 @@ mtpm install
 ```
 
 Resolves and pulls every declared dependency, respecting version ranges.
+
+The versions are written to `mtproj.lock`. The next install takes them from there: a locked version stays while it is in every range that asks for the package, of the project file and of the other packages. When a range has changed or a package is new, only the packages change that have to; one that the lock file does not have, or not in a version that fits, gets the highest version that all the ranges allow. When there is no such version, the packages that ask for it are looked up again too. Packages in `mt_modules/` that no declared dependency needs are removed. `mtpm install --force-resolve` ignores the lock file: it looks the versions up again and copies every package, also one whose version stays the same.
+
+## Removing
+
+```bash
+mtpm remove Logger
+```
+
+Takes the package out of your `.mtproj`, `mt_modules/` and `mtproj.lock`, together with the packages that only it needed. The other packages keep their versions. The files of a package that another one still needs stay.
 
 ## Listing
 

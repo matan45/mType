@@ -44,6 +44,17 @@ namespace vm::jit
         return emitPushStringOpImpl(s, instr);
     }
 
+    // The address of the site's field cache: the helpers read it on every
+    // access, so the code does not look the site up in the table each time.
+    static Gp emitFieldCacheAddr(JitEmissionState& s)
+    {
+        const auto* cache = s.typeFeedback
+            ? &s.typeFeedback->getICTable().getFieldIC(s.program.siteKey(s.currentIP)) : nullptr;
+        Gp reg = s.cc.new_gp64();
+        s.cc.mov(reg, reinterpret_cast<uint64_t>(cache));
+        return reg;
+    }
+
     // Helper-call slow path for GET_FIELD. Used both by emitGetFieldOp (when
     // the inline IC path can't fire) and as the fall-through tail of
     // tryEmitInlinedFieldGet on shape miss / null data pointer / non-primitive
@@ -63,39 +74,22 @@ namespace vm::jit
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(fieldNameIndex));
-        Gp flagsReg = cc.new_gp64();
-        cc.mov(flagsReg, static_cast<int64_t>(instr.flags));
+        Gp cacheAddr = emitFieldCacheAddr(s);
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_get_field_ic),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*,
-                      JitContext*, size_t, uint32_t, uint8_t>());
+                      JitContext*, size_t, uint32_t, const void*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, objAddr);
         inv->set_arg(2, s.ctxPtr);
         inv->set_arg(3, ipReg);
         inv->set_arg(4, idx);
-        inv->set_arg(5, flagsReg);
+        inv->set_arg(5, cacheAddr);
         // MYT-611: a null or non-object receiver leaves the compiled code
         // with the interpreter's error pending.
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);
-
-        // Mirror primitive payload from boxedBase to stackBase so primitive
-        // consumers (NOT/JUMP_IF_FALSE/JUMP_IF_TRUE/arith) read the right
-        // value. jit_unbox_int returns 0 for non-numeric variants — harmless;
-        // boxed-mode consumers re-read variant from boxedBase anyway. One
-        // mirror per field read costs less than per-consumer unbox.
-        Gp unboxAddr = cc.new_gp64();
-        cc.lea(unboxAddr, Mem(s.boxedBase,
-                              static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
-        InvokeNode* unbox;
-        cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                  FuncSignature::build<int64_t, const value::Value*>());
-        unbox->set_arg(0, unboxAddr);
-        Gp unboxed = cc.new_gp64();
-        unbox->set_ret(0, unboxed);
-        cc.mov(Mem(s.stackBase, (s.stackDepth - 1) * 8), unboxed);
     }
 
     // Speculative-inline GET_FIELD when the field IC is in monomorphic state
@@ -128,9 +122,9 @@ namespace vm::jit
         if (disableInlineFieldGet) return false;
 
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasFieldIC(s.currentIP)) return false;
+        if (!icTable.hasFieldIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getFieldIC(s.currentIP);
+        auto& cache = icTable.getFieldIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC) return false;
         if (cache.entryCount == 0) return false;
 
@@ -182,40 +176,13 @@ namespace vm::jit
         Vec tmp = cc.new_xmm();
         cc.movdqu(tmp, xmmword_ptr(srcAddr, 0));
 
-        // Mirror primitive variant payload to stackBase[receiverIdx] so
-        // primitive consumers see the unboxed value. The tag-check at step 4
-        // restricted to INT/FLOAT/BOOL.
-        //   - INT/FLOAT (tags 0/1): payload is a raw int64 / double at offset
-        //     8 — read 8 bytes.
-        //   - BOOL (tag 2): payload is a 1-byte bool at offset 8; bytes 9..15
-        //     are uninitialized union memory that may carry garbage from a
-        //     previous variant occupant of the same slot. Pre-fix this site
-        //     read 8 bytes unconditionally; the high 7 bytes of garbage made
-        //     stackBase non-zero, so JUMP_IF_FALSE consistently took the
-        //     `true` branch after OSR tier-up promoted the IC.
-        // Branch on the tag and zero-extend the byte for BOOL; the 8-byte
-        // read is correct for INT and FLOAT.
-        Label readBool = cc.new_label();
-        Label payloadDone = cc.new_label();
-        Gp primPayload = cc.new_gp64();
-        cc.cmp(tagReg, static_cast<int32_t>(value::ValueType::BOOL));
-        cc.je(readBool);
-        cc.mov(primPayload, qword_ptr(srcAddr, 8));
-        cc.jmp(payloadDone);
-        cc.bind(readBool);
-        // movzx r32, byte: the mov-to-r32 implicitly zeros the upper 32 bits
-        // of the underlying 64-bit register, giving a clean 0 or 1.
-        cc.movzx(primPayload.r32(), byte_ptr(srcAddr, 8));
-        cc.bind(payloadDone);
-
         // 6. Release the receiver slot's refcount, then store the raw 16-byte
-        //    (primitive) field Value and its payload into the slot.
+        //    (primitive) field Value into the slot.
         emitValueDestroy(s, receiverIdx);
         Gp destAddr = cc.new_gp64();
         cc.lea(destAddr, Mem(s.boxedBase,
                              static_cast<int32_t>(receiverIdx * valueSize)));
         cc.movdqu(xmmword_ptr(destAddr, 0), tmp);
-        cc.mov(Mem(s.stackBase, receiverIdx * 8), primPayload);
 
         // 7. Bump the inline-hit counter (address baked at compile time).
         Gp hitsAddr = cc.new_gp64();
@@ -276,20 +243,19 @@ namespace vm::jit
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(fieldNameIndex));
-        Gp flagsReg = cc.new_gp64();
-        cc.mov(flagsReg, static_cast<int64_t>(instr.flags));
+        Gp cacheAddr = emitFieldCacheAddr(s);
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_set_field_ic),
                   FuncSignature::build<int64_t, value::Value*, const value::Value*,
                       const value::Value*,
-                      JitContext*, size_t, uint32_t, uint8_t>());
+                      JitContext*, size_t, uint32_t, const void*>());
         inv->set_arg(0, dest);
         inv->set_arg(1, objAddr);
         inv->set_arg(2, newValAddr);
         inv->set_arg(3, s.ctxPtr);
         inv->set_arg(4, ipReg);
         inv->set_arg(5, idx);
-        inv->set_arg(6, flagsReg);
+        inv->set_arg(6, cacheAddr);
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);  // MYT-611: as the field read
@@ -321,9 +287,9 @@ namespace vm::jit
         if (disableInlineFieldSet) return false;
 
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasFieldIC(s.currentIP)) return false;
+        if (!icTable.hasFieldIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getFieldIC(s.currentIP);
+        auto& cache = icTable.getFieldIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC) return false;
         if (cache.entryCount == 0) return false;
 
@@ -346,8 +312,8 @@ namespace vm::jit
 
         // 1. Box new value once (shared by both paths). In boxed-types mode
         //    the new value may still be a raw primitive slot type, so
-        //    emitGetBoxedValueAddr will materialise a boxed Value into
-        //    callArgs; we want that to happen exactly once.
+        //    emitGetBoxedValueAddr will materialise a boxed Value in its
+        //    slot; we want that to happen exactly once.
         Gp newValAddr = emitGetBoxedValueAddr(s, newValIdx, valType);
 
         // 2. Shape guard. On mismatch / null bridge / wrong variant → slow.

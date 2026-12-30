@@ -1,7 +1,9 @@
 #include "BoxOperatorPlan.hpp"
+#include "OperandKind.hpp"
 #include "TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
@@ -9,30 +11,18 @@
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
+    std::string boxOfPrimitive(value::ValueType type)
+    {
+        return ::types::TypeConversionUtils::boxClassOf(type);
+    }
+
     namespace
     {
         using Op = token::TokenType;
-
-        bool isBoxClass(const std::string& name)
-        {
-            return name == "Int" || name == "Float" || name == "Bool" || name == "String";
-        }
-
-        // The box class a primitive operand would be boxed into; "" if none.
-        std::string boxOfPrimitive(value::ValueType type)
-        {
-            switch (type)
-            {
-            case value::ValueType::INT: return "Int";
-            case value::ValueType::FLOAT: return "Float";
-            case value::ValueType::BOOL: return "Bool";
-            case value::ValueType::STRING: return "String";
-            default: return "";
-            }
-        }
 
         // The box class of a primitive literal on the left of a box; "" if it
         // is not one (a string literal concatenates instead).
@@ -51,6 +41,7 @@ namespace vm::compiler::types
             {
                 return dynamic_cast<ast::VariableNode*>(right) || dynamic_cast<ast::NewNode*>(right) ||
                        dynamic_cast<ast::MemberAccessNode*>(right) ||
+                       dynamic_cast<ast::SuperMemberAccessNode*>(right) ||
                        dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(right) ||
                        dynamic_cast<ast::BinaryOpNode*>(right);
             }
@@ -67,29 +58,12 @@ namespace vm::compiler::types
             case Op::MULTIPLY: return "multiply";
             case Op::DIVIDE: return "divide";
             case Op::MODULO: return "modulo";
-            case Op::EQUALS:
-            case Op::NOT_EQUALS: return "equals";  // `!=` negates the call
             case Op::LESS: return "lessThan";
             case Op::LESS_EQUALS: return "lessThanOrEqual";
             case Op::GREATER: return "greaterThan";
             case Op::GREATER_EQUALS: return "greaterThanOrEqual";
             default: return "";
             }
-        }
-
-        bool isOrderingComparison(Op op)
-        {
-            return op == Op::LESS || op == Op::GREATER || op == Op::LESS_EQUALS || op == Op::GREATER_EQUALS;
-        }
-
-        bool isEquality(Op op)
-        {
-            return op == Op::EQUALS || op == Op::NOT_EQUALS;
-        }
-
-        bool isArithmetic(Op op)
-        {
-            return op == Op::PLUS || op == Op::MINUS || op == Op::MULTIPLY || op == Op::DIVIDE || op == Op::MODULO;
         }
 
         value::ValueType numericOfBox(const std::string& className)
@@ -109,7 +83,7 @@ namespace vm::compiler::types
         BoxOperatorPlan plan;
         if (leftType == value::ValueType::OBJECT)
         {
-            plan.boxClass = inference.inferExpressionClassName(left);
+            plan.boxClass = inference.inferOperandClassName(left);
         }
         else
         {
@@ -123,20 +97,22 @@ namespace vm::compiler::types
             plan.boxClass = boxOfLeftLiteral(left);
             plan.boxLeft = true;
         }
-        if (!isBoxClass(plan.boxClass) || !isSimpleRightOperand(right, rightType))
+        if (!::types::TypeConversionUtils::isBoxClass(plan.boxClass) || !isSimpleRightOperand(right, rightType))
         {
             return std::nullopt;
         }
 
         const std::string rightClass = rightType == value::ValueType::OBJECT
-            ? inference.inferExpressionClassName(right) : boxOfPrimitive(rightType);
+            ? inference.inferOperandClassName(right) : boxOfPrimitive(rightType);
         // Operands of two box classes are not a box call (they are unboxed).
         if (rightClass != plan.boxClass)
         {
             return std::nullopt;
         }
         plan.methodName = methodFor(op, plan.boxClass);
-        if (plan.methodName.empty())
+        // A Bool has no add(): the operator then does what it does with the
+        // primitives.
+        if (plan.methodName.empty() || !inference.hasInstanceMethod(plan.boxClass, plan.methodName, 1))
         {
             return std::nullopt;
         }
@@ -154,16 +130,20 @@ namespace vm::compiler::types
         }
         const value::ValueType numeric = numericOfBox(className);
         const bool otherIsNumber = otherType == value::ValueType::INT || otherType == value::ValueType::FLOAT;
+        if (OperatorTable::isBitwise(op) && numeric == value::ValueType::INT)
+        {
+            return numeric;
+        }
         const bool otherIsNumericBox =
             otherType == value::ValueType::OBJECT && numericOfBox(otherClassName) != value::ValueType::VOID;
         if (numeric != value::ValueType::VOID &&
-            (isOrderingComparison(op) || (isEquality(op) && otherIsNumber) ||
-             (isArithmetic(op) && (otherIsNumber || otherIsNumericBox))))
+            (OperatorTable::isOrdering(op) || (OperatorTable::isEquality(op) && otherIsNumber) ||
+             (OperatorTable::isArithmetic(op) && (otherIsNumber || otherIsNumericBox))))
         {
             return numeric;
         }
         // MYT-611: `flag == b` and `name == s`, a box against its primitive.
-        if (isEquality(op))
+        if (OperatorTable::isEquality(op))
         {
             if (className == "Bool" && otherType == value::ValueType::BOOL)
             {

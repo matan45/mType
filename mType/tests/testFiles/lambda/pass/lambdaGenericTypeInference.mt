@@ -19,7 +19,7 @@ String str = new String("hello");
 print("Length of 'hello': " + stringLength.apply(str).getValue());
 
 // Type inference with null
-Function<String, String> nullable = s -> s == null ? new String("null") : s;
+Function<String?, String> nullable = s -> s == null ? new String("null") : s;
 print(nullable.apply(null).getValue());
 String testStr = new String("test");
 print(nullable.apply(testStr).getValue());

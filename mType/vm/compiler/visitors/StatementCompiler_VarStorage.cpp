@@ -1,8 +1,9 @@
 #include "StatementCompiler.hpp"
-#include "NullableValueCheck.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "VoidValueCheck.hpp"
-#include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
+#include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -17,6 +18,40 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // MYT-730: the declared type DECLARE_VAR records ("int", "Item?",
+        // "int[]"), or "auto" when it is not known.
+        std::string declaredTypeOf(const ast::AssignmentNode& node)
+        {
+            std::string name = node.getClassName();
+            if (name.empty())
+            {
+                switch (node.getVariableType())
+                {
+                case value::ValueType::INT:
+                case value::ValueType::FLOAT:
+                case value::ValueType::BOOL:
+                case value::ValueType::STRING:
+                    name = ::types::TypeConversionUtils::getTypeDisplayName(node.getVariableType());
+                    break;
+                default:
+                    return "auto";
+                }
+            }
+            return node.isNullableType() && !name.ends_with('?') ? name + "?" : name;
+        }
+
+        // Whether to remember that a variable of `type` holds a value once
+        // `value` is stored in it. A primitive always does.
+        bool isWorthNoting(const CompilerContext& ctx, ast::ASTNode* value, value::ValueType type, bool nullable)
+        {
+            const bool primitive = type == value::ValueType::INT || type == value::ValueType::FLOAT ||
+                                   type == value::ValueType::BOOL || type == value::ValueType::STRING;
+            return (nullable || !primitive) && ctx.typeInference.isKnownNonNull(value);
+        }
+    }
+
     // MYT-608/609: the value of `name = value` is checked against the
     // variable's declared type, primitives included (`int x = 1; x = "s";`
     // and `x += 0.5` on an int are rejected, as in Java and C#), and a Box
@@ -33,31 +68,8 @@ namespace vm::compiler::visitors
             return;
         }
 
-        const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        const std::string targetClassName = ctx.resolveGenericType(target.className);
-        // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
-        // declaration `Animal[] a = [new Dog()]` (MYT-137).
-        const std::string valueClassName = retypeArrayLiteralForTarget(
-            ctx, value, targetClassName,
-            ctx.resolveGenericType(ctx.typeInference.inferExpressionClassName(value)), node->getLocation());
-
-        ctx.typeValidator.validateAssignment(targetType, targetClassName, valueType, valueClassName,
-                                             ctx.typeInference.isEffectivelyNullLiteral(value),
-                                             node->getLocation(), target.nullable);
-        // MYT-624: `b = a;` with a nullable `a` on a variable declared without
-        // `?` (after the type check, so a wrong class is reported as that).
-        if (!target.nullable)
-        {
-            NullableValueCheck::requireNonNull(
-                ctx, value,
-                targetClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(targetType)
-                                        : targetClassName,
-                node->getLocation());
-        }
-        if (targetType != value::ValueType::OBJECT)
-        {
-            emitDeclarationAutoUnbox(value, targetType, valueType, valueClassName);
-        }
+        validateAssignedValue({targetType, target.className, target.nullable}, value, node->getLocation());
+        BoxUnboxing::unboxTo(ctx, targetType, value);
     }
 
     void StatementCompiler::emitVariableDeclaration(ast::AssignmentNode* node)
@@ -122,7 +134,10 @@ namespace vm::compiler::visitors
         }
 
         int scopeDepth = ctx.variableTracker.getCurrentScopeDepth();
-        ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType());
+        const bool nonNull = isWorthNoting(ctx, node->getValue(), varType, node->isNullableType());
+        ctx.globalRegistry.registerGlobal(name, varType, node->getClassName(), scopeDepth, node->isNullableType(),
+                                          node->getIsFinal());
+        ctx.nullNarrowing.store(name, nonNull);
 
         std::string typeName = node->getClassName().empty() ? "auto" : node->getClassName();
         vm::bytecode::BytecodeProgram::GlobalVariableMetadata globalMeta;
@@ -133,7 +148,7 @@ namespace vm::compiler::visitors
         ctx.program.registerGlobalVariable(globalMeta);
 
         size_t nameIndex = ctx.program.getConstantPool().addString(name);
-        size_t typeIndex = ctx.program.getConstantPool().addString("auto");
+        size_t typeIndex = ctx.program.getConstantPool().addString(declaredTypeOf(*node));
         uint32_t isFinal = node->getIsFinal() ? 1 : 0;
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::DECLARE_VAR,
@@ -171,10 +186,11 @@ namespace vm::compiler::visitors
             }
         }
 
+        // MYT-749: asked while `name` still means what the value reads.
+        const bool nonNull = isWorthNoting(ctx, node->getValue(), type, nullable);
         ctx.variableTracker.declareLocal(name, type, className, nullable, node->getIsFinal());
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        // MYT-608: a new variable of that name: no older fact applies to it.
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, nonNull);
 
         const auto& frame = ctx.functionFrameManager.currentFrame();
         size_t relativeSlot = ctx.variableTracker.getNextLocalSlot() - 1 - frame.localStartSlot;
@@ -203,12 +219,18 @@ namespace vm::compiler::visitors
             return;
         case AssignmentTarget::Kind::Global:
         {
+            if (ctx.globalRegistry.isFinal(node->getVariableName()))
+            {
+                throw errors::TypeException("Cannot assign to final variable '" + node->getVariableName() + "'",
+                                            node->getLocation());
+            }
             // MYT-606: `f = 2` on a float global stores a float.
             NumericWidening::widenTo(ctx, target.type, node->getValue());
             size_t nameIndex = ctx.program.getConstantPool().addString(node->getVariableName());
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
             // MYT-608: facts about the stored name no longer hold.
-            ctx.nullNarrowing.invalidate(node->getVariableName());
+            ctx.nullNarrowing.store(node->getVariableName(),
+                                    isWorthNoting(ctx, node->getValue(), target.type, target.nullable));
             return;
         }
         case AssignmentTarget::Kind::NewLocal:
@@ -217,6 +239,8 @@ namespace vm::compiler::visitors
             const InferredLocalType inferred = InferredLocalType::of(ctx, node);
             node->markDeclaresInferredLocal();  // MYT-612: for LambdaCaptureStability
             declareAndStoreLocal(node, inferred.type, inferred.className, inferred.nullable);
+            ctx.variableTracker.markLastLocalInferred();
+            ctx.variableTracker.setLastLocalOpenType(inferred.openType);
             return;
         }
         case AssignmentTarget::Kind::Undeclared:
@@ -234,11 +258,24 @@ namespace vm::compiler::visitors
     {
         const std::string& name = node->getVariableName();
         const size_t scope = name.rfind("::");
+        FieldExistenceCheck(ctx).staticField(name, node->getLocation());
+        FieldStoreCheck(ctx).checkStaticAccessFromGlobalScope(name.substr(0, scope), name.substr(scope + 2),
+                                                              node->getLocation());
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
-        size_t nameIndex = ctx.program.getConstantPool().addString(
-            overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
+        emitSetStatic(overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name), node);
+        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
+    }
+
+    void StatementCompiler::emitSetStatic(const std::string& qualifiedName, ast::AssignmentNode* node)
+    {
+        if (ctx.currentStatement != node)
+        {
+            // SET_STATIC consumes the value; something reads it here.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+        }
+        const size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
     }
 
@@ -267,7 +304,7 @@ namespace vm::compiler::visitors
                                      static_cast<uint64_t>(target.relativeSlot),
                                      static_cast<uint64_t>(nameIndex), node);
         // MYT-608: facts about the stored name no longer hold.
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, isWorthNoting(ctx, node->getValue(), target.type, target.nullable));
     }
 
     void StatementCompiler::emitFieldStore(ast::AssignmentNode* node)
@@ -291,21 +328,25 @@ namespace vm::compiler::visitors
         FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
                                         node->getValue(), node->getLocation());
         // MYT-608: the bare name is this field's key (`this.f`).
-        ctx.nullNarrowing.invalidate(name);
+        ctx.nullNarrowing.store(name, ctx.typeInference.isKnownNonNull(node->getValue()));
 
         if (isStatic)
         {
-            std::string qualifiedName = ownerName + "::" + name;
-            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
-                                         node);
+            emitSetStatic(ownerName + "::" + name, node);
             return;
         }
-        // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+        // Instance field: LOAD_LOCAL this, value, SET_FIELD. `this` is slot 0
+        // of a method, but a lambda body's parameters come first and `this`
+        // is a capture after them, so it is resolved as the read path does
+        // (ExpressionCompiler::compileVariable).
+        size_t thisSlot = ctx.variableTracker.resolveLocal("this",
+            ctx.functionFrameManager.currentFrame().localStartSlot);
+        if (thisSlot == SIZE_MAX)
+        {
+            thisSlot = 0;
+        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                     static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, name, ctx.currentClassNode->getClassName(), node);
     }
 }

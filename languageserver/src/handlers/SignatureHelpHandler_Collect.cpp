@@ -1,7 +1,6 @@
 #include "SignatureHelpHandler.hpp"
 
 #include "CompletionScopeProvider.hpp"
-#include "../analysis/BuiltinSignatures.hpp"
 #include "../analysis/CallSiteScanner.hpp"
 #include "../analysis/MemberHits.hpp"
 #include "../analysis/ReceiverExpression.hpp"
@@ -14,6 +13,7 @@
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 
 #include <algorithm>
 
@@ -81,7 +81,7 @@ SignatureInfo implicitConstructor(const std::string& className) {
     return sig;
 }
 
-SignatureInfo fromBuiltin(const analysis::BuiltinSignature& builtin) {
+SignatureInfo fromBuiltin(const environment::registry::builtin::BuiltinSignature& builtin) {
     SignatureInfo sig;
     sig.name = std::string(builtin.name);
     sig.label = analysis::functionSignatureLabel(builtin.name, builtin.params, builtin.returnType);
@@ -145,16 +145,22 @@ std::vector<SignatureInfo> SignatureHelpHandler::collect(const std::string& uri,
 std::vector<SignatureInfo> SignatureHelpHandler::functionSignatures(const Resolution& at,
                                                                     const analysis::CallSite& site) const {
     std::vector<SignatureInfo> out;
+    // Inside a class, `m(x)` names the class's own or an inherited method
+    // before a free function (MYT-718), which only another arity reaches.
+    const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
+    for (const auto& hit : resolver.bareMethodHits(site.name)) out.push_back(fromMethod(hit));
+    const auto isTaken = [methods = out](std::size_t arity) {
+        return std::any_of(methods.begin(), methods.end(), [arity](const SignatureInfo& method) {
+            return method.parameters.size() == arity;
+        });
+    };
     if (auto functions = at.env->getFunctionRegistry()) {
         for (const auto& fn : functions->getAllFunctionOverloads(site.name)) {
-            if (fn) out.push_back(fromFunction(*fn));
+            if (fn && !isTaken(fn->getParameters().size())) out.push_back(fromFunction(*fn));
         }
     }
     if (!out.empty()) return out;
-    // Inside a class, `m(x)` may name its own method (MYT-608 / MYT-611).
-    out = methodsOf(*at.env, receiverType(at, "this"), site.name, analysis::MemberScope::Instance);
-    if (!out.empty()) return out;
-    if (const auto* builtin = analysis::findBuiltinSignature(site.name)) out.push_back(fromBuiltin(*builtin));
+    if (const auto* builtin = environment::registry::builtin::findBuiltinSignature(site.name)) out.push_back(fromBuiltin(*builtin));
     return out;
 }
 
@@ -163,14 +169,18 @@ std::vector<SignatureInfo> SignatureHelpHandler::methodSignatures(const Resoluti
     if (site.kind == analysis::CalleeKind::StaticMethod) {
         return methodsOf(*at.env, site.receiverText, site.name, analysis::MemberScope::Static);
     }
-    return methodsOf(*at.env, receiverType(at, site.receiverText), site.name, analysis::MemberScope::Instance);
+    for (const auto& type : receiverTypes(at, site.receiverText)) {
+        auto methods = methodsOf(*at.env, type, site.name, analysis::MemberScope::Instance);
+        if (!methods.empty()) return methods;
+    }
+    return {};
 }
 
 std::vector<SignatureInfo> SignatureHelpHandler::constructorSignatures(const Resolution& at,
                                                                        const analysis::CallSite& site) const {
     std::string type = site.name;
-    if (site.kind == analysis::CalleeKind::ThisConstructor) type = receiverType(at, "this");
-    if (site.kind == analysis::CalleeKind::SuperConstructor) type = receiverType(at, "super");
+    if (site.kind == analysis::CalleeKind::ThisConstructor) type = enclosingType(at, "this");
+    if (site.kind == analysis::CalleeKind::SuperConstructor) type = enclosingType(at, "super");
     const std::string className = analysis::TypeHierarchy::baseName(type);
     if (className.empty()) return {};
 
@@ -184,17 +194,20 @@ std::vector<SignatureInfo> SignatureHelpHandler::constructorSignatures(const Res
     return out;
 }
 
-// The full type spelling of a receiver expression ("Box<Int>", "Shape"), ""
-// when it can't be typed. `this` / `super` go straight to the resolver: they
-// don't parse as expressions on their own.
-std::string SignatureHelpHandler::receiverType(const Resolution& at, const std::string& receiverText) const {
-    if (receiverText.empty()) return {};
-    if (receiverText == "this" || receiverText == "super") {
-        const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
-        return analysis::typeNameOf(resolver.lookupVariableType(receiverText));
-    }
-    return analysis::resolveReceiverExpressionType(receiverText, at.env, at.roots,
-                                                   at.line, at.character, at.scope);
+// The full type spelling of `this` / `super`, "" outside a class. They don't
+// parse as expressions on their own.
+std::string SignatureHelpHandler::enclosingType(const Resolution& at, const std::string& thisOrSuper) {
+    const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
+    return analysis::typeNameOf(resolver.lookupVariableType(thisOrSuper));
+}
+
+// The full type spellings of a receiver expression ("Box<Int>", "Shape"; each
+// bound of a type parameter), empty when it can't be typed.
+std::vector<std::string> SignatureHelpHandler::receiverTypes(const Resolution& at,
+                                                             const std::string& receiverText) {
+    if (receiverText == "this" || receiverText == "super") return {enclosingType(at, receiverText)};
+    return analysis::resolveReceiverExpressionTypes(receiverText, at.env, at.roots,
+                                                    at.line, at.character, at.scope);
 }
 
 } // namespace mtype::lsp

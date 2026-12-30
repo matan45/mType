@@ -1,14 +1,22 @@
 #include "BytecodeCompiler.hpp"
 #include <cstddef>
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
-#include "../../ast/nodes/statements/ImportNode.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
+#include "../../environment/registry/builtin/BuiltinSignatures.hpp"
+#include "../../constants/CallConstants.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
+#include "analysis/LibraryNativeCalls.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
+#include "registration/InterfaceMetadataBuilder.hpp"
+#include "validation/DefiniteAssignmentPass.hpp"
+#include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
+#include <algorithm>
 #include <stdexcept>
+#include <string_view>
 
 namespace
 {
@@ -16,38 +24,44 @@ namespace
 
     void applyBuiltinNativeMetadata(const std::string& name, FunctionMetadata& metadata)
     {
-        if (name == "delay")
+        const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
+        if (!builtin)
         {
-            metadata.parameterCount = 1;
-            metadata.parameterNames = {"ms"};
-            metadata.parameterTypes = {"int"};
-            metadata.parameterNullable = {false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "delayReject")
+        metadata.returnType = std::string(builtin->returnType);
+        // A parameter of any type has no name a script could write: the native
+        // takes the argument as it is.
+        const auto& params = builtin->params;
+        if (std::any_of(params.begin(), params.end(), [](const auto& param) { return param.first == "any"; }))
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"ms", "exception"};
-            metadata.parameterTypes = {"int", "Exception"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "__random_nextInt")
+        metadata.parameterCount = params.size();
+        for (const auto& [type, paramName] : params)
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"int", "int"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "int";
+            metadata.parameterTypes.push_back(type);
+            metadata.parameterNames.push_back(paramName);
+            metadata.parameterNullable.push_back(false);
         }
-        else if (name == "__random_nextFloat")
-        {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"float", "float"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "float";
-        }
+    }
+
+    // The metadata of the native `builtinName`, called as `name`.
+    FunctionMetadata nativeMetadata(const std::string& name, const std::string& builtinName)
+    {
+        FunctionMetadata metadata;
+        metadata.name = name;
+        metadata.isNative = true;
+        metadata.parameterCount = 0;
+        metadata.startOffset = 0;
+        // A native owns no instructions. Left unset this was heap garbage,
+        // which made offset-range scans over getFunctions() (peephole
+        // jump threading) "find" natives at random.
+        metadata.instructionCount = 0;
+        metadata.localCount = 0;
+        metadata.returnType = "";
+        applyBuiltinNativeMetadata(builtinName, metadata);
+        return metadata;
     }
 }
 
@@ -59,12 +73,11 @@ namespace vm::compiler
         , emitter(program)
         , typeInference(program, env, variableTracker, globalRegistry)
         , typeValidator(env)
-        , interfaceRegistrar(env, typeSubstitutionService)
-        , classRegistrar(env, program, &interfaceRegistrar)
+        , interfaceRegistrar(env, typeSubstitutionService, typeDeclarations)
+        , classRegistrar(env, program, typeDeclarations, &interfaceRegistrar)
         , functionRegistrar(env, program)
         , compileTimeValidator(std::make_unique<validation::CompileTimeValidator>(env, program))
         , fieldInitValidator(std::make_unique<validation::FieldInitializationValidator>(env))
-        , staticFieldInitDetector(std::make_shared<circularDependency::CircularDependencyDetector>())
         , context(*this, program, env, emitter, variableTracker, globalRegistry,
                   functionFrameManager, loopManager, switchManager, exceptionManager,
                   typeInference, typeValidator, typeSubstitutionService)
@@ -77,8 +90,8 @@ namespace vm::compiler
         , classCompiler(context)
         , skipStrictValidation(skipStrictValidation)
     {
-        typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
-        typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
+        typeInference.setTypeValidator(&typeValidator);
+        typeInference.setResolvedTypes(&context.resolvedTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
         // MYT-608: a bare field name and `this.f` are one null-fact key.
         context.nullNarrowing.setKeyResolver([&inference = typeInference](const std::string& key) {
@@ -91,10 +104,24 @@ namespace vm::compiler
             return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
                    context.globalRegistry.exists(name);
         });
-        // MYT-600: generic-argument invariance treats type parameters in scope
-        // (class, method, function) as non-concrete, whatever their spelling.
+        typeInference.setTypeParameterBounds(
+            [this](const std::string& name) -> std::optional<std::vector<std::string>> {
+                if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
+                return visitors::typeParamBoundsInScope(context, name);
+            });
+        typeInference.setTypeParameterMayBeNull([this](const std::string& name) {
+            return visitors::typeParamInScopeMayBeNullable(context, name);
+        });
+        // MYT-600, MYT-752: a type parameter in scope (class, method, function),
+        // whatever its spelling, is a type of its own.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {
             return visitors::isTypeParamInScope(context, name);
+        });
+        typeValidator.setTypeParameterBounds([this](const std::string& name) {
+            return visitors::typeParamConstraintsInScope(context, name);
+        });
+        typeValidator.setTypeParameterOwner([this](const std::string& name) {
+            return visitors::typeParamOwnerInScope(context, name);
         });
 
         context.compileTimeValidator = compileTimeValidator.get();
@@ -104,8 +131,6 @@ namespace vm::compiler
         // checks (MYT-50 missing-@Override, etc.) can push warnings into
         // this compiler's sink. Picked up by the CLI driver after compile().
         classRegistrar.setBytecodeCompiler(this);
-
-        context.staticFieldInitDetector = staticFieldInitDetector;
     }
 
     bytecode::BytecodeProgram BytecodeCompiler::compile(ast::ASTNode* root)
@@ -114,22 +139,21 @@ namespace vm::compiler
             throw std::runtime_error("Cannot compile null AST root");
         }
 
+        // The AST compiled before is freed: nothing may still name its nodes.
+        typeDeclarations.forgetNodes();
+        classRegistrar.beginProgram();
+        context.resolvedTypes.clear();
+        typeInference.forgetKeptNullness();
+
+        program.setSourceFilePath(root->getLocation().getFilename());
+
         // First, register all native functions from the environment
-        auto nativeFunctionNames = environment->getNativeRegistry()->getAllNativeFunctionNames();
-        for (const auto& name : nativeFunctionNames) {
-            bytecode::BytecodeProgram::FunctionMetadata metadata;
-            metadata.name = name;
-            metadata.isNative = true;
-            metadata.parameterCount = 0;
-            metadata.startOffset = 0;
-            // A native owns no instructions. Left unset this was heap garbage,
-            // which made offset-range scans over getFunctions() (peephole
-            // jump threading) "find" natives at random.
-            metadata.instructionCount = 0;
-            metadata.localCount = 0;
-            metadata.returnType = "";
-            applyBuiltinNativeMetadata(name, metadata);
-            program.registerFunction(name, metadata);
+        for (const auto& name : environment->getNativeRegistry()->getAllNativeFunctionNames()) {
+            program.registerFunction(name, nativeMetadata(name, name));
+        }
+        const std::string_view prefix = constants::call::BUILTIN_PREFIX;
+        for (const auto& name : analysis::LibraryNativeCalls::keep(root, *environment)) {
+            program.registerFunction(name, nativeMetadata(name, name.substr(prefix.size())));
         }
 
         // Second, pre-register all function signatures (allows forward references and mutual recursion)
@@ -149,15 +173,23 @@ namespace vm::compiler
 
         // Third, register all classes and interfaces using registrars
         registerClassesForBytecode(root);
+        classRegistrar.reportLibraryCodeDifferences();
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);
+
+        // MYT-731: bounds need every class and its parents, imported ones too.
+        validation::TypeUseBoundsPass::requireBounds(*environment, root);
+
+        // MYT-735: `A a;` holds null until it is assigned.
+        validation::DefiniteAssignmentPass::requireAssigned(root);
 
         // Fifth, validate field initialization dependencies (detect circular references)
         fieldInitValidator->validateFieldInitializations(root);
 
         // Sixth, validate @Throw annotations now that all classes are registered
         functionRegistrar.validateThrowAnnotations(root);
+        interfaceRegistrar.validateThrowAnnotations(root);  // MYT-651
 
         // Create implicit "main" function frame for global scope so global-scope
         // variables can be tracked and captured by lambdas.
@@ -235,37 +267,13 @@ namespace vm::compiler
 
     void BytecodeCompiler::preRegisterAnnotationDeclarations(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto* declNode = dynamic_cast<ast::AnnotationDeclarationNode*>(node))
-        {
-            visitAnnotationDeclarationNode(declNode);
-            return;
-        }
-
-        // Recurse through container nodes that may hold top-level declarations
-        // (the annotation keyword is only legal at top level).
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        // The annotation keyword is only legal at top level.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* declaration = dynamic_cast<ast::AnnotationDeclarationNode*>(statement))
             {
-                preRegisterAnnotationDeclarations(statement.get());
+                visitAnnotationDeclarationNode(declaration);
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                preRegisterAnnotationDeclarations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                preRegisterAnnotationDeclarations(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::registerClassesForBytecode(ast::ASTNode* node)
@@ -273,14 +281,7 @@ namespace vm::compiler
         // Register interfaces FIRST so classes can validate against them
         interfaceRegistrar.registerInterfaces(node);
 
-        // Apply aliases after interfaces registered (so "implements Cmp" works)
-        applyImportAliases(node);
-
-        // Register classes (may reference aliased interfaces)
         classRegistrar.registerClasses(node);
-
-        // Apply aliases again after classes registered (so "MyInt" class alias works)
-        applyImportAliases(node);
 
         // Extract interface metadata for bytecode serialization
         extractInterfaceMetadata(node);
@@ -288,137 +289,20 @@ namespace vm::compiler
 
     void BytecodeCompiler::extractInterfaceMetadata(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
-            bytecode::BytecodeProgram::InterfaceMetadata meta;
-            meta.name = interfaceNode->getName();
-            meta.isFinal = interfaceNode->isFinal();
-
-            const auto& genericParams = interfaceNode->getGenericParameters();
-            for (const auto& param : genericParams) {
-                meta.genericParameters.push_back(param.name);
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
+            if (interfaceNode)
+            {
+                program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
             }
-
-            meta.extendsInterfaces = interfaceNode->getExtendedInterfaces();
-
-            for (const auto& method : interfaceNode->getMethods()) {
-                if (auto* funcNode = dynamic_cast<ast::FunctionNode*>(method.get())) {
-                    bytecode::BytecodeProgram::InterfaceMethodSignature sig;
-                    sig.name = funcNode->getName();
-                    // MYT-612: declared types ("Box"), not value types ("object").
-                    sig.returnType = ::types::RecordedType::of(funcNode->getGenericReturnType().get(),
-                                                               funcNode->getReturnType());
-                    // MYT-611 (.mtc v16): the declared `?` of the return type.
-                    sig.returnNullable = funcNode->getGenericReturnType() &&
-                                         funcNode->getGenericReturnType()->isNullable();
-
-                    const auto& params = funcNode->getGenericParameters();
-                    for (const auto& [paramName, genType] : params) {
-                        value::ValueType vType = value::ValueType::VOID;
-                        if (genType) {
-                            auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
-                            vType = uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
-                        }
-                        sig.parameterTypes.push_back(::types::RecordedType::of(genType.get(), vType));
-                        sig.parameterNames.push_back(paramName);
-                        // MYT-615 (.mtc v17): the declared `?` of the parameter.
-                        sig.parameterNullable.push_back(genType && genType->isNullable());
-                    }
-
-                    const auto& methodGenericParams = funcNode->getGenericTypeParameters();
-                    for (const auto& gp : methodGenericParams) {
-                        sig.genericTypeParameters.push_back(gp.name);
-                    }
-
-                    meta.methods.push_back(sig);
-                }
-            }
-
-            program.addInterface(meta);
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST()) {
-                extractInterfaceMetadata(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)
     {
         classRegistrar.linkParentClasses(node);
-        // MYT-594/595: the implements-check needs every parent link and its
+        // MYT-594/595/732: the override and implements checks need every parent link and its
         // type substitutions in place, including for imported classes.
-        classRegistrar.validateImplementedInterfaces(node);
-    }
-
-    void BytecodeCompiler::applyImportAliases(ast::ASTNode* node)
-    {
-        if (!node) return;
-
-        if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if ((importNode->isSelective() || importNode->isLibrarySelective())
-                && !importNode->getSymbolAliases().empty())
-            {
-                auto classRegistry = environment->getClassRegistry();
-                auto ifaceRegistry = environment->getInterfaceRegistry();
-                auto funcRegistry = environment->getFunctionRegistry();
-
-                for (const auto& [original, alias] : importNode->getSymbolAliases()) {
-                    // Register alias as additional name (keep original for bytecode lookup)
-                    if (classRegistry) {
-                        auto classDef = classRegistry->findClass(original);
-                        if (classDef) {
-                            classRegistry->registerClass(alias, classDef);
-                        }
-                    }
-                    if (ifaceRegistry && ifaceRegistry->hasInterface(original)) {
-                        auto ifaceDef = ifaceRegistry->findInterface(original);
-                        if (ifaceDef) {
-                            ifaceRegistry->registerInterface(alias, ifaceDef);
-                        }
-                    }
-                    if (funcRegistry && funcRegistry->hasFunction(original)) {
-                        auto funcDef = funcRegistry->findFunction(original);
-                        if (funcDef) {
-                            funcRegistry->registerFunction(alias, funcDef);
-                        }
-                    }
-                }
-            }
-
-            if (importNode->isResolved() && importNode->getImportedAST()) {
-                applyImportAliases(importNode->getImportedAST());
-            }
-            return;
-        }
-
-        // Recurse into child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node)) {
-            for (const auto& stmt : programNode->getStatements()) {
-                applyImportAliases(stmt.get());
-            }
-        } else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node)) {
-            for (const auto& stmt : blockNode->getStatements()) {
-                applyImportAliases(stmt.get());
-            }
-        }
+        classRegistrar.validateInheritedContracts(node);
     }
 }

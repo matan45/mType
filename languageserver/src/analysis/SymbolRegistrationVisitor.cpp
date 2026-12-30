@@ -16,6 +16,7 @@
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
+#include "../../../mType/optimizer/passes/lombok/LombokPolicy.hpp"
 #include "../../../mType/value/ValueType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 #include "TypeNames.hpp"
@@ -39,6 +40,7 @@ void declaredParams(const DeclaredParams& declared, ParamList& params, UnifiedPa
     for (const auto& [paramName, genericType] : declared) {
         params.emplace_back(paramName, analysis::parameterTypeOf(genericType.get()));
         unified.emplace_back(paramName, analysis::unifiedTypeOf(genericType.get()));
+        params.back().second.nullable = unified.back().second && unified.back().second->isNullable();
     }
 }
 
@@ -62,6 +64,9 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
     // MYT-594 — the implements-check needs it: an inherited abstract method
     // does not implement an interface method for a concrete class.
     method->setAbstract(node.isAbstract());
+    method->setGenerated(node.isGenerated());
+    method->setSourceLocation(node.getLocation());
+    for (const auto& annotation : node.getAnnotations()) method->addAnnotation(annotation);
     return method;
 }
 
@@ -87,6 +92,7 @@ runtimeTypes::klass::MethodSignature buildSignature(const ast::nodes::functions:
         signature.parameters.emplace_back(paramName, analysis::unifiedTypeOf(paramGenericType.get()));
     }
     signature.genericParameters = node.getGenericTypeParameters();
+    signature.isAsync = node.getIsAsync();
     return signature;
 }
 
@@ -245,6 +251,12 @@ void SymbolRegistrationVisitor::processClassNode(ast::ASTNode* node) {
                 ctor->getBody(),
                 ctor->getAccessModifier()));
         }
+        // An imported file has not been through the Lombok pass.
+        if (classNode->hasAnnotation("NoArgsConstructor") && !classDef->getConstructors().empty()
+            && !optimizer::passes::lombok::LombokPolicy::hasNoArgConstructor(classNode)) {
+            classDef->addConstructor(std::make_shared<runtimeTypes::klass::ConstructorDefinition>(
+                std::vector<std::pair<std::string, value::ParameterType>>{}, nullptr));
+        }
 
         environment_->registerClass(className, classDef);
         recordSymbol(className, classNode->getLocation(), "");
@@ -327,6 +339,7 @@ void SymbolRegistrationVisitor::processFunctionNode(ast::ASTNode* node) {
             );
 
             funcDef->setIsAsync(functionNode->getIsAsync());
+            funcDef->setGenericTypeParameters(functionNode->getGenericTypeParameters());
 
             // MYT-359 — attach UnifiedType so ReceiverTypeResolver can chain
             // off `getFoo().method()` without re-parsing the declaration.

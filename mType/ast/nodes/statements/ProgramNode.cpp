@@ -29,6 +29,21 @@ namespace ast::nodes::statements
         statements = std::move(stmts);
     }
 
+    void ProgramNode::prependStatement(std::unique_ptr<ASTNode> statement)
+    {
+        statements.insert(statements.begin(), std::move(statement));
+    }
+
+    const std::optional<SourceLocation>& ProgramNode::getFirstGetClassCall() const
+    {
+        return firstGetClassCall;
+    }
+
+    void ProgramNode::setFirstGetClassCall(std::optional<SourceLocation> location)
+    {
+        firstGetClassCall = std::move(location);
+    }
+
     size_t ProgramNode::getStatementCount() const
     {
         return statements.size();
@@ -41,6 +56,8 @@ namespace ast::nodes::statements
 
     std::unique_ptr<ASTNode> ProgramNode::clone() const
     {
-        return std::make_unique<ProgramNode>(ast::utils::cloneNodeVector(statements), location);
+        auto copy = std::make_unique<ProgramNode>(ast::utils::cloneNodeVector(statements), location);
+        copy->setFirstGetClassCall(firstGetClassCall);
+        return copy;
     }
 }

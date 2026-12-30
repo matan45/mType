@@ -228,8 +228,8 @@ void registerInterfaceMemberTests(LspTestHarness& harness) {
 
         require(ownerOf(findItemWithLabel(items, "area")) == "Shape", "area() from Shape");
         require(ownerOf(findItemWithLabel(items, "name")) == "Named", "name() from the extended Named");
-        require(!hasItemWithLabel(items, "toString"),
-            "interface receivers don't list Object members (the compiler rejects them)");
+        require(ownerOf(findItemWithLabel(items, "toString")) == "Object",
+            "MYT-723: interface receivers list Object's methods too");
     });
 
     harness.addTest("MYT-425 interface member detail substitutes extends generic args", []() {
@@ -467,7 +467,7 @@ void registerReceiverGenericTests(LspTestHarness& harness) {
             "s.get() returns String, not the cached Box<Int> answer");
     });
 
-    harness.addTest("MYT-496 array receiver lists length only", []() {
+    harness.addTest("MYT-496 array receiver lists length and Object's methods", []() {
         const std::string uri = "file:///test/array_receiver.mt";
         auto docMgr = makeDocManager(uri,
             "class Foo {\n"                                             // 0
@@ -482,8 +482,8 @@ void registerReceiverGenericTests(LspTestHarness& harness) {
             "Foo[] should list the length field");
         require(detailContains(length, "Array field: int"), "length is an int owned by the implicit Array");
         require(!hasItemWithLabel(items, "bar"), "an array must not list its element's members");
-        require(!hasItemWithLabel(items, "toString"),
-            "Object methods are not callable on an array receiver (MT-E2007)");
+        require(ownerOf(findItemWithLabel(items, "toString")) == "Object",
+            "MYT-723: Object's methods are callable on an array receiver");
 
         auto resolved = handler.resolveCompletion(*length);
         require(resolved.documentation && resolved.documentation->find("Array field: int") != std::string::npos,
@@ -1124,13 +1124,7 @@ void registerMyt428MembersOfTypeTests(LspTestHarness& harness) {
 // repository's fixture tree, so its imports resolve against the real
 // library in mType/tests/testFiles/lib.
 // =====================================================================
-std::vector<CompletionItem> completeAgainstStdlib(const std::string& source, Position at) {
-    const auto root = findRepoRoot();
-    require(root.has_value(), "cannot find mType/tests/testFiles/lib above the working directory");
-    const auto probe = *root / "mType" / "tests" / "testFiles" / "collections" / "pass"
-        / "__myt580_completion_probe__.mt";
-    return completeAt(UriUtils::filePathToUri(probe.string()), source, at);
-}
+// completeAgainstStdlib lives in CompletionTestHelpers.hpp (MYT-555 shares it).
 
 void registerMyt580StdlibMemberTests(LspTestHarness& harness) {
     harness.addTest("MYT-580 List<Int> receiver offers isEmpty, forEach, stream and sort", []() {
@@ -1158,6 +1152,81 @@ void registerMyt580StdlibMemberTests(LspTestHarness& harness) {
         for (const char* name : {"isEmpty", "getOrDefault", "merge", "computeIfAbsent", "forEachEntry"}) {
             require(hasItemWithLabel(items, name), std::string("Map<String, Int> should offer ") + name + "()");
         }
+    });
+}
+
+// =====================================================================
+// MYT-547 — getClass() is built in for every receiver and returns Class,
+// with or without lib/Object.mt (which no longer declares it).
+// =====================================================================
+void registerMyt547GetClassTests(LspTestHarness& harness) {
+    harness.addTest("MYT-547 obj.getClass(). offers Class members", []() {
+        auto items = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "class Plain {\n"                                         // 1
+            "}\n"                                                     // 2
+            "Plain p = new Plain();\n"                                // 3
+            "p.getClass().getName();\n",                              // 4
+            {4, 13});
+        for (const char* name : {"getName", "isArray", "getSuperclass"}) {
+            require(hasItemWithLabel(items, name), std::string("p.getClass(). should offer ") + name + "()");
+        }
+    });
+
+    harness.addTest("MYT-547 getClass with lib/Object.mt imported is still Object's and typed Class", []() {
+        auto members = completeAgainstStdlib(
+            "import * from \"../../lib/Object.mt\";\n"                // 0
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 1
+            "class Plain {\n"                                         // 2
+            "}\n"                                                     // 3
+            "Plain p = new Plain();\n"                                // 4
+            "p.getClass().getName();\n",                              // 5
+            {5, 2});
+        require(ownerOf(findItemWithLabel(members, "getClass")) == "Object",
+            "getClass() should be listed, owned by Object, although lib/Object.mt does not declare it");
+        auto chained = completeAgainstStdlib(
+            "import * from \"../../lib/Object.mt\";\n"                // 0
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 1
+            "class Plain {\n"                                         // 2
+            "}\n"                                                     // 3
+            "Plain p = new Plain();\n"                                // 4
+            "p.getClass().getName();\n",                              // 5
+            {5, 13});
+        require(hasItemWithLabel(chained, "getName"), "p.getClass(). should offer getName() with lib/Object.mt");
+    });
+
+    harness.addTest("MYT-547 array and interface receivers offer getClass", []() {
+        auto arrayItems = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "int[] a = new int[2];\n"                                 // 1
+            "a.getClass().isArray();\n",                              // 2
+            {2, 2});
+        require(hasItemWithLabel(arrayItems, "getClass") && hasItemWithLabel(arrayItems, "length"),
+            "an array receiver should offer getClass() and length");
+        require(hasItemWithLabel(arrayItems, "toString") && hasItemWithLabel(arrayItems, "equals"),
+            "MYT-723: an array receiver should offer Object's methods");
+        auto arrayChained = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "int[] a = new int[2];\n"                                 // 1
+            "a.getClass().isArray();\n",                              // 2
+            {2, 13});
+        require(hasItemWithLabel(arrayChained, "isArray"), "a.getClass(). should offer isArray()");
+
+        auto ifaceItems = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "interface Shape {\n"                                     // 1
+            "    function area(): int;\n"                             // 2
+            "}\n"                                                     // 3
+            "class Square implements Shape {\n"                       // 4
+            "    public function area(): int { return 4; }\n"         // 5
+            "}\n"                                                     // 6
+            "Shape s = new Square();\n"                               // 7
+            "s.area();\n",                                            // 8
+            {8, 2});
+        require(hasItemWithLabel(ifaceItems, "area") && hasItemWithLabel(ifaceItems, "getClass"),
+            "an interface receiver should offer its methods and getClass()");
+        require(hasItemWithLabel(ifaceItems, "toString") && hasItemWithLabel(ifaceItems, "hashCode"),
+            "MYT-723: an interface receiver should offer Object's methods");
     });
 }
 
@@ -1717,6 +1786,28 @@ function topLevelFn(): void {}
             "expected synthesized setAge() from @Setter");
     });
 
+    // MYT-728 — generic classes get their generated members too.
+    harness.addTest("MYT-728 lombok: members of a generic class", []() {
+        auto docMgr = makeDocManager("file:///test/lombok_generic.mt",
+            "class Apple { }\n"
+            "@Data\n"
+            "@Builder\n"
+            "class Box<T> {\n"
+            "    private T item;\n"
+            "}\n"
+            "Box<Apple> box = new Box<Apple>();\n"
+            "box.toString();\n"
+            "Box::builder<Apple>().build();\n");
+        CompletionHandler handler(docMgr.get());
+        auto members = handler.handleCompletion("file:///test/lombok_generic.mt", {7, 4});
+        require(hasItemWithLabel(members, "getItem"), "expected getItem() on Box<Apple>");
+        require(hasItemWithLabel(members, "setItem"), "expected setItem() on Box<Apple>");
+
+        auto steps = handler.handleCompletion("file:///test/lombok_generic.mt", {8, 22});
+        require(hasItemWithLabel(steps, "item"), "expected the builder's item()");
+        require(hasItemWithLabel(steps, "build"), "expected the builder's build()");
+    });
+
     // ---------------------------------------------------------------
     // Test 15: Lombok @Data — getters, setters, and toString all appear.
     // ---------------------------------------------------------------
@@ -1813,27 +1904,6 @@ function topLevelFn(): void {}
     });
 
     // ---------------------------------------------------------------
-    // Test 17: Lombok skip — generic classes are not synthesized, so no
-    // getValue() is offered (consistent with the compiler-side skip).
-    // ---------------------------------------------------------------
-    harness.addTest("lombok: generic class is skipped (no synthesized getter)", []() {
-        auto docMgr = makeDocManager("file:///test/lombok_generic.mt",
-            "@Getter\n"
-            "class Box<T> {\n"
-            "    private T value;\n"
-            "    function probe(): void {\n"
-            "        this.toString();\n"
-            "    }\n"
-            "}\n");
-        CompletionHandler handler(docMgr.get());
-        // Line 4: "        this.toString();" — col 13 after "this."
-        auto items = handler.handleCompletion("file:///test/lombok_generic.mt", {4, 13});
-
-        require(!hasItemWithLabel(items, "getValue"),
-            "generic class should be skipped — no synthesized getValue()");
-    });
-
-    // ---------------------------------------------------------------
     // Test 18 (MYT-424): `@Ov` offers the built-in Override annotation.
     // The editor now fires `@` as a trigger character, so this is the
     // request it sends after `@` + typing.
@@ -1882,6 +1952,29 @@ function topLevelFn(): void {}
 
     // MYT-580 — new standard-library members on interface receivers.
     registerMyt580StdlibMemberTests(harness);
+    registerMyt547GetClassTests(harness);
+    registerMyt555CompletionTests(harness);
+    registerMyt556CompletionTests(harness);
+    registerMyt718CompletionTests(harness);
+    registerMyt724CompletionTests(harness);
+    registerMyt744CompletionTests(harness);
+
+    harness.addTest("MYT-749 members of an element that may be null", []() {
+        const std::string head =
+            "class Apple { public function peel(): void {} }\n"
+            "class Box<T> { public T item; public constructor(T item) { this.item = item; } }\n"
+            "Apple?[] all = new Apple?[2];\n"
+            "Apple[]?[] rows = [[new Apple()], null];\n"
+            "Box<Apple?[]> box = new Box<Apple?[]>(all);\n";
+        for (const std::string receiver : {"all[0]?", "rows[0][0]", "box.item[0]?", "rows[0]"})
+        {
+            const auto items = completeMarked("file:///myt749.mt", head + receiver + ".|hashCode();\n");
+            require(hasItemWithLabel(items, "peel") == (receiver != "rows[0]"), receiver + ": members of Apple");
+        }
+        const auto items = completeMarked("file:///myt749.mt",
+                                          head + "for (Apple? one : all) { if (one != null) { one.|hashCode(); } }\n");
+        require(hasItemWithLabel(items, "peel"), "the loop variable is an Apple");
+    });
 }
 
 } // namespace mtype::lsp::test

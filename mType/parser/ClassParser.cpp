@@ -1,4 +1,6 @@
 #include "ClassParser.hpp"
+#include "../environment/registry/SignatureUtils.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 #include "ParserContextState.hpp"
@@ -46,6 +48,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> ClassParser::parseClass()
     {
+        // With its annotations: @ToString(...) has a say in the generated code.
+        tokenStream.beginFingerprint();
         auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
 
         validateClassDeclarationContext();
@@ -68,6 +72,7 @@ namespace parser
                           declaredStaticMethodSignatures, declaredInstanceMethodSignatures);
 
         tokenStream.expect(TokenType::RBRACE);
+        classNodePtr->setCodeFingerprint(tokenStream.endFingerprint());
         return classNode;
     }
 
@@ -112,7 +117,8 @@ namespace parser
                 "class",
                 className,
                 firstLocation,
-                classLocation
+                classLocation,
+                context.isInterfaceDeclared(className) ? "interface" : "class"
             );
         }
 
@@ -129,6 +135,7 @@ namespace parser
     {
         while (tokenStream.current().type != TokenType::RBRACE && tokenStream.current().type != TokenType::END)
         {
+            context.getContextState().setStaticMember(false);
             auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
 
             TokenType currentToken = tokenStream.current().type;
@@ -143,6 +150,7 @@ namespace parser
                 {
                     if (auto* ctorNode = dynamic_cast<ast::nodes::classes::ConstructorNode*>(constructor.get()))
                     {
+                        requireNewConstructorSignature(*classNodePtr, *ctorNode);
                         for (auto& annotation : annotations)
                         {
                             ctorNode->addAnnotation(annotation);
@@ -179,6 +187,7 @@ namespace parser
                 {
                     if (auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get()))
                     {
+                        requireNewFieldName(*classNodePtr, *fieldNode);
                         for (auto& annotation : annotations)
                         {
                             fieldNode->addAnnotation(annotation);
@@ -186,6 +195,41 @@ namespace parser
                     }
                     classNodePtr->addField(std::move(field));
                 }
+            }
+        }
+    }
+
+    // A field is found by its name alone, a static one and an instance's alike.
+    void ClassParser::requireNewFieldName(const ast::nodes::classes::ClassNode& classNode,
+                                          const ast::nodes::classes::FieldNode& field)
+    {
+        for (const auto& declared : classNode.getFields())
+        {
+            const auto* first = dynamic_cast<const ast::nodes::classes::FieldNode*>(declared.get());
+            if (first && first->getName() == field.getName())
+            {
+                throw DuplicateDeclarationException("field", field.getName(), first->getLocation(), field.getLocation());
+            }
+        }
+    }
+
+    // As for methods. Two of one signature used to be found only by a `new`,
+    // which called them ambiguous and asked for a cast that could not help.
+    void ClassParser::requireNewConstructorSignature(const ast::nodes::classes::ClassNode& classNode,
+                                                     const ast::nodes::classes::ConstructorNode& constructor)
+    {
+        const auto signatureOf = [](const ast::nodes::classes::ConstructorNode& node) {
+            return runtimeTypes::klass::SignatureUtils::generateTypeSignature(node.getParametersWithTypes());
+        };
+        const std::string signature = signatureOf(constructor);
+        for (const auto& declared : classNode.getConstructors())
+        {
+            const auto* first = dynamic_cast<const ast::nodes::classes::ConstructorNode*>(declared.get());
+            if (first && signatureOf(*first) == signature)
+            {
+                throw ParseException("Duplicate constructor declaration: 'constructor(" + signature +
+                                         ")' has already been declared in class '" + classNode.getClassName() + "'",
+                                     constructor.getLocation());
             }
         }
     }
@@ -199,7 +243,7 @@ namespace parser
         for (size_t i = 0; i < params.size(); ++i)
         {
             if (i > 0) signature += ",";
-            signature += params[i].second->toString();
+            signature += runtimeTypes::klass::SignatureUtils::signatureType(params[i].second->toString());
         }
         signature += ")";
 
@@ -361,6 +405,7 @@ namespace parser
         std::string className = std::string(tokenStream.current().stringValue);
         SourceLocation classNameLocation = tokenStream.current().location;
         validateClassName(className, classNameLocation);
+        tokenStream.importAliases().requireNotAlias(className, classNameLocation);
         tokenStream.advance();
 
         std::vector<ast::GenericTypeParameter> genericParameters;
@@ -484,7 +529,7 @@ namespace parser
     std::string ClassParser::parseQualifiedClassName()
     {
         std::vector<std::string> qualifiedParts;
-        qualifiedParts.push_back(std::string(tokenStream.current().stringValue));
+        qualifiedParts.push_back(tokenStream.typeName());
         tokenStream.advance();
 
         while (tokenStream.current().type == TokenType::SCOPE)
@@ -514,12 +559,13 @@ namespace parser
 
     std::string ClassParser::parseGenericInterfaceName()
     {
-        std::string interfaceName = std::string(tokenStream.current().stringValue);
+        std::string interfaceName = tokenStream.typeName();
         tokenStream.advance();
 
         if (tokenStream.check(TokenType::LESS))
         {
-            interfaceName += ParserUtils::parseNestedGenericExpression(tokenStream);
+            interfaceName += ParserUtils::parseNestedGenericExpression(
+                tokenStream, ParserUtils::NullableArguments::Keep);
         }
 
         return interfaceName;
@@ -590,6 +636,7 @@ namespace parser
         }
 
         ParseContext::ConstructorContextGuard constructorGuard(context.getContextState());
+        context.getContextState().takeThisCalls();
         auto body = context.parseStatement();
 
         auto constructorNode = std::make_unique<ConstructorNode>(
@@ -602,8 +649,22 @@ namespace parser
         }
 
         constructorNode->setParameterAnnotations(std::move(parameterAnnotations));
+        requireThisCallFirst(*constructorNode, context.getContextState().takeThisCalls());
 
         return constructorNode;
+    }
+
+    // The constructor that `this(...)` calls runs the parent's and gives the
+    // fields their initial values. After the first statement both have already
+    // happened, and they would happen again.
+    void ClassParser::requireThisCallFirst(const ConstructorNode& constructor,
+                                           const std::vector<SourceLocation>& thisCalls)
+    {
+        const size_t allowed = constructor.startsWithThisCall() ? 1 : 0;
+        if (thisCalls.size() > allowed)
+        {
+            throw ParseException("'this(...)' must be the first statement of the constructor", thisCalls[allowed]);
+        }
     }
 
     // ============================================================
@@ -679,6 +740,7 @@ namespace parser
             throw ParseException("Expected method name", tokenStream.current().location);
         }
 
+        context.getContextState().setStaticMember(isStatic);
         std::string methodName = std::string(tokenStream.current().stringValue);
         validateMethodName(methodName, isStatic);
         tokenStream.advance();
@@ -756,6 +818,7 @@ namespace parser
     std::unique_ptr<ASTNode> ClassParser::parseField()
     {
         auto [accessModifier, isStatic, isFinal] = parseFieldModifiers();
+        AsyncValidator::refuseAsyncBeforeFunction(tokenStream);
 
         if (tokenStream.current().type == TokenType::FUNCTION)
         {
@@ -793,7 +856,10 @@ namespace parser
     std::unique_ptr<ASTNode> ClassParser::parseFieldDeclaration(ast::AccessModifier accessModifier, bool isStatic,
                                                                 bool isFinal)
     {
+        context.getContextState().setStaticMember(isStatic);
+        const auto typeLocation = tokenStream.current().location;
         auto fieldGenericType = TypeParser::parseGenericType(tokenStream);
+        TypeParser::requireValueType(*fieldGenericType, "A field", typeLocation);
 
         if (tokenStream.current().type != TokenType::IDENTIFIER)
         {
@@ -847,6 +913,17 @@ namespace parser
 
         std::string className = parseClassNameWithGenerics();
 
+        // MYT-749: `new Int?[n]`.
+        if (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET)
+        {
+            if (currentType != TokenType::IDENTIFIER)
+            {
+                throw ParseException("Primitive types cannot be nullable. Use boxed type instead",
+                                     tokenStream.current().location);
+            }
+            tokenStream.advance();
+            className += "?";
+        }
         if (tokenStream.check(TokenType::LBRACKET))
         {
             return parseArrayCreation(className);
@@ -857,8 +934,21 @@ namespace parser
 
     std::unique_ptr<ASTNode> ClassParser::parseArrayCreation(const std::string& className)
     {
+        std::string elementType = className;
         std::vector<std::unique_ptr<ASTNode>> sizeExpressions = parseArrayDimensions();
-        TypeInfo elementTypeInfo = createElementTypeInfo(className);
+        // `new Int[]?[2]`: the brackets before the `?` belong to the element type.
+        while (tokenStream.check(TokenType::QUESTION) && tokenStream.peek().type == TokenType::LBRACKET &&
+               std::all_of(sizeExpressions.begin(), sizeExpressions.end(), [](const auto& size) { return !size; }))
+        {
+            tokenStream.advance();
+            for (size_t i = 0; i < sizeExpressions.size(); ++i)
+            {
+                elementType += "[]";
+            }
+            elementType += "?";
+            sizeExpressions = parseArrayDimensions();
+        }
+        TypeInfo elementTypeInfo = createElementTypeInfo(elementType);
         auto newLocation = tokenStream.current().location;
 
         return std::make_unique<ArrayCreationNode>(elementTypeInfo, std::move(sizeExpressions), newLocation);
@@ -889,7 +979,7 @@ namespace parser
     std::string ClassParser::parseClassNameWithGenerics()
     {
         std::vector<std::string> qualifiedParts;
-        qualifiedParts.push_back(std::string(tokenStream.current().stringValue));
+        qualifiedParts.push_back(tokenStream.typeName());
         tokenStream.advance();
 
         while (tokenStream.current().type == TokenType::SCOPE)
@@ -911,8 +1001,9 @@ namespace parser
 
         if (tokenStream.check(TokenType::LESS))
         {
-            std::string genericsString = ParserUtils::parseNestedGenericExpression(tokenStream);
-            className += genericsString;
+            // MYT-727: with its `?`, or `new Holder<Apple?>().get()` reads as
+            // non-null. The compiled class name leaves it out.
+            className += ParserUtils::parseNestedGenericExpression(tokenStream, ParserUtils::NullableArguments::Keep);
         }
 
         return className;

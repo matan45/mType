@@ -244,7 +244,7 @@ namespace tests::testSuite
         // declared generic parameter of an enclosing class, and any
         // normally-constructed instance of such a class has its bindings
         // populated at `new Foo<T>(...)` time. The defensive error in
-        // TypeExecutor::resolveTypeParameter is still there, but it isn't
+        // TypeExecutor::isInstanceOfBoundType is still there, but it isn't
         // reachable through ordinary mType source, so there's no user-facing
         // test for it.
         addTestFromFile("isClassOf Malformed Parameterized",
@@ -569,5 +569,83 @@ namespace tests::testSuite
                         errorPath + "myt611CastFloatBoxToInt.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast Float to int");
+
+        // === (string) null fails like the other primitives ===
+        addOutputVerificationTest("Cast Null To string Throws, Hot",
+                        passPath + "castNullToStringThrows.mt");
+        addTestFromFile("Cast Null To string",
+                        errorPath + "castNullToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast null to string");
+
+        // === MYT-741: a cast reads its type parameters like isClassOf ===
+        addOutputVerificationTest("MYT-741 Cast With Open Type Arguments",
+                        passPath + "castOpenArguments.mt");
+        addMtcRoundTripTest("MYT-741 Cast With Open Type Arguments (.mtc)",
+                        passPath + "castOpenArguments.mt");
+        addOutputVerificationTest("MYT-741 Cast With Open Type Arguments, Hot",
+                        passPath + "castOpenArgumentsHotLoop.mt");
+        addOutputVerificationTest("MYT-741 Cast To A Parameter Named Like A Class",
+                        passPath + "castParameterNamedLikeClass.mt");
+        addOutputVerificationTest("MYT-741 Cast To A Promise Type Argument",
+                        passPath + "castPromiseArgument.mt");
+        addOutputVerificationTest("MYT-741 Cast To An Unbound Parameter",
+                        passPath + "castUnboundParameter.mt");
+        addOutputVerificationTest("MYT-752 Cast To An Unbound Parameter Named Like A Class",
+                        passPath + "castUnboundNamedLikeClass.mt");
+        addMtcRoundTripTest("MYT-752 Cast To An Unbound Parameter Named Like A Class (.mtc)",
+                        passPath + "castUnboundNamedLikeClass.mt");
+        addOutputVerificationTest("MYT-741 Cast To The Parameter Of The Running Code",
+                        passPath + "castParameterOfRunningCode.mt");
+        addOutputVerificationTest("MYT-741 Cast To An Array Is An Array",
+                        passPath + "castToArrayStaticType.mt");
+        addTestFromFile("MYT-741 Cast Mismatch In A Written Argument",
+                        errorPath + "castOpenArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Pair<Apple, Apple> to Pair<Pear, Apple>");
+        addTestFromFile("MYT-741 Cast Mismatch In An Open Array",
+                        errorPath + "castOpenArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot cast Apple[] to Pear[]");
+
+        // === (Int) null is null, as (Pet) null ===
+        addOutputVerificationTest("Cast Null To A Box Class",
+                        passPath + "castNullToBoxClass.mt");
+        addMtcRoundTripTest("Cast Null To A Box Class (.mtc)",
+                        passPath + "castNullToBoxClass.mt");
+
+        // === A box class is a class like any other ===
+        addOutputVerificationTest("Cast Of A Box To Another Box Class",
+                        passPath + "castBoxToOtherBox.mt");
+        addMtcRoundTripTest("Cast Of A Box To Another Box Class (.mtc)",
+                        passPath + "castBoxToOtherBox.mt");
+
+        // === isClassOf before the `?` of a conditional ===
+        addOutputVerificationTest("isClassOf In A Conditional Expression",
+                        passPath + "isClassOfInTernary.mt");
+        addMtcRoundTripTest("isClassOf In A Conditional Expression (.mtc)",
+                        passPath + "isClassOfInTernary.mt");
+        addTestFromFile("isClassOf A Nullable Primitive",
+                        errorPath + "isClassOfNullablePrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Primitive types cannot be nullable");
+
+        // === MYT-744: a cast names the interface of a lambda ===
+        addOutputVerificationTest("MYT-744 Cast Of A Lambda",
+                        passPath + "castLambda.mt");
+        addMtcRoundTripTest("MYT-744 Cast Of A Lambda (.mtc)",
+                        passPath + "castLambda.mt");
+        addTestFromFile("MYT-744 Cast Of A Lambda To A Class",
+                        errorPath + "castLambdaToClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'Zed' is a class");
+        addTestFromFile("MYT-744 Cast Of A Lambda To A Primitive",
+                        errorPath + "castLambdaToPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda needs a functional interface, but 'int' is a primitive type");
+        addTestFromFile("MYT-744 Cast Of A Lambda With Another Parameter Count",
+                        errorPath + "castLambdaParameterCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda parameter count mismatch for interface 'Num'");
     }
 }

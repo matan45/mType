@@ -233,6 +233,19 @@ void registerMethodTests(LspTestHarness& harness) {
         requireOnly(helpAt(src, 7, 7), "public Shape::area(int scale) : float", "s.area(");
     });
 
+    harness.addTest("MYT-723 Object's equals on interface and array receivers", []() {
+        const std::string src =
+            "interface Shape {\n"
+            "    function area(): float;\n"
+            "}\n"
+            "function f(Shape s, int[] a): void {\n"
+            "    s.equals(s);\n"
+            "    a.equals(a);\n"
+            "}\n";
+        requireOnly(helpAt(src, 4, 13), "public Object::equals(Object other) : bool", "s.equals(");
+        requireOnly(helpAt(src, 5, 13), "public Object::equals(Object other) : bool", "a.equals(");
+    });
+
     harness.addTest("static method and chained call", []() {
         const std::string src =
             "class Engine {\n"
@@ -273,6 +286,18 @@ void registerMethodTests(LspTestHarness& harness) {
         auto help = helpAt(src, 6, 20);
         require(help.has_value() && !help->signatures.empty(), "expected crunch's signature on a T receiver");
         require(help->signatures[0].name == "crunch", "got " + labels(*help));
+    });
+
+    harness.addTest("MYT-740 signature help on a method of the second bound", []() {
+        const std::string src =
+            "interface Named { function name(): string; }\n"      // 0
+            "interface Sized { function fit(int width): int; }\n" // 1
+            "function <T extends Named, T extends Sized> f(T item): void {\n" // 2
+            "    item.fit(2);\n"                                  // 3
+            "}\n";                                                // 4
+        auto help = helpAt(src, 3, 13);
+        require(help.has_value() && !help->signatures.empty(), "expected fit's signature on a T receiver");
+        require(help->signatures[0].name == "fit", "got " + labels(*help));
     });
 
     harness.addTest("MYT-374 method through a safe-navigation call", []() {
@@ -375,6 +400,21 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
     registerConstructorTests(harness);
     registerMethodTests(harness);
     registerSelectionTests(harness);
+
+    harness.addTest("MYT-718 bare call of an inherited method, before a function of that name", []() {
+        const std::string source =
+            "class Box<T> {\n"
+            "    public function put(T value): void {}\n"
+            "}\n"
+            "class Num {}\n"
+            "function put(string text): void {}\n"
+            "class NumBox extends Box<Num> {\n"
+            "    public function run(): void { put(new Num()); }\n"
+            "    public static function top(): void { put(\"\"); }\n"
+            "}\n";
+        requireOnly(helpAt(source, 6, 38), "public Box::put(Num value) : void", "in an instance method");
+        requireOnly(helpAt(source, 7, 45), "function put(string text) : void", "in a static method");
+    });
 }
 
 } // namespace mtype::lsp::test

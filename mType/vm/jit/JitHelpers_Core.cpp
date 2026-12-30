@@ -1,13 +1,13 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
+#include "../runtime/VirtualMachine.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../runtime/utils/NumericCompare.hpp"
 #include "../runtime/utils/ValueEquality.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -168,7 +168,10 @@ namespace vm::jit
 
         void jit_box_null(value::Value* dest)
         {
-            *dest = std::monostate{};
+            // The interpreter's null. An empty (void) Value also tests as
+            // null, but in a field it means "never assigned", and a content
+            // hash or comparison tells the two apart.
+            *dest = nullptr;
         }
 
         void jit_locals_init(value::Value* base, size_t count)
@@ -218,8 +221,7 @@ namespace vm::jit
         static constexpr const char* kMessages[] = {
             "LT requires numeric operands", "GT requires numeric operands",
             "LE requires numeric operands", "GE requires numeric operands"};
-        ctx->pendingException = std::make_exception_ptr(
-            errors::RuntimeException(kMessages[static_cast<size_t>(numericOrder)]));
+        raisePendingException(ctx, kMessages[static_cast<size_t>(numericOrder)]);
         return kJitCompareError;
     }
 
@@ -308,18 +310,10 @@ namespace vm::jit
             return;
         }
         std::string result = std::move(a) + b;
-        // Mirror the interpreter handler: try to intern. For cycling concat
-        // patterns the pool collapses repeated allocations into refcount bumps.
-        value::InternedString interned = value::StringPool::getInstance().intern(result);
+        // As the interpreter's handler: for cycling concat patterns the pool
+        // collapses repeated allocations into refcount bumps.
         std::destroy_at(dest);  // safe: receiver/arg payloads already copied into a/b above
-        if (!interned.empty())
-        {
-            new (dest) value::Value(std::move(interned));
-        }
-        else
-        {
-            new (dest) value::Value(std::move(result));
-        }
+        new (dest) value::Value(value::stringValue(std::move(result)));
     }
 
     void jit_create_promise(JitContext* ctx, value::Value* val)
@@ -363,36 +357,22 @@ namespace vm::jit
         jit_create_promise(ctx, val);
     }
 
-    // Mirrors VirtualMachine::executeAwait, fast-path arms only.
-    // - PROMISE_INT: unwrap inline; rebuild as a plain INT Value.
-    // - Heap PROMISE in FULFILLED state: copy out promise->getValue().
-    // - Anything else (pending, rejected, non-promise, null): stash an
-    //   OSRDeoptException on ctx->pendingException so the emitter's
-    //   post-invoke jit_has_pending_exception check jumps to the per-
-    //   function deopt-exit label, the JIT body returns cleanly, and
-    //   executeCallWithJit / executeCallFastWithJit / OSRManager rethrow
-    //   the stashed exception to drive the interpreter-resume path.
-    //
-    // MYT-268: the previous form here threw OSRDeoptException directly.
-    // On Windows x64 the throw would unwind through the asmjit-generated
-    // frame, but no PE x64 unwind data is registered for the JIT region —
-    // the OS unwinder gives up and the process exits silently before any
-    // catch handler runs. The stash convention (used by every other JIT
-    // helper, see JitContext.hpp:82-85) avoids unwinding through asmjit
-    // entirely.
-    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    // The settled cases of VirtualMachine::executeAwait: an inline or
+    // fulfilled promise is replaced by its value. Anything else (pending,
+    // rejected, not a promise) is left for the caller.
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val)
     {
         // Skip when an earlier CALL helper stashed an exception — *val may
         // be garbage (the JIT body emits a "push return value" after every
         // cc.invoke regardless of hasReturnValue, and isPromise/isPromiseInt
         // could match by accident on uninitialized memory and crash on a
         // bogus shared_ptr deref).
-        if (ctx && ctx->pendingException) return;
+        if (ctx && ctx->pendingException) return 1;
 
         if (value::isPromiseInt(*val))
         {
             *val = value::Value(value::asPromiseIntValue(*val));
-            return;
+            return 1;
         }
 
         if (value::isPromise(*val))
@@ -401,12 +381,24 @@ namespace vm::jit
             if (promise && promise->isFulfilled())
             {
                 *val = promise->getValue();
-                return;
+                return 1;
             }
         }
+        return 0;
+    }
 
-        if (ctx)
-            ctx->pendingException = std::make_exception_ptr(
-                OSRDeoptException(static_cast<size_t>(bytecodeOffset)));
+    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    {
+        if (!ctx || jit_await_settled(ctx, val)) return;
+        try
+        {
+            *val = ctx->vm->awaitFromJit(*val, ctx->program, static_cast<size_t>(bytecodeOffset));
+        }
+        catch (...)
+        {
+            // Stashed, as in every helper: no exception may unwind through
+            // the compiled frame.
+            keepPendingException(ctx);
+        }
     }
 }

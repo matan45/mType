@@ -446,6 +446,23 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
             + std::to_string(result->range.start.line));
     });
 
+    harness.addTest("MYT-740 go-to-def on a method of the second bound", []() {
+        const std::string src =
+            "interface Named { function name(): string; }\n"      // 0
+            "interface Sized { function size(): int; }\n"         // 1
+            "class Bag<T extends Named, T extends Sized> {\n"     // 2
+            "    public function m(T item): int {\n"              // 3
+            "        return item.size();\n"                       // 4
+            "    }\n"                                             // 5
+            "}\n";                                                // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {4, 22});
+        require(result.has_value(), "expected a definition for item.size");
+        require(result->range.start.line == 1, "item.size should land on Sized.size at line 1, got line "
+            + std::to_string(result->range.start.line));
+    });
+
     harness.addTest("MYT-496 go-to-def on an own field", []() {
         const std::string src =
             "class Engine {\n"                                  // 0
@@ -608,6 +625,42 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto method = handler.handleDefinition("file:///t.mt", {8, 16});
         require(method.has_value(), "expected definition for start() through the bare engine");
         require(method->range.start.line == 1, "engine.start() should land on Engine.start at line 1");
+    });
+
+    harness.addTest("MYT-718 go-to-def on a bare call of an inherited method", []() {
+        const std::string src =
+            "class Word {\n"                                         // 0
+            "    public constructor() {}\n"                          // 1
+            "    public function loud(): string { return \"!\"; }\n"   // 2
+            "}\n"                                                     // 3
+            "class Holder<T> {\n"                                    // 4
+            "    protected T held;\n"                                // 5
+            "    public function get(int at): T { return held; }\n"  // 6
+            "    private function hidden(): int { return 1; }\n"     // 7
+            "}\n"                                                     // 8
+            "function get(int at): string { return \"\"; }\n"          // 9
+            "function hidden(): int { return 2; }\n"                 // 10
+            "class Words extends Holder<Word> {\n"                   // 11
+            "    public function run(): void {\n"                    // 12
+            "        get(1).loud();\n"                               // 13 ('get' 8-10, 'loud' 15-18)
+            "        hidden();\n"                                    // 14
+            "    }\n"                                                // 15
+            "    public static function top(): void {\n"             // 16
+            "        get(1);\n"                                      // 17
+            "    }\n"                                                // 18
+            "}\n"                                                     // 19
+            "get(1);\n";                                             // 20
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        const auto lineOf = [&handler](int line, int column) {
+            const auto result = handler.handleDefinition("file:///t.mt", {line, column});
+            return result ? result->range.start.line : -1;
+        };
+        require(lineOf(13, 9) == 6, "get(1) should land on Holder.get, got " + std::to_string(lineOf(13, 9)));
+        require(lineOf(13, 16) == 2, "loud() should land on Word.loud, got " + std::to_string(lineOf(13, 16)));
+        require(lineOf(14, 9) == 10, "a parent's private method is not called: the free function");
+        require(lineOf(17, 9) == 9, "a static method has no this: the free function");
+        require(lineOf(20, 1) == 9, "outside the class: the free function");
     });
 }
 

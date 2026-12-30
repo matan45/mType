@@ -1,7 +1,11 @@
 #include "ExpressionParser.hpp"
+#include <cctype>
 #include <cstddef>
+#include <exception>
+#include <string_view>
 #include "LambdaParser.hpp"
 #include "TypeParser.hpp"
+#include "utilities/AsyncValidator.hpp"
 #include "utilities/ParserUtils.hpp"
 #include "utilities/QualifiedNameParser.hpp"
 #include "../ast/nodes/classes/MemberAccessNode.hpp"
@@ -30,6 +34,7 @@
 #include "../ast/nodes/statements/AssignmentNode.hpp"
 #include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../constants/StdlibContract.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
 
@@ -42,6 +47,23 @@ namespace parser
     using namespace token;
     using namespace value;
     using namespace errors;
+
+    namespace
+    {
+        // Sets a flag until the end of the scope.
+        class FlagScope
+        {
+        public:
+            FlagScope(bool& target, bool value) : flag(target), previous(target) { flag = value; }
+            ~FlagScope() { flag = previous; }
+            FlagScope(const FlagScope&) = delete;
+            FlagScope& operator=(const FlagScope&) = delete;
+
+        private:
+            bool& flag;
+            bool previous;
+        };
+    }
 
     // ============================================================
     // Construction and BaseParser-equivalent helpers
@@ -91,6 +113,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseExpression()
     {
+        const FlagScope scope(readsMatchLabel, false);
         return parseAssignment();
     }
 
@@ -118,7 +141,7 @@ namespace parser
             TokenType opType = tokenStream.current().type;
             SourceLocation assignmentLocation = tokenStream.current().location;
             tokenStream.advance();
-            auto rightExpr = parseAssignment();
+            auto rightExpr = parseAssignedValue(assignmentLocation);
 
             if (superMemberAccessNode)
             {
@@ -141,33 +164,56 @@ namespace parser
         return expr;
     }
 
+    std::unique_ptr<ASTNode> ExpressionParser::parseAssignedValue(const SourceLocation& assignmentLocation)
+    {
+        // Right-associative: `a = b = c = ...` recurses once per `=`.
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), assignmentLocation);
+        auto value = parseAssignment();
+        context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, assignmentLocation);
+        return value;
+    }
+
     std::unique_ptr<ASTNode> ExpressionParser::parseLambda()
     {
-        bool isAsync = false;
-        if (tokenStream.current().type == TokenType::ASYNC)
+        if (tokenStream.check(TokenType::ASYNC))
         {
-            Token nextToken = tokenStream.peek();
-            if (nextToken.type == TokenType::IDENTIFIER || nextToken.type == TokenType::LPAREN)
-            {
-                tokenStream.advance();
-                isAsync = true;
-            }
+            return parseAsyncLambda();
         }
-
         if (isLambdaStart())
         {
-            LambdaParser lambdaParser(tokenStream, context);
-            auto lambdaNode = lambdaParser.parseLambda();
-
-            if (isAsync)
-            {
-                static_cast<LambdaNode*>(lambdaNode.get())->setIsAsync(true);
-            }
-
-            return lambdaNode;
+            return LambdaParser(tokenStream, context).parseLambda();
         }
+        return parseConditional(/*lambdaBranches*/ true);
+    }
 
-        return parseTernary();
+    // `async n -> ...`, also as `async (n -> ...)`.
+    std::unique_ptr<ASTNode> ExpressionParser::parseAsyncLambda()
+    {
+        const SourceLocation location = tokenStream.current().location;
+        expectToken(TokenType::ASYNC);
+
+        // An async lambda may await wherever it is written.
+        ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), true);
+        std::unique_ptr<ASTNode> operand;
+        if (isLambdaStart())
+        {
+            operand = LambdaParser(tokenStream, context).parseLambda();
+        }
+        else if (tokenStream.check(TokenType::LPAREN))
+        {
+            operand = parseParenthesizedExpression();
+        }
+        auto* lambda = dynamic_cast<LambdaNode*>(operand.get());
+        if (!lambda && tokenStream.check(TokenType::FUNCTION))
+        {
+            utilities::AsyncValidator::raiseAsyncBeforeFunction(location);
+        }
+        if (!lambda)
+        {
+            throw ParseException("'async' belongs in front of a lambda: 'async n -> ...'", location);
+        }
+        lambda->setIsAsync(true);
+        return operand;
     }
 
     // ============================================================
@@ -176,7 +222,14 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        const FlagScope scope(readsMatchLabel, true);
+        return parseConditional(/*lambdaBranches*/ false);
+    }
+
+    std::unique_ptr<ASTNode> ExpressionParser::parseConditional(bool lambdaBranches)
+    {
+        const auto parseBranch = [&] { return lambdaBranches ? parseLambda() : parseTernary(); };
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parseLogicalOr();
 
@@ -184,9 +237,10 @@ namespace parser
         {
             SourceLocation questionLocation = tokenStream.current().location;
             tokenStream.advance();
-            auto trueExpr = parseTernary();
+            auto trueExpr = parseBranch();
             expectToken(TokenType::COLON);
-            auto falseExpr = parseTernary();
+            auto falseExpr = parseBranch();
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, questionLocation);
             return std::make_unique<TernaryExpNode>(std::move(expr), std::move(trueExpr), std::move(falseExpr),
                                                     questionLocation);
         }
@@ -256,6 +310,7 @@ namespace parser
 
         while (tokenStream.check(TokenType::ISCLASSOF))
         {
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, tokenStream.current().location);
             left = parseInstanceOfExpression(std::move(left));
         }
 
@@ -290,21 +345,26 @@ namespace parser
         std::function<std::unique_ptr<ASTNode>()> parseNext,
         const std::vector<TokenType>& operators)
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
+        // Thrown only after the handler has ended: MSVC keeps the native stack
+        // of a handler that throws, and with ten of these levels per
+        // parenthesis the depth limit's own error overflowed it.
+        std::exception_ptr failure;
         try
         {
-            return ParserUtils::parseBinaryOperators(tokenStream, parseNext, operators);
+            return ParserUtils::parseBinaryOperators(tokenStream, context.getContextState(), parseNext, operators);
         }
         catch (const ParseException&)
         {
-            throw;
+            failure = std::current_exception();
         }
         catch (const std::exception& e)
         {
-            throw ParseException("Binary operator parsing failed: " + std::string(e.what()),
-                                 tokenStream.current().location);
+            failure = std::make_exception_ptr(ParseException(
+                "Binary operator parsing failed: " + std::string(e.what()), tokenStream.current().location));
         }
+        std::rethrow_exception(failure);
     }
 
     // ============================================================
@@ -313,7 +373,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseUnary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         if (canParseCast())
         {
@@ -325,7 +385,7 @@ namespace parser
             SourceLocation awaitLocation = tokenStream.current().location;
             tokenStream.advance();
 
-            if (context.isInsideConstructorBody())
+            if (context.isInsideConstructorBody() && !context.isInsideAsyncFunction())
             {
                 throw ParseException("'await' cannot be used inside constructors (constructors cannot be async)",
                                      awaitLocation);
@@ -340,6 +400,7 @@ namespace parser
             }
 
             auto expression = parseUnary();
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, awaitLocation);
             return std::make_unique<AwaitExpression>(std::move(expression), awaitLocation);
         }
 
@@ -356,6 +417,7 @@ namespace parser
                 SourceLocation opLocation = tokenStream.current().location;
                 tokenStream.advance();
                 auto operand = parseUnary();
+                context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, opLocation);
                 return std::make_unique<UnaryExpNode>(op, std::move(operand), UnaryPosition::PREFIX, opLocation);
             }
         default:
@@ -386,6 +448,13 @@ namespace parser
             return previous == TokenType::IDENTIFIER || isPrimitiveTypeKeyword(previous) ||
                    previous == TokenType::RBRACKET || previous == TokenType::GREATER ||
                    previous == TokenType::RIGHT_SHIFT;
+        }
+
+        // An array suffix, whatever it follows: the `[]` of `Int?[]`.
+        bool isEmptyBracketsAt(const TokenStream& stream, size_t offset)
+        {
+            return stream.peekAhead(offset).type == TokenType::LBRACKET &&
+                   stream.peekAhead(offset + 1).type == TokenType::RBRACKET;
         }
 
         // The `[` at `offset` is the `[]` of an array type argument.
@@ -428,10 +497,27 @@ namespace parser
             case TokenType::NOT:
             case TokenType::BITWISE_NOT:
             case TokenType::AWAIT:
+            case TokenType::ASYNC:
             case TokenType::SUPER:
                 return true;
             default:
                 return false;
+            }
+        }
+
+        // Whether an expression can start with `type`.
+        bool canStartOperand(TokenType type)
+        {
+            switch (type)
+            {
+            case TokenType::MINUS:
+            case TokenType::PLUS:
+            case TokenType::INCREMENT:
+            case TokenType::DECREMENT:
+            case TokenType::LBRACKET:
+                return true;
+            default:
+                return canStartCastOperand(type);
             }
         }
 
@@ -449,13 +535,22 @@ namespace parser
             size_t after = 0;
         };
 
+        // `offset` is past the `?` of a nullable type argument. `Int?[]` is no
+        // type, but the type parser is the one to say so.
+        bool endsTypeArgument(const TokenStream& stream, size_t offset)
+        {
+            const TokenType type = stream.peekAhead(offset).type;
+            return type == TokenType::COMMA || type == TokenType::GREATER || type == TokenType::RIGHT_SHIFT ||
+                   isArraySuffixAt(stream, offset, TokenType::IDENTIFIER);
+        }
+
         // MYT-610: non-consuming scan of the type-argument list whose `<` is
         // at peekAhead(lessOffset) (0 = the current token). Depth counts
         // nested lists, a `>>` closes two (one closing more lists than are
-        // open is a shift), `[]` follows a type. Casts also accept a nullable
-        // argument (`List<Int?>`); call-site lists do not (MYT-596).
-        TypeArgsScan scanTypeArgumentList(const TokenStream& stream, size_t lessOffset,
-                                          bool allowNullableArguments)
+        // open is a shift), `[]` follows a type, and a `?` the end of an
+        // argument (`f<Int?>(x)`; any other `?`, as in `a < b ? c > (d) : e`,
+        // is a conditional).
+        TypeArgsScan scanTypeArgumentList(const TokenStream& stream, size_t lessOffset)
         {
             int depth = 1;
             TokenType previous = TokenType::LESS;
@@ -479,11 +574,11 @@ namespace parser
                     type = TokenType::RBRACKET;
                     ++offset; // the `]`
                 }
-                else if (type == TokenType::QUESTION && allowNullableArguments &&
+                else if (type == TokenType::QUESTION && endsTypeArgument(stream, offset + 1) &&
                          (previous == TokenType::IDENTIFIER || previous == TokenType::GREATER ||
                           previous == TokenType::RBRACKET || isPrimitiveTypeKeyword(previous)))
                 {
-                    // `Int?`: keep `previous` as the type it follows.
+                    // `Int?`, `Int?[]`: keep `previous` as the type it follows.
                     continue;
                 }
                 else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
@@ -500,25 +595,23 @@ namespace parser
             return {};
         }
 
-        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
-        // type ending at its `)`: `Name`, `Name<...>`, `Name[]...`, `Name?`.
-        struct CastTypeScan
+        // A name or primitive keyword (`first`) and the tokens from `offset` on,
+        // read as a type: `Name`, `Name<...>`, `Name[]...`.
+        struct TypeScan
         {
             bool isType = false;
-            // Type arguments, `[]` or `?`: never an expression, so a cast
-            // whatever follows the `)` (javac's rule).
+            // Type arguments or `[]`: never an expression.
             bool unambiguous = false;
-            size_t closeOffset = 0; // offset of the `)`
+            size_t after = 0; // offset past the type; 0: a broken list, the type parser reports it
         };
 
-        CastTypeScan scanCastType(const TokenStream& stream)
+        TypeScan scanType(const TokenStream& stream, TokenType first, size_t offset)
         {
-            size_t offset = 2;
-            TokenType previous = TokenType::IDENTIFIER;
+            TokenType previous = first;
             bool unambiguous = false;
             if (stream.peekAhead(offset).type == TokenType::LESS)
             {
-                const TypeArgsScan args = scanTypeArgumentList(stream, offset, /*allowNullableArguments=*/true);
+                const TypeArgsScan args = scanTypeArgumentList(stream, offset);
                 if (args.end == TypeArgsEnd::Unclosed)
                 {
                     // A broken type: commit so the type parser reports it.
@@ -532,23 +625,35 @@ namespace parser
                 previous = TokenType::GREATER;
                 unambiguous = true;
             }
-            while (stream.peekAhead(offset).type == TokenType::LBRACKET &&
-                   isArraySuffixAt(stream, offset, previous))
+            while (true)
             {
-                offset += 2;
+                // MYT-749: the `?` of `Int?[]` too.
+                const size_t bracket = stream.peekAhead(offset).type == TokenType::QUESTION ? offset + 1 : offset;
+                if (stream.peekAhead(bracket).type != TokenType::LBRACKET || !isArraySuffixAt(stream, bracket, previous))
+                {
+                    break;
+                }
+                offset = bracket + 2;
                 previous = TokenType::RBRACKET;
                 unambiguous = true;
             }
-            if (stream.peekAhead(offset).type == TokenType::QUESTION)
-            {
-                ++offset;
-                unambiguous = true;
-            }
-            if (stream.peekAhead(offset).type != TokenType::RPAREN)
-            {
-                return {};
-            }
             return {true, unambiguous, offset};
+        }
+
+        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
+        // type ending at its `)`. With type arguments, `[]` or `?` it is a
+        // cast whatever follows the `)` (javac's rule).
+        bool isCastType(const TokenStream& stream)
+        {
+            const TypeScan type = scanType(stream, stream.peekAhead(1).type, 2);
+            if (!type.isType || type.after == 0)
+            {
+                return type.isType;
+            }
+            const bool nullable = stream.peekAhead(type.after).type == TokenType::QUESTION;
+            const size_t close = type.after + (nullable ? 1 : 0);
+            return stream.peekAhead(close).type == TokenType::RPAREN &&
+                   (type.unambiguous || nullable || canStartCastOperand(stream.peekAhead(close + 1).type));
         }
     }
 
@@ -587,12 +692,7 @@ namespace parser
             // `(name)` is a cast only before an operand (MYT-605); a type with
             // arguments, `[]` or `?` always is. `(Name?)` is a cast so the
             // nullable-cast diagnostic fires.
-            const CastTypeScan scan = scanCastType(tokenStream);
-            if (!scan.isType)
-            {
-                return false;
-            }
-            return scan.unambiguous || canStartCastOperand(tokenStream.peekAhead(scan.closeOffset + 1).type);
+            return isCastType(tokenStream);
         }
 
         return false;
@@ -617,7 +717,10 @@ namespace parser
 
         expectToken(TokenType::RPAREN);
 
-        auto expr = parseUnary();
+        // As in Java, a cast can be followed by a lambda without parentheses.
+        const bool castsLambda = tokenStream.check(TokenType::ASYNC) || (!readsMatchLabel && isLambdaStart());
+        auto expr = castsLambda ? parseLambda() : parseUnary();
+        context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, startLoc);
 
         return std::make_unique<CastExpression>(
             std::move(expr),
@@ -636,7 +739,13 @@ namespace parser
         }
         tokenStream.advance();
 
-        auto targetType = TypeParser::parseGenericType(tokenStream);
+        // `x isClassOf Q ? a : b` is a conditional: the `?` is the type's only
+        // where no operand follows it.
+        auto targetType = TypeParser::parseNonNullType(tokenStream);
+        if (tokenStream.check(TokenType::QUESTION) && !canStartOperand(tokenStream.peek().type))
+        {
+            TypeParser::parseNullableSuffix(tokenStream, *targetType);
+        }
 
         return std::make_unique<InstanceOfExpression>(
             std::move(left),
@@ -651,7 +760,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parsePostfix()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parsePrimary();
         return parsePostfixOperations(std::move(expr));
@@ -697,6 +806,8 @@ namespace parser
             {
                 break;
             }
+
+            context.getContextState().growTree(ParserContextState::POSTFIX_WEIGHT, expr->getLocation());
         }
 
         return expr;
@@ -717,12 +828,19 @@ namespace parser
 
         if (canCallFunction)
         {
-            if (funcName == "this" && context.isInsideConstructorBody())
+            if (funcName == "this")
             {
+                if (!context.isInsideConstructorBody())
+                {
+                    throw ParseException("'this(...)' calls another constructor of the class: it can only be the "
+                                         "first statement of a constructor", callLocation);
+                }
+                context.getContextState().noteThisCall(callLocation);
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
                 return std::make_unique<ThisConstructorCallNode>(std::move(arguments), callLocation);
             }
 
+            const std::string importedName = tokenStream.importedName(funcName);
             std::vector<std::string> genericTypeArguments;
             if (tokenStream.check(TokenType::LESS))
             {
@@ -732,8 +850,16 @@ namespace parser
             }
 
             std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
-            return std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
-                                                      tokenStream.current().location);
+            // `getClass()` in an instance method is `this.getClass()`.
+            if (funcName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty() &&
+                context.getContextState().isInsideInstanceMember())
+            {
+                context.noteGetClassCall(callLocation);
+            }
+            auto call = std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
+                                                           tokenStream.current().location);
+            call->setImportedName(importedName);
+            return call;
         }
 
         throw ParseException("Invalid function call target", tokenStream.current().location);
@@ -753,13 +879,7 @@ namespace parser
         SourceLocation location = tokenStream.current().location;
         tokenStream.advance();
 
-        std::vector<std::string> genericTypeArguments;
-        if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-        {
-            tokenStream.advance();
-            genericTypeArguments = parseGenericTypeArguments();
-            tokenStream.expectGreaterForGeneric();
-        }
+        std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
         if (tokenStream.check(TokenType::LPAREN))
         {
@@ -778,6 +898,10 @@ namespace parser
             }
 
             expectToken(TokenType::RPAREN);
+            if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty())
+            {
+                context.noteGetClassCall(location);
+            }
             return std::make_unique<MethodCallNode>(std::move(object), memberName, std::move(arguments),
                                                     false, genericTypeArguments, location, isSafe);
         }
@@ -798,6 +922,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseScopeResolution(std::unique_ptr<ASTNode> expr)
     {
+        const auto* varNode = dynamic_cast<VariableNode*>(expr.get());
+        const std::string typeName = varNode ? tokenStream.importedName(varNode->getName()) : std::string();
         expectToken(TokenType::SCOPE);
 
         if (!tokenStream.check(TokenType::IDENTIFIER))
@@ -805,20 +931,14 @@ namespace parser
             throw ParseException("Expected identifier after '::'", tokenStream.current().location);
         }
 
-        if (auto varNode = dynamic_cast<VariableNode*>(expr.get()))
+        if (varNode)
         {
-            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, varNode->getName());
+            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, typeName);
 
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
             // the same lookahead the free-function and `.m<` paths use.
-            std::vector<std::string> genericTypeArguments;
-            if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
-            {
-                tokenStream.advance();
-                genericTypeArguments = parseGenericTypeArguments();
-                tokenStream.expectGreaterForGeneric();
-            }
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
 
             if (tokenStream.check(TokenType::LPAREN))
             {
@@ -893,6 +1013,18 @@ namespace parser
         }
     }
 
+    std::vector<std::string> ExpressionParser::parseCallTypeArguments()
+    {
+        if (!isGenericFunctionCall())
+        {
+            return {};
+        }
+        tokenStream.advance();
+        std::vector<std::string> typeArguments = parseGenericTypeArguments();
+        tokenStream.expectGreaterForGeneric();
+        return typeArguments;
+    }
+
     bool ExpressionParser::isGenericFunctionCall()
     {
         if (!tokenStream.check(TokenType::LESS))
@@ -905,7 +1037,7 @@ namespace parser
             // A `>>` closing more lists than are open is a shift
             // (`f < A >> (y)`), not the end of the type arguments; an unclosed
             // `Name[` is a broken list the type-argument parser reports.
-            const TypeArgsScan args = scanTypeArgumentList(tokenStream, 0, /*allowNullableArguments=*/false);
+            const TypeArgsScan args = scanTypeArgumentList(tokenStream, 0);
             if (args.end == TypeArgsEnd::Closed)
             {
                 return tokenStream.peekAhead(args.after).type == TokenType::LPAREN;
@@ -916,6 +1048,33 @@ namespace parser
         {
             return false;
         }
+    }
+
+    bool ExpressionParser::isTypePatternStart() const
+    {
+        const Token& first = tokenStream.current();
+        const bool primitive = isPrimitiveTypeKeyword(first.type);
+        // Classes and type parameters start with an upper-case letter.
+        if (!primitive && !(first.type == TokenType::IDENTIFIER && !first.stringValue.empty() &&
+                            std::isupper(static_cast<unsigned char>(first.stringValue[0]))))
+        {
+            return false;
+        }
+        const TypeScan type = scanType(tokenStream, first.type, 1);
+        if (!type.isType || type.after == 0)
+        {
+            return false;
+        }
+        const bool nullable = tokenStream.peekAhead(type.after).type == TokenType::QUESTION;
+        const size_t end = type.after + (nullable ? 1 : 0);
+        const TokenType next = tokenStream.peekAhead(end).type;
+        if (next == TokenType::IDENTIFIER)
+        {
+            // `case A ? b : c ->` is a conditional.
+            return !nullable || tokenStream.peekAhead(end + 1).type == TokenType::ARROW;
+        }
+        // No name follows: the pattern parser says so. `case LIMIT ->` is a value.
+        return next == TokenType::ARROW && (primitive || nullable || type.unambiguous);
     }
 
     // ============================================================
@@ -1066,12 +1225,19 @@ namespace parser
             std::string memberName = std::string(tokenStream.current().stringValue);
             tokenStream.advance();
 
+            std::vector<std::string> genericTypeArguments = parseCallTypeArguments();
+
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() &&
+                    genericTypeArguments.empty())
+                {
+                    context.noteGetClassCall(superLocation);
+                }
 
                 return std::make_unique<SuperMethodCallNode>(
-                    memberName, std::move(arguments), superLocation);
+                    memberName, std::move(arguments), superLocation, std::move(genericTypeArguments));
             }
             else
             {
@@ -1086,52 +1252,33 @@ namespace parser
         }
     }
 
+    // `$"{a} {b}"` is parsed as `"" + a + " " + b`: the string in front makes
+    // each `+` a join, whatever the parts are (two numbers, a null box).
     std::unique_ptr<ASTNode> ExpressionParser::parseInterpolatedStringExpression()
     {
-        SourceLocation location = tokenStream.current().location;
-        bool hasConcatenation = false;
-
-        auto makePlus = [&](std::unique_ptr<ASTNode> left, std::unique_ptr<ASTNode> right)
+        const SourceLocation location = tokenStream.current().location;
+        const auto text = [&](std::string_view value)
         {
-            hasConcatenation = true;
-            return std::make_unique<BinaryExpNode>(
-                std::move(left), TokenType::PLUS, std::move(right), location);
+            return std::make_unique<StringNode>(std::string(value), location);
+        };
+        std::unique_ptr<ASTNode> result = text(tokenStream.current().stringValue);
+        const auto join = [&](std::unique_ptr<ASTNode> part)
+        {
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, tokenStream.current().location);
+            result = std::make_unique<BinaryExpNode>(std::move(result), TokenType::PLUS, std::move(part), location);
         };
 
-        std::string beginText = std::string(tokenStream.current().stringValue);
         tokenStream.advance();
-
-        std::unique_ptr<ASTNode> result;
-
-        if (!beginText.empty())
-        {
-            result = std::make_unique<StringNode>(beginText, location);
-        }
-
-        auto expr = context.parseExpression();
-
-        if (result)
-        {
-            result = makePlus(std::move(result), std::move(expr));
-        }
-        else
-        {
-            result = std::move(expr);
-        }
+        join(context.parseExpression());
 
         while (tokenStream.check(TokenType::INTERP_STRING_MIDDLE))
         {
-            std::string middleText = std::string(tokenStream.current().stringValue);
-            tokenStream.advance();
-
-            if (!middleText.empty())
+            if (!tokenStream.current().stringValue.empty())
             {
-                result = makePlus(std::move(result),
-                                  std::make_unique<StringNode>(middleText, location));
+                join(text(tokenStream.current().stringValue));
             }
-
-            expr = context.parseExpression();
-            result = makePlus(std::move(result), std::move(expr));
+            tokenStream.advance();
+            join(context.parseExpression());
         }
 
         if (!tokenStream.check(TokenType::INTERP_STRING_END))
@@ -1139,21 +1286,11 @@ namespace parser
             throw ParseException("Expected end of interpolated string",
                                  tokenStream.current().location);
         }
-
-        std::string endText = std::string(tokenStream.current().stringValue);
+        if (!tokenStream.current().stringValue.empty())
+        {
+            join(text(tokenStream.current().stringValue));
+        }
         tokenStream.advance();
-
-        if (!endText.empty())
-        {
-            result = makePlus(std::move(result),
-                              std::make_unique<StringNode>(endText, location));
-        }
-
-        if (!hasConcatenation)
-        {
-            result = makePlus(std::make_unique<StringNode>("", location), std::move(result));
-        }
-
         return result;
     }
 
@@ -1209,7 +1346,7 @@ namespace parser
 
         if (tokenStream.check(TokenType::IDENTIFIER))
         {
-            typeArg = std::string(tokenStream.current().stringValue);
+            typeArg = tokenStream.typeName();
             tokenStream.advance();
 
             if (tokenStream.check(TokenType::LESS))
@@ -1236,9 +1373,22 @@ namespace parser
         // MYT-600: array type arguments (`f<Num[]>`, `f<int[][]>`). A pending
         // '>' from a split `>>` closes the list first, so in `f<Bx<Bx<Num>>[]>`
         // the `[]` belongs to the outer `Bx`.
-        while (tokenStream.checkInGenericList(TokenType::LBRACKET))
+        while (tokenStream.checkInGenericList(TokenType::LBRACKET) ||
+               (tokenStream.checkInGenericList(TokenType::QUESTION) && isEmptyBracketsAt(tokenStream, 1)))
         {
+            if (tokenStream.check(TokenType::QUESTION))
+            {
+                tokenStream.advance();
+                typeArg += "?";
+            }
             ParserUtils::appendArraySuffix(tokenStream, typeArg);
+        }
+
+        // A nullable type argument, as in a declared type: `f<Apple?>(null)`.
+        if (tokenStream.checkInGenericList(TokenType::QUESTION))
+        {
+            tokenStream.advance();
+            typeArg += "?";
         }
 
         return typeArg;
@@ -1367,7 +1517,7 @@ namespace parser
         }
         else
         {
-            // MYT-374: compound assignment expands to `obj?.field = obj?.field op x`.
+            // MYT-374: compound assignment means `obj?.field = obj?.field op x`.
             // The read half would be a nullable value (the safe access can yield
             // null), and null-safety forbids it in arithmetic — so a safe receiver
             // is not supported with compound assignment. Reject it clearly instead
@@ -1380,21 +1530,11 @@ namespace parser
                     location);
             }
 
-            TokenType binaryOp = ParserUtils::compoundToBinaryOperator(opType);
-
-            auto readNode = std::make_unique<MemberAccessNode>(
+            return MemberAssignmentNode::compound(
                 memberAccessNode->getObjectShared(),
                 memberAccessNode->getMemberName(),
-                memberAccessNode->getIsStaticAccess(),
-                location);
-
-            auto expandedRight = std::make_unique<BinaryExpNode>(
-                std::move(readNode), binaryOp, std::move(rightExpr), location);
-
-            return std::make_unique<MemberAssignmentNode>(
-                memberAccessNode->getObjectShared(),
-                memberAccessNode->getMemberName(),
-                std::move(expandedRight),
+                ParserUtils::compoundToBinaryOperator(opType),
+                std::move(rightExpr),
                 location);
         }
     }
@@ -1438,28 +1578,18 @@ namespace parser
         if (opType == TokenType::ASSIGN)
         {
             return std::make_unique<IndexAssignmentNode>(
-                indexAccessNode->transferCollectionOwnership(),
-                indexAccessNode->transferIndexOwnership(),
+                indexAccessNode->getCollectionShared(),
+                indexAccessNode->getIndexShared(),
                 std::move(rightExpr),
                 location);
         }
         else
         {
-            TokenType binaryOp = ParserUtils::compoundToBinaryOperator(opType);
-
-            auto collectionClone = indexAccessNode->getCollection()->clone();
-            auto indexClone = indexAccessNode->getIndex()->clone();
-
-            auto readNode = std::make_unique<IndexAccessNode>(
-                std::move(collectionClone), std::move(indexClone), location);
-
-            auto expandedRight = std::make_unique<BinaryExpNode>(
-                std::move(readNode), binaryOp, std::move(rightExpr), location);
-
-            return std::make_unique<IndexAssignmentNode>(
-                indexAccessNode->transferCollectionOwnership(),
-                indexAccessNode->transferIndexOwnership(),
-                std::move(expandedRight),
+            return IndexAssignmentNode::compound(
+                indexAccessNode->getCollectionShared(),
+                indexAccessNode->getIndexShared(),
+                ParserUtils::compoundToBinaryOperator(opType),
+                std::move(rightExpr),
                 location);
         }
     }

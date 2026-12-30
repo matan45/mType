@@ -3,6 +3,7 @@
 #include "../base/OptimizationPass.hpp"
 #include "../../ast/NodeClassesDeclaration.hpp"
 #include "lombok/LombokPolicy.hpp"
+#include "shared/GeneratedCodePlace.hpp"
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -50,6 +51,8 @@ namespace optimizer::passes
         void processClass(
             ast::ClassNode* classNode,
             const lombok::ClassRegistry& registry,
+            const environment::Environment& environment,
+            const shared::GeneratedCodePlace& place,
             std::vector<std::unique_ptr<ast::ASTNode>>& newClasses,
             std::unordered_set<std::string>& queuedBuilders);
 

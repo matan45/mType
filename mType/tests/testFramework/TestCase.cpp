@@ -68,6 +68,13 @@ namespace tests::testFramework
         return tc;
     }
 
+    void TestCase::failPassed(const std::string& reason)
+    {
+        if (status != TestStatus::PASSED) return;
+        status = TestStatus::FAILED;
+        errorMessage = reason;
+    }
+
     void TestCase::execute()
     {
         if (status == TestStatus::SKIPPED)
@@ -189,10 +196,6 @@ namespace tests::testFramework
                 // Restore stdout
                 std::cout.rdbuf(oldCout);
                 output = outputBuffer.str();
-                if (type == TestType::MTC_ROUNDTRIP)
-                {
-                    output = stripMtcLoaderBanner(output);
-                }
 
                 // Determine test result based on type
                 if (type == TestType::ERROR_EXPECTED)
@@ -497,6 +500,15 @@ namespace tests::testFramework
 
             // Step 4: Run the exe as a subprocess and capture stdout
             std::string command = "\"" + exePath + "\" 2>&1";
+            if (!jitEnabled)
+            {
+                // MYT-733: built executables use the JIT unless told not to.
+#ifdef _WIN32
+                command = "set \"MTYPE_NO_JIT=1\" && " + command;
+#else
+                command = "MTYPE_NO_JIT=1 " + command;
+#endif
+            }
 #ifdef _WIN32
             FILE* pipe = _popen(command.c_str(), "r");
 #else

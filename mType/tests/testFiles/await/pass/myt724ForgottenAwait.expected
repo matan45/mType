@@ -1,0 +1,9 @@
+[Promise:fulfilled]
+value: [Promise:fulfilled]
+show: [Promise:fulfilled]
+show: Done 1
+[[Promise:fulfilled]]
+{
+    "__type": "Report",
+    "result": null
+}

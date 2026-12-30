@@ -31,6 +31,9 @@
     <Filter Include="reflection">
       <UniqueIdentifier>{30732186-1C2B-63D3-8532-3C2F7109FEC3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="reflection\core">
+      <UniqueIdentifier>{A8A18337-142D-F1FB-1D3E-74F089484DFC}</UniqueIdentifier>
+    </Filter>
     <Filter Include="services">
       <UniqueIdentifier>{C98C7E0E-B559-D919-DE72-C7C1CA9E0EA8}</UniqueIdentifier>
     </Filter>
@@ -57,6 +60,9 @@
     <ClInclude Include="..\packagemanager\src\MtModulesManager.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
+    <ClInclude Include="..\packagemanager\src\PackageEntries.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
     <ClInclude Include="..\packagemanager\src\PackageInstaller.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
@@ -72,7 +78,13 @@
     <ClInclude Include="..\packagemanager\src\Publish.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
+    <ClInclude Include="..\packagemanager\src\Resolution.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
     <ClInclude Include="..\packagemanager\src\SemVer.hpp">
+      <Filter>packagemanager\src</Filter>
+    </ClInclude>
+    <ClInclude Include="..\packagemanager\src\SemVerRange.hpp">
       <Filter>packagemanager\src</Filter>
     </ClInclude>
     <ClInclude Include="..\packagemanager\src\Sha256.hpp">
@@ -97,6 +109,12 @@
       <Filter>debugger</Filter>
     </ClInclude>
     <ClInclude Include="debugger\DebuggerFormatUtils.hpp">
+      <Filter>debugger</Filter>
+    </ClInclude>
+    <ClInclude Include="debugger\IScriptCalls.hpp">
+      <Filter>debugger</Filter>
+    </ClInclude>
+    <ClInclude Include="debugger\LineTrace.hpp">
       <Filter>debugger</Filter>
     </ClInclude>
     <ClInclude Include="debugger\VMVariableInspector.hpp">
@@ -133,6 +151,9 @@
       <Filter>json</Filter>
     </ClInclude>
     <ClInclude Include="json\JsonDeserializer.hpp">
+      <Filter>json</Filter>
+    </ClInclude>
+    <ClInclude Include="json\JsonError.hpp">
       <Filter>json</Filter>
     </ClInclude>
     <ClInclude Include="json\JsonNatives.hpp">
@@ -195,6 +216,9 @@
     <ClInclude Include="plugin\PluginNatives.hpp">
       <Filter>plugin</Filter>
     </ClInclude>
+    <ClInclude Include="project\BundleFile.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
     <ClInclude Include="project\DependencyGraph.hpp">
       <Filter>project</Filter>
     </ClInclude>
@@ -204,10 +228,22 @@
     <ClInclude Include="project\DependencyGraphFormatter.hpp">
       <Filter>project</Filter>
     </ClInclude>
+    <ClInclude Include="project\EntryFiles.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
     <ClInclude Include="project\GlobMatcher.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ImportManagerConfig.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\OutputFolder.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\PackageLinker.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\ParsedProject.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ProjectBuilder.hpp">
@@ -220,6 +256,9 @@
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\ProjectDiscovery.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
+    <ClInclude Include="project\ProjectNames.hpp">
       <Filter>project</Filter>
     </ClInclude>
     <ClInclude Include="project\WorkspaceBuilder.hpp">
@@ -264,20 +303,95 @@
     <ClInclude Include="project\mtclib\MtcPathResolver.hpp">
       <Filter>project\mtclib</Filter>
     </ClInclude>
+    <ClInclude Include="project\mtclib\ProgramLibraries.hpp">
+      <Filter>project\mtclib</Filter>
+    </ClInclude>
+    <ClInclude Include="project\mtclib\SharedDefinitions.hpp">
+      <Filter>project\mtclib</Filter>
+    </ClInclude>
     <ClInclude Include="project\mtclib\TransitiveDependencyLoader.hpp">
       <Filter>project\mtclib</Filter>
     </ClInclude>
     <ClInclude Include="reflection\AnnotationInstanceFactory.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
-    <ClInclude Include="reflection\ReflectionArrayMirror.hpp">
-      <Filter>reflection</Filter>
-    </ClInclude>
-    <ClInclude Include="reflection\ReflectionHandle.hpp">
-      <Filter>reflection</Filter>
-    </ClInclude>
     <ClInclude Include="reflection\ReflectionNatives.hpp">
       <Filter>reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\ReflectionTypeMirror.hpp">
+      <Filter>reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ArrayAccessor.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\Assignability.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ClassAnnotations.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ClassMirrors.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\DefaultedInstance.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\FieldAccessor.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InterfaceMemberLookup.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InvocationBinder.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InvocationPlan.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InvocationTargetWrapper.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MemberLookup.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MemberTypes.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MirrorFactory.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MirrorRecords.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MirrorRegistry.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ProgramCatalog.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectedValues.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionContext.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionErrors.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionHandleInfo.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionId.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeMirrorFactory.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeMirrorRecord.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeNameResolver.hpp">
+      <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="services\BytecodeExecutionStrategy.hpp">
       <Filter>services</Filter>
@@ -291,10 +405,16 @@
     <ClInclude Include="services\BytecodeService.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\CompiledFile.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\ExecutionStrategy.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\FileReader.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ImplicitReflectionImport.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ImportManager.hpp">
@@ -303,7 +423,16 @@
     <ClInclude Include="services\ImportResolver.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\LoadedAnnotations.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\LoadedDefinitionFacts.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\LoadedOrigins.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\LoadedSourceFiles.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\NativeFunctionRegistry.hpp">
@@ -312,7 +441,19 @@
     <ClInclude Include="services\OptimizationService.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\ParentRelinker.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ParsedFiles.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\PendingAnnotationChecks.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\ScriptAPI.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ScriptFileKind.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ScriptInterpreter.hpp">
@@ -344,6 +485,9 @@
     <ClCompile Include="..\packagemanager\src\MtModulesManager.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
+    <ClCompile Include="..\packagemanager\src\PackageEntries.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
     <ClCompile Include="..\packagemanager\src\PackageInstaller.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
@@ -356,13 +500,22 @@
     <ClCompile Include="..\packagemanager\src\Publish.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
+    <ClCompile Include="..\packagemanager\src\Resolution.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
     <ClCompile Include="..\packagemanager\src\SemVer.cpp">
+      <Filter>packagemanager\src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\packagemanager\src\SemVerRange.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
     <ClCompile Include="..\packagemanager\src\Sha256.cpp">
       <Filter>packagemanager\src</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugContext.cpp">
+      <Filter>debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="debugger\DebugContext_Stops.cpp">
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugExpressionEvaluator.cpp">
@@ -378,6 +531,9 @@
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\DebugProtocol_Dispatch.cpp">
+      <Filter>debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="debugger\LineTrace.cpp">
       <Filter>debugger</Filter>
     </ClCompile>
     <ClCompile Include="debugger\VMVariableInspector.cpp">
@@ -431,6 +587,12 @@
     <ClCompile Include="json\JsonDeserializer_Collections.cpp">
       <Filter>json</Filter>
     </ClCompile>
+    <ClCompile Include="json\JsonDeserializer_HashCollections.cpp">
+      <Filter>json</Filter>
+    </ClCompile>
+    <ClCompile Include="json\JsonDeserializer_Types.cpp">
+      <Filter>json</Filter>
+    </ClCompile>
     <ClCompile Include="json\JsonNatives.cpp">
       <Filter>json</Filter>
     </ClCompile>
@@ -482,6 +644,9 @@
     <ClCompile Include="plugin\WinPluginLoader.cpp">
       <Filter>plugin</Filter>
     </ClCompile>
+    <ClCompile Include="project\BundleFile.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
     <ClCompile Include="project\DependencyGraph.cpp">
       <Filter>project</Filter>
     </ClCompile>
@@ -491,7 +656,16 @@
     <ClCompile Include="project\DependencyGraphFormatter.cpp">
       <Filter>project</Filter>
     </ClCompile>
+    <ClCompile Include="project\EntryFiles.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
     <ClCompile Include="project\GlobMatcher.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\OutputFolder.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\PackageLinker.cpp">
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\ProjectBuilder.cpp">
@@ -507,6 +681,9 @@
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\ProjectConfigParser.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\ProjectNames.cpp">
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\WorkspaceBuilder.cpp">
@@ -533,6 +710,9 @@
     <ClCompile Include="project\mtclib\LibrarySymbolProvider.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
+    <ClCompile Include="project\mtclib\LibrarySymbolProvider_Functions.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
     <ClCompile Include="project\mtclib\MtcLibBuilder.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
@@ -542,22 +722,25 @@
     <ClCompile Include="project\mtclib\MtcPathResolver.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
+    <ClCompile Include="project\mtclib\ProgramLibraries.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
+    <ClCompile Include="project\mtclib\SharedDefinitions.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
     <ClCompile Include="project\mtclib\TransitiveDependencyLoader.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="reflection\AnnotationInstanceFactory.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
-    <ClCompile Include="reflection\ReflectionArrayMirror.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
-    <ClCompile Include="reflection\ReflectionHandle.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
-    <ClCompile Include="reflection\ReflectionHandle_Accessors.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Access.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Array.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Class.cpp">
@@ -572,17 +755,119 @@
     <ClCompile Include="reflection\ReflectionNatives_CtorAnnotation_Bind.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Discovery.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Field.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_MemberTypes.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Method.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Mirrors.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_ParameterAnnotation.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_TypeKinds.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_TypedAnnotation.cpp">
       <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionTypeMirror.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ArrayAccessor.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\Assignability.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ClassAnnotations.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ClassMirrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\DefaultedInstance.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\FieldAccessor.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InterfaceMemberLookup.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InvocationBinder.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InvocationPlan.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InvocationTargetWrapper.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\MemberLookup.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\MemberTypes.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\MirrorFactory.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\MirrorRegistry.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ProgramCatalog.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectedValues.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Accessors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Interfaces.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Libraries.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Lifecycle.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Members.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Mirrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Signatures.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Types.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Views.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionErrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\TypeMirrorFactory.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\TypeNameResolver.cpp">
+      <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="services\BytecodeExecutionStrategy.cpp">
       <Filter>services</Filter>
@@ -602,6 +887,9 @@
     <ClCompile Include="services\FileReader.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\ImplicitReflectionImport.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\ImportManager.cpp">
       <Filter>services</Filter>
     </ClCompile>
@@ -611,7 +899,16 @@
     <ClCompile Include="services\ImportResolver.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\LoadedAnnotations.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\LoadedDefinitionFacts.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedOrigins.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedSourceFiles.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\NativeFunctionRegistry.cpp">
@@ -620,16 +917,31 @@
     <ClCompile Include="services\OptimizationService.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\ParentRelinker.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ParsedFiles.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\PendingAnnotationChecks.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\ScriptAPI.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptAPI_Reflection.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\ScriptFileKind.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\ScriptInterpreter.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptInterpreter_Api.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ScriptInterpreter_Packages.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="validation\AnnotationUsageValidator.cpp">
@@ -639,6 +951,9 @@
       <Filter>validation</Filter>
     </ClCompile>
     <ClCompile Include="validation\AnnotationValidator_Constraints.cpp">
+      <Filter>validation</Filter>
+    </ClCompile>
+    <ClCompile Include="validation\AnnotationValidator_Unloaded.cpp">
       <Filter>validation</Filter>
     </ClCompile>
     <ClCompile Include="validation\builtins\BuiltInAnnotations.cpp">

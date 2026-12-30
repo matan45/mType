@@ -1,12 +1,13 @@
+#include "PackageEntries.hpp"
 #include "PackageInstaller.hpp"
 #include "PackageManifest.hpp"
+#include "PackageName.hpp"
 #include "PackageRegistry.hpp"
 #include "Publish.hpp"
-#include "SemVer.hpp"
 #include "../../mType/version/Version.hpp"
 #include "../../mType/project/ProjectConfigParser.hpp"
 #include "../../mType/project/ProjectConfig.hpp"
-#include "../../mType/project/XmlEntityCodec.hpp"
+#include "../../mType/project/ProjectNames.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -55,6 +56,7 @@ static std::vector<packagemanager::PackageDependency> parseDependenciesFromMtpro
 {
     std::vector<packagemanager::PackageDependency> deps;
 
+    // A project that cannot be read has no list to install, or to remove by.
     try
     {
         project::ProjectConfigParser parser;
@@ -71,105 +73,127 @@ static std::vector<packagemanager::PackageDependency> parseDependenciesFromMtpro
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Warning: Failed to parse .mtproj dependencies: " << e.what() << "\n";
+        std::cerr << "Error: Failed to parse .mtproj dependencies: " << e.what() << "\n";
+        std::exit(1);
     }
 
     return deps;
 }
 
-static void insertDependencyIntoMtproj(const std::string& mtprojPath,
-                                        const std::string& name,
-                                        const std::string& version,
-                                        const std::string& source = "")
+// Checked before it goes into the .mtproj, which no command could read then.
+static bool canBeAdded(const std::string& name, const std::string& version)
 {
-    std::ifstream inFile(mtprojPath);
-    std::stringstream buffer;
-    buffer << inFile.rdbuf();
-    std::string content = buffer.str();
-    inFile.close();
-
-    // Ensure <Dependencies> section exists
-    if (content.find("<Dependencies>") == std::string::npos)
+    const std::string problem = project::ProjectNames::problemWithVersionRange(version);
+    if (!packagemanager::isValidPackageName(name))
     {
-        size_t insertPos = content.find("</Project>");
-        if (insertPos == std::string::npos)
-        {
-            std::cerr << "Error: Invalid .mtproj format\n";
-            return;
-        }
-        std::string depsSection = "  <Dependencies>\n  </Dependencies>\n";
-        content.insert(insertPos, depsSection);
+        std::cerr << "Error: Package name '" << name << "' may have letters, digits, '_' and '-' only\n";
     }
-
-    // Insert <Package> before </Dependencies>
-    size_t pos = content.find("</Dependencies>");
-    if (pos != std::string::npos)
+    else if (!problem.empty())
     {
-        std::string entry = "    <Package Name=\"" + project::XmlEntityCodec::escape(name) +
-                            "\" Version=\"" + project::XmlEntityCodec::escape(version) + "\"";
-        if (!source.empty())
-        {
-            entry += " Source=\"" + project::XmlEntityCodec::escape(source) + "\"";
-        }
-        entry += " />\n  ";
-        content.insert(pos, entry);
+        std::cerr << "Error: Package version '" << version << "' " << problem << "\n";
     }
-
-    std::ofstream outFile(mtprojPath);
-    outFile << content;
+    else return true;
+    return false;
 }
 
-static void removeDependencyFromMtproj(const std::string& mtprojPath,
-                                        const std::string& name)
+// In bytes: an edit keeps the line ends of the file.
+static std::string readFile(const std::string& path)
 {
-    std::ifstream inFile(mtprojPath);
+    std::ifstream in(path, std::ios::binary);
     std::stringstream buffer;
-    buffer << inFile.rdbuf();
-    std::string content = buffer.str();
-    inFile.close();
+    buffer << in.rdbuf();
+    return buffer.str();
+}
 
-    // Find each <Package .../> tag and check if it contains Name="name"
-    // Match the escaped form insertDependencyIntoMtproj writes.
-    std::string nameAttr = "Name=\"" + project::XmlEntityCodec::escape(name) + "\"";
-    size_t searchPos = 0;
-    bool found = false;
+static bool writeFile(const std::string& path, const std::string& text)
+{
+    std::ofstream out(path, std::ios::binary);
+    out << text;
+    out.close();
+    if (!out) std::cerr << "Error: Cannot write " << path << "\n";
+    return !out.fail();
+}
 
-    while ((searchPos = content.find("<Package", searchPos)) != std::string::npos)
+static void printErrors(const packagemanager::InstallResult& result)
+{
+    for (const auto& error : result.errors)
     {
-        size_t tagEnd = content.find("/>", searchPos);
-        if (tagEnd == std::string::npos) break;
+        std::cerr << "  Error: " << error << "\n";
+    }
+}
 
-        std::string tag = content.substr(searchPos, tagEnd + 2 - searchPos);
-        if (tag.find(nameAttr) != std::string::npos)
-        {
-            // Found the right tag — remove it including surrounding whitespace/newline
-            size_t removeStart = searchPos;
-            size_t removeEnd = tagEnd + 2;
+static packagemanager::PackageInstaller installerFor(const std::string& mtprojPath, const std::string& registryRoot)
+{
+    const std::string projectRoot = std::filesystem::path(mtprojPath).parent_path().string();
+    packagemanager::PackageInstaller installer(projectRoot, registryRoot);
+    installer.setProgressCallback([](const std::string& msg) {
+        std::cout << msg << "\n";
+    });
+    return installer;
+}
 
-            // Extend backward to consume leading whitespace on the line
-            while (removeStart > 0 && (content[removeStart - 1] == ' ' || content[removeStart - 1] == '\t'))
-            {
-                --removeStart;
-            }
-            // Extend forward to consume trailing newline
-            if (removeEnd < content.size() && content[removeEnd] == '\n') ++removeEnd;
-
-            content.erase(removeStart, removeEnd - removeStart);
-            found = true;
-            break;
-        }
-
-        searchPos = tagEnd + 2;
+// add <pkg>@<version> [--source github:user/repo] [.mtproj]
+static int addPackage(int argc, char* argv[], const std::string& registryRoot)
+{
+    const std::string pkgSpec = argv[2];
+    const size_t atPos = pkgSpec.find('@', 1);  // a name may start with one, to be refused by name
+    if (atPos == std::string::npos)
+    {
+        std::cerr << "Error: Package specification must be name@version (e.g., mathlib@^1.0.0)\n";
+        return 1;
     }
 
-    if (!found)
+    packagemanager::PackageDependency package{pkgSpec.substr(0, atPos), pkgSpec.substr(atPos + 1), ""};
+    if (!canBeAdded(package.name, package.versionRange)) return 1;
+
+    std::string mtprojPath;
+    for (int i = 3; i < argc; ++i)
     {
-        std::cerr << "Package '" << name << "' not found in .mtproj\n";
-        return;
+        const std::string arg = argv[i];
+        if (arg == "--source" && i + 1 < argc) package.source = argv[++i];
+        else if (arg[0] != '-') mtprojPath = arg;
+    }
+    mtprojPath = findMtproj(mtprojPath);
+
+    const std::string added = package.name + "@" + package.versionRange;
+    std::cout << "Adding " << added << (package.source.empty() ? "" : " from " + package.source) << "...\n";
+
+    auto deps = parseDependenciesFromMtproj(mtprojPath);
+    const auto result = installerFor(mtprojPath, registryRoot).addPackage(package, deps);
+    bool done = result.success;
+    if (done)  // a package that cannot be installed does not get into the project
+    {
+        packagemanager::PackageEntries entries(readFile(mtprojPath));
+        entries.set(package);
+        done = writeFile(mtprojPath, entries.projectFile());
     }
 
-    std::ofstream outFile(mtprojPath);
-    outFile << content;
+    std::cout << "\n" << (done ? "Added" : "Failed to add") << " " << added << "\n";
+    printErrors(result);
+    return done ? 0 : 1;
+}
+
+// remove <pkg> [.mtproj]
+static int removePackage(int argc, char* argv[], const std::string& registryRoot)
+{
+    const std::string name = argv[2];
+    const std::string mtprojPath = findMtproj(argc >= 4 ? argv[3] : "");
+    std::cout << "Removing " << name << "...\n";
+
+    auto deps = parseDependenciesFromMtproj(mtprojPath);
+    packagemanager::PackageEntries entries(readFile(mtprojPath));
+    if (!entries.remove(name))
+    {
+        std::cerr << "Error: Package '" << name << "' not found in .mtproj\n";
+        return 1;
+    }
+
+    const auto result = installerFor(mtprojPath, registryRoot).removePackage(name, deps);
+    const bool done = result.success && writeFile(mtprojPath, entries.projectFile());
+
+    std::cout << "\n" << (done ? "Removed" : "Failed to remove") << " " << name << "\n";
+    printErrors(result);
+    return done ? 0 : 1;
 }
 
 int main(int argc, char* argv[])
@@ -209,7 +233,6 @@ int main(int argc, char* argv[])
         }
 
         std::string mtprojPath = findMtproj(mtprojArg);
-        std::string projectRoot = std::filesystem::path(mtprojPath).parent_path().string();
 
         std::cout << "Loading project: " << mtprojPath << "\n";
 
@@ -217,15 +240,13 @@ int main(int argc, char* argv[])
         if (deps.empty())
         {
             std::cout << "No dependencies declared in <Dependencies> section\n";
-            return 0;
+        }
+        else
+        {
+            std::cout << "Resolving " << deps.size() << " dependencies...\n";
         }
 
-        std::cout << "Resolving " << deps.size() << " dependencies...\n";
-
-        packagemanager::PackageInstaller installer(projectRoot, registryRoot);
-        installer.setProgressCallback([](const std::string& msg) {
-            std::cout << msg << "\n";
-        });
+        auto installer = installerFor(mtprojPath, registryRoot);
         installer.setForceResolve(forceResolve);
 
         auto result = installer.install(deps);
@@ -238,10 +259,7 @@ int main(int argc, char* argv[])
             std::cout << "  Removed: " << result.removed << "\n";
         }
 
-        for (const auto& error : result.errors)
-        {
-            std::cerr << "  Error: " << error << "\n";
-        }
+        printErrors(result);
 
         return result.success ? 0 : 1;
     }
@@ -255,61 +273,7 @@ int main(int argc, char* argv[])
             return 1;
         }
 
-        std::string pkgSpec = argv[2];
-        size_t atPos = pkgSpec.find('@');
-        if (atPos == std::string::npos)
-        {
-            std::cerr << "Error: Package specification must be name@version (e.g., mathlib@^1.0.0)\n";
-            return 1;
-        }
-
-        std::string name = pkgSpec.substr(0, atPos);
-        std::string version = pkgSpec.substr(atPos + 1);
-        std::string source;
-        std::string mtprojPath;
-
-        // Parse remaining args for --source and .mtproj path
-        for (int i = 3; i < argc; ++i)
-        {
-            std::string arg = argv[i];
-            if (arg == "--source" && i + 1 < argc)
-            {
-                source = argv[++i];
-            }
-            else if (arg[0] != '-')
-            {
-                mtprojPath = arg;
-            }
-        }
-
-        mtprojPath = findMtproj(mtprojPath);
-        std::string projectRoot = std::filesystem::path(mtprojPath).parent_path().string();
-
-        if (!source.empty())
-        {
-            std::cout << "Adding " << name << "@" << version << " from " << source << "...\n";
-        }
-        else
-        {
-            std::cout << "Adding " << name << "@" << version << "...\n";
-        }
-
-        // Update .mtproj
-        insertDependencyIntoMtproj(mtprojPath, name, version, source);
-
-        // Install
-        auto deps = parseDependenciesFromMtproj(mtprojPath);
-        packagemanager::PackageInstaller installer(projectRoot, registryRoot);
-        installer.setProgressCallback([](const std::string& msg) {
-            std::cout << msg << "\n";
-        });
-
-        auto result = installer.install(deps);
-
-        std::cout << "\n" << (result.success ? "Added" : "Failed to add")
-                  << " " << name << "@" << version << "\n";
-
-        return result.success ? 0 : 1;
+        return addPackage(argc, argv, registryRoot);
     }
 
     // Handle: remove <pkg> [.mtproj]
@@ -321,26 +285,7 @@ int main(int argc, char* argv[])
             return 1;
         }
 
-        std::string name = argv[2];
-        std::string mtprojPath = findMtproj(argc >= 4 ? argv[3] : "");
-        std::string projectRoot = std::filesystem::path(mtprojPath).parent_path().string();
-
-        std::cout << "Removing " << name << "...\n";
-
-        // Update .mtproj
-        removeDependencyFromMtproj(mtprojPath, name);
-
-        // Re-install to clean up
-        auto deps = parseDependenciesFromMtproj(mtprojPath);
-        packagemanager::PackageInstaller installer(projectRoot, registryRoot);
-        installer.setProgressCallback([](const std::string& msg) {
-            std::cout << msg << "\n";
-        });
-
-        auto result = installer.install(deps);
-
-        std::cout << "\nRemoved " << name << "\n";
-        return result.success ? 0 : 1;
+        return removePackage(argc, argv, registryRoot);
     }
 
     // Handle: list [.mtproj]

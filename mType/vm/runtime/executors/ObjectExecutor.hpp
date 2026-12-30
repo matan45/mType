@@ -13,6 +13,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../ast/AccessModifier.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/FieldBinding.hpp"
 #include "../utils/FinalFieldStore.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/BoxingUtils.hpp"
@@ -53,6 +54,18 @@ namespace vm::runtime
         void handleObjectToValue(const bytecode::BytecodeProgram::Instruction& instr);
         void handleValueToObject(const bytecode::BytecodeProgram::Instruction& instr);  // MYT-631
 
+        // The field `instr` means on `instance`; throws when it has none.
+        utils::FieldBinding bindField(const bytecode::BytecodeProgram::Instruction& instr,
+                                      const runtimeTypes::klass::ObjectInstance& instance,
+                                      const std::string& fieldName) const {
+            auto field = utils::FieldBinding::resolve(
+                instance, fieldName, utils::FieldBinding::declaringClass(*context.program, instr));
+            if (!field) {
+                throw errors::FieldNotFoundException(fieldName, instance.getClassDefinition()->getName());
+            }
+            return field;
+        }
+
         // Field access — MYT-319: hot paths inlined for dispatch-switch inlining.
         inline void handleGetField(const bytecode::BytecodeProgram::Instruction& instr) {
             if (instr.numOperands() == 0) {
@@ -83,12 +96,7 @@ namespace vm::runtime
                     throw errors::FieldNotFoundException(fieldName, valueObj->getClassName());
                 }
 
-                // For auto-boxed primitives, skip access check when accessing internal "value" field.
-                bool isAutoBoxedPrimitive = (valueObj->getClassName() == "Int" ||
-                                              valueObj->getClassName() == "Float" ||
-                                              valueObj->getClassName() == "Bool" ||
-                                              valueObj->getClassName() == "String");
-                if (!isAutoBoxedPrimitive || fieldName != ::constants::stdlib::box::VALUE) {
+                if (!utils::FieldBinding::isBoxPayload(*valueObj, fieldName)) {
                     auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                     std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                     auto accessContext = createAccessContext(targetClassName, false);
@@ -101,28 +109,16 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD requires an object instance");
+                throwNotAnObject(instr, objectValue, fieldName, "GET_FIELD", false);
             }
 
             // MYT-208: unwrap to raw ObjectInstance* — handles both OBJECT (bridge) and STACK_OBJECT (borrowed raw).
             auto* instance = value::asObjectInstanceRaw(objectValue);
 
-            auto fieldDef = instance->getField(fieldName);
-            if (!fieldDef) {
-                throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
-            }
+            const auto field = bindField(instr, *instance, fieldName);
 
-            // Validate access control — use the class that OWNS the field.
-            auto classDef = instance->getClassDefinition();
-            auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
-            std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
-
-            auto accessContext = createAccessContext(targetClassName, false);
-
-            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-
-            value::Value fieldValue = instance->getFieldValue(fieldName);
-            context.stackManager->push(fieldValue);
+            requireFieldAccess(field, fieldName);
+            context.stackManager->push(field.read(*instance));
         }
 
         inline void handleSetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -148,6 +144,11 @@ namespace vm::runtime
                     throw errors::FieldNotFoundException(fieldName, copy->getClassName());
                 }
 
+                // The final check, then the access check, as for an object.
+                if (utils::FieldBinding::resolve(*copy, fieldName).storeWouldReassign(*copy)) {
+                    utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
+                }
+
                 auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                 std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                 auto accessContext = createAccessContext(targetClassName, true);
@@ -160,31 +161,21 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD requires an object instance");
+                throwNotAnObject(instr, objectValue, fieldName, "SET_FIELD", true);
             }
 
             // MYT-208: raw unwrap supports OBJECT and STACK_OBJECT tags.
             auto* instance = value::asObjectInstanceRaw(objectValue);
 
-            auto fieldDef = instance->getField(fieldName);
-            if (!fieldDef) {
-                throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
-            }
+            const auto field = bindField(instr, *instance, fieldName);
 
             // MYT-632: the same rule as every inline-cache route.
-            if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName)) {
+            if (field.storeWouldReassign(*instance)) {
                 utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
             }
 
-            // Validate access control — use the class that OWNS the field.
-            auto classDef = instance->getClassDefinition();
-            auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
-            std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
-
-            auto accessContext = createAccessContext(targetClassName, true);
-            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-
-            instance->setField(fieldName, newValue);
+            requireFieldAccess(field, fieldName);
+            field.write(*instance, newValue);
 
             // Push the value back onto the stack for chained assignments.
             context.stackManager->push(newValue);
@@ -202,8 +193,11 @@ namespace vm::runtime
             value::Value objectValue = context.stackManager->pop();
 
             // MYT-208: accept STACK_OBJECT alongside OBJECT.
+            if (!value::isAnyObject(objectValue)) {
+                throwNotAnObject(instr, objectValue, fieldName, "INLINE_SET_FIELD", true);
+            }
             auto* instance = value::asObjectInstanceRaw(objectValue);
-            instance->setField(fieldName, newValue);
+            bindField(instr, *instance, fieldName).write(*instance, newValue);
         }
 
         inline void handleInlineGetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -213,11 +207,14 @@ namespace vm::runtime
             // MYT-208: isAnyObject(...) covers both OBJECT and STACK_OBJECT.
             if (value::isAnyObject(objectValue)) {
                 auto* instance = value::asObjectInstanceRaw(objectValue);
-                context.stackManager->push(instance->getFieldValue(fieldName));
+                context.stackManager->push(bindField(instr, *instance, fieldName).read(*instance));
             } else if (value::isValueObject(objectValue)) {
                 auto valueObj = value::asValueObject(objectValue);
                 context.stackManager->push(valueObj->getFieldValue(fieldName));
             } else {
+                if (utils::isNullValue(objectValue)) {
+                    throwNotAnObject(instr, objectValue, fieldName, "INLINE_GET_FIELD", false);
+                }
                 // Fallback: auto-box primitive and read field
                 objectValue = utils::autoBoxPrimitive(objectValue, environment);
                 if (value::isAnyObject(objectValue)) {
@@ -256,12 +253,27 @@ namespace vm::runtime
         void handleStructHashInt(const bytecode::BytecodeProgram::Instruction& instr);
         void handleStructEqInt(const bytecode::BytecodeProgram::Instruction& instr);
 
+        // Throws when the running code may not access a private or protected
+        // field: the class that declares it counts, not the object's
+        // (InlineCacheExecutor and ArrayExecutor ask here too).
+        void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName);
+
+        // The error of a field instruction whose receiver is null
+        // (NullPointerException) or has no fields. The compiler marks most
+        // receivers non-null, which skips checkNullReceiver; an unassigned
+        // field or element is null all the same (MYT-615).
+        [[noreturn]] void throwNotAnObject(const bytecode::BytecodeProgram::Instruction& instr,
+                                           const value::Value& receiver, const std::string& fieldName,
+                                           const char* opName, bool isSet) const;
+
         // Access context helpers (also used by InlineCacheExecutor)
         validation::AccessContext createAccessContext(
             const std::string& targetClassName,
             bool isSetter = false
         );
         std::string getCurrentClassName();
+        bool runsInClass(const std::string& className);  // getCurrentClassName() == className
+        bool isGlobalScope();  // top-level code, outside any function
         bool isSubclass(const std::string& derivedClass, const std::string& baseClass);
 
     private:
@@ -298,13 +310,12 @@ namespace vm::runtime
                                      std::span<const value::Value> args,
                                      size_t argCount);
 
-        // MYT-282: dispatch the four Object methods on array receivers.
-        // Arrays have no ClassDefinition, so the regular invokeInstanceMethod
-        // path doesn't apply. Handles toString / equals / hashCode /
-        // getClass with simple identity-based implementations; any other
-        // method name throws.
-        void invokeArrayObjectMethod(const value::Value& arr,
-                                     const std::string& methodName,
-                                     std::span<const value::Value> args);
+        // MYT-282: dispatch the four Object methods on receivers without a
+        // ClassDefinition (arrays, and promises since MYT-724), where the
+        // regular invokeInstanceMethod path doesn't apply. Any other method
+        // name throws.
+        void invokeClasslessObjectMethod(const value::Value& receiver,
+                                         const std::string& methodName,
+                                         std::span<const value::Value> args);
     };
 }

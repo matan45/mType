@@ -1,5 +1,6 @@
 #include "ScopeResolverTestSuite.hpp"
 
+#include "../src/analysis/AstPositionIndex.hpp"
 #include "../src/analysis/CompletionParse.hpp"
 #include "../src/analysis/ReceiverTypeResolver.hpp"
 #include "../src/analysis/ScopeResolver.hpp"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -52,12 +54,36 @@ void requireType(const CompletionScope& scope, const std::string& name, const st
     require(actual == expected, "'" + name + "': expected " + expected + ", got " + actual);
 }
 
+// Everything a scope says, for a comparison.
+std::string spelled(const CompletionScope& scope) {
+    std::ostringstream text;
+    text << scope.enclosingClass << ' ' << scope.enclosingCallable;
+    for (const auto& binding : scope.bindings()) {
+        text << ' ' << binding.name << '/' << static_cast<int>(binding.kind) << binding.global << binding.nullable
+             << binding.declaration << '/' << binding.initializer << '/'
+             << (binding.type ? analysis::typeNameOf(binding.type) : "");
+    }
+    return text.str();
+}
+
+using NodePath = std::vector<const ast::ASTNode*>;
+
+void collectPaths(const ast::ASTNode* node, NodePath& path, std::vector<NodePath>& out) {
+    path.push_back(node);
+    out.push_back(path);
+    forEachChild(node, [&](const ast::ASTNode* child) {
+        if (child) collectPaths(child, path, out);
+        return false;
+    });
+    path.pop_back();
+}
+
 void requireUnbound(const CompletionScope& scope, const std::string& name) {
     requireType(scope, name, "<unbound>");
 }
 
 std::size_t bindingCount(const CompletionScope& scope, const std::string& name) {
-    return static_cast<std::size_t>(std::count_if(scope.bindings.begin(), scope.bindings.end(),
+    return static_cast<std::size_t>(std::count_if(scope.bindings().begin(), scope.bindings().end(),
         [&](const analysis::ScopeBinding& b) { return b.name == name; }));
 }
 
@@ -441,6 +467,73 @@ void registerStateTests(LspTestHarness& harness) {
     });
 }
 
+// A script with every node that opens a scope or declares a name.
+const char* const kEveryScope = R"(int first = 1;
+class Shape {
+    private int sides = 3;
+    public constructor(int sides) { this.sides = sides; }
+    public function area(int[] widths): int {
+        total = 0;
+        for (int width : widths) { twice = width * 2; total = total + twice; }
+        for (int i = 0; i < 3; i++) { total = total + i; }
+        return total;
+    }
+}
+string second = "two";
+function pick(int which, int first): int {
+    copy = which + first;
+    switch (copy) {
+        case 1: int one = 1; copy = one; break;
+        case 2: two = 2; one = 4; copy = two + one; break;
+        default: int other = 3; copy = other;
+    }
+    if (copy > 1) { int inner = copy; copy = inner; } else { string inner = "x"; }
+    try { int risky = copy; } catch (Exception problem) { print(problem); }
+    while (copy > 0) { step = 1; copy = copy - step; }
+    match (copy) { case 1 -> { int hit = 1; copy = hit; } default -> { copy = 0; } }
+    return copy;
+}
+if (first > 0) { int hidden = first; print(hidden); }
+float third = 3.0;
+print(first + third);
+)";
+
+void registerWalkTests(LspTestHarness& harness) {
+    harness.addTest("MYT-756 one walk over a document finds the scopes resolveScope finds", []() {
+        const std::string uri = "file:///test/scope_walk.mt";
+        auto docMgr = makeDocManager(uri, kEveryScope);
+        const auto doc = docMgr->getDocument(uri);
+        require(doc && doc->isParsed && !doc->ast.empty(), "the script should parse");
+        std::vector<NodePath> paths;
+        for (const auto& root : doc->ast) {
+            NodePath path;
+            collectPaths(root.get(), path, paths);
+        }
+        require(paths.size() > 120, "expected every node, got " + std::to_string(paths.size()));
+
+        // In source order, back again, and jumping between far places.
+        std::vector<NodePath> visits = paths;
+        visits.insert(visits.end(), paths.rbegin(), paths.rend());
+        for (std::size_t i = 0; i < paths.size(); ++i) visits.push_back(paths[i * 37 % paths.size()]);
+        analysis::ScopeResolver walk(doc->environment);
+        std::size_t shadowed = 0;
+        for (std::size_t i = 0; i < visits.size(); ++i) {
+            const std::string expected = spelled(analysis::resolveScope(visits[i], doc->environment));
+            const std::string actual = spelled(walk.at(visits[i]));
+            require(actual == expected, "visit " + std::to_string(i) + ": expected " + expected + "\ngot " + actual);
+            // By name the innermost one, as a look at all of them finds it.
+            const auto& all = walk.at(visits[i]).bindings();
+            for (const auto& binding : all) {
+                const auto last = std::find_if(all.rbegin(), all.rend(),
+                                               [&](const analysis::ScopeBinding& b) { return b.name == binding.name; });
+                require(walk.at(visits[i]).find(binding.name) == &*last, "visit " + std::to_string(i) + ": " + binding.name);
+                if (&*last != &binding) ++shadowed;
+            }
+        }
+        require(shadowed > 0, "a name should hide another one somewhere");
+    });
+}
+
 } // namespace
 
 void ScopeResolverTestSuite::registerTests(LspTestHarness& harness) {
@@ -464,6 +557,8 @@ void ScopeResolverTestSuite::registerTests(LspTestHarness& harness) {
     registerMemberCompletionTests(harness);
     // === STATE ===
     registerStateTests(harness);
+    // === ONE WALK OVER A DOCUMENT ===
+    registerWalkTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -99,6 +99,7 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
 
     // ===== Collection =====
 
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("PriorityQueue.add: element cannot be null");
@@ -108,6 +109,7 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
     }
 
     // Removes one element equal to item (equals, not the comparator).
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("PriorityQueue.remove: element cannot be null");
@@ -121,6 +123,7 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return false;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("PriorityQueue.contains: element cannot be null");
@@ -133,10 +136,12 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.count; i++) {
             this.heap[i] = null;
@@ -145,6 +150,7 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
     }
 
     // Heap order (unspecified), not sorted order.
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         for (int i = 0; i < this.count; i++) {
@@ -154,6 +160,7 @@ class PriorityQueue<T> extends AbstractCollection<T> implements Queue<T> {
     }
 
     // Over a snapshot, in heap order (unspecified).
+    @Override
     public function iterator(): Iterator<T> {
         return new ArrayIteratorHelper<T>(this.toArray());
     }

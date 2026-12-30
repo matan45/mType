@@ -12,6 +12,7 @@
 #include "../../ast/GenericTypeParameter.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../errors/SourceLocation.hpp"
+#include "CallTargetCache.hpp"
 #include <string>
 
 // Forward declarations to avoid circular dependency
@@ -56,6 +57,9 @@ namespace runtimeTypes::klass
         // Kept beside the other flag: in the padding there it leaves the
         // layout of the members behind it as it was.
         bool changesThis = false;
+        // MYT-747: an instance method of a value class that only computes (see
+        // vm/compiler/analysis/ComputingMembers). Known while compiling only.
+        bool computesOnly = false;
         // MYT-630: whether genericTypeParameters lists the method's own type
         // parameters. A method loaded from .mtc / .mtcLib metadata records
         // none, so checks that compare type parameters by position skip it.
@@ -72,6 +76,7 @@ namespace runtimeTypes::klass
         bool abstractMethod;  // NEW: Flag to indicate abstract method
         bool finalMethod;  // NEW: Flag to indicate final method (cannot be overridden)
         bool synthetic = false;  // MYT-274: compiler-synthesized method (e.g. auto hashCode/equals)
+        bool generated = false;  // MYT-743: written by an annotation (@Getter ...)
 
         // NEW: Annotations for this method
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
@@ -81,6 +86,17 @@ namespace runtimeTypes::klass
 
         // NEW: Source location for error reporting
         ast::SourceLocation sourceLocation;
+
+        // MYT-545: the key the compiled method is registered under
+        // (MemberLinkName; empty for a method with no compiled body, such as
+        // a native bootstrap method) and the name of the class that declares
+        // it (set once by ClassDefinition::add*).
+        std::string linkName;
+        std::string declaringClassName;
+
+        // MYT-549: where the VM's interop calls (Method.invoke,
+        // ScriptAPI::callMethod, plugins) found this method's compiled body.
+        mutable CallTargetCache callTargetCache;
 
         // Helper methods for resolveParameterType
         ValueType resolveGenericParameter(size_t paramIndex, ValueType storedType) const;
@@ -208,6 +224,10 @@ namespace runtimeTypes::klass
         bool mutatesThis() const { return changesThis; }
         void setMutatesThis(bool mutates) { changesThis = mutates; }
 
+        // MYT-747: see computesOnly.
+        bool onlyComputes() const { return computesOnly; }
+        void setOnlyComputes(bool computes) { computesOnly = computes; }
+
         // MYT-630: see typeParameterNamesKnown.
         bool hasKnownTypeParameterNames() const { return typeParameterNamesKnown; }
         void setTypeParameterNamesKnown(bool known) { typeParameterNamesKnown = known; }
@@ -274,7 +294,19 @@ namespace runtimeTypes::klass
         ValueType resolveParameterType(size_t paramIndex) const;
         ValueType resolveParameterType(const std::string& paramName) const;
         ValueType resolveReturnType() const;
+        // Has unified type data (substitution applies). Not "declares type
+        // parameters": that is declaresTypeParameters().
         bool isGeneric() const { return unifiedReturnType != nullptr || !unifiedParameters.empty(); }
+
+        // MYT-546: the method declares its own type parameters (`<U>`).
+        bool declaresTypeParameters() const { return !genericTypeParameters.empty(); }
+
+        // MYT-545: see linkName / declaringClassName.
+        const std::string& getLinkName() const { return linkName; }
+        void setLinkName(std::string link) { linkName = std::move(link); }
+        const std::string& getDeclaringClassName() const { return declaringClassName; }
+        void setDeclaringClassName(std::string name) { declaringClassName = std::move(name); }
+        CallTargetCache& getCallTargetCache() const { return callTargetCache; }
 
         // NEW: Async support
         bool getIsAsync() const { return isAsync; }
@@ -291,6 +323,10 @@ namespace runtimeTypes::klass
         // MYT-274: synthetic flag for compiler-generated methods
         bool isSynthetic() const { return synthetic; }
         void setSynthetic(bool s) { synthetic = s; }
+
+        // MYT-743: known while compiling only, for the source checks.
+        bool isGenerated() const { return generated; }
+        void setGenerated(bool g) { generated = g; }
 
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const { return annotations; }
@@ -353,7 +389,7 @@ namespace runtimeTypes::klass
             return flags;
         }
 
-        // Get type signature for bytecode function lookup (e.g., "float" for onUpdate(float deltaTime))
+        // The parameter types as the name of a call spells them, without `this`: "float" for onUpdate(float deltaTime).
         std::string getTypeSignature() const;
     };
 }

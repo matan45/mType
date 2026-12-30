@@ -31,8 +31,10 @@ namespace types
             return false;
         }
 
-        // Reads `Name`, `Name<A, B>` and `X[]...` (a `?` anywhere is dropped)
-        // into the shape TypeConversionBridge builds from the declared type.
+        // Reads `Name`, `Name<A, B>` and `X[]...` into the shape
+        // TypeConversionBridge builds from the declared type. The `?` of a type
+        // argument or an array element belongs to the type, the outermost one is
+        // dropped.
         class Reader
         {
         public:
@@ -48,6 +50,7 @@ namespace types
         private:
             const std::string& text;
             size_t pos = 0;
+            bool nullable = false;  // the type readType has just read ends with a `?`
 
             void skipSpaces()
             {
@@ -55,6 +58,11 @@ namespace types
                 {
                     ++pos;
                 }
+            }
+
+            bool atNullable() const
+            {
+                return pos < text.size() && text[pos] == '?';
             }
 
             bool take(char expected)
@@ -87,6 +95,7 @@ namespace types
                 {
                     return nullptr;
                 }
+                nullable = atNullable();
                 std::vector<UnifiedTypePtr> arguments;
                 if (take('<'))
                 {
@@ -97,17 +106,20 @@ namespace types
                         {
                             return nullptr;
                         }
-                        arguments.push_back(std::move(argument));
+                        arguments.push_back(nullable ? argument->makeNullable() : argument);
                     } while (take(','));
                     if (!take('>'))
                     {
                         return nullptr;
                     }
+                    nullable = atNullable();
                 }
                 auto type = named(name, std::move(arguments));
                 while (type && take('['))
                 {
+                    if (nullable) type = type->makeNullable();
                     type = take(']') ? UnifiedType::arrayOf(type) : nullptr;
+                    nullable = atNullable();
                 }
                 return type;
             }

@@ -70,6 +70,7 @@ namespace vm::optimization
                opcode == OpCode::RETURN ||
                opcode == OpCode::RETURN_VALUE ||
                opcode == OpCode::THROW ||
+               opcode == OpCode::RETHROW ||
                opcode == OpCode::CALL ||
                opcode == OpCode::CALL_FAST ||
                opcode == OpCode::TAIL_CALL;
@@ -94,6 +95,7 @@ namespace vm::optimization
                opcode == OpCode::INVOKE ||
                opcode == OpCode::SUPER_INVOKE ||
                opcode == OpCode::THROW ||
+               opcode == OpCode::RETHROW ||
                opcode == OpCode::NEW_OBJECT ||
                opcode == OpCode::NEW_STACK ||
                opcode == OpCode::NEW_VALUE_OBJECT ||
@@ -133,7 +135,6 @@ namespace vm::optimization
             case OpCode::LT_INT:
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
-            case OpCode::ARRAY_GET_ALIAS:
             case OpCode::SWAP:
                 return 2;
 
@@ -213,7 +214,6 @@ namespace vm::optimization
             case OpCode::LT_INT:
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
-            case OpCode::ARRAY_GET_ALIAS:
             case OpCode::NEG:
             case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:

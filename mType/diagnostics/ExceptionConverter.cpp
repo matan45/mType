@@ -6,8 +6,6 @@ namespace diagnostics
     {
         Diagnostic convertDuplicateDeclaration(const errors::DuplicateDeclarationException& e)
         {
-            const std::string article =
-                (e.getDeclarationType() == "interface") ? "an" : "a";
             const std::string headline = "duplicate " + e.getDeclarationType()
                 + " declaration: '" + e.getDuplicateName() + "'";
 
@@ -16,8 +14,8 @@ namespace diagnostics
              .withPrimary(e.getSecondDeclaration(),
                           "redeclared here")
              .withSecondary(e.getFirstDeclaration(),
-                            "first declared here as " + article + " "
-                            + e.getDeclarationType())
+                            "first declared here as "
+                            + errors::DuplicateDeclarationException::withArticle(e.getFirstDeclarationType()))
              .withSourceException("DuplicateDeclarationException");
             return std::move(b).build();
         }
@@ -43,7 +41,7 @@ namespace diagnostics
             // special-case dispatch in CodeActionHandler is required.
             Suggestion fix;
             fix.label = "insert ';'";
-            fix.renderedHint = "help: insert ';' here";
+            fix.renderedHint = "insert ';' here";
             // Zero-width edit at the missing-semicolon column.
             fix.edits.push_back(TextEdit{
                 e.getLocation(), e.getLocation(), ";"
@@ -108,7 +106,8 @@ namespace diagnostics
         Diagnostic convertNoMatchingOverload(const errors::NoMatchingOverloadException& e)
         {
             DiagnosticBuilder b(codes::TypeNoMatchingOverload);
-            b.withMessage("no matching overload for call to '" + e.getMethodName() + "'")
+            b.withMessage("no matching overload for call to '" + e.getMethodName() + "'" +
+                          (e.getReason().empty() ? "" : ": " + e.getReason()))
              .withPrimary(e.getLocation())
              .withSourceException("NoMatchingOverloadException");
 
@@ -139,7 +138,7 @@ namespace diagnostics
         }
     } // namespace detail
 
-    Diagnostic fromException(const std::exception& e)
+    static Diagnostic convert(const std::exception& e)
     {
         using namespace detail;
 
@@ -207,6 +206,8 @@ namespace diagnostics
             return convertEnvironment(*p);
         if (auto p = dynamic_cast<const errors::FileException*>(&e))
             return convertFile(*p);
+        if (auto p = dynamic_cast<const errors::CircularImportException*>(&e))
+            return convertCircularImport(*p);
         if (auto p = dynamic_cast<const errors::ArgumentException*>(&e))
             return convertArgument(*p);
 
@@ -224,5 +225,16 @@ namespace diagnostics
 
         // Anything else (std::runtime_error, etc.)
         return convertUnknown(e);
+    }
+
+    Diagnostic fromException(const std::exception& e)
+    {
+        Diagnostic diagnostic = convert(e);
+        // MYT-743: whatever its class, the calls that led to a run-time error.
+        if (const auto* script = dynamic_cast<const errors::ScriptException*>(&e))
+        {
+            diagnostic.stackTrace = script->getStackTrace();
+        }
+        return diagnostic;
     }
 }

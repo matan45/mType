@@ -1,6 +1,6 @@
 class TestClass {
     int value;
 }
-TestClass obj;
+TestClass obj = new TestClass();
 int x = obj.undefinedField;
 

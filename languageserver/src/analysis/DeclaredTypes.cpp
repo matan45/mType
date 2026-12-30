@@ -1,6 +1,5 @@
 #include "DeclaredTypes.hpp"
 
-#include "ImplicitObjectClass.hpp"
 #include "TypeNames.hpp"
 
 #include "../../../mType/ast/ASTNode.hpp"
@@ -16,6 +15,7 @@
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
+#include "../../../mType/vm/compiler/types/TypeValidator.hpp"
 
 namespace mtype::lsp::analysis
 {
@@ -55,12 +55,11 @@ namespace mtype::lsp::analysis
             return nullptr;
         }
 
-        std::optional<std::string> boundIn(const std::vector<ast::GenericTypeParameter>& params,
-                                           const std::string& name)
+        std::optional<std::vector<std::string>> boundsIn(const std::vector<ast::GenericTypeParameter>& params,
+                                                         const std::string& name)
         {
             for (const auto& param : params) {
-                if (param.name != name) continue;
-                return param.constraints.empty() ? std::string(kObjectClassName) : param.constraints.front();
+                if (param.name == name) return param.constraints;
             }
             return std::nullopt;
         }
@@ -97,15 +96,27 @@ namespace mtype::lsp::analysis
         return result;
     }
 
-    std::optional<std::string> typeParameterBound(const std::string& name,
-                                                  const ast::ASTNode* callable,
-                                                  const ast::nodes::classes::ClassNode* cls)
+    std::optional<std::vector<std::string>> typeParameterBounds(const std::string& name,
+                                                                const ast::ASTNode* callable,
+                                                                const ast::nodes::classes::ClassNode* cls)
     {
         if (const auto* params = typeParametersOf(callable)) {
-            if (auto bound = boundIn(*params, name)) return bound;
+            if (auto bounds = boundsIn(*params, name)) return bounds;
         }
-        if (cls) return boundIn(cls->getGenericParameters(), name);
+        if (cls) return boundsIn(cls->getGenericParameters(), name);
         return std::nullopt;
+    }
+
+    void useTypeParameters(vm::compiler::types::TypeValidator& validator, const ast::ASTNode* callable,
+                           const ast::nodes::classes::ClassNode* cls)
+    {
+        const auto boundsOf = [callable, cls](const std::string& name) {
+            return typeParameterBounds(name, callable, cls);
+        };
+        validator.setTypeParameterOracle([boundsOf](const std::string& name) { return boundsOf(name).has_value(); });
+        validator.setTypeParameterBounds([boundsOf](const std::string& name) {
+            return boundsOf(name).value_or(std::vector<std::string>{});
+        });
     }
 
     ::types::UnifiedTypePtr literalTypeOf(const ast::ASTNode* node)

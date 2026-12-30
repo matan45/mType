@@ -9,11 +9,15 @@
 #include "../../value/FlatMultiArray.hpp"
 #include "../../value/SparseMultiArray.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../errors/TypeException.hpp"
+#include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
-#include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/ArrayErrorMessages.hpp"
+#include "../runtime/utils/AsyncRejection.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/FrameTrace.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/UserThrow.hpp"
 
 // MYT-608: errors raised by compiled code. Each helper builds exactly the
@@ -26,7 +30,7 @@ namespace vm::jit
 {
     namespace
     {
-        using OpCode = vm::bytecode::OpCode;
+        using vm::runtime::utils::ArrayErrorMessages;
 
         [[noreturn]] void throwRuntimeAt(const JitContext* ctx, uint64_t ip, const std::string& message)
         {
@@ -39,90 +43,95 @@ namespace vm::jit
             throw errors::RuntimeException(message);
         }
 
+        // `error` is the exception being handled.
+        void keepDescribed(JitContext* ctx, auto& error)
+        {
+            if (ctx->vm) vm::runtime::utils::FrameTrace(*ctx->vm).describe(error);
+            ctx->pendingException = std::current_exception();
+        }
+
+        // Not by keepPendingException: it throws a second time to see the type.
         int64_t storePending(JitContext* ctx, const auto& raise)
         {
-            if (!ctx->pendingException)
+            if (ctx->pendingException) return kJitFault;
+            try
             {
-                try
-                {
-                    raise();
-                }
-                catch (...)
-                {
-                    ctx->pendingException = std::current_exception();
-                }
+                raise();
+            }
+            catch (errors::UserException& e)
+            {
+                keepDescribed(ctx, e);
+            }
+            catch (errors::ScriptException& e)
+            {
+                keepDescribed(ctx, e);
+            }
+            catch (...)
+            {
+                ctx->pendingException = std::current_exception();
             }
             return kJitFault;
         }
 
-        // The opcode's name as the interpreter's "<OP>: Invalid array type".
-        std::string arrayOpName(const JitContext* ctx, uint64_t ip)
-        {
-            if (!ctx->program || ip >= ctx->program->getInstructions().size())
-                return "ARRAY";
-            switch (ctx->program->getInstructions()[static_cast<size_t>(ip)].opcode)
-            {
-                case OpCode::ARRAY_GET:           return "ARRAY_GET";
-                case OpCode::ARRAY_GET_ALIAS:     return "ARRAY_GET_ALIAS";
-                case OpCode::ARRAY_SET:           return "ARRAY_SET";
-                case OpCode::ARRAY_LENGTH:        return "ARRAY_LENGTH";
-                case OpCode::ARRAY_LENGTH_LOCAL:  return "ARRAY_LENGTH_LOCAL";
-                case OpCode::ARRAY_GET_FIELD:     return "ARRAY_GET_FIELD";
-                case OpCode::ARRAY_SET_FIELD:     return "ARRAY_SET_FIELD";
-                default:                          return "ARRAY";
-            }
-        }
-
-        // Size, rank and the message prefix ArrayBoundsChecker uses for this
-        // array kind. False when the value is not an array.
-        bool describeArray(const value::Value& v, size_t& size, size_t& rank, std::string& kind)
+        // Size and the message prefix ArrayBoundsChecker uses for this array
+        // kind. False when the value is not an array.
+        bool describeArray(const value::Value& v, size_t& size, std::string& kind)
         {
             if (value::isNativeArray(v))
             {
                 size = value::asNativeArray(v)->size();
-                rank = 1;
                 kind = "Array";
                 return true;
             }
             if (value::isFlatMultiArray(v))
             {
-                const auto& flat = value::asFlatMultiArray(v);
-                size = flat->size();
-                rank = flat->getRank();
+                size = value::asFlatMultiArray(v)->size();
                 kind = "FlatMultiArray";
                 return true;
             }
             if (value::isSparseMultiArray(v))
             {
-                const auto& sparse = value::asSparseMultiArray(v);
-                size = sparse->size();
-                rank = sparse->getRank();
+                size = value::asSparseMultiArray(v)->size();
                 kind = "SparseMultiArray";
                 return true;
             }
             return false;
         }
 
+        // An exception of the script: `className` is a class of lib/exceptions.
+        [[noreturn]] void throwScriptAt(const JitContext* ctx, uint64_t ip, const char* className,
+                                        const std::string& message)
+        {
+            vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
+                ctx->program, static_cast<size_t>(ip), ctx->vm ? ctx->vm->getEnvironment() : nullptr,
+                className, message);
+        }
+
+        [[noreturn]] void throwNotAnArray(const JitContext* ctx, const value::Value& receiver, uint64_t ip)
+        {
+            const auto& instr = ctx->program->getInstructions()[static_cast<size_t>(ip)];
+            if (vm::runtime::utils::isNullValue(receiver))
+                throwScriptAt(ctx, ip, "NullPointerException",
+                              vm::runtime::utils::NullAccessMessages::array(instr));
+            throwScriptAt(ctx, ip, "ClassCastException", ArrayErrorMessages::notAnArray(instr, receiver));
+        }
+
         [[noreturn]] void throwArrayError(const JitContext* ctx, const value::Value& array,
                                           int64_t index, uint64_t ip)
         {
             size_t size = 0;
-            size_t rank = 1;
             std::string kind;
-            if (!describeArray(array, size, rank, kind))
-                throwRuntimeAt(ctx, ip, arrayOpName(ctx, ip) + ": Invalid array type");
+            if (!describeArray(array, size, kind))
+                throwNotAnArray(ctx, array, ip);
 
             if (index < 0 || static_cast<uint64_t>(index) >= size)
             {
-                auto env = ctx->vm ? ctx->vm->getEnvironment() : nullptr;
-                vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
-                    ctx->program, static_cast<size_t>(ip), env, "IndexOutOfBoundsException",
-                    kind + " index out of bounds: " + std::to_string(index) +
-                    " for array of size " + std::to_string(size));
+                throwScriptAt(ctx, ip, "IndexOutOfBoundsException",
+                              kind + " index out of bounds: " + std::to_string(index) +
+                                  " for array of size " + std::to_string(size));
             }
             // An in-bounds failure is a single-index store into a multi-dim array.
-            throwRuntimeAt(ctx, ip, "Cannot set element in multi-dimensional " + kind +
-                                    " with single index");
+            throwScriptAt(ctx, ip, "UnsupportedOperationException", ArrayErrorMessages::rowStore());
         }
 
         const char* runtimeErrorMessage(JitRuntimeError kind)
@@ -138,6 +147,17 @@ namespace vm::jit
             }
             return "Runtime error";
         }
+    }
+
+    void keepPendingException(JitContext* ctx)
+    {
+        ctx->pendingException = nullptr;
+        storePending(ctx, [] { throw; });
+    }
+
+    void raisePendingException(JitContext* ctx, const std::string& message)
+    {
+        storePending(ctx, [&] { throw errors::RuntimeException(message); });
     }
 
     int64_t jit_raise_array_error(JitContext* ctx, const value::Value* array,
@@ -173,12 +193,33 @@ namespace vm::jit
     // MYT-625: THROW in compiled code. Same validation, stackTrace and
     // UserException as the interpreter (utils::throwUserValue), stored on
     // ctx->pendingException; the caller jumps to the pending-exception exit.
-    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip)
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception)
     {
-        return storePending(ctx, [&] {
-            vm::runtime::utils::throwUserValue(*ctx->vm, ctx->program,
-                                               static_cast<std::size_t>(ip), *exception);
-        });
+        return storePending(ctx, [&] { vm::runtime::utils::throwUserValue(*ctx->vm, *exception); });
+    }
+
+    int64_t jit_rethrow_value(JitContext* ctx, const value::Value* exception)
+    {
+        return storePending(ctx, [&] { vm::runtime::utils::rethrowUserValue(*ctx->vm, *exception); });
+    }
+
+    void jit_reject_async(JitContext* ctx)
+    {
+        if (!ctx->pendingException) return;
+        try
+        {
+            std::rethrow_exception(ctx->pendingException);
+        }
+        catch (const errors::UserException& e)
+        {
+            ctx->returnValue = vm::runtime::utils::rejectedPromiseFor(e);
+            ctx->hasReturnValue = true;
+        }
+        catch (...)
+        {
+            return;
+        }
+        ctx->pendingException = nullptr;
     }
 
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message)
@@ -186,19 +227,28 @@ namespace vm::jit
         return storePending(ctx, [&] { throwRuntimeAt(ctx, ip, message); });
     }
 
-    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message)
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message)
     {
-        return storePending(ctx, [&] {
-            vm::runtime::utils::ErrorLocationHelper::throwErrorAt<errors::TypeException>(
-                ctx->program, static_cast<size_t>(ip), message);
-        });
+        return storePending(ctx, [&] { throwScriptAt(ctx, ip, "NullPointerException", message); });
+    }
+
+    int64_t jit_raise_unset_element(JitContext* ctx, uint64_t ip, int64_t index)
+    {
+        const auto& read = ctx->program->getInstructions()[static_cast<size_t>(ip)];
+        return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::unsetElement(
+            index, ctx->program->getConstantPool().getString(read.inlineOperands[0])));
+    }
+
+    int64_t jit_raise_class_cast(JitContext* ctx, uint64_t ip, const std::string& message)
+    {
+        return storePending(ctx, [&] { throwScriptAt(ctx, ip, "ClassCastException", message); });
     }
 
     int64_t jit_raise_negative_array_size(JitContext* ctx, int64_t size, uint64_t ip, int64_t isDimension)
     {
         return storePending(ctx, [&] {
-            throwRuntimeAt(ctx, ip, std::string(isDimension ? "Array dimension size" : "Array size") +
-                                    " cannot be negative: " + std::to_string(size));
+            throwScriptAt(ctx, ip, "IllegalArgumentException",
+                          ArrayErrorMessages::negativeSize(size, isDimension != 0));
         });
     }
 }

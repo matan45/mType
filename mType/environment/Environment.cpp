@@ -1,8 +1,8 @@
 #include "Environment.hpp"
 #include <cstddef>
-#include "../circularDependency/TrueCyclicException.hpp"
-#include "../circularDependency/DepthLimitException.hpp"
 #include "../validation/builtins/BuiltInAnnotations.hpp"
+#include <stdexcept>
+#include <utility>
 namespace environment
 {
     Environment::Environment(
@@ -23,13 +23,6 @@ namespace environment
         importEvaluationActive(false),
         importManager(nullptr)
     {
-        // Initialize enhanced import dependency detection
-        circularDependency::CircularDependencyConfig config;
-        config.maxImportDepth = 100; // Allow deeper import chains than generic substitution
-        config.enableEarlyDetection = true;
-        config.enablePerformanceMetrics = true;
-
-        importDependencyDetector = std::make_shared<circularDependency::CircularDependencyDetector>(config);
     }
 
     void Environment::initialize()
@@ -51,6 +44,11 @@ namespace environment
 
     void Environment::resetForRebuild()
     {
+        // MYT-540: services drop what they hold for the classes about to go.
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.hooks.onReset) slot.hooks.onReset();
+        }
         if (classRegistry) classRegistry->clearScriptDefinitions();
         if (functionRegistry) functionRegistry->clearAllFunctions();
         if (interfaceRegistry) interfaceRegistry->clear();
@@ -64,10 +62,6 @@ namespace environment
         }
 
         importManager = nullptr;
-
-        // Reset circular dependency detector
-        auto config = importDependencyDetector->getConfig();
-        importDependencyDetector = std::make_shared<circularDependency::CircularDependencyDetector>(config);
     }
 
     std::shared_ptr<ClassRegistry> Environment::getClassRegistry() const
@@ -193,16 +187,70 @@ namespace environment
         return interfaceRegistry->findInterface(name);
     }
 
+    void* Environment::findService(ServiceKey key) const
+    {
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.key == key) return slot.service.get();
+        }
+        return nullptr;
+    }
+
+    void Environment::installService(ServiceKey key, std::shared_ptr<void> service, ServiceHooks hooks)
+    {
+        if (findService(key))
+        {
+            throw std::logic_error("Environment::installService: a service is already installed under this key");
+        }
+        serviceSlots.push_back(ServiceSlot{key, std::move(service), std::move(hooks)});
+    }
+
+    bool Environment::removeClass(const std::string& name)
+    {
+        auto classDef = findClass(name);
+        if (!classDef) return false;
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.hooks.onClassRemoved) slot.hooks.onClassRemoved(*classDef);
+        }
+        classRegistry->removeItem(name);
+        return true;
+    }
+
     bool Environment::removeInterface(const std::string& name)
     {
         if (!interfaceRegistry) return false;
+        // MYT-544: services (reflection) drop what they hold of it first.
+        if (auto interfaceDef = interfaceRegistry->findInterface(name))
+        {
+            for (const auto& slot : serviceSlots)
+            {
+                if (slot.hooks.onInterfaceRemoved) slot.hooks.onInterfaceRemoved(*interfaceDef);
+            }
+        }
         return interfaceRegistry->removeInterface(name);
     }
 
     size_t Environment::cleanupUnusedInterfaces()
     {
         if (!interfaceRegistry) return 0;
-        return interfaceRegistry->cleanupUnusedInterfaces();
+        bool hooked = false;
+        for (const auto& slot : serviceSlots)
+        {
+            hooked = hooked || static_cast<bool>(slot.hooks.onInterfaceRemoved);
+        }
+        if (!hooked)
+        {
+            return interfaceRegistry->cleanupUnusedInterfaces();
+        }
+        // MYT-544: one at a time, so each removal runs the hooks. The names
+        // are taken first: what is unused is decided before anything goes.
+        const auto unused = interfaceRegistry->findUnusedInterfaces();
+        for (const auto& name : unused)
+        {
+            removeInterface(name);
+        }
+        return unused.size();
     }
 
     std::vector<std::string> Environment::findUnusedInterfaces() const
@@ -298,65 +346,5 @@ namespace environment
     services::ImportManager* Environment::getImportManager() const
     {
         return importManager;
-    }
-
-    bool Environment::wouldCauseCircularImport(const std::string& filePath)
-    {
-        // Check using enhanced circular dependency detection
-        try
-        {
-            // Temporarily enter the dependency to see if it would cause a cycle
-            importDependencyDetector->enterDependency(
-                circularDependency::DependencyType::IMPORT_CHAIN,
-                filePath,
-                "import validation"
-            );
-            // If no exception, exit immediately and return false
-            importDependencyDetector->exitDependency(
-                circularDependency::DependencyType::IMPORT_CHAIN,
-                filePath
-            );
-            return false;
-        }
-        catch (const circularDependency::TrueCyclicException&)
-        {
-            return true; // True circular dependency
-        }
-        catch (const circularDependency::DepthLimitException&)
-        {
-            return true; // Depth limit - treat as circular for safety
-        }
-    }
-
-    bool Environment::enterImportDependency(const std::string& filePath, const std::string& location)
-    {
-        return importDependencyDetector->enterDependency(
-            circularDependency::DependencyType::IMPORT_CHAIN,
-            filePath,
-            location
-        );
-    }
-
-    void Environment::exitImportDependency(const std::string& filePath)
-    {
-        importDependencyDetector->exitDependency(
-            circularDependency::DependencyType::IMPORT_CHAIN,
-            filePath
-        );
-    }
-
-    std::vector<std::string> Environment::getImportDependencyChain() const
-    {
-        return importDependencyDetector->getDependencyChain(circularDependency::DependencyType::IMPORT_CHAIN);
-    }
-
-    void Environment::setImportDependencyConfig(const circularDependency::CircularDependencyConfig& config)
-    {
-        importDependencyDetector->setConfig(config);
-    }
-
-    circularDependency::CircularDependencyConfig Environment::getImportDependencyConfig() const
-    {
-        return importDependencyDetector->getConfig();
     }
 }

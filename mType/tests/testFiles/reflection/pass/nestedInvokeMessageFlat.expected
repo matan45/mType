@@ -1,0 +1,4 @@
+outer message: IllegalStateException: deep
+cause is a wrapper: true
+cause message: IllegalStateException: deep
+root: IllegalStateException: deep

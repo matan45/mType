@@ -13,13 +13,13 @@ class Num {
 Class first = Class::forName("Num[]");
 Class second = Class::forName("Num[]");
 print(first.equals(second));
-print(first.getNativeHandle() == second.getNativeHandle());
+print(first == second);
 
 Class boxed = Class::forName("Box<Num[]>");
 Class[] args = boxed.getTypeArguments();
 print(args.length);
 print(args[0].getName());
-print(args[0].getNativeHandle() == first.getNativeHandle());
+print(args[0] == first);
 
 Class boxes = Class::forName("Box<Num>[]");
 print(boxes.getName());

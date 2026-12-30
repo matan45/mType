@@ -3,6 +3,8 @@
 #include "CompilerContext.hpp"
 #include <cstddef>
 #include <memory>
+#include <string>
+#include <utility>
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
@@ -13,7 +15,6 @@
 #include "../../../ast/nodes/statements/ForNode.hpp"
 #include "../../../ast/nodes/statements/TryNode.hpp"
 #include "../../../ast/nodes/statements/CatchNode.hpp"
-#include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include <vector>
 
@@ -39,8 +40,8 @@ namespace vm::compiler::visitors
 
         // MYT-604: the field an unqualified `name = value` inside a method
         // stores to: one declared by the current class (AST), else the
-        // nearest ancestor's (registry, looked up by the parent's raw name;
-        // MYT-498). Empty outside a class method or when no field matches.
+        // nearest ancestor's (registry, through the extends clause's base
+        // name, MYT-498). Empty outside a class method or when no field matches.
         struct AssignableField
         {
             ast::FieldNode* ownField = nullptr;
@@ -56,32 +57,36 @@ namespace vm::compiler::visitors
         // current class, a global, else a new type-inferred local (inside a
         // function) or an error.
         AssignmentTarget resolveAssignmentTarget(const std::string& name) const;
-        void validateClassOrInterfaceType(ast::AssignmentNode* node);
-        void validateLambdaAssignment(ast::AssignmentNode* node, bool isReassignment,
-                                     const std::string& existingClassName);
+        void validateNotRawGeneric(ast::AssignmentNode* node);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
-        bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
-                                  bool isReassignment, const std::string& existingClassName);
-        std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
-                                           const std::string& existingClassName) const;
+        void emitDefaultValue(ast::AssignmentNode* node);
+        bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value, const AssignmentTarget& target);
+        std::string reassignmentTargetType(ast::AssignmentNode* node, const AssignmentTarget& target) const;
+        std::pair<std::string, std::string> assignedField(const std::string& name) const;
+        bool targetTakesNull(const ast::AssignmentNode& node, const AssignmentTarget& target) const;
         // Declaration (`T x = value`, value already compiled): validates the value
         // against the declared type and emits the auto-unbox call when a Box value
         // initializes a primitive variable.
         void validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed);
-        void emitDeclarationAutoUnbox(ast::ASTNode* value, value::ValueType varType,
-                                      value::ValueType valueType, const std::string& valueClassName);
+
+        struct AssignedType
+        {
+            value::ValueType type;
+            std::string className;  // "" for a primitive
+            bool nullable;
+        };
+        void validateAssignedValue(const AssignedType& target, ast::ASTNode* value,
+                                   const ast::SourceLocation& location) const;
         void emitVariableDeclaration(ast::AssignmentNode* node);
         void emitVariableReassignment(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitStaticFieldStore(ast::AssignmentNode* node);
+        void emitSetStatic(const std::string& qualifiedName, ast::AssignmentNode* node);
         void emitLocalStore(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitFieldStore(ast::AssignmentNode* node);
         // A new local of the current frame, initialized from the value on the
         // stack: a typed declaration in a function, or MYT-609's `x = value;`.
         void declareAndStoreLocal(ast::AssignmentNode* node, value::ValueType type,
                                   const std::string& className, bool nullable);
-
-        // Helper for lambda return type validation
-        std::vector<ast::nodes::functions::ReturnNode*> collectReturnStatements(ast::ASTNode* node);
 
         // Phase 4: Auto-boxing helper
         // Returns true if auto-boxing was applied and bytecode was emitted

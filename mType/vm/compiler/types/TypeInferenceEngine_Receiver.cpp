@@ -2,12 +2,16 @@
 #include <algorithm>
 #include <unordered_set>
 #include <vector>
-#include "SupertypeProjector.hpp"
+#include "DeclaredMethods.hpp"
+#include "TypeParameterRename.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/InterfaceCallSignature.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
-#include "../../../types/TypeSubstitutionService.hpp"
 
 // MYT-603: receiver type arguments in member types. A method returning, or a
 // field declared as, the owner class's type parameter used to be untyped on a
@@ -15,34 +19,6 @@
 // went unchecked.
 namespace vm::compiler::types
 {
-    namespace
-    {
-    }
-
-    std::string TypeInferenceEngine::applyReceiverTypeArguments(const std::string& declaredType,
-                                                                const std::string& receiverType,
-                                                                const std::string& ownerClass) const
-    {
-        if (ownerClass.empty() || !environment)
-        {
-            return declaredType;
-        }
-        auto bindings = SupertypeProjector(*environment).ownerBindings(
-            ::types::TypeConversionUtils::stripNullable(receiverType), ownerClass);
-        if (!bindings || bindings->empty())
-        {
-            return declaredType;
-        }
-        std::string substituted = ::types::TypeSubstitutionService().resolveGenericType(declaredType, *bindings);
-        if (::types::TypeConversionUtils::canonicalTypeName(substituted) ==
-                ::types::TypeConversionUtils::canonicalTypeName(declaredType) ||
-            !namesOnlyKnownTypes(::types::TypeConversionUtils::stripNullable(substituted)))
-        {
-            return declaredType;
-        }
-        return substituted;
-    }
-
     std::string TypeInferenceEngine::methodOwnerClassName(
         const std::string& receiverType,
         const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const
@@ -83,7 +59,9 @@ namespace vm::compiler::types
         for (const auto& name : identifiers)
         {
             const bool primitive = name == "int" || name == "float" || name == "bool" || name == "string";
-            if (!primitive && !environment->findClass(name) && !environment->findInterface(name))
+            if (!primitive && !environment->findClass(name) && !environment->findInterface(name) &&
+                !::types::BuiltinPromise::isNamedBy(name, environment.get()) &&
+                !(typeValidator && typeValidator->isTypeParameterInScope(name)))
             {
                 return false;
             }
@@ -112,17 +90,37 @@ namespace vm::compiler::types
             *fieldType = field->getType();
         }
 
-        const std::string declared = ::types::TypeConversionUtils::stripNullable(field->getUnifiedType()->toString());
-        const std::string seen = ::types::TypeConversionUtils::stripNullable(
-            applyReceiverTypeArguments(declared, receiver, owner->getName()));
+        const auto seen = typeSeenByCaller({field->getUnifiedType()->toString(), owner->getName(), {}}, receiver, {});
         // A parameterized receiver or an inherited field used to be unknown
         // here; it stays unknown unless the type is fully resolved.
         const bool newlyReached = receiver.find('<') != std::string::npos || owner != classDef;
-        if (newlyReached && !namesOnlyKnownTypes(seen))
+        if (!seen || (newlyReached && !namesOnlyKnownTypes(*seen)))
         {
             return std::nullopt;
         }
-        return seen;
+        return ::types::TypeConversionUtils::stripNullable(*seen);
+    }
+
+    std::optional<value::ValueType> TypeInferenceEngine::receiverFieldType(const std::string& receiverType,
+                                                                           const std::string& memberName) const
+    {
+        value::ValueType type = value::ValueType::VOID;
+        const auto typeName = receiverFieldTypeName(receiverType, memberName, &type);
+        if (!typeName)
+        {
+            return std::nullopt;
+        }
+        const bool isArray = ::types::TypeConversionUtils::hasArraySuffix(*typeName) || typeName->find("Array<") == 0;
+        return isArray ? value::ValueType::ARRAY : type;
+    }
+
+    std::string TypeInferenceEngine::receiverFieldClassName(const std::string& receiverType,
+                                                            const std::string& memberName) const
+    {
+        const std::string typeName = receiverFieldTypeName(receiverType, memberName, nullptr).value_or("");
+        const bool hasClass = typeName != "int" && typeName != "float" && typeName != "string" &&
+                              typeName != "bool" && typeName != "void";
+        return hasClass ? typeName : "";
     }
 
     // The interface that declares `methodName` with `argCount` parameters
@@ -139,6 +137,18 @@ namespace vm::compiler::types
             }
         }
         return {nullptr, nullptr};
+    }
+
+    std::optional<std::string> TypeInferenceEngine::interfaceCallName(
+        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    {
+        namespace rk = runtimeTypes::klass;
+        const InterfaceMethod called = findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType),
+                                                           methodName, argCount);
+        return called.signature
+            ? std::optional<std::string>(rk::SignatureUtils::buildQualifiedName(
+                  called.owner->getName(), methodName, rk::InterfaceCallSignature::declared(*called.signature)))
+            : std::nullopt;
     }
 
     std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> TypeInferenceEngine::interfaceHierarchy(
@@ -165,42 +175,44 @@ namespace vm::compiler::types
         return hierarchy;
     }
 
-    std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
-        const std::string& receiverType,
-        ast::MethodCallNode* methodCall) const
+    std::optional<TypeInferenceEngine::DeclaredMember> TypeInferenceEngine::calledInterfaceMethod(
+        const ast::MethodCallNode& methodCall, const std::string& receiver) const
     {
-        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
-        const InterfaceMethod method =
-            findInterfaceMethod(receiver, methodCall->getMethodName(), methodCall->getArgumentCount());
-        const auto* sig = method.signature;
-        if (!sig || !sig->genericParameters.empty() || !sig->returnType)
+        const InterfaceMethod called = !environment || receiver.empty()
+            ? InterfaceMethod{}
+            : findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiver), methodCall.getMethodName(),
+                                  methodCall.getArgumentCount());
+        if (!called.signature || !called.signature->returnType)
         {
             return std::nullopt;
         }
-        const std::string declared = sig->returnType->toString();
-        const std::string seen = applyReceiverTypeArguments(declared, receiver, method.owner->getName());
-        if (seen != declared)
+        const auto& signature = *called.signature;
+        DeclaredMember member{withNull(signature.returnType->toString(), signature.returnNullable),
+                              called.owner->getName(), {}};
+        registration::recordTypeParameters(signature.genericParameters, member.typeParameters,
+                                           member.typeParameterBounds);
+        for (size_t i = 0; i < signature.parameters.size(); ++i)
         {
-            return seen;
+            const auto& type = signature.parameters[i].second;
+            member.parameterTypes.push_back(type ? withNull(type->toString(), signature.isParameterNullable(i)) : "");
         }
-        // MYT-609: a return type naming none of the interface's type
-        // parameters (`int` of IntFunction.apply) is the call's type as
-        // declared; only a parameter the receiver left unbound is unknown. It
-        // was always unknown, so `x = fn.apply(1)` was an untyped local.
-        std::vector<std::string> interfaceParams;
-        for (const auto& param : method.owner->getGenericParameters())
-        {
-            interfaceParams.push_back(param.name);
-        }
-        if (!interfaceParams.empty() && mentionsUnboundTypeParameter(declared, interfaceParams))
-        {
-            return std::nullopt;
-        }
-        return declared;
+        return member;
+    }
+
+    std::string TypeInferenceEngine::interfaceParameterType(const InterfaceMethod& method, const std::string& receiver,
+                                                            const ::types::UnifiedTypePtr& declared,
+                                                            const std::vector<std::string>& typeArguments) const
+    {
+        const auto seen = declared
+            ? typeSeenByCaller({declared->toString(), method.owner->getName(),
+                                namesOf(method.signature->genericParameters)}, receiver, typeArguments)
+            : std::nullopt;
+        return seen && namesOnlyKnownTypes(*seen) ? ::types::TypeConversionUtils::stripNullable(*seen) : "";
     }
 
     std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodParameterTypeNames(
-        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+        const std::string& receiverType, const std::string& methodName, size_t argCount,
+        const std::vector<std::string>& typeArguments) const
     {
         const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
         const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
@@ -211,17 +223,7 @@ namespace vm::compiler::types
         std::vector<std::string> names;
         for (const auto& parameter : method.signature->parameters)
         {
-            std::string seen;
-            if (parameter.second)
-            {
-                seen = ::types::TypeConversionUtils::stripNullable(
-                    applyReceiverTypeArguments(parameter.second->toString(), receiver, method.owner->getName()));
-                if (!namesOnlyKnownTypes(seen))
-                {
-                    seen.clear();
-                }
-            }
-            names.push_back(std::move(seen));
+            names.push_back(interfaceParameterType(method, receiver, parameter.second, typeArguments));
         }
         return names;
     }
@@ -235,44 +237,34 @@ namespace vm::compiler::types
         {
             return std::nullopt;
         }
-        std::vector<std::string> names;
-        for (const auto& param : method.signature->genericParameters)
-        {
-            names.push_back(param.name);
-        }
-        return names;
+        return namesOf(method.signature->genericParameters);
     }
 
     std::vector<bool> TypeInferenceEngine::interfaceMethodParametersTakeNull(
-        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+        const std::string& receiverType, const std::string& methodName, size_t argCount,
+        const std::vector<std::string>& typeArguments) const
     {
-        const InterfaceMethod method =
-            findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType), methodName, argCount);
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
         std::vector<bool> takesNull;
         if (!method.signature)
         {
             return takesNull;
         }
-        std::unordered_set<std::string> typeParameters;
-        for (const auto& param : method.owner->getGenericParameters())
-        {
-            typeParameters.insert(param.name);
-        }
-        for (const auto& param : method.signature->genericParameters)
-        {
-            typeParameters.insert(param.name);
-        }
         for (size_t i = 0; i < method.signature->parameters.size(); ++i)
         {
             const auto& type = method.signature->parameters[i].second;
             takesNull.push_back(method.signature->isParameterNullable(i) ||
-                                (type && typeParameters.count(type->toString()) > 0));
+                                (type && memberTypeNullable({type->toString(), method.owner->getName(),
+                                                             namesOf(method.signature->genericParameters)},
+                                                            receiver, typeArguments)));
         }
         return takesNull;
     }
 
-    std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodExpectedParameterTypes(
-        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    std::optional<std::vector<ExpectedParameter>> TypeInferenceEngine::interfaceMethodExpectedParameterTypes(
+        const std::string& receiverType, const std::string& methodName, size_t argCount,
+        const std::vector<std::string>& typeArguments) const
     {
         const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
         const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
@@ -280,26 +272,30 @@ namespace vm::compiler::types
         {
             return std::nullopt;
         }
-        const bool declaredByReceiver =
-            method.owner->getName() == ::types::TypeConversionUtils::extractBaseTypeName(receiver);
-        std::vector<std::string> types;
-        for (const auto& parameter : method.signature->parameters)
+        std::vector<ExpectedParameter> types;
+        for (size_t position = 0; position < method.signature->parameters.size(); ++position)
         {
-            std::string expected;
-            if (parameter.second && declaredByReceiver)
+            const auto& type = method.signature->parameters[position].second;
+            const std::string declared = type ? type->toString() : "";
+            const bool takesNull = method.signature->isParameterNullable(position);
+            if (const auto seen = typeSeenByCaller({declared, method.owner->getName(),
+                                                    namesOf(method.signature->genericParameters)},
+                                                   receiver, typeArguments))
             {
-                expected = parameter.second->toString();
+                types.push_back({*seen, false, takesNull});
+                continue;
             }
-            else if (parameter.second)
+            // What the receiver binds is known: the `T` of `map(Function<T, R> f)`.
+            // The `R` is no type here, whatever else has that name.
+            const auto own = namesOf(method.signature->genericParameters);
+            std::vector<std::string> open;
+            for (size_t i = 0; i < own.size(); ++i)
             {
-                expected = ::types::TypeConversionUtils::stripNullable(
-                    applyReceiverTypeArguments(parameter.second->toString(), receiver, method.owner->getName()));
-                if (!namesOnlyKnownTypes(expected))
-                {
-                    expected.clear();
-                }
+                const bool isBound = i < typeArguments.size() && !typeArguments[i].empty();
+                open.push_back(isBound ? typeArguments[i] : TypeParameterRename::apply(own[i]));
             }
-            types.push_back(std::move(expected));
+            types.push_back({typeSeenByCaller({declared, method.owner->getName(), own}, receiver, open).value_or(declared),
+                             true, takesNull});
         }
         return types;
     }

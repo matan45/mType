@@ -1,219 +1,190 @@
 #include "TypeInferenceEngine.hpp"
 #include <algorithm>
-#include <cctype>
+#include <cstddef>
 #include <optional>
-#include <unordered_map>
 #include <string>
+#include <unordered_map>
+#include <vector>
+#include "SupertypeProjector.hpp"
+#include "TypeParameterRename.hpp"
+#include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
-#include "../../../environment/registry/MethodDefinition.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::types
 {
-    namespace
+    using ::types::TypeConversionUtils;
+
+    std::vector<std::string> TypeInferenceEngine::namesOf(const std::vector<ast::GenericTypeParameter>& parameters)
     {
-        // "Item[][]" -> "Item"
-        std::string stripArraySuffixes(std::string typeName)
+        std::vector<std::string> names;
+        names.reserve(parameters.size());
+        for (const auto& parameter : parameters)
         {
-            while (typeName.size() >= 2 && typeName.compare(typeName.size() - 2, 2, "[]") == 0)
+            names.push_back(parameter.name);
+        }
+        return names;
+    }
+
+    std::vector<std::string> TypeInferenceEngine::typeParametersOf(const std::string& typeName) const
+    {
+        if (typeName.empty() || !environment)
+        {
+            return {};
+        }
+        if (const auto classDef = environment->findClass(typeName))
+        {
+            return namesOf(classDef->getGenericParameters());
+        }
+        const auto interfaceDef = environment->findInterface(typeName);
+        return interfaceDef ? namesOf(interfaceDef->getGenericParameters()) : std::vector<std::string>{};
+    }
+
+    std::optional<std::string> TypeInferenceEngine::typeSeenByCaller(
+        const DeclaredMember& member, const std::string& receiverType,
+        const std::vector<std::string>& typeArguments) const
+    {
+        std::unordered_map<std::string, std::string> bindings;
+        std::vector<std::string> open = typeParametersOf(member.ownerType);
+        if (!open.empty())
+        {
+            if (auto bound = SupertypeProjector(*environment).ownerBindings(withOwnTypeArguments(receiverType),
+                                                                            member.ownerType))
             {
-                typeName.resize(typeName.size() - 2);
+                bindings = std::move(*bound);
+                open.clear();
             }
-            return typeName;
         }
-    }
-
-    bool TypeInferenceEngine::isReceiverTypeParameterName(
-        const std::string& typeName,
-        const std::string& receiverClassName) const
-    {
-        if (!environment)
+        const bool typeArgumentsFit = typeArguments.size() == member.typeParameters.size();
+        for (size_t i = 0; i < member.typeParameters.size(); ++i)
         {
-            return false;
-        }
-
-        // Resolve bindings first (same order as isUnresolvedGenericReturnTypeName):
-        // a parameter already bound to a concrete type (Item -> Apple) is not
-        // a parameter name any more.
-        std::string name = stripArraySuffixes(
-            ::types::TypeConversionUtils::stripNullable(resolveGenericType(typeName)));
-        std::string receiver = ::types::TypeConversionUtils::extractBaseTypeName(
-            ::types::TypeConversionUtils::stripNullable(receiverClassName));
-        if (name.empty() || receiver.empty())
-        {
-            return false;
-        }
-
-        // Walk the receiver and its ancestors: an inherited method's return
-        // type is spelled with the declaring ancestor's parameter names.
-        for (auto cls = environment->findClass(receiver); cls; cls = cls->getParentClass())
-        {
-            if (cls->hasGenericParameter(name))
+            if (typeArgumentsFit && !typeArguments[i].empty())
             {
-                return true;
+                bindings[member.typeParameters[i]] = typeArguments[i];
+            }
+            else
+            {
+                open.push_back(member.typeParameters[i]);
             }
         }
-        return false;
-    }
-
-    bool TypeInferenceEngine::isUnboundGenericReturn(
-        const bytecode::BytecodeProgram::FunctionMetadata* metadata) const
-    {
-        if (!metadata || metadata->genericTypeParameters.empty() || metadata->returnType.empty()) {
-            return false;
-        }
-
-        std::string base = metadata->returnType;
-        if (!base.empty() && base.back() == '?') {
-            base.pop_back();
-        }
-        if (base.size() >= 2 && base.compare(base.size() - 2, 2, "[]") == 0) {
-            base = base.substr(0, base.size() - 2);
-        }
-
-        for (const auto& g : metadata->genericTypeParameters) {
-            if (g == base) {
-                return resolveGenericType(base) == base;
-            }
-        }
-        return false;
-    }
-
-    std::string TypeInferenceEngine::applyGenericMethodReturnSubstitutions(
-        std::string returnType,
-        ast::MethodCallNode* methodCall,
-        const std::vector<std::string>& genericTypeParameters) const
-    {
-        if (!methodCall || !methodCall->hasGenericTypeArguments() || genericTypeParameters.empty())
-        {
-            return returnType;
-        }
-
-        auto substituted = substituteCallTypeArguments(
-            returnType, genericTypeParameters, methodCall->getGenericTypeArguments());
-        return substituted ? *substituted : returnType;
-    }
-
-    std::string TypeInferenceEngine::getMethodDefinitionReturnTypeName(
-        const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
-        ast::MethodCallNode* methodCall) const
-    {
-        if (!method)
-        {
-            return "";
-        }
-
-        std::string returnType;
-        if (auto unifiedReturn = method->getUnifiedReturnType())
-        {
-            returnType = unifiedReturn->toString();
-        }
-        else
-        {
-            returnType = ::types::TypeConversionUtils::getTypeDisplayName(method->getReturnType());
-        }
-
-        std::vector<std::string> genericParams;
-        genericParams.reserve(method->getGenericTypeParameters().size());
-        for (const auto& param : method->getGenericTypeParameters())
-        {
-            genericParams.push_back(param.name);
-        }
-
-        return applyGenericMethodReturnSubstitutions(returnType, methodCall, genericParams);
-    }
-
-    value::ValueType TypeInferenceEngine::classifyReturnTypeName(const std::string& returnType) const
-    {
-        std::string normalized = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(normalized))
-        {
-            return value::ValueType::VOID;
-        }
-
-        if (normalized == "int") return value::ValueType::INT;
-        if (normalized == "float") return value::ValueType::FLOAT;
-        if (normalized == "string") return value::ValueType::STRING;
-        if (normalized == "bool") return value::ValueType::BOOL;
-        if (normalized == "void") return value::ValueType::VOID;
-        if (::types::TypeConversionUtils::hasArraySuffix(normalized) ||
-            normalized.find("Array<") == 0) {
-            return value::ValueType::ARRAY;
-        }
-        if (!normalized.empty()) return value::ValueType::OBJECT;
-        return value::ValueType::VOID;
-    }
-
-    bool TypeInferenceEngine::isUnresolvedGenericReturnTypeName(const std::string& returnType) const
-    {
-        std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-        return ::types::TypeConversionUtils::containsGenericTypeParameter(resolved);
-    }
-
-    std::optional<std::string> TypeInferenceEngine::substituteMethodTypeParameter(
-        const std::string& returnType,
-        const std::unordered_map<std::string, std::string>& substitutions)
-    {
-        // MYT-603: a bare nullable parameter ("T?") is substituted too
-        // ("Num?"). Callers strip the '?' from the class name; the call's
-        // nullability still comes from the declared "T?".
-        //
-        // MYT-600: substitute anywhere in the type ("Bx<U[]>", "Two<T, T[]>"),
-        // not only a whole "T" or the element of "T[]". The result spells
-        // generic arguments without spaces ("Two<Num,Num[]>").
-        std::string substituted = ::types::TypeSubstitutionService().resolveGenericType(returnType, substitutions);
-        if (::types::TypeConversionUtils::canonicalTypeName(substituted) ==
-            ::types::TypeConversionUtils::canonicalTypeName(returnType))
+        if (mentionsAny(member.type, open))
         {
             return std::nullopt;
         }
-        return substituted;
+        return bindings.empty() ? member.type
+                                : ::types::TypeSubstitutionService().resolveGenericType(member.type, bindings);
     }
 
-    std::optional<std::string> TypeInferenceEngine::substituteCallTypeArguments(
-        const std::string& returnType,
-        const std::vector<std::string>& genericTypeParameters,
-        const std::vector<std::string>& genericTypeArgs)
+    std::string TypeInferenceEngine::withOwnTypeArguments(const std::string& receiverType) const
     {
-        std::unordered_map<std::string, std::string> substitutions;
-        for (size_t i = 0; i < genericTypeParameters.size() && i < genericTypeArgs.size(); ++i)
+        const std::string receiver = TypeConversionUtils::stripNullable(receiverType);
+        if (!currentClassNode || receiver != currentClassNode->getClassName() ||
+            currentClassNode->getGenericParameters().empty())
         {
-            substitutions[genericTypeParameters[i]] = genericTypeArgs[i];
+            return receiver;
         }
-        if (substitutions.empty())
+        std::string arguments;
+        for (const auto& parameter : currentClassNode->getGenericParameters())
+        {
+            arguments += (arguments.empty() ? "" : ",") + parameter.name;
+        }
+        return receiver + "<" + arguments + ">";
+    }
+
+    std::optional<bytecode::BytecodeProgram::FunctionMetadata> TypeInferenceEngine::genericMethodSignature(
+        ast::MethodCallNode* methodCall, const std::string& receiver) const
+    {
+        const auto method = methodCall->getIsStaticCall() ? std::nullopt : calledMethod(methodCall, receiver);
+        if (!method || method->typeParameters.empty())
         {
             return std::nullopt;
         }
-        return substituteMethodTypeParameter(returnType, substitutions);
+        const std::string receiverType = withOwnTypeArguments(receiver);
+        bytecode::BytecodeProgram::FunctionMetadata signature;
+        for (std::string name : method->typeParameters)
+        {
+            // `<T> f(Box<T> box) { box.map(x); }` with a `<T> map`: two types T.
+            while (mentionsAny(receiverType, {name}))
+            {
+                name = TypeParameterRename::apply(name);
+            }
+            signature.genericTypeParameters.push_back(std::move(name));
+        }
+        const auto seen = [&](const std::string& type) {
+            return typeSeenByCaller({type, method->ownerType, method->typeParameters}, receiver,
+                                    signature.genericTypeParameters).value_or("");
+        };
+        signature.returnType = seen(method->type);
+        for (const std::string& type : method->parameterTypes)
+        {
+            signature.parameterTypes.push_back(seen(type));
+        }
+        for (const auto& bounds : method->typeParameterBounds)
+        {
+            auto& seenBounds = signature.genericTypeParameterBounds.emplace_back();
+            for (const std::string& bound : bounds)
+            {
+                // One that names a type parameter the receiver leaves open says nothing.
+                const std::string type = seen(bound);
+                if (!type.empty())
+                {
+                    seenBounds.push_back(type);
+                }
+            }
+        }
+        return signature;
     }
 
-    bool TypeInferenceEngine::mentionsUnboundTypeParameter(
-        const std::string& typeName,
-        const std::vector<std::string>& genericTypeParameters) const
+    std::vector<std::string> TypeInferenceEngine::typeArgumentsOf(ast::MethodCallNode* methodCall,
+                                                                  const DeclaredMember& method,
+                                                                  const std::string& receiver,
+                                                                  Primitives primitives) const
     {
-        // Scan every identifier: "Bx<T>" and "Two<Num, T[]>" mention T as much
-        // as a bare "T" does (MYT-600).
-        std::string token;
-        for (size_t i = 0; i <= typeName.size(); ++i)
+        if (methodCall->hasGenericTypeArguments() || method.typeParameters.empty())
         {
-            const char c = (i < typeName.size()) ? typeName[i] : ' ';
-            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
-            {
-                token += c;
-                continue;
-            }
-            if (!token.empty() &&
-                std::find(genericTypeParameters.begin(), genericTypeParameters.end(), token) !=
-                    genericTypeParameters.end() &&
-                resolveGenericType(token) == token)
-            {
-                return true;
-            }
-            token.clear();
+            return methodCall->getGenericTypeArguments();
         }
-        return false;
+        const auto signature = genericMethodSignature(methodCall, receiver);
+        return signature ? usableTypeArguments(inferredTypeArguments(methodCall, methodCall->getArguments(), *signature),
+                                               *signature, primitives)
+                         : std::vector<std::string>{};
+    }
+
+    bool TypeInferenceEngine::mentionsAny(const std::string& typeName, const std::vector<std::string>& names)
+    {
+        const auto identifiers = TypeConversionUtils::typeIdentifiers(typeName);
+        return std::any_of(identifiers.begin(), identifiers.end(), [&names](const std::string& identifier) {
+            return std::find(names.begin(), names.end(), identifier) != names.end();
+        });
+    }
+
+    bool TypeInferenceEngine::returnsOwnTypeParameter(const bytecode::BytecodeProgram::FunctionMetadata* metadata)
+    {
+        if (!metadata)
+        {
+            return false;
+        }
+        std::string base = TypeConversionUtils::stripNullable(metadata->returnType);
+        if (TypeConversionUtils::hasArraySuffix(base))
+        {
+            base.resize(base.size() - 2);
+        }
+        const auto& parameters = metadata->genericTypeParameters;
+        return std::find(parameters.begin(), parameters.end(), base) != parameters.end();
+    }
+
+    value::ValueType TypeInferenceEngine::valueTypeOfName(const std::string& typeName)
+    {
+        const std::string name = TypeConversionUtils::stripNullable(typeName);
+        if (name == "int") return value::ValueType::INT;
+        if (name == "float") return value::ValueType::FLOAT;
+        if (name == "string") return value::ValueType::STRING;
+        if (name == "bool") return value::ValueType::BOOL;
+        if (name.empty() || name == "void") return value::ValueType::VOID;
+        const bool isArray = TypeConversionUtils::hasArraySuffix(name) || name.rfind("Array<", 0) == 0;
+        return isArray ? value::ValueType::ARRAY : value::ValueType::OBJECT;
     }
 }

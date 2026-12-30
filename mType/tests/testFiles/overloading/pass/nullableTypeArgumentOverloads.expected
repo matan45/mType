@@ -1,0 +1,6 @@
+new Box<A>
+new Box<A?>
+Box<A>
+Box<A?>
+2
+3

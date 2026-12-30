@@ -1,0 +1,11 @@
+animals true, animals true, rocks, rocks, int
+animals true
+dogs true, dogs true, animals
+object true, object true
+objects true, objects true
+animals rocks animals
+animals true, animals true, rocks
+animals true, animals true
+T K<T> T true true
+K<T> K<T>
+Dog Cat Dog Cat T T

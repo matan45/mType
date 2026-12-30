@@ -27,9 +27,9 @@
     <ClInclude Include="ast\ASTNode.hpp" />
     <ClInclude Include="ast\ASTVisitor.hpp" />
     <ClInclude Include="ast\AccessModifier.hpp" />
+    <ClInclude Include="ast\AccessRule.hpp" />
     <ClInclude Include="ast\GenericType.hpp" />
     <ClInclude Include="ast\GenericTypeParameter.hpp" />
-    <ClInclude Include="ast\GenericTypeSubstitutionContext.hpp" />
     <ClInclude Include="ast\NodeClassesDeclaration.hpp" />
     <ClInclude Include="ast\VisibilityModifier.hpp" />
     <ClInclude Include="ast\nodes\annotations\AnnotationDeclarationNode.hpp">
@@ -209,7 +209,22 @@
     <ClInclude Include="ast\utils\ASTNodeUtils.hpp">
       <Filter>utils</Filter>
     </ClInclude>
+    <ClInclude Include="ast\utils\AstChildren.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
     <ClInclude Include="ast\utils\GenericTypeConversionUtils.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\ImportClosure.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\InterfaceShape.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\Reachability.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\ReflectionDeclarations.hpp">
       <Filter>utils</Filter>
     </ClInclude>
   </ItemGroup>
@@ -218,7 +233,6 @@
     <ClCompile Include="ast\AccessModifier.cpp" />
     <ClCompile Include="ast\GenericType.cpp" />
     <ClCompile Include="ast\GenericTypeParameter.cpp" />
-    <ClCompile Include="ast\GenericTypeSubstitutionContext.cpp" />
     <ClCompile Include="ast\VisibilityModifier.cpp" />
     <ClCompile Include="ast\nodes\annotations\AnnotationDeclarationNode.cpp">
       <Filter>nodes\annotations</Filter>
@@ -391,7 +405,13 @@
     <ClCompile Include="ast\nodes\statements\WhileNode.cpp">
       <Filter>nodes\statements</Filter>
     </ClCompile>
+    <ClCompile Include="ast\utils\AstChildren.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
     <ClCompile Include="ast\utils\GenericTypeConversionUtils.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="ast\utils\InterfaceShape.cpp">
       <Filter>utils</Filter>
     </ClCompile>
   </ItemGroup>

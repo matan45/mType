@@ -15,10 +15,8 @@ namespace mtype::lsp {
  * the side of "known": a missed squiggle is acceptable, a false one isn't.
  *
  * Known names:
- *   - anything not starting with an uppercase letter (primitives such as
- *     `int` / `string`, keywords) and single letters (generic parameters);
- *   - the compiler builtins Object, Promise, Array, and the wrapper types
- *     Int, Float, Bool, String (excluded by the MYT-440 spec);
+ *   - what the compiler knows without an import: the primitive types, Object,
+ *     Promise and Array;
  *   - classes and interfaces in the document's environment, which holds its
  *     own declarations plus everything its imports reach;
  *   - names the import summary lists (selected names and aliases);

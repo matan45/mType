@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "JitHelpers.hpp"
+#include "LoopLocals.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../value/ValueType.hpp"
 #include <asmjit/x86.h>
@@ -40,40 +41,10 @@ namespace vm::jit
             s.cc.movdqu(xmmword_ptr(dst, 0), tmp);
         }
 
-        // Loads the boxed local at `src` into the boxed stack slot `dst` and
-        // mirrors its payload into stackBase[stackIdx], when it holds an int
-        // or a bool; jumps to `slow` (the helpers) for anything else. A float
-        // is left to the helpers: their mirror of a float is 0.
-        void emitBoxedLocalLoadFast(JitEmissionState& s, Gp src, Gp dst, int stackIdx, const Label& slow)
-        {
-            auto& cc = s.cc;
-            Gp tag = cc.new_gp32();
-            cc.movzx(tag, byte_ptr(src, 0));
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::BOOL));
-            cc.ja(slow);
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::FLOAT));
-            cc.je(slow);
-            emitRequireOverwritable(s, dst, slow);
-
-            // A bool's payload is one byte; the rest of the union is not its.
-            Gp payload = cc.new_gp64();
-            Label isBool = cc.new_label();
-            Label havePayload = cc.new_label();
-            cc.cmp(tag, static_cast<int32_t>(value::ValueType::BOOL));
-            cc.je(isBool);
-            cc.mov(payload, qword_ptr(src, 8));
-            cc.jmp(havePayload);
-            cc.bind(isBool);
-            cc.movzx(payload.r32(), byte_ptr(src, 8));
-            cc.bind(havePayload);
-
-            emitCopyRawValue(s, dst, src);
-            cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
-        }
-
-        // Stores the boxed stack slot at `src` into the boxed local at `dst`
-        // when it holds an int, a float or a bool; jumps to `slow` otherwise.
-        void emitBoxedLocalStoreFast(JitEmissionState& s, Gp src, Gp dst, const Label& slow)
+        // Copies the Value at `src` to `dst` (one is a boxed local, the other
+        // a boxed stack slot) when it holds an int, a float or a bool; jumps
+        // to `slow` otherwise.
+        void emitBoxedLocalCopyFast(JitEmissionState& s, Gp src, Gp dst, const Label& slow)
         {
             auto& cc = s.cc;
             Gp tag = cc.new_gp32();
@@ -94,6 +65,7 @@ namespace vm::jit
         // when emission is inside an inlined callee. inlineLocalsBase == 0 at
         // the top level — the computation is a no-op for non-inline paths.
         const size_t physSlot = slot + s.inlineLocalsBase;
+        if (isMissingLocal(s, slot)) s.compileFailed = true;
         const bool known = s.localTypes.count(physSlot) > 0;
         SlotType lt = known ? s.localTypes[physSlot] : SlotType::INT;
         // MYT-611: a type-quickened load (LOAD_LOCAL_INT, ...) is what the
@@ -114,7 +86,7 @@ namespace vm::jit
             cc.lea(dst, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
             Label slow = cc.new_label();
             Label loaded = cc.new_label();
-            emitBoxedLocalLoadFast(s, src, dst, s.stackDepth, slow);
+            emitBoxedLocalCopyFast(s, src, dst, slow);
             cc.jmp(loaded);
 
             cc.bind(slow);
@@ -123,20 +95,6 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             inv->set_arg(0, dst);
             inv->set_arg(1, src);
-
-            // MYT-292: mirror the primitive payload to stackBase so primitive-
-            // stack consumers (JUMP_IF_FALSE / JUMP_IF_TRUE / arith) see the
-            // right value when the local holds a BOOL/INT stored via the boxed
-            // path. Without this mirror, JUMP_IF_FALSE reads stale stackBase
-            // and `if (helloOpen)` consistently branches false after tier-up.
-            // Symmetric to MYT-154 / MYT-252.
-            InvokeNode* unbox;
-            cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                      FuncSignature::build<int64_t, const value::Value*>());
-            unbox->set_arg(0, dst);
-            Gp unboxed = cc.new_gp64();
-            unbox->set_ret(0, unboxed);
-            cc.mov(Mem(s.stackBase, s.stackDepth * 8), unboxed);
             cc.bind(loaded);
         }
         else if (s.usesBoxedTypes)
@@ -202,6 +160,7 @@ namespace vm::jit
         SlotType storedType = hasForcedType ? forcedType : tt;
         // MYT-163: see emitLoadLocal — remap through inlineLocalsBase.
         const size_t physSlot = slot + s.inlineLocalsBase;
+        if (isMissingLocal(s, slot)) s.compileFailed = true;
 
         if (s.usesBoxedTypes && isBoxedSlotType(tt) && !hasForcedType)
         {
@@ -212,7 +171,7 @@ namespace vm::jit
             cc.lea(dst, Mem(s.localsBase, static_cast<int32_t>(physSlot * s.localStride)));
             Label slow = cc.new_label();
             Label stored = cc.new_label();
-            emitBoxedLocalStoreFast(s, src, dst, slow);
+            emitBoxedLocalCopyFast(s, src, dst, slow);
             cc.jmp(stored);
 
             cc.bind(slow);
@@ -262,6 +221,7 @@ namespace vm::jit
         }
         s.localTypes[physSlot] = storedType;
         s.arrayInfoCache.erase(static_cast<int>(physSlot + 10000));
+        emitShareLocal(s, slot);
     }
 
     // MYT-152: JIT emitter for LOAD_VAR. Globals and unqualified field lookups
@@ -292,6 +252,7 @@ namespace vm::jit
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
         inv->set_arg(2, niReg);
+        emitPendingExceptionExit(s);
 
         s.slotTypes.push_back(SlotType::BOXED);
         s.stackDepth++;
@@ -321,6 +282,7 @@ namespace vm::jit
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, niReg);
         inv->set_arg(2, valAddr);
+        emitPendingExceptionExit(s);
     }
 
     // MYT-208: DECLARE_VAR — pop the top-of-stack value and register a new
@@ -331,28 +293,31 @@ namespace vm::jit
     void emitDeclareVar(JitEmissionState& s,
                         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (!s.usesBoxedTypes) { s.compileFailed = true; return; }
+        if (!s.usesBoxedTypes || instr.numOperands() < 3) { s.compileFailed = true; return; }
         flushAllHints(s);
         auto& cc = s.cc;
         uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-        // operand[1] is the type-name index (currently unused at JIT level).
-        uint8_t isFinal = (instr.numOperands() >= 3 && instr.inlineOperands[2] != 0) ? 1 : 0;
+        uint8_t isFinal = instr.inlineOperands[2] != 0 ? 1 : 0;
 
         SlotType valType = topType(s);
         Gp valAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
         Gp niReg = cc.new_gp64();
         cc.mov(niReg, static_cast<int64_t>(nameIndex));
+        Gp typeReg = cc.new_gp64();
+        cc.mov(typeReg, static_cast<int64_t>(instr.inlineOperands[1]));
         Gp finalReg = cc.new_gp64();
         cc.mov(finalReg, static_cast<int64_t>(isFinal));
 
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_declare_var),
-                  FuncSignature::build<void, JitContext*, uint32_t,
+                  FuncSignature::build<void, JitContext*, uint32_t, uint32_t,
                                         const value::Value*, uint8_t>());
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, niReg);
-        inv->set_arg(2, valAddr);
-        inv->set_arg(3, finalReg);
+        inv->set_arg(2, typeReg);
+        inv->set_arg(3, valAddr);
+        inv->set_arg(4, finalReg);
+        emitPendingExceptionExit(s);
 
         if (isBoxedSlotType(valType))
         {

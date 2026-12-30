@@ -1,2 +1,2 @@
-caught: ctor-boom
+caught: Exception: ctor-boom
 done

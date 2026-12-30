@@ -1,0 +1,9 @@
+class: library=<main> file=[discoveryClassLibrary.mt]
+interface: library=<main> file=[discoveryClassLibrary.mt]
+closed generic: library=<main> file=[discoveryClassLibrary.mt]
+stdlib: library=<main> file=[ArrayList.mt]
+stdlib path: true
+array: library=null file=[]
+primitive: library=null file=[]
+type parameter: library=null file=[]
+no backslash: true

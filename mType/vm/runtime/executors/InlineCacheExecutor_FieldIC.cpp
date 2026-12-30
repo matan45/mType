@@ -17,7 +17,7 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD requires operand");
         }
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         value::Value objectValue = context.stackManager->pop();
 
@@ -64,45 +64,20 @@ namespace vm::runtime
         // IC miss or uninitialized — validate access then cache.
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
 
-        auto fieldDef = instance->getField(fieldName);
-        if (!fieldDef)
-        {
-            throw errors::FieldNotFoundException(fieldName, classDef->getName());
-        }
-
-        if (fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            auto fieldOwnerClass = instance->getClassDefinition()
-                ->getFieldOwnerInHierarchy(fieldName, instance->getClassDefinition());
-            std::string targetClassName = fieldOwnerClass
-                ? fieldOwnerClass->getName() : classDef->getName();
-            auto accessContext = objectExecutor->createAccessContext(targetClassName, false);
-            validation::AccessValidator::validateFieldAccess(
-                fieldName, fieldDef->getAccessModifier(), accessContext);
-        }
-
-        value::Value fieldValue = instance->getFieldValue(fieldName);
-        context.stackManager->push(fieldValue);
+        const auto field = objectExecutor->bindField(instr, *instance, fieldName);
+        objectExecutor->requireFieldAccess(field, fieldName);
+        context.stackManager->push(field.read(*instance));
 
         // Populate IC for non-static fields (access was validated above).
-        if (cache.state != ICState::MEGAMORPHIC && !fieldDef->isStatic())
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
         {
-            size_t fieldIndex = classDef->getFieldIndex(fieldName);
-            if (fieldIndex != SIZE_MAX)
-            {
-                if (!instance->hasFieldVector())
-                {
-                    instance->ensureFieldVector();
-                }
-                cache.addEntry(classDef, fieldIndex);
+            cache.addEntry(classDef, field.slot);
 
-                // MYT-194: once the site stabilizes to MONO, promote the opcode
-                // so subsequent accesses skip the icTable hashmap probe and the
-                // per-entry linear scan entirely. The helper internally gates on
-                // cache.state == MONOMORPHIC, so POLY/MEGA transitions no-op.
-                tryPromoteFieldToCached(instr, classDef, fieldIndex,
-                                         bytecode::OpCode::GET_FIELD_CACHED);
-            }
+            // MYT-194: once the site stabilizes to MONO, promote the opcode
+            // so subsequent accesses skip the icTable hashmap probe and the
+            // per-entry linear scan entirely. The helper internally gates on
+            // cache.state == MONOMORPHIC, so POLY/MEGA transitions no-op.
+            tryPromoteFieldToCached(instr, classDef, field.slot, bytecode::OpCode::GET_FIELD_CACHED);
         }
     }
 
@@ -115,7 +90,7 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD requires operand");
         }
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value newValue = context.stackManager->pop();
@@ -162,43 +137,23 @@ namespace vm::runtime
         }
 
         // IC miss — validate access then cache.
-        auto fieldDef = instance->getField(fieldName);
-
-        if (fieldDef && fieldDef->isFinal())
+        const auto field = objectExecutor->bindField(instr, *instance, fieldName);
+        if (field.definition->isFinal())
         {
-            storeFinalFieldOnMiss(instr, objectValue, newValue, classDef, fieldDef->isStatic(), fieldName);
+            storeFinalFieldOnMiss(instr, objectValue, newValue, classDef, field.slot);
             return;
         }
 
-        if (fieldDef && fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            auto fieldOwnerClass = instance->getClassDefinition()
-                ->getFieldOwnerInHierarchy(fieldName, instance->getClassDefinition());
-            std::string targetClassName = fieldOwnerClass
-                ? fieldOwnerClass->getName() : classDef->getName();
-            auto accessContext = objectExecutor->createAccessContext(targetClassName, true);
-            validation::AccessValidator::validateFieldAccess(
-                fieldName, fieldDef->getAccessModifier(), accessContext);
-        }
-
-        instance->setField(fieldName, newValue);
+        objectExecutor->requireFieldAccess(field, fieldName);
+        field.write(*instance, newValue);
         context.stackManager->push(newValue);
 
-        if (cache.state != ICState::MEGAMORPHIC && fieldDef && !fieldDef->isStatic())
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
         {
-            size_t fieldIndex = classDef->getFieldIndex(fieldName);
-            if (fieldIndex != SIZE_MAX)
-            {
-                if (!instance->hasFieldVector())
-                {
-                    instance->ensureFieldVector();
-                }
-                cache.addEntry(classDef, fieldIndex);
+            cache.addEntry(classDef, field.slot);
 
-                // MYT-194: see handleGetFieldIC — promote once IC hits MONO.
-                tryPromoteFieldToCached(instr, classDef, fieldIndex,
-                                         bytecode::OpCode::SET_FIELD_CACHED);
-            }
+            // MYT-194: see handleGetFieldIC — promote once IC hits MONO.
+            tryPromoteFieldToCached(instr, classDef, field.slot, bytecode::OpCode::SET_FIELD_CACHED);
         }
     }
 
@@ -206,8 +161,7 @@ namespace vm::runtime
                                                     const value::Value& objectValue,
                                                     const value::Value& newValue,
                                                     const runtimeTypes::klass::ClassDefinition* classDef,
-                                                    bool isStatic,
-                                                    const std::string& fieldName)
+                                                    size_t fieldIndex)
     {
         using namespace vm::jit::ic;
 
@@ -218,14 +172,10 @@ namespace vm::runtime
 
         // Cached as final: the hit path checks the slot, and the site is
         // never promoted to SET_FIELD_CACHED nor inlined by the JIT.
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
-        if (cache.state != ICState::MEGAMORPHIC && !isStatic)
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
+        if (cache.state != ICState::MEGAMORPHIC && fieldIndex != SIZE_MAX)
         {
-            size_t fieldIndex = classDef->getFieldIndex(fieldName);
-            if (fieldIndex != SIZE_MAX)
-            {
-                cache.addEntry(classDef, fieldIndex, /*isFinal*/ true);
-            }
+            cache.addEntry(classDef, fieldIndex, /*isFinal*/ true);
         }
     }
 
@@ -233,13 +183,17 @@ namespace vm::runtime
     {
         using namespace vm::jit::ic;
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value newValue = context.stackManager->pop();
         value::Value objectValue = context.stackManager->pop();
 
         // MYT-208: accept STACK_OBJECT alongside OBJECT.
+        if (!value::isAnyObject(objectValue))
+        {
+            objectExecutor->throwNotAnObject(instr, objectValue, fieldName, "INLINE_SET_FIELD", true);
+        }
         auto* instance = value::asObjectInstanceRaw(objectValue);
         auto* classDef = instance->getClassDefinitionRaw();
 
@@ -258,23 +212,11 @@ namespace vm::runtime
         }
 
         // IC miss — no access validation needed (trusted from inlined setter).
-        instance->setField(fieldName, newValue);
-
-        if (cache.state != ICState::MEGAMORPHIC)
+        const auto field = objectExecutor->bindField(instr, *instance, fieldName);
+        field.write(*instance, newValue);
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
         {
-            auto fieldDef = instance->getField(fieldName);
-            if (fieldDef && !fieldDef->isStatic())
-            {
-                size_t fieldIndex = classDef->getFieldIndex(fieldName);
-                if (fieldIndex != SIZE_MAX)
-                {
-                    if (!instance->hasFieldVector())
-                    {
-                        instance->ensureFieldVector();
-                    }
-                    cache.addEntry(classDef, fieldIndex);
-                }
-            }
+            cache.addEntry(classDef, field.slot);
         }
     }
 
@@ -303,7 +245,7 @@ namespace vm::runtime
         auto* instance = value::asObjectInstanceRaw(objectValue);
         auto* classDef = instance->getClassDefinitionRaw();
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         if (cache.state == ICState::MONOMORPHIC || cache.state == ICState::POLYMORPHIC)
         {
@@ -319,23 +261,11 @@ namespace vm::runtime
             }
         }
 
-        context.stackManager->push(instance->getFieldValue(fieldName));
-
-        if (cache.state != ICState::MEGAMORPHIC)
+        const auto field = objectExecutor->bindField(instr, *instance, fieldName);
+        context.stackManager->push(field.read(*instance));
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
         {
-            auto fieldDef = instance->getField(fieldName);
-            if (fieldDef && !fieldDef->isStatic())
-            {
-                size_t fieldIndex = classDef->getFieldIndex(fieldName);
-                if (fieldIndex != SIZE_MAX)
-                {
-                    if (!instance->hasFieldVector())
-                    {
-                        instance->ensureFieldVector();
-                    }
-                    cache.addEntry(classDef, fieldIndex);
-                }
-            }
+            cache.addEntry(classDef, field.slot);
         }
     }
 
@@ -372,7 +302,7 @@ namespace vm::runtime
 
         // Only promote once the IC has settled to a single shape. POLY sites
         // are a future CACHED_POLY variant (out of MVP scope).
-        FieldInlineCache& cache = icTable.getFieldIC(ip);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(ip));
         if (cache.state != ICState::MONOMORPHIC) return;
 
         auto& state = context.getOrCreateCachedState(ip);

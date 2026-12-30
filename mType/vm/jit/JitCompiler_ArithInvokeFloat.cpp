@@ -72,11 +72,12 @@ namespace vm::jit
             Vec right = cc.new_xmm();
             cc.movsd(left, Mem(s.stackBase, (s.stackDepth - 1) * 8));
             cc.movsd(right, Mem(s.stackBase, s.stackDepth * 8));
-            cc.ucomisd(left, right);
             Gp eq = cc.new_gp64();
             Gp ordered = cc.new_gp64();
+            // Zeroed before the compare: xor sets the flags too.
             cc.xor_(eq, eq);
             cc.xor_(ordered, ordered);
+            cc.ucomisd(left, right);
             cc.sete(eq.r8());
             cc.setnp(ordered.r8());
             cc.and_(eq, ordered);   // NaN: PF=1 -> ordered=0 -> eq masked to 0
@@ -92,13 +93,13 @@ namespace vm::jit
             Vec right = cc.new_xmm();
             cc.movsd(left, Mem(s.stackBase, (s.stackDepth - 1) * 8));
             cc.movsd(right, Mem(s.stackBase, s.stackDepth * 8));
-            cc.ucomisd(left, right);
             Gp gt = cc.new_gp64();
             Gp ltRaw = cc.new_gp64();
             Gp ordered = cc.new_gp64();
             cc.xor_(gt, gt);
             cc.xor_(ltRaw, ltRaw);
             cc.xor_(ordered, ordered);
+            cc.ucomisd(left, right);
             cc.seta(gt.r8());
             cc.setb(ltRaw.r8());
             cc.setnp(ordered.r8());
@@ -122,10 +123,10 @@ namespace vm::jit
             cc.movsd(right, Mem(s.stackBase, s.stackDepth * 8));
             bool swap = (op == OpCode::INVOKE_FLOAT_LESS_THAN ||
                          op == OpCode::INVOKE_FLOAT_LESS_EQUAL);
-            if (swap) cc.ucomisd(right, left);
-            else      cc.ucomisd(left, right);
             Gp result = cc.new_gp64();
             cc.xor_(result, result);
+            if (swap) cc.ucomisd(right, left);
+            else      cc.ucomisd(left, right);
             bool strict = (op == OpCode::INVOKE_FLOAT_LESS_THAN ||
                            op == OpCode::INVOKE_FLOAT_GREATER_THAN);
             if (strict) cc.seta(result.r8());

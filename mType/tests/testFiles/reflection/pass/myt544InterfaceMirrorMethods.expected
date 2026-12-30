@@ -1,0 +1,15 @@
+isInterface: true
+declared methods: 1
+all methods: 2
+score declared by: Scorer
+name declared by: Named
+score abstract: true
+score public: true
+same mirror: true
+invoke: 42
+extends: 1 Named
+fields: 0
+constructors: 0
+superclass is null: true
+interface bit: true
+abstract: true

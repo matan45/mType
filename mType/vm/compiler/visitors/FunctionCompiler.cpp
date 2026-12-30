@@ -2,21 +2,24 @@
 #include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ExitIsolation.hpp"
 #include "FunctionCallHelper.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
-#include "../types/TypeNameValidator.hpp"
+#include "../validation/ReturnPathValidator.hpp"
 
 namespace vm::compiler::visitors
 {
     FunctionCompiler::FunctionCompiler(CompilerContext& context)
         : ctx(context)
           , callHelper(std::make_unique<FunctionCallHelper>(context))
+          , exits(context)
     {
     }
 
@@ -41,15 +44,6 @@ namespace vm::compiler::visitors
         size_t functionStart = ctx.program.getCurrentOffset();
         ctx.program.emit(bytecode::OpCode::PROFILE_ENTER);
 
-        std::vector<std::string> validGenericParams;
-        if (node->isGeneric())
-        {
-            for (const auto& param : node->getGenericTypeParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
-
         auto paramTypesVec = node->getParameterTypes();
         std::vector<std::string> paramNames;
         std::vector<std::string> paramTypes;
@@ -67,15 +61,6 @@ namespace vm::compiler::visitors
                 paramTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(paramType.basicType);
             }
             paramTypes.push_back(paramTypeStr);
-
-            if (!vm::compiler::types::isValidTypeName(paramTypeStr, validGenericParams, *ctx.env))
-            {
-                throw errors::TypeException(
-                    "Undefined type '" + paramTypeStr + "' in parameter '" + param.first + "'. " +
-                    "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                    node->getLocation()
-                );
-            }
         }
 
         std::string returnTypeStr;
@@ -87,15 +72,6 @@ namespace vm::compiler::visitors
         else
         {
             returnTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(node->getReturnType());
-        }
-
-        if (!vm::compiler::types::isValidTypeName(returnTypeStr, validGenericParams, *ctx.env))
-        {
-            throw errors::TypeException(
-                "Undefined type '" + returnTypeStr + "' in return type. " +
-                "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                node->getLocation()
-            );
         }
 
         ctx.functionFrameManager.enterFunctionFrame(funcName,
@@ -131,12 +107,22 @@ namespace vm::compiler::visitors
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
 
+        const bool isAsyncVoidFunction = node->getIsAsync() && returnTypeStr == "Promise<void>";
         auto* body = node->getBodyPtr();
         if (body)
         {
+            // Without a return at its end the call ran on into the code
+            // behind the function.
+            if (!isAsyncVoidFunction)
+            {
+                validation::ReturnPathValidator::validateMethodReturns(
+                    body, node->getReturnType(), returnTypeStr, node->getName(), node->getLocation(), "Function");
+            }
+
             // MYT-608: no null fact from outside holds in the body.
             types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
             EnclosingBodyScope bodyScope(ctx, body);
+            const ExitIsolation isolation(ctx);
             body->accept(ctx.visitor);
         }
 
@@ -147,7 +133,6 @@ namespace vm::compiler::visitors
 
         // Implicit return for void / Promise<void> functions.
         bool isVoidFunction = (node->getReturnType() == value::ValueType::VOID);
-        bool isAsyncVoidFunction = (node->getIsAsync() && returnTypeStr == "Promise<void>");
 
         if (isVoidFunction || isAsyncVoidFunction)
         {
@@ -156,6 +141,12 @@ namespace vm::compiler::visitors
             {
                 ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
             }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+        }
+        else if (validation::ReturnPathValidator::hasEndlessLoop(body))
+        {
+            // Never reached: the place the loop's exit jumps to.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
 
@@ -209,11 +200,8 @@ namespace vm::compiler::visitors
 
         if (node->isGeneric())
         {
-            const auto& genericParams = node->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
+            registration::recordTypeParameters(node->getGenericTypeParameters(), metadata.genericTypeParameters,
+                                               metadata.genericTypeParameterBounds);
         }
 
         if (existingMetadata)
@@ -222,16 +210,17 @@ namespace vm::compiler::visitors
             metadata.exceptionTable = existingMetadata->exceptionTable;
         }
 
-        std::string typeSignature = "";
-        for (size_t i = 0; i < paramTypes.size(); ++i) {
-            if (i > 0) typeSignature += ",";
-            typeSignature += paramTypes[i];
+        const std::string mangledName =
+            runtimeTypes::klass::SignatureUtils::buildFunctionName(funcName, paramTypesVec);
+
+        // MYT-721: this overload's own usage; the bare name may be another's.
+        if (const auto* declared = ctx.program.getFunction(mangledName))
+        {
+            metadata.parameterTypeParameterUsage = declared->parameterTypeParameterUsage;
         }
-        std::string mangledName = typeSignature.empty() ? funcName : (funcName + "/" + typeSignature);
 
         metadata.mangledName = mangledName;
-        ctx.program.registerFunction(funcName, metadata);
-        ctx.program.registerFunction(mangledName, metadata);
+        ctx.program.registerTopLevelFunction(funcName, metadata);
 
         ctx.currentFunctionNode = wasFunctionNode;
 
@@ -241,12 +230,5 @@ namespace vm::compiler::visitors
     value::Value FunctionCompiler::compileFunctionCall(ast::FunctionCallNode* node)
     {
         return callHelper->compileFunctionCall(node);
-    }
-
-    bool FunctionCompiler::isGenericParamWithPossiblyNullableInstantiation(
-        const std::string& name) const
-    {
-        // Shared with NullableValueCheck (MYT-624) and FieldStoreCheck (MYT-604).
-        return typeParamInScopeMayBeNullable(ctx, name);
     }
 }

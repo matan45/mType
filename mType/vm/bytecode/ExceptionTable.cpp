@@ -8,22 +8,18 @@ namespace vm::bytecode
 {
     void ExceptionTable::addEntry(const ExceptionTableEntry& entry)
     {
-        entries.push_back(entry);
-
-        // Sort entries by nesting level (highest first) for correct precedence
-        // When multiple entries cover the same IP, innermost (highest level) takes priority
-        std::sort(entries.begin(), entries.end(),
-            [](const ExceptionTableEntry& a, const ExceptionTableEntry& b)
+        // Innermost (highest nesting level) first: it takes priority when
+        // several entries cover an IP. The catch clauses of one try stay in
+        // the order they are added in, which is the order they are tried in.
+        const auto before = [](const ExceptionTableEntry& a, const ExceptionTableEntry& b)
+        {
+            if (a.nestingLevel != b.nestingLevel)
             {
-                // Primary sort: nesting level (descending)
-                if (a.nestingLevel != b.nestingLevel)
-                {
-                    return a.nestingLevel > b.nestingLevel;
-                }
-
-                // Secondary sort: start IP (ascending) for stable ordering
-                return a.startIP < b.startIP;
-            });
+                return a.nestingLevel > b.nestingLevel;
+            }
+            return a.startIP < b.startIP;
+        };
+        entries.insert(std::upper_bound(entries.begin(), entries.end(), entry, before), entry);
     }
 
     const ExceptionTableEntry* ExceptionTable::findHandler(
@@ -105,6 +101,16 @@ namespace vm::bytecode
         return nullptr;
     }
 
+    bool ExceptionTable::hasCatch(size_t ip, const std::string& exceptionTypeName,
+                                  const value::Value& exceptionValue) const
+    {
+        return std::any_of(entries.begin(), entries.end(), [&](const ExceptionTableEntry& entry)
+        {
+            return entry.covers(ip) && entry.hasCatchHandler() &&
+                   isTypeCompatible(exceptionTypeName, entry.exceptionType, exceptionValue);
+        });
+    }
+
     bool ExceptionTable::isTypeCompatible(
         const std::string& exceptionType,
         const std::string& catchType,
@@ -152,15 +158,5 @@ namespace vm::bytecode
         }
 
         return false;
-    }
-
-    void ExceptionTable::updateFinallyIP(size_t startIP, size_t endIP, uint32_t nestingLevel, size_t finallyIP)
-    {
-        // Update all entries that match the given try block characteristics
-        for (auto& entry : entries) {
-            if (entry.startIP == startIP && entry.endIP == endIP && entry.nestingLevel == nestingLevel) {
-                entry.finallyIP = finallyIP;
-            }
-        }
     }
 }

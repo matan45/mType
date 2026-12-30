@@ -81,9 +81,9 @@ namespace vm::runtime::utils
             return false;
         }
         // Check if it's a Bool object (auto-boxed boolean)
-        if (value::isObject(val))
+        if (value::isAnyObject(val))
         {
-            auto obj = value::asObject(val);
+            const auto* obj = value::asObjectInstanceRaw(val);
             if (obj && obj->getClassDefinition()->getName() == "Bool")
             {
                 value::Value valueField = obj->getFieldValue(::constants::stdlib::box::VALUE);

@@ -1,6 +1,5 @@
 #include "LibraryLinker.hpp"
 #include "MtcLibSerializer.hpp"
-#include <fstream>
 #include <stdexcept>
 
 namespace project::mtclib
@@ -74,25 +73,8 @@ namespace project::mtclib
             ? lockedIt->second
             : versionConstraint;
 
-        auto libPath = effectiveVersion.empty()
-            ? pathResolver.resolve(libraryName)
-            : pathResolver.resolve(libraryName, effectiveVersion);
-
-        if (!libPath) {
-            throwLibraryNotFound(libraryName);
-        }
-
-        // Deserialize
-        std::ifstream inFile(*libPath, std::ios::binary);
-        if (!inFile) {
-            throw std::runtime_error("Could not open library file: " + *libPath);
-        }
-
-        MtcLibProgram lib = MtcLibSerializer::deserialize(inFile);
-        inFile.close();
-
         // Store before resolving transitive deps (prevents cycles)
-        loadedLibraries[libraryName] = std::move(lib);
+        loadedLibraries[libraryName] = findLibrary(libraryName, effectiveVersion);
 
         // Recursively load transitive dependencies
         for (const auto& dep : loadedLibraries[libraryName].dependencies) {
@@ -100,27 +82,39 @@ namespace project::mtclib
         }
     }
 
-    void LibraryLinker::throwLibraryNotFound(const std::string& libraryName) const
+    MtcLibProgram LibraryLinker::findLibrary(const std::string& libraryName, const std::string& version) const
     {
-        std::string searchedPaths;
-        for (const auto& sp : pathResolver.getSearchPaths()) {
-            if (!searchedPaths.empty()) searchedPaths += ", ";
-            searchedPaths += "'" + sp + "'";
+        // MYT-757: the name of a flat file says nothing about its version.
+        std::string others;
+        for (const auto& path : pathResolver.filesFor(libraryName, version)) {
+            std::string problem;
+            try {
+                MtcLibProgram library = MtcLibSerializer::readFile(path);
+                const auto& found = library.metadata;
+                if (found.name == libraryName && DependencyResolver::satisfies(found.version, version)) return library;
+                problem = "Library file " + path + " has '" + found.name + "' " + found.version;
+            }
+            catch (const std::exception& e) {
+                problem = e.what();  // damaged: another file may have it
+            }
+            others += (others.empty() ? "" : "\n") + problem;
         }
-        for (const auto& rr : pathResolver.getRegistryRoots()) {
-            if (!searchedPaths.empty()) searchedPaths += ", ";
-            searchedPaths += "'" + rr + "/<version>'";
-        }
+        if (!others.empty()) throw std::runtime_error(others + "; needed is '" + libraryName + "' " + version);
+        throwLibraryNotFound(libraryName, version);
+    }
 
+    void LibraryLinker::throwLibraryNotFound(const std::string& libraryName, const std::string& version) const
+    {
         // ProjectBuilder partitions <Package> deps and only routes ones WITHOUT
         // mt_modules source through here, so reaching this error means the dep
         // is genuinely missing — neither source nor bytecode is on disk.
         throw std::runtime_error(
-            "Library '" + libraryName + "' not found.\n"
+            "Library '" + libraryName + "' not found" +
+            (version.empty() ? "" : " in a version that '" + version + "' asks for") + ".\n"
             "  Declared as a <Package> dependency but no source (mt_modules/@" +
             libraryName + "/) or compiled .mtcLib is on disk.\n"
             "  Run `mtpm install` to fetch the package from its <Source>, or\n"
             "  place a pre-built " + libraryName + ".mtcLib on a search path.\n"
-            "  Searched: " + searchedPaths);
+            "  Searched: " + pathResolver.describePlaces(libraryName));
     }
 }

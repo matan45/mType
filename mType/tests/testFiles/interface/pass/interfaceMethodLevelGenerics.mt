@@ -20,7 +20,8 @@ class SimpleContainer implements Container {
     }
 
     public function <T> add(T item): void {
-        this.items.add(item);
+        // An item of any type T is no Int without a cast, as in get().
+        this.items.add((Int) item);
     }
 
     public function <T> get(int index): T {

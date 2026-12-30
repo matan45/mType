@@ -1,0 +1,3 @@
+Label
+true
+Method show is ambiguous: show(int), show(Label). Use getMethod(name, Class[]) to pick one.

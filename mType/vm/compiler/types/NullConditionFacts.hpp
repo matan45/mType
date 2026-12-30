@@ -1,216 +1,65 @@
 #pragma once
 
-#include "NullFactKey.hpp"
-#include "NullNarrowingTracker.hpp"
-#include "../../../ast/ASTNode.hpp"
-#include "../../../ast/NodeClassesDeclaration.hpp"
-#include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
-#include "../../../ast/nodes/expressions/NullNode.hpp"
-#include "../../../ast/nodes/expressions/VariableNode.hpp"
-#include "../../../token/TokenType.hpp"
-#include <algorithm>
-#include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
+#include "NullNarrowingTracker.hpp"
+#include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../token/TokenType.hpp"
+
+namespace ast { class ASTNode; }
 
 namespace vm::compiler::types
 {
+    // What a condition says once it has been evaluated.
     struct NullConditionFacts
     {
-        std::vector<std::string> whenTrueNonNull;
-        std::vector<std::string> whenFalseNonNull;
+        std::unordered_set<std::string> whenTrueNonNull;
+        std::unordered_set<std::string> whenFalseNonNull;
+        // MYT-749: `while (true)` goes on past the loop only by a break.
+        bool neverTrue = false;
+        bool neverFalse = false;
     };
 
-    inline void addUniqueNullFact(std::vector<std::string>& facts,
-                                  const std::string& varName)
+    /**
+     * MYT-608, MYT-735, MYT-749: the null facts of a condition: `x == null`,
+     * `x != null` (x a variable, a field path or an assignment to one),
+     * `x isClassOf T`, `!c`, `a && b`, `a || b`, `true` and `false`.
+     * `k?.v != null` is also about k. A fact about what is assigned after it
+     * was read is dropped: by the right operand, by an argument of `k?.m(..)`.
+     */
+    NullConditionFacts analyzeNullCondition(ast::ASTNode* node);
+
+    // The operations `&&` and `||` of `a && b || c` down their left operands,
+    // the innermost first; empty for any other expression.
+    std::vector<ast::BinaryOpNode*> logicalChain(ast::ASTNode* node);
+
+    // An operand of `&&` or `||`: what it says, and what it assigns.
+    struct NullOperandFacts
     {
-        if (varName.empty())
-        {
-            return;
-        }
-        if (std::find(facts.begin(), facts.end(), varName) == facts.end())
-        {
-            facts.push_back(varName);
-        }
-    }
-
-    inline std::vector<std::string> mergeNullFacts(std::vector<std::string> left,
-                                                   const std::vector<std::string>& right)
-    {
-        for (const auto& fact : right)
-        {
-            addUniqueNullFact(left, fact);
-        }
-        return left;
-    }
-
-    inline std::vector<std::string> intersectNullFacts(
-        const std::vector<std::string>& left,
-        const std::vector<std::string>& right)
-    {
-        std::vector<std::string> result;
-        for (const auto& fact : left)
-        {
-            if (std::find(right.begin(), right.end(), fact) != right.end())
-            {
-                addUniqueNullFact(result, fact);
-            }
-        }
-        return result;
-    }
-
-    inline bool extractVariableNullComparison(ast::BinaryOpNode* binExpr,
-                                              std::string& varName,
-                                              token::TokenType& op)
-    {
-        if (!binExpr)
-        {
-            return false;
-        }
-
-        auto* left = binExpr->getLeft();
-        auto* right = binExpr->getRight();
-        op = binExpr->getOperator();
-        if (op != token::TokenType::EQUALS && op != token::TokenType::NOT_EQUALS)
-        {
-            return false;
-        }
-
-        // MYT-608: the checked side is a variable or a field path
-        // (`this.f`, `x.f.g`): NullFactKey.
-        const bool leftIsNull = dynamic_cast<ast::NullNode*>(left) != nullptr;
-        const bool rightIsNull = dynamic_cast<ast::NullNode*>(right) != nullptr;
-        std::optional<std::string> key;
-        if (rightIsNull)
-        {
-            key = NullFactKey::of(left);
-        }
-        else if (leftIsNull)
-        {
-            key = NullFactKey::of(right);
-        }
-        if (!key)
-        {
-            return false;
-        }
-        varName = *key;
-        return true;
-    }
-
-    inline NullConditionFacts analyzeNullCondition(ast::ASTNode* node)
-    {
-        auto* binExpr = dynamic_cast<ast::BinaryOpNode*>(node);
-        if (!binExpr)
-        {
-            return {};
-        }
-
-        const token::TokenType op = binExpr->getOperator();
-        if (op == token::TokenType::AND)
-        {
-            NullConditionFacts left = analyzeNullCondition(binExpr->getLeft());
-            NullConditionFacts right = analyzeNullCondition(binExpr->getRight());
-            NullConditionFacts result;
-            result.whenTrueNonNull = mergeNullFacts(left.whenTrueNonNull,
-                                                    right.whenTrueNonNull);
-            result.whenFalseNonNull = intersectNullFacts(
-                left.whenFalseNonNull,
-                mergeNullFacts(left.whenTrueNonNull, right.whenFalseNonNull));
-            return result;
-        }
-
-        if (op == token::TokenType::OR)
-        {
-            NullConditionFacts left = analyzeNullCondition(binExpr->getLeft());
-            NullConditionFacts right = analyzeNullCondition(binExpr->getRight());
-            NullConditionFacts result;
-            result.whenTrueNonNull = intersectNullFacts(
-                left.whenTrueNonNull,
-                mergeNullFacts(left.whenFalseNonNull, right.whenTrueNonNull));
-            result.whenFalseNonNull = mergeNullFacts(left.whenFalseNonNull,
-                                                     right.whenFalseNonNull);
-            return result;
-        }
-
-        std::string varName;
-        token::TokenType comparisonOp;
-        if (!extractVariableNullComparison(binExpr, varName, comparisonOp))
-        {
-            return {};
-        }
-
-        NullConditionFacts result;
-        if (comparisonOp == token::TokenType::NOT_EQUALS)
-        {
-            addUniqueNullFact(result.whenTrueNonNull, varName);
-        }
-        else
-        {
-            addUniqueNullFact(result.whenFalseNonNull, varName);
-        }
-        return result;
-    }
-
-    class ScopedNullNarrowing
-    {
-    public:
-        // MYT-381: forceScope pushes a narrowing scope even with no facts, so
-        // guard-clause narrowing registered inside a loop body cannot outlive
-        // the loop (the break path lands right after it).
-        ScopedNullNarrowing(NullNarrowingTracker& tracker,
-                            const std::vector<std::string>& varNames,
-                            bool forceScope = false)
-            : tracker_(tracker)
-            , active_(forceScope || !varNames.empty())
-        {
-            if (!active_)
-            {
-                return;
-            }
-
-            tracker_.enterScope();
-            for (const auto& varName : varNames)
-            {
-                tracker_.narrowToNonNull(varName);
-            }
-        }
-
-        ~ScopedNullNarrowing()
-        {
-            if (active_)
-            {
-                tracker_.exitScope();
-            }
-        }
-
-        ScopedNullNarrowing(const ScopedNullNarrowing&) = delete;
-        ScopedNullNarrowing& operator=(const ScopedNullNarrowing&) = delete;
-
-    private:
-        NullNarrowingTracker& tracker_;
-        bool active_;
+        NullConditionFacts facts;
+        std::vector<std::string> assigned;
     };
+    NullOperandFacts analyzeNullOperand(ast::ASTNode* node);
 
-    // MYT-608: a body compiled behind a barrier: a function or method body
-    // sees no outer facts (All), a lambda body only variable ones (Paths).
+    // Makes `left` what `left op right` says and assigns. A chain
+    // `a && b && c` adds one operand at a time and never walks the ones before.
+    void combineNullOperands(NullOperandFacts& left, token::TokenType op, const NullOperandFacts& right);
+
+    // MYT-608: a body of its own (NullNarrowingTracker::enterBody).
     class NullNarrowingBarrier
     {
     public:
         NullNarrowingBarrier(NullNarrowingTracker& tracker, NullNarrowingTracker::Barrier barrier)
-            : tracker_(tracker)
+            : tracker(tracker)
         {
-            tracker_.enterScope(barrier);
+            tracker.enterBody(barrier);
         }
-
-        ~NullNarrowingBarrier()
-        {
-            tracker_.exitScope();
-        }
-
+        ~NullNarrowingBarrier() { tracker.exitBody(); }
         NullNarrowingBarrier(const NullNarrowingBarrier&) = delete;
         NullNarrowingBarrier& operator=(const NullNarrowingBarrier&) = delete;
 
     private:
-        NullNarrowingTracker& tracker_;
+        NullNarrowingTracker& tracker;
     };
 }

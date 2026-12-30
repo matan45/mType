@@ -16,7 +16,7 @@ namespace gc
     void GCCoordinator::onDeallocation(void* object) {}
     void GCCoordinator::onRefCountDecrement(void* object) {}
     void GCCoordinator::maybeCollect() {}
-    void GCCoordinator::forceCollect() {}
+    bool GCCoordinator::forceCollect() { return false; }
     void GCCoordinator::reset() {}
 
     // Static member definitions
@@ -47,8 +47,8 @@ namespace gc
         // No-op for LSP
     }
 
-    void GC::forceCollect() {
-        // No-op for LSP
+    bool GC::forceCollect() {
+        return false;
     }
 
     void GC::printStats() {

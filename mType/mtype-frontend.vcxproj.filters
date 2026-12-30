@@ -22,6 +22,9 @@
     <Filter Include="optimizer\passes\lombok">
       <UniqueIdentifier>{992E2B35-0566-73CC-0E70-D7EF7A269AC5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="optimizer\passes\proxy">
+      <UniqueIdentifier>{F73291AC-E32C-BAFE-CC99-500FB832206B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="optimizer\passes\shared">
       <UniqueIdentifier>{AC4DFA44-1885-42DC-218F-A6FF8D4569D5}</UniqueIdentifier>
     </Filter>
@@ -78,9 +81,6 @@
     <ClInclude Include="optimizer\passes\ConstantFoldingPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
-    <ClInclude Include="optimizer\passes\DeadCodeEliminationPass.hpp">
-      <Filter>optimizer\passes</Filter>
-    </ClInclude>
     <ClInclude Include="optimizer\passes\EscapeAnalysisPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
@@ -88,6 +88,9 @@
       <Filter>optimizer\passes</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\LombokSynthesisPass.hpp">
+      <Filter>optimizer\passes</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\ProxySynthesisPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\StructuralEqualitySynthesisPass.hpp">
@@ -114,11 +117,29 @@
     <ClInclude Include="optimizer\passes\lombok\LombokPolicy.hpp">
       <Filter>optimizer\passes\lombok</Filter>
     </ClInclude>
+    <ClInclude Include="optimizer\passes\lombok\LombokTypeText.hpp">
+      <Filter>optimizer\passes\lombok</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyAstBuilders.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyCodegen.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyPolicy.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClInclude>
     <ClInclude Include="optimizer\passes\shared\AccessorNaming.hpp">
       <Filter>optimizer\passes\shared</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\shared\ClassShapePolicy.hpp">
       <Filter>optimizer\passes\shared</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\shared\GeneratedCodePlace.hpp">
+      <Filter>optimizer\passes\shared</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\structural_equality\ObjectEqualityDelegate.hpp">
+      <Filter>optimizer\passes\structural_equality</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.hpp">
       <Filter>optimizer\passes\structural_equality</Filter>
@@ -133,6 +154,9 @@
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\ExpressionParser.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
+    <ClInclude Include="parser\ImportAliases.hpp">
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\InterfaceParser.hpp">
@@ -157,6 +181,9 @@
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\StatementParser.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
+    <ClInclude Include="parser\TokenFingerprint.hpp">
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\TokenStream.hpp">
@@ -215,6 +242,9 @@
     <ClCompile Include="lexer\Lexer.cpp">
       <Filter>lexer</Filter>
     </ClCompile>
+    <ClCompile Include="lexer\Lexer_SpacedOperators.cpp">
+      <Filter>lexer</Filter>
+    </ClCompile>
     <ClCompile Include="lexer\Lexer_Tokens.cpp">
       <Filter>lexer</Filter>
     </ClCompile>
@@ -251,15 +281,6 @@
     <ClCompile Include="optimizer\passes\ConstantFoldingPass_Operators.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass_Branching.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
-    <ClCompile Include="optimizer\passes\DeadCodeEliminationPass_Statements.cpp">
-      <Filter>optimizer\passes</Filter>
-    </ClCompile>
     <ClCompile Include="optimizer\passes\EscapeAnalysisPass.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
@@ -267,6 +288,9 @@
       <Filter>optimizer\passes</Filter>
     </ClCompile>
     <ClCompile Include="optimizer\passes\LombokSynthesisPass.cpp">
+      <Filter>optimizer\passes</Filter>
+    </ClCompile>
+    <ClCompile Include="optimizer\passes\ProxySynthesisPass.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
     <ClCompile Include="optimizer\passes\StructuralEqualitySynthesisPass.cpp">
@@ -290,6 +314,15 @@
     <ClCompile Include="optimizer\passes\lombok\LombokPolicy.cpp">
       <Filter>optimizer\passes\lombok</Filter>
     </ClCompile>
+    <ClCompile Include="optimizer\passes\proxy\ProxyCodegen.cpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClCompile>
+    <ClCompile Include="optimizer\passes\proxy\ProxyPolicy.cpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClCompile>
+    <ClCompile Include="optimizer\passes\structural_equality\ObjectEqualityDelegate.cpp">
+      <Filter>optimizer\passes\structural_equality</Filter>
+    </ClCompile>
     <ClCompile Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.cpp">
       <Filter>optimizer\passes\structural_equality</Filter>
     </ClCompile>
@@ -303,6 +336,9 @@
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\ExpressionParser.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="parser\ImportAliases.cpp">
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\InterfaceParser.cpp">
@@ -321,6 +357,9 @@
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\StatementParser.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="parser\TokenFingerprint.cpp">
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\TokenStream.cpp">

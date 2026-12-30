@@ -6,18 +6,8 @@
 #include "../environment/manager/ScopeManager.hpp"
 #include "../environment/manager/VariableManager.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
-#include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
-#include <thread>
-#ifdef _WIN32
-#include <windows.h>  // Must come last — defines min/max macros that conflict with STL.
-#else
-#include <cerrno>
-#include <sys/select.h>
-#include <unistd.h>
-#endif
 
 namespace debugger {
 
@@ -53,43 +43,6 @@ namespace debugger {
             }
 
             return {true, ""};
-        }
-
-        bool waitForProtocolInput(bool& running) {
-#ifdef _WIN32
-            HANDLE stdinHandle = GetStdHandle(STD_INPUT_HANDLE);
-            if (stdinHandle == INVALID_HANDLE_VALUE || stdinHandle == nullptr) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                return false;
-            }
-
-            DWORD waitResult = WaitForSingleObject(stdinHandle, 10);
-            if (waitResult == WAIT_OBJECT_0) {
-                return true;
-            }
-            if (waitResult == WAIT_TIMEOUT) {
-                return false;
-            }
-
-            running = false;
-            return false;
-#else
-            fd_set readSet;
-            FD_ZERO(&readSet);
-            FD_SET(STDIN_FILENO, &readSet);
-
-            timeval timeout{};
-            timeout.tv_usec = 10'000;
-
-            int result = select(STDIN_FILENO + 1, &readSet, nullptr, nullptr, &timeout);
-            if (result > 0 && FD_ISSET(STDIN_FILENO, &readSet)) {
-                return true;
-            }
-            if (result < 0 && errno != EINTR) {
-                running = false;
-            }
-            return false;
-#endif
         }
     }
 
@@ -150,29 +103,6 @@ namespace debugger {
                 }
             }
         });
-    }
-
-    void DebugServer::run() {
-        running = true;
-        installEventCallback();
-
-        // Read commands from stdin without blocking shutdown. On Windows, VS Code
-        // talks to us through anonymous pipes where streambuf::in_avail() can
-        // stay at zero even after data is written.
-        std::string line;
-        while (running) {
-            if (!waitForProtocolInput(running)) {
-                continue;
-            }
-
-            if (!std::getline(std::cin, line)) {
-                break;
-            }
-
-            if (line.empty()) continue;
-
-            processLine(line);
-        }
     }
 
     void DebugServer::run(const std::function<bool(std::string&)>& readLine) {

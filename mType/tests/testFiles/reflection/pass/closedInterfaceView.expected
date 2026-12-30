@@ -1,0 +1,4 @@
+get: Int by List<Int>
+add: Int by Collection<Int>
+open add: T by Collection
+distinct: true

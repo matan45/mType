@@ -2,6 +2,7 @@
 #include "ObjectExecutor.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../errors/RuntimeException.hpp"
+#include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
 {
@@ -51,6 +52,13 @@ namespace vm::runtime
             context.program = target.program;
         }
 
+        // MYT-757: the return is reported, so the call is too. (While a
+        // debugger is attached the inline caches are off.)
+        if (profiler::ProfilerHookHelper::isProfilingEnabled())
+        {
+            profiler::ProfilerHookHelper::onFunctionEntry(context.program->getFrameName(target.qualifiedName));
+        }
+
         // Push 'this' as first local.
         context.stackManager->push(target.objectValue);
 
@@ -94,7 +102,7 @@ namespace vm::runtime
 
         // ValueObject receivers use the MYT-167 temp-materialisation path in
         // jit_call_method; CACHED fast-dispatch is ObjectInstance-only for MVP.
-        if (entry.receiverIsValueObject) return;
+        if (entry.receiverIsValueObject || entry.checksArgument) return;
         // Protocol fast leaves are consumed by the method IC/JIT helper. Do
         // not rewrite them to CALL_METHOD_CACHED, whose hot path dispatches
         // through the generic bytecode mini-interpreter.
@@ -105,7 +113,7 @@ namespace vm::runtime
 
         // Only promote once the IC has settled to a single shape. POLY sites
         // are handled by CALL_METHOD_POLY_CACHED (MYT-203).
-        MethodInlineCache& cache = icTable.getMethodIC(ip);
+        MethodInlineCache& cache = icTable.getMethodIC(context.program->siteKey(ip));
         if (cache.state != ICState::MONOMORPHIC) return;
 
         // MYT-201: writes go into the sparse side table.

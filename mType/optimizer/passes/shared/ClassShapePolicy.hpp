@@ -3,9 +3,8 @@
 // Shared class-shape predicates used by BOTH synthesis passes
 // (LombokSynthesisPass via LombokPolicy and StructuralEqualitySynthesisPass
 // via StructuralEqualityPolicy). The two passes MUST observe the same notion
-// of "skippable shape" and "own instance fields" — otherwise the constructor
-// parameter set Lombok emits could diverge from the field set StructuralEquality
-// hashes. Header-only `inline` functions so both translation units (including
+// of "own instance fields" — otherwise the constructor parameter set Lombok
+// emits could diverge from the field set StructuralEquality hashes. Header-only `inline` functions so both translation units (including
 // the LSP, which compiles LombokPolicy.cpp) share one definition with no extra
 // .cpp/link/premake wiring.
 
@@ -19,10 +18,11 @@
 
 namespace optimizer::passes::shared
 {
-    // Class shapes both synthesis passes skip: abstract / value / generic.
+    // The class shape both synthesis passes skip: a value class. (Structural
+    // equality also skips an abstract or generic class that does not ask for it.)
     inline bool isSkippableShape(const ast::ClassNode* node)
     {
-        return node->isAbstract() || node->isValueClass() || node->isGeneric();
+        return node->isValueClass();
     }
 
     // First method on `node` matching (name, arity). When `skipSynthetic` is

@@ -1,0 +1,14 @@
+{
+    "__type": "Holder",
+    "box": {
+        "__type": "Box",
+        "__generics": {
+            "T": "Int"
+        },
+        "value": {
+            "__type": "Int",
+            "value": 42
+        }
+    }
+}
+43

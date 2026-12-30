@@ -16,17 +16,17 @@ class Document implements Serializable {
         this.content = c;
     }
 
-    function serialize(): string {
+    public function serialize(): string {
         return this.content;
     }
     // Implements Serializable but NOT Comparable
 }
 
 class SortedList<T extends Comparable<T>> {
-    private List<T> items;
+    private T? first;
 
     constructor() {
-        this.items = new List<T>();
+        this.first = null;
     }
 }
 

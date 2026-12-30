@@ -46,6 +46,7 @@ void demonstrateScriptObjectUsage(const std::string& scriptFile,
         else
         {
             std::cout << "  Parsing source: " << scriptFile << "\n";
+            interpreter.tryLoadAmbientProject(scriptFile);  // MYT-757: its packages, as for a run
             interpreter.parseAndRegisterClasses(scriptFile);
         }
         std::cout << "  Done!\n\n";

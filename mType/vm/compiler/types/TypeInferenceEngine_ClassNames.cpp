@@ -1,6 +1,8 @@
 #include "TypeInferenceEngine.hpp"
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
+#include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
@@ -8,16 +10,30 @@
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
 namespace vm::compiler::types
 {
+    namespace
+    {
+        // MYT-722: a primitive has no class. `Holder::shared` and a bare field
+        // answered "string", which a method call then looked up as a class.
+        std::string classNameUnlessPrimitive(std::string typeName)
+        {
+            return typeName == "void" || NullableSpelling::isPrimitive(typeName) ? "" : std::move(typeName);
+        }
+    }
+
     std::string TypeInferenceEngine::inferCastClassName(ast::CastExpression* castExpr) const
     {
         const auto* targetType = castExpr->getTargetType();
@@ -37,7 +53,10 @@ namespace vm::compiler::types
         std::string varName = varNode->getName();
 
         if (varName == "this" && currentClassNode && inInstanceMethod) {
-            return currentClassNode->getClassName();
+            return withOwnTypeArguments(currentClassNode->getClassName());
+        }
+        if (varName == "super") {
+            return superReceiverType();
         }
 
         // MYT-377: resolve `Class::FIELD` to the static field's class name so
@@ -71,24 +90,29 @@ namespace vm::compiler::types
                 }
             }
 
-            if (currentClassNode->hasParentClass()) {
-                std::string parentClassName = currentClassNode->getParentClassName();
-                auto parentDef = environment->getClassRegistry()->findClass(parentClassName);
-                while (parentDef) {
-                    auto parentField = parentDef->getField(varName);
-                    if (parentField && !parentField->isStatic()) {
-                        auto accessMod = parentField->getAccessModifier();
-                        if (accessMod != ast::AccessModifier::PRIVATE) {
-                            auto uType = parentField->getUnifiedType();
-                            if (uType) {
-                                return ::types::TypeConversionUtils::stripNullable(uType->toString());
-                            }
-                        }
-                    }
-                    parentClassName = parentDef->getParentClassName();
-                    if (parentClassName.empty()) break;
-                    parentDef = environment->getClassRegistry()->findClass(parentClassName);
+            // MYT-498: the extends clause keeps its type arguments
+            // ("Holder<Engine>"); walk the linked parents from its base name.
+            for (auto parentDef = declaredParentClass(*environment, *currentClassNode); parentDef;
+                 parentDef = parentDef->getParentClass()) {
+                auto parentField = parentDef->getField(varName);
+                if (!parentField || parentField->isStatic() ||
+                    parentField->getAccessModifier() == ast::AccessModifier::PRIVATE) {
+                    continue;
                 }
+                auto uType = parentField->getUnifiedType();
+                if (!uType) {
+                    continue;
+                }
+                if (parentDef->getGenericParameters().empty()) {
+                    return ::types::TypeConversionUtils::stripNullable(uType->toString());
+                }
+                // A generic parent's field is seen through this class, as
+                // `this.f` sees it (receiverFieldTypeName): T of Holder<T> is
+                // Engine in `Car extends Holder<Engine>`. A type that still
+                // names a type parameter is unknown, as for `this.f`.
+                const auto seen = typeSeenByCaller({uType->toString(), parentDef->getName(), {}},
+                                                   currentClassNode->getClassName(), {});
+                return seen && namesOnlyKnownTypes(*seen) ? ::types::TypeConversionUtils::stripNullable(*seen) : "";
             }
         }
 
@@ -96,54 +120,46 @@ namespace vm::compiler::types
             return globalRegistry.getClassName(varName);
         }
 
+        if (auto field = resolveBareStaticField(varName)) {
+            if (auto uType = field->getUnifiedType()) {
+                return ::types::TypeConversionUtils::stripNullable(uType->toString());
+            }
+        }
+
         return "";
     }
 
     std::string TypeInferenceEngine::inferFunctionCallClassName(ast::FunctionCallNode* funcCall) const
     {
+        if (auto* onThis = callOnThis(funcCall))
+        {
+            return inferMethodCallClassName(onThis);
+        }
+
         // Cache hit: function-call resolution stashes the substituted return
         // type during compilation (while bindings are active) so this lookup
         // works even after bindings are popped.
-        if (resolvedFunctionCallTypes)
+        if (resolvedTypes)
         {
-            auto it = resolvedFunctionCallTypes->find(funcCall);
-            if (it != resolvedFunctionCallTypes->end())
+            auto it = resolvedTypes->find(funcCall);
+            if (it != resolvedTypes->end())
             {
                 return it->second;
             }
         }
 
-        std::string functionName = callNameInContext(funcCall);
-        const auto* funcMetadata = findCallMetadata(
-            functionName,
-            funcCall->getArgumentCount(),
-            funcCall->getArguments());
+        const auto* funcMetadata = findCallMetadata(funcCall);
 
-        if (funcMetadata && !funcMetadata->returnType.empty() && !isUnboundGenericReturn(funcMetadata)) {
-            if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
-                funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
-                funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
-                // MYT-600: explicit type arguments substitute anywhere in the
-                // return type (`Bx<T>`), and a type parameter left unbound
-                // makes the type unknown instead of leaking "Bx<Item>".
-                std::string returnType = funcMetadata->returnType;
-                if (auto substituted = substituteCallTypeArguments(
-                        returnType, funcMetadata->genericTypeParameters, funcCall->getGenericTypeArguments())) {
-                    returnType = *substituted;
-                }
-                std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-                if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
-                    return "";
-                }
-                return resolved;
-            }
+        if (funcMetadata && !funcMetadata->returnType.empty() && funcMetadata->returnType != "object") {
+            return classNameUnlessPrimitive(
+                ::types::TypeConversionUtils::stripNullable(functionCallResult(funcCall, *funcMetadata)));
         }
 
-        auto funcDef = environment->findFunction(functionName);
-        if (funcDef) {
+        const auto funcDef = environment->findFunction(callNameInContext(funcCall));
+        if (funcDef && !funcDef->isFromLibrary()) {
             std::string returnClassName = funcDef->getReturnClassName();
             if (!returnClassName.empty()) {
-                return ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnClassName));
+                return ::types::TypeConversionUtils::stripNullable(returnClassName);
             }
         }
         return "";
@@ -170,6 +186,7 @@ namespace vm::compiler::types
             elementType = collectionClassName.substr(0, collectionClassName.length() - 2);
         }
 
+        elementType = ::types::TypeConversionUtils::stripNullable(elementType);
         if (!elementType.empty())
         {
             if (elementType != "int" && elementType != "float" &&
@@ -189,12 +206,9 @@ namespace vm::compiler::types
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
             // (`b.value` on a Bx<Num> is Num; it was unknown).
-            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), nullptr)) {
-                if (*fieldTypeName != "int" && *fieldTypeName != "float" &&
-                    *fieldTypeName != "string" && *fieldTypeName != "bool" &&
-                    *fieldTypeName != "void") {
-                    return *fieldTypeName;
-                }
+            const std::string fieldClass = receiverFieldClassName(className, memberAccess->getMemberName());
+            if (!fieldClass.empty()) {
+                return fieldClass;
             }
             auto classDef = environment->findClass(className);
             if (classDef) {
@@ -214,85 +228,6 @@ namespace vm::compiler::types
                 }
             }
         }
-        return "";
-    }
-
-    std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const
-    {
-        std::string className = resolveMethodCallReceiverClassName(methodCall);
-        if (className.empty()) {
-            return "";
-        }
-
-        const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
-
-        // Generic methods: substitute call-site type arguments into the return
-        // type, anywhere in it ("T", "T[]", "Bx<T[]>" - MYT-600).
-        if (methodCall->hasGenericTypeArguments() && funcMetadata && !funcMetadata->genericTypeParameters.empty())
-        {
-            if (auto substituted = substituteCallTypeArguments(
-                    funcMetadata->returnType, funcMetadata->genericTypeParameters,
-                    methodCall->getGenericTypeArguments()))
-            {
-                // MYT-603: "T?" substitutes to "Num?"; the class is "Num".
-                // The receiver's class parameters are substituted too.
-                return ::types::TypeConversionUtils::stripNullable(applyReceiverTypeArguments(
-                    *substituted, className, metadataOwnerClassName(funcMetadata)));
-            }
-        }
-
-        bool genericArityMatches = funcMetadata &&
-            (!methodCall->hasGenericTypeArguments() ||
-             funcMetadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
-
-        if (funcMetadata && genericArityMatches && !funcMetadata->returnType.empty()) {
-            std::string returnType = applyReceiverTypeArguments(
-                applyGenericMethodReturnSubstitutions(
-                    funcMetadata->returnType,
-                    methodCall,
-                    funcMetadata->genericTypeParameters),
-                className, metadataOwnerClassName(funcMetadata));
-            if (isUnresolvedGenericReturnTypeName(returnType) ||
-                isReceiverTypeParameterName(returnType, className)) {
-                return "";
-            }
-            value::ValueType classifiedType = classifyReturnTypeName(returnType);
-            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-            if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
-                resolvedReturnType != "object") {
-                return resolvedReturnType;
-            }
-        }
-
-        auto methodDef = resolveEnvironmentMethodCall(methodCall);
-        if (methodDef) {
-            // MYT-603: seen through the receiver ("T" on a Bx<Num> is "Num").
-            std::string returnType = applyReceiverTypeArguments(
-                getMethodDefinitionReturnTypeName(methodDef, methodCall),
-                className, methodOwnerClassName(className, methodDef));
-            // MYT-534: a return typed by the receiver's own (or an ancestor's)
-            // type parameter is unknown here, whatever the parameter's spelling.
-            if (isUnresolvedGenericReturnTypeName(returnType) ||
-                isReceiverTypeParameterName(returnType, className)) {
-                return "";
-            }
-            value::ValueType classifiedType = classifyReturnTypeName(returnType);
-            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
-            if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
-                resolvedReturnType != "object") {
-                return resolvedReturnType;
-            }
-        }
-
-        // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
-        if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall)) {
-            value::ValueType classifiedType = classifyReturnTypeName(*interfaceReturn);
-            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(*interfaceReturn);
-            if (classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) {
-                return resolvedReturnType;
-            }
-        }
-
         return "";
     }
 
@@ -336,6 +271,8 @@ namespace vm::compiler::types
             }
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
+            // MYT-749: `[new Dog(), null]` is a Dog?[].
+            const std::string suffix = mayHoldNull(elements) ? "?[]" : "[]";
             if (elementType == value::ValueType::OBJECT) {
                 // MYT-612: elements of more than one class build an Object[]
                 // (ArrayLiteralElementType::fromElements), so that is the
@@ -345,19 +282,20 @@ namespace vm::compiler::types
                     if (isEffectivelyNullLiteral(element.get())) continue;
                     const std::string name = inferExpressionClassName(element.get());
                     if (name.empty()) continue;
-                    if (!common.empty() && name != common) return "Object[]";
+                    if (!common.empty() && name != common) return "Object" + suffix;
                     common = name;
                 }
                 if (!common.empty()) {
-                    return common + "[]";
+                    return common + suffix;
                 }
             }
             // MYT-600: a nested literal (`[[1, 2], [3]]`) has array elements,
             // so it gains a dimension; it used to fall through to "int[]".
             if (elementType == value::ValueType::ARRAY) {
-                std::string elementClassName = inferExpressionClassName(elements[0].get());
-                return elementClassName.empty() ? "" : elementClassName + "[]";
+                std::string elementClassName = inferExpressionClassName(elements[first].get());
+                return elementClassName.empty() ? "" : elementClassName + suffix;
             }
+            return ""; // the type of the element is not known
         }
         return "int[]";
     }
@@ -377,12 +315,6 @@ namespace vm::compiler::types
         bool isBoxTypeOp = (leftClassName == "Int" || leftClassName == "Float" ||
                             leftClassName == "Bool" || leftClassName == "String");
         if (!isBoxTypeOp) {
-            return "";
-        }
-
-        // equals() returns primitive bool, not a Bool object
-        if (op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS)
-        {
             return "";
         }
 
@@ -428,29 +360,32 @@ namespace vm::compiler::types
         return unwrapPromise(inferExpressionClassName(innerExpr));
     }
 
-    std::string TypeInferenceEngine::inferTernaryClassName(
-        ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        std::string trueClassName = inferExpressionClassName(ternary->getTrueExpression());
-        std::string falseClassName = inferExpressionClassName(ternary->getFalseExpression());
-
-        if (!trueClassName.empty() && trueClassName == falseClassName) {
-            return trueClassName;
-        }
-
-        return "";
-    }
-
     std::string TypeInferenceEngine::inferExpressionClassName(ast::ASTNode* node) const
     {
         if (!node) return "";
 
+        if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
+            return classNameUnlessPrimitive(inferVariableClassName(varNode));
+        }
+
+        // Each operation once per outermost inference.
+        InferenceScope scope(*this);
+        if (auto known = classNameMemo.find(node); known != classNameMemo.end()) {
+            return known->second;
+        }
+        std::string inferred = inferOperationClassName(node);
+        classNameMemo.emplace(node, inferred);
+        return inferred;
+    }
+
+    std::string TypeInferenceEngine::inferOperationClassName(ast::ASTNode* node) const
+    {
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node)) {
             return inferCastClassName(castExpr);
         }
 
         if (auto* newNode = dynamic_cast<ast::NewNode*>(node)) {
-            return newNode->getClassName();
+            return inferNewClassName(newNode);
         }
 
         if (auto* arrCreate = dynamic_cast<ast::nodes::expressions::ArrayCreationNode*>(node)) {
@@ -459,10 +394,6 @@ namespace vm::compiler::types
 
         if (auto* arrayLit = dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(node)) {
             return inferArrayLiteralClassName(arrayLit);
-        }
-
-        if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
-            return inferVariableClassName(varNode);
         }
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
@@ -477,19 +408,16 @@ namespace vm::compiler::types
             return inferMemberAccessClassName(memberAccess);
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node)) {
+            return inferSuperFieldClassName(superField->getMemberName());
+        }
+
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return inferMethodCallClassName(methodCall);
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            // Each operation of a chain once per outermost inference.
-            BinaryInferenceScope scope(*this);
-            if (auto known = binaryClassNameMemo.find(binOp); known != binaryClassNameMemo.end()) {
-                return known->second;
-            }
-            std::string inferred = inferBinaryOpClassName(binOp);
-            binaryClassNameMemo.emplace(binOp, inferred);
-            return inferred;
+            return inferBinaryOpClassName(binOp);
         }
 
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {
@@ -500,6 +428,13 @@ namespace vm::compiler::types
             return inferTernaryClassName(ternary);
         }
 
-        return "";
+        // `boxed++` is the box; every other unary operation gives a primitive.
+        if (auto* unary = dynamic_cast<ast::UnaryOpNode*>(node)) {
+            const auto op = unary->getOperator();
+            return op == token::TokenType::INCREMENT || op == token::TokenType::DECREMENT
+                ? inferExpressionClassName(unary->getOperand()) : "";
+        }
+
+        return inferAssignmentClassName(node);
     }
 }

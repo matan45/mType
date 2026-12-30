@@ -22,26 +22,17 @@ namespace vm::runtime::utils
         const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata = nullptr;
         const bytecode::BytecodeProgram* program = nullptr;
         size_t programIndex = 0;
-        // Qualified name actually found — may differ from the input when
-        // the prefix fallback matched a different overload (e.g. generic
-        // type erasure produces String::equals/object but the compiled
-        // function is String::equals/String).
+        // The name that was asked for.
         std::string qualifiedName;
     };
 
     /**
-     * Resolve a method to its bytecode metadata across the caller's program
-     * and all loaded library programs.
-     *
-     * Search order matches ObjectExecutor::invokeInstanceMethod historical
-     * behaviour:
-     *   1. exact qualifiedName in context.program
-     *   2. prefix "definingClassName::simpleMethodName" fallback in context.program
-     *   3. exact qualifiedName in each loadedPrograms[i]
-     *   4. prefix fallback in each loadedPrograms[i]
+     * Finds the function of a method by its full name ("Bag::put/Apple"), in
+     * the caller's program and then in each loaded library program.
      *
      * On success the result carries the owning program (pointer + index).
-     * On failure funcMetadata is nullptr.
+     * funcMetadata is nullptr when no program has the function: Object's own
+     * methods are native. Another overload is never taken in its place.
      */
     class MethodResolver
     {
@@ -52,8 +43,6 @@ namespace vm::runtime::utils
         // catalog for library dispatch.
         static MethodResolution resolve(
             const std::string& qualifiedName,
-            const std::string& definingClassName,
-            const std::string& simpleMethodName,
             const ExecutionContext& context,
             const VirtualMachine& vm);
 
@@ -62,8 +51,6 @@ namespace vm::runtime::utils
         // seeds the default result when the method is found in currentProgram.
         static MethodResolution resolve(
             const std::string& qualifiedName,
-            const std::string& definingClassName,
-            const std::string& simpleMethodName,
             const bytecode::BytecodeProgram* currentProgram,
             const std::vector<const bytecode::BytecodeProgram*>* loadedPrograms,
             size_t currentProgramIndex);

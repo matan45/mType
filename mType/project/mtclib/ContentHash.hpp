@@ -4,13 +4,12 @@
 #include <string>
 #include <vector>
 #include <fstream>
-#include <iterator>
 
 namespace project::mtclib
 {
     /**
      * FNV-1a 64-bit hash for deterministic, cross-platform content hashing.
-     * Used for source file integrity (sourceHash) and dependency validation (contentHash).
+     * Tells one build of a library from another (sourceHash).
      */
     class ContentHash
     {
@@ -25,20 +24,6 @@ namespace project::mtclib
                 hash *= FNV_PRIME;
             }
             return hash;
-        }
-
-        // Hash the contents of a single file.
-        // Returns 0 if file cannot be read (caller should treat 0 as "hash unavailable").
-        static uint64_t hashFile(const std::string& path)
-        {
-            std::ifstream file(path, std::ios::binary);
-            if (!file) return 0;  // File not found or unreadable — sentinel value
-
-            std::string content(
-                (std::istreambuf_iterator<char>(file)),
-                std::istreambuf_iterator<char>());
-
-            return hashBytes(content.data(), content.size());
         }
 
         // Hash multiple files in order (for sourceHash — files should be pre-sorted)

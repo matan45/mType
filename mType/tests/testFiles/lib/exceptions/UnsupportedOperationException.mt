@@ -12,6 +12,7 @@ class UnsupportedOperationException extends RuntimeException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "UnsupportedOperationException: " + message;
     }

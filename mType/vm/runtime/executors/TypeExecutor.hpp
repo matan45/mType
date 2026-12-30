@@ -45,18 +45,16 @@ namespace vm::runtime
         }
 
         inline void handleInstanceofTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
-            // The operand is a constant-pool string index holding the bare type
-            // parameter name (e.g. "T"). Resolve it against the current receiver's
-            // generic bindings, then chain into the existing instanceof machinery.
-            const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-            std::string resolved = resolveTypeParameter(paramName);
-            value::Value val = context.stackManager->pop();
-            bool result = checkInstanceOfByName(val, resolved, environment);
-            context.stackManager->push(result);
+            // The operand is a constant-pool string index holding a type that
+            // names type parameters ("T", "Pair<T>").
+            const std::string& typeText = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+            const value::Value val = context.stackManager->pop();
+            context.stackManager->push(isInstanceOfBoundType(val, typeText));
         }
 
         void handleCast(const bytecode::BytecodeProgram::Instruction& instr);
         void handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr);
+        void handleCheckType(const bytecode::BytecodeProgram::Instruction& instr);
 
         // MYT-601: the cast behind CAST and CAST_TYPEPARAM, shared with the
         // JIT's jit_cast_typeparam. Returns the cast value or throws the same
@@ -71,12 +69,28 @@ namespace vm::runtime
                                  const bytecode::BytecodeProgram* program,
                                  size_t instructionPointer);
 
-        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
-        // name by walking the call stack innermost-first. Throws a clean
-        // RuntimeException if the parameter cannot be resolved (empty stack,
-        // unbound parameter). MYT-601: public so the JIT helpers use the same
-        // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
-        std::string resolveTypeParameter(const std::string& paramName);
+        // MYT-752: `val`, of a type the compiler could not tell, as the
+        // primitive `typeName` ("int"): what CHECK_TYPE runs, in both tiers. An
+        // int is an int already and an Int is unboxed; an int is widened to a
+        // float, as in `float f = 1`. Any other value throws the
+        // ClassCastException of a cast: nothing is converted. Null stays null
+        // for an "int?".
+        value::Value primitiveAt(const value::Value& val, const std::string& typeName,
+                                 const bytecode::BytecodeProgram* program, size_t instructionPointer);
+
+        // `val isClassOf typeText`, with the type parameters `typeText` names
+        // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A parameter of
+        // a composite that is not bound stays unknown: only an object recorded
+        // with that same unknown argument matches. An unbound bare parameter
+        // throws.
+        bool isInstanceOfBoundType(const value::Value& val, const std::string& typeText);
+
+        // MYT-741: `(typeText) val` by the same reading: what CAST_TYPEPARAM
+        // runs, in both tiers. A parameter that is not bound proves no
+        // mismatch; alone it leaves the value as it is. The error location is
+        // that of castValueAt.
+        value::Value castToBoundType(const value::Value& val, const std::string& typeText,
+                                     const bytecode::BytecodeProgram* program, size_t instructionPointer);
 
         // MYT-228: stage method/free-function generic type-parameter
         // bindings into ExecutionContext::pendingTypeArgs. The very next
@@ -120,9 +134,21 @@ namespace vm::runtime
         // multi-dim path doesn't currently produce.
         static std::string reconstructMultiArrayTypeName(const value::Value& val);
 
+        // The same for a value object ("Pair<Int, String>"). Public for
+        // getClass() (MYT-547, reflection/core/ClassMirrors).
+        static std::string reconstructValueObjectFullType(
+            const std::shared_ptr<value::ValueObject>& obj);
+
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
+
+        // The type `typeText` ("T", "Pair<T>", "T[]") stands for in the running
+        // function, as `new Pair<T>()` reads it. Only that function's frame
+        // counts: a caller may have a T of its own. Null for a parameter that
+        // is not bound; inside a composite it is left as written. The result
+        // is `typeText`, a binding of the frame, or `storage`.
+        const std::string* boundTypeName(const std::string& typeText, std::string& storage) const;
 
         // Helper methods for type checking — static so they can run
         // without an ExecutionContext (reused by the FFI entry point).
@@ -132,8 +158,15 @@ namespace vm::runtime
             const std::string& targetTypeName,
             environment::Environment* env);
 
+        // The class that a raw int, float, bool or string is an object of where
+        // it stands in an Object or a T; null when the program has none.
+        static const runtimeTypes::klass::ClassDefinition* boxOf(const value::Value& val,
+                                                                  const environment::Environment* env);
+
         // Per-receiver-shape instanceof helpers, dispatched from
         // checkInstanceofObject.
+        // Spacing aside: a source writes `Pair<A, B>[]`, an array records `Pair<A,B>`.
+        static bool isSameArrayType(const std::string& arrayType, const std::string& targetType);
         static bool checkInstanceofArray(
             const value::Value& val,
             const std::string& targetTypeName);
@@ -149,9 +182,6 @@ namespace vm::runtime
         // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
         value::Value castArrayValue(const value::Value& val, const std::string& targetTypeName);
 
-        static std::string reconstructValueObjectFullType(
-            const std::shared_ptr<value::ValueObject>& obj);
-
         // Shared join helper used by both reconstruction paths.
         static std::string buildParameterizedName(
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
@@ -160,19 +190,22 @@ namespace vm::runtime
         // Helper methods for casting
         value::Value castToInt(const value::Value& val);
         value::Value castToFloat(const value::Value& val);
-        value::Value castToString(const value::Value& val);
         value::Value castToBool(const value::Value& val);
         value::Value castToObject(const value::Value& val, const std::string& targetTypeName);
+        value::Value castValueObject(const value::Value& val, const std::string& targetTypeName);
+        // A value that is no object: a lambda, else an error.
+        value::Value castLambda(const value::Value& val, const std::string& targetTypeName);
 
         // Convert value to string representation
         std::string valueToString(const value::Value& val);
 
         // MYT-611: `(int) v`, `(float) v`, `(bool) v`, `(string) v` on an
         // object: the primitive a matching box holds. Empty when the cast is
-        // left to the conversions above (a primitive source; any object or
-        // null to string).
+        // left to the conversions above (a primitive source).
         std::optional<value::Value> unboxForPrimitiveCast(const value::Value& val,
                                                           const std::string& targetTypeName);
+
+        value::Value toPrimitive(const value::Value& val, const std::string& typeName);
 
         void throwIncompatibleCastError(const std::string& className, const std::string& targetTypeName);
         [[noreturn]] void throwCastError(const std::string& message);

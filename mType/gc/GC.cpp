@@ -65,12 +65,9 @@ namespace gc
         }
     }
 
-    void GC::forceCollect()
+    bool GC::forceCollect()
     {
-        if (coordinator)
-        {
-            coordinator->forceCollect();
-        }
+        return coordinator && coordinator->forceCollect();
     }
 
     void GC::printStats()

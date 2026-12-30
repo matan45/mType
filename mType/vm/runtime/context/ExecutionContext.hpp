@@ -46,13 +46,11 @@ namespace vm::runtime
             return std::monostate{};  // sentinel for not found
         }
 
+        // A variable a lambda captures. The frame outlives the call that made
+        // it, so it never holds a stack object, whose pointer ends with that
+        // call: EscapeAnalysisPass keeps every object a lambda names on the
+        // heap, and the assert backs that.
         void setLocal(size_t slot, const value::Value& value) {
-            // MYT-208 defense-in-depth: SharedStackFrame outlives the creating
-            // CallFrame (heap-allocated, captured by lambdas). A STACK_OBJECT
-            // here would be a borrowed pointer into a frame that's already
-            // gone. EscapeAnalysisPass::walkLambdaCaptures marks every
-            // referenced local as escaping precisely to prevent promotion in
-            // this case; the assert backs that static guarantee.
             assert(!value::isStackObject(value) &&
                    "SharedStackFrame::setLocal: STACK_OBJECT captured by lambda — "
                    "EscapeAnalysisPass should have demoted this allocation");
@@ -64,6 +62,17 @@ namespace vm::runtime
 
         void setLocal(const std::string& name, size_t slot, const value::Value& value) {
             nameToSlot[name] = slot;
+            setLocal(slot, value);
+        }
+
+        // The function's own store to any of its locals, once it has a shared
+        // frame. No lambda names a variable that holds a stack object, so its
+        // slot stays empty here and the function reads its operand stack.
+        void mirrorLocal(size_t slot, const value::Value& value) {
+            if (value::isStackObject(value)) {
+                setLocal(slot, std::monostate{});
+                return;
+            }
             setLocal(slot, value);
         }
 
@@ -106,6 +115,9 @@ namespace vm::runtime
         // the indices after it (utils::resolveLambdaProgram checks it).
         const vm::bytecode::BytecodeProgram* definingProgram = nullptr;
         size_t definingProgramIndex = 0;
+        // Its id, which no other program gets: a library loaded later can be
+        // at an unloaded one's address. 0 when definingProgram is null.
+        uint32_t definingProgramId = 0;
         // MYT-612: captures taken by value when the lambda was created: a
         // variable declared in a loop around it, which is a new variable on
         // every iteration and is not assigned once the lambda exists.
@@ -119,6 +131,15 @@ namespace vm::runtime
         // capturedSlots[i] is its slot there. Empty when every capture lives
         // in capturedFrame; a null entry means capturedFrame.
         std::vector<std::shared_ptr<SharedStackFrame>> captureOwners;
+
+        // The type arguments of the generic function or method that made the
+        // lambda: its body names them after that call has returned. Shared by
+        // the lambdas it makes itself; null when the creator binds none.
+        std::shared_ptr<const TypeArgMap> typeArgBindings;
+
+        // MYT-744: the interface the lambda was made for, as the source has it
+        // (utils::LambdaInterface reads it); null when an Object was asked for.
+        std::shared_ptr<const std::string> interfaceType;
 
         bool isCapturedByValue(size_t i) const { return i < byValue.size() && byValue[i] != 0; }
 
@@ -220,9 +241,15 @@ namespace vm::runtime
         // frame itself spans the whole script. 8 nesting levels is enough
         // for realistic code; deeper nests opt out of emission at compile
         // time so behavior reverts to the cap-then-heap fallback path.
+        // MYT-754: compiled and inlined callees open theirs in their caller's
+        // frame. Past the cap such a scope is only counted, and what is made
+        // in it is released with the next scope around it that has a place.
         static constexpr size_t kStackObjectScopeStackCap = 8;
         std::array<uint16_t, kStackObjectScopeStackCap> stackObjectScopeStack{};
-        uint8_t stackObjectScopeDepth = 0;
+        uint16_t stackObjectScopeDepth = 0;
+        // MYT-743: the host or the event loop runs this call: the frame below
+        // is not its caller, and a stack trace names no place.
+        bool startedNatively = false;
         std::shared_ptr<BytecodeLambda> originatingLambda;  // If this frame is for a lambda, reference to it (for debugging)
         std::string definingClassName;           // Class that defines the method (for access control in inheritance)
         std::shared_ptr<SharedStackFrame> sharedFrame;  // Shared frame for closure capture (if this function creates lambdas)
@@ -233,9 +260,8 @@ namespace vm::runtime
         // zero allocation. The map itself comes from a thread-local pool
         // (TypeArgMapPtr / TypeArgMapPool), so per-call alloc is only paid
         // until the pool warms up. Resolved values are concrete type names
-        // (forwarding from caller frames is resolved at consume time so
-        // the resolveTypeParameter walk doesn't need to chase symbolic
-        // bindings).
+        // (forwarding from the caller's frame is resolved at consume time,
+        // so a lookup never leaves the running frame).
         TypeArgMapPtr typeArgBindings;
 
         // MYT-208: prefer raw `this` when set (NEW_STACK ctor), otherwise the
@@ -250,6 +276,19 @@ namespace vm::runtime
         // ExecutionContext.cpp because the implementation needs the
         // ObjectInstancePool full type.
         void releaseStackObjects() noexcept;
+
+        void enterStackObjectScope() noexcept {
+            if (stackObjectScopeDepth < kStackObjectScopeStackCap)
+                stackObjectScopeStack[stackObjectScopeDepth] = static_cast<uint16_t>(stackObjectsCount);
+            ++stackObjectScopeDepth;
+        }
+        void leaveStackObjectScope() noexcept {
+            if (stackObjectScopeDepth > 0) unwindStackObjectScopes(stackObjectScopeDepth - 1u);
+        }
+
+        // Closes the scopes above `depth`, and releases what was made in them.
+        // An exception leaves them without their STACK_SCOPE_LEAVE.
+        void unwindStackObjectScopes(size_t depth) noexcept;
 
         // MYT-208: append a raw pointer; returns false if the inline array is
         // full (caller must fall back to heap allocation). Always-inline so

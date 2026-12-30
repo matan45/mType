@@ -1,5 +1,8 @@
 #include "DebugSession.hpp"
+#include "ErrorReporting.hpp"
+#include "StdinInput.hpp"
 #include "../debugger/DebugContext.hpp"
+#include "../debugger/DebuggerConstants.hpp"
 #include "../debugger/DebugHookHelper.hpp"
 #include "../debugger/DebugProtocol.hpp"
 #include "../gc/GC.hpp"
@@ -26,7 +29,9 @@
 #include <future>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <thread>
+#include <utility>
 
 using namespace services;
 using namespace environment;
@@ -43,72 +48,104 @@ struct StdoutGuard {
 
 namespace
 {
-    // Shared debug session body: performs the entry handshake, runs the script
-    // (pausing at breakpoints), and tears down the debug server. The transport
-    // (stdin/stdout or socket) is set up by the caller; stopTransport is invoked
-    // just before joining the server thread to unblock any blocking read.
-    void driveDebugSession(debugger::DebugServer& debugServer,
-                           std::thread& serverThread,
-                           ScriptInterpreter& interpreter,
-                           const std::string& filename,
-                           const std::function<void()>& stopTransport)
+    // Makes lines of what a client sends.
+    class LineReader
     {
-        auto& debugCtx = debugger::DebugContext::getInstance();
+    public:
+        // `receive` waits for the next piece; an empty one is the end.
+        explicit LineReader(std::function<std::string()> receive)
+            : receive(std::move(receive))
+        {
+        }
 
-        // Notify debugger that script is starting
+        bool operator()(std::string& line)
+        {
+            std::string::size_type end;
+            while ((end = buffer.find('\n')) == std::string::npos)
+            {
+                const std::string piece = receive();
+                if (piece.empty())
+                {
+                    line = std::exchange(buffer, {});
+                    return !line.empty();
+                }
+                buffer += piece;
+            }
+            line = buffer.substr(0, end);
+            if (!line.empty() && line.back() == '\r') { line.pop_back(); }
+            buffer.erase(0, end + 1);
+            return true;
+        }
+
+    private:
+        std::function<std::string()> receive;
+        std::string buffer;
+    };
+
+    // Stops at the entry, so that the debugger can set its breakpoints, until
+    // it lets the script go on.
+    void waitAtEntry(const std::string& filename)
+    {
         debugger::DebugHookHelper::notifyScriptStart(filename);
 
-        // Push main script frame before pausing so VSCode has a frame to show
-        errors::SourceLocation mainFrameLoc(filename, 1, 1);
-        debugger::DebugHookHelper::enterFunctionHook("<main>", mainFrameLoc);
+        // The frame to show while there is no script code running yet.
+        const errors::SourceLocation entry(filename, 1, 1);
+        debugger::DebugHookHelper::enterFunctionHook(debugger::constants::SCRIPT_FRAME, entry);
 
-        // Pause at entry to allow debugger to set breakpoints
+        auto& debugCtx = debugger::DebugContext::getInstance();
         debugCtx.pause();
-
-        // Send STOPPED event with reason "entry" to notify the client
-        errors::SourceLocation entryLocation(filename, 1, 1);
-        debugger::DebugProtocol::sendStoppedEvent("entry", entryLocation);
-
-        // Wait for debugger to set breakpoints and send CONTINUE
+        debugger::DebugProtocol::sendStoppedEvent("entry", entry);
         debugCtx.waitForResume();
+    }
 
-        // In bytecode mode, update DebugServer to use VM for variable inspection
-        auto vm = interpreter.getVM();
-        if (vm)
-        {
-            debugServer.setVM(vm);
-        }
-
-        auto shutdownServer = [&]()
-        {
-            debugServer.stop();
-            if (stopTransport) { stopTransport(); }
-            if (serverThread.joinable()) { serverThread.join(); }
-        };
-
+    // Runs the script as without the debugger: with the paths and packages of
+    // its project, and the same report of an error. Gives the exit code.
+    int runDebuggedScript(ScriptInterpreter& interpreter, const std::string& filename)
+    {
+        bool failed = false;
         try
         {
-            // Run the script (will pause at breakpoints)
+            interpreter.tryLoadAmbientProject(filename);
             interpreter.runScript(filename);
-
-            // Pop main script frame after completion
-            debugger::DebugHookHelper::exitFunctionHook("<main>");
-
-            // Notify debugger that script completed
-            debugger::DebugHookHelper::notifyScriptComplete(filename);
         }
-        catch (...)
+        catch (const std::exception& e)
         {
-            shutdownServer();
-            throw;
+            runMain::reportException(e);
+            failed = true;
         }
+        debugger::DebugHookHelper::exitFunctionHook(debugger::constants::SCRIPT_FRAME);
+        debugger::DebugHookHelper::notifyScriptComplete(filename, failed);
+        return failed ? 1 : 0;
+    }
 
-        shutdownServer();
+    // Debugs the script for the client that `receive` hears. `endReader`
+    // ends the thread that waits there. Gives the exit code of the program.
+    int runDebugSession(const std::string& filename, ScriptInterpreter& interpreter,
+                        const std::function<std::string()>& receive,
+                        const std::function<void(std::thread&)>& endReader)
+    {
+        debugger::DebugServer debugServer;
+        debugServer.setEnvironment(interpreter.getEnvironment());
+
+        std::thread reader([&]()
+        {
+            debugServer.run(LineReader(receive));
+            // A client that has gone cannot let the script go on.
+            debugger::DebugContext::getInstance().stop();
+        });
+
+        waitAtEntry(filename);
+        // In bytecode mode, the VM has the variables.
+        if (auto vm = interpreter.getVM()) { debugServer.setVM(vm); }
+        const int exitCode = runDebuggedScript(interpreter, filename);
+
+        endReader(reader);
+        return exitCode;
     }
 }
 
-void runInDebugMode(const std::string& filename,
-                    constants::ExecutionMode execMode)
+int runInDebugMode(const std::string& filename,
+                   constants::ExecutionMode execMode)
 {
     // Redirect std::cout to stderr so that print() output doesn't corrupt
     // the debug protocol on stdout. Protocol messages use a dedicated stream
@@ -119,73 +156,43 @@ void runInDebugMode(const std::string& filename,
     debugger::DebugProtocol::setProtocolStream(&protocolStream);
     StdoutGuard stdoutGuard(originalStdoutBuf);
 
+    int exitCode = 1;
     try
     {
-        // Initialize debug context
         debugger::DebugContext::initialize();
 
-        // Create interpreter and enable debugging
         ScriptInterpreter interpreter(execMode);
         interpreter.enableDebugging();
 
-        // Start debug server in a separate thread, reading commands from stdin
-        debugger::DebugServer debugServer;
-        debugServer.setEnvironment(interpreter.getEnvironment());
-
-        std::thread serverThread([&debugServer]()
-        {
-            debugServer.run();
-        });
-
-        driveDebugSession(debugServer, serverThread, interpreter, filename, nullptr);
-
-        // Shutdown debug context
-        debugger::DebugContext::shutdown();
+        StdinInput input;
+        exitCode = runDebugSession(filename, interpreter,
+            [&input]() { return input.receive(); },
+            [&input](std::thread& reader) { input.endReader(reader); });
     }
     catch (const std::exception& e)
     {
-        // Pop main script frame on exception
-        if (debugger::DebugHookHelper::isDebuggingEnabled())
-        {
-            debugger::DebugHookHelper::exitFunctionHook("<main>");
-        }
         std::cerr << "Debug session error: " << e.what() << std::endl;
-        debugger::DebugContext::shutdown();
     }
+    debugger::DebugContext::shutdown();
+    return exitCode;
     // StdoutGuard restores std::cout and clears protocol stream on all exit paths
 }
 
-void runInDebugModePort(const std::string& filename,
-                        constants::ExecutionMode execMode,
-                        int port)
+namespace
 {
-    try
+    // Listens for a single attaching debug client, and blocks until it connects
+    // (the engine/host equivalent of stdin).
+    std::shared_ptr<net::ISocket> waitForClient(DebugSocketServer& server, int port)
     {
-        // Initialize debug context
-        debugger::DebugContext::initialize();
-
-        // Create interpreter and enable debugging
-        ScriptInterpreter interpreter(execMode);
-        interpreter.enableDebugging();
-
-        debugger::DebugServer debugServer;
-        debugServer.setEnvironment(interpreter.getEnvironment());
-
-        // Listen for a single attaching debug client.
-        DebugSocketServer server;
-        std::promise<uintptr_t> clientPromise;
-        std::future<uintptr_t> clientFuture = clientPromise.get_future();
-        std::atomic<bool> accepted{false};
+        // Shared with the accept thread, which outlives this function.
+        const auto client = std::make_shared<std::promise<uintptr_t>>();
+        const auto accepted = std::make_shared<std::atomic<bool>>(false);
 
         server.start(port, /*host: every interface*/ "",
-            [&](uintptr_t fd)
+            [client, accepted](uintptr_t fd)
             {
-                bool expected = false;
-                if (accepted.compare_exchange_strong(expected, true))
-                {
-                    clientPromise.set_value(fd);
-                }
                 // Additional connections are ignored: one debug client at a time.
+                if (!accepted->exchange(true)) { client->set_value(fd); }
             },
             [](const std::string& err)
             {
@@ -195,13 +202,31 @@ void runInDebugModePort(const std::string& filename,
         std::cerr << "mType debug server listening on port " << port
                   << " - waiting for a debugger to attach..." << std::endl;
 
-        // Block until a client connects (the engine/host equivalent of stdin).
-        uintptr_t clientFd = clientFuture.get();
+        const uintptr_t clientFd = client->get_future().get();
 #ifdef _WIN32
-        std::shared_ptr<net::ISocket> sock = std::make_shared<DebugSocket>(clientFd);
+        return std::make_shared<DebugSocket>(clientFd);
 #else
-        std::shared_ptr<net::ISocket> sock = std::make_shared<DebugSocket>(static_cast<int>(clientFd));
+        return std::make_shared<DebugSocket>(static_cast<int>(clientFd));
 #endif
+    }
+}
+
+int runInDebugModePort(const std::string& filename,
+                       constants::ExecutionMode execMode,
+                       int port)
+{
+    int exitCode = 1;
+    try
+    {
+        // Initialize debug context
+        debugger::DebugContext::initialize();
+
+        // Create interpreter and enable debugging
+        ScriptInterpreter interpreter(execMode);
+        interpreter.enableDebugging();
+
+        DebugSocketServer server;
+        const std::shared_ptr<net::ISocket> sock = waitForClient(server, port);
 
         // Route protocol output to the socket; read commands back from it.
         debugger::DebugProtocol::setProtocolWriter(
@@ -211,51 +236,25 @@ void runInDebugModePort(const std::string& filename,
                 catch (...) { /* client gone; the read side will detect EOF */ }
             });
 
-        // Buffer partial reads and hand whole lines to the server. Returns false
-        // on EOF or socket error, which ends the server loop.
-        auto buffer = std::make_shared<std::string>();
-        auto readLine = [sock, buffer](std::string& line) -> bool
-        {
-            std::string::size_type nl;
-            while ((nl = buffer->find('\n')) == std::string::npos)
+        // Closing the socket ends the wait of the reader's recv().
+        exitCode = runDebugSession(filename, interpreter,
+            [sock]()
             {
-                std::string chunk;
-                try { chunk = sock->recv(4096); }
-                catch (...) { return false; }
-                if (chunk.empty()) { return false; }
-                *buffer += chunk;
-            }
-            line = buffer->substr(0, nl);
-            if (!line.empty() && line.back() == '\r') { line.pop_back(); }
-            buffer->erase(0, nl + 1);
-            return true;
-        };
-
-        std::thread serverThread([&debugServer, readLine]()
-        {
-            debugServer.run(readLine);
-        });
-
-        // Closing the socket unblocks the server thread's blocking recv() so the
-        // join in driveDebugSession can complete.
-        driveDebugSession(debugServer, serverThread, interpreter, filename,
-            [sock, &server]()
+                try { return sock->recv(4096); }
+                catch (...) { return std::string(); }
+            },
+            [sock, &server](std::thread& reader)
             {
                 server.stop();
                 sock->close();
+                reader.join();
             });
-
-        debugger::DebugProtocol::setProtocolWriter(nullptr);
-        debugger::DebugContext::shutdown();
     }
     catch (const std::exception& e)
     {
-        if (debugger::DebugHookHelper::isDebuggingEnabled())
-        {
-            debugger::DebugHookHelper::exitFunctionHook("<main>");
-        }
         std::cerr << "Debug session error: " << e.what() << std::endl;
-        debugger::DebugProtocol::setProtocolWriter(nullptr);
-        debugger::DebugContext::shutdown();
     }
+    debugger::DebugProtocol::setProtocolWriter(nullptr);
+    debugger::DebugContext::shutdown();
+    return exitCode;
 }

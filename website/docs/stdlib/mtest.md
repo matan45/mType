@@ -63,6 +63,8 @@ runner.addClass("CalculatorTest");
 await runner.run();
 ```
 
+Instead of naming each suite, `runner.discover()` adds every class of the program that declares a `@Test` method (MYT-556); a suite already added with `addClass` is not added twice.
+
 Run it as a script:
 
 ```bash
@@ -73,7 +75,7 @@ mType runCalculatorTest.mt
 
 - The class **must extend `TestSuite`**.
 - Constructor body should not initialize fields — use `@BeforeEach` for per-test state. The runner constructs a fresh instance for each `@Test`.
-- Discovery is explicit via `runner.addClass("Name")`. There is no auto-scan in v1.
+- Suites are named with `runner.addClass("Name")`, or found with `runner.discover()`: every concrete class of the program with a `@Test` method, by name (MYT-556). `run()` runs only the suites added.
 
 ## Assertions
 
@@ -103,7 +105,7 @@ public class FixtureTest extends TestSuite {
     public constructor() : super() { }
 
     @BeforeAll
-    public function setupClass(): void { /* runs once before any @Test */ }
+    public static function setupClass(): void { /* runs once before any @Test */ }
 
     @BeforeEach
     public function setupCase(): void { /* runs before each @Test */ }
@@ -115,17 +117,21 @@ public class FixtureTest extends TestSuite {
     public function teardownCase(): void { /* runs after each @Test */ }
 
     @AfterAll
-    public function teardownClass(): void { /* runs once after all @Tests */ }
+    public static function teardownClass(): void { /* runs once after all @Tests */ }
 }
 ```
 
-`@BeforeAll` and `@AfterAll` run on a dedicated bootstrap instance (not a true static context) because reflection's `Method.invoke` requires a non-null receiver. Treat them as shared-instance hooks in v1.
+`@BeforeAll` and `@AfterAll` must be static methods, as in JUnit; the runner invokes them with no instance (a non-static one fails the suite's tests with "must be static"). A test's failure is classified by what the test threw: the runner unwraps the `InvocationTargetException` reflection wraps it in (MYT-550, MYT-552).
 
 ## `@Test` Options
 
 ```mtype
 @Test                              // ordinary test
+public function testAdds(): void { assertEqual(4, 2 + 2); }
+
 @Test(expected = "Exception")      // passes only if the body throws
+public function testThrows(): void { throw new Exception("expected"); }
+
 @Disabled(reason = "pending feature")
 @Test
 public function testNotYet(): void { fail("should not run"); }

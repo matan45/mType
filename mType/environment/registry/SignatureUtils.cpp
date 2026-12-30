@@ -25,6 +25,20 @@ namespace runtimeTypes::klass
         return types::TypeConversionUtils::getTypeDisplayName(paramType);
     }
 
+    std::string SignatureUtils::signatureType(const std::string& typeName)
+    {
+        std::string signature;
+        signature.reserve(typeName.size());
+        int depth = 0;
+        for (const char c : typeName)
+        {
+            if (c == '<') ++depth;
+            else if (c == '>') --depth;
+            if (c != '?' || depth > 0) signature += c;
+        }
+        return signature;
+    }
+
     std::string SignatureUtils::generateTypeSignature(
         const std::vector<std::pair<std::string, value::ParameterType>>& parameters)
     {
@@ -36,7 +50,7 @@ namespace runtimeTypes::klass
         typeNames.reserve(parameters.size());
 
         for (const auto& [paramName, paramType] : parameters) {
-            typeNames.push_back(getTypeName(paramType));
+            typeNames.push_back(signatureType(getTypeName(paramType)));
         }
 
         return join(typeNames, ",");
@@ -164,7 +178,22 @@ namespace runtimeTypes::klass
             return {};
         }
 
-        return split(typeSignature, ",");
+        // MYT-732: commas inside type arguments separate nothing:
+        // "Two<T,T>,int" is two types. Split there, `T` was never bound.
+        std::vector<std::string> types;
+        size_t start = 0;
+        int depth = 0;
+        for (size_t i = 0; i < typeSignature.size(); ++i) {
+            const char c = typeSignature[i];
+            if (c == '<') ++depth;
+            else if (c == '>') --depth;
+            else if (c == ',' && depth == 0) {
+                types.push_back(typeSignature.substr(start, i - start));
+                start = i + 1;
+            }
+        }
+        types.push_back(typeSignature.substr(start));
+        return types;
     }
 
     std::string SignatureUtils::extractSimpleName(const std::string& name)
@@ -189,6 +218,12 @@ namespace runtimeTypes::klass
             // Simple name
             return name;
         }
+    }
+
+    std::string SignatureUtils::withoutNullability(std::string typeSignature)
+    {
+        std::erase(typeSignature, '?');
+        return typeSignature;
     }
 
     bool SignatureUtils::hasSignature(const std::string& name)

@@ -1,7 +1,10 @@
 ﻿#include "InterfaceTestSuite.hpp"
 
+#include "../../environment/registry/InterfaceRegistry.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
+#include <cstddef>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -158,7 +161,8 @@ namespace tests::testSuite
         // Advanced error tests - Edge cases
         addTestFromFile("Circular Interface Inheritance Deep Error",
                         errorPath + "circularInheritanceDeep.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: Interface 'IJ' creates a cycle when extending [II]");
 
         addTestFromFile("Too Many Generic Parameters Error",
                         errorPath + "tooManyGenericParameters.mt",
@@ -178,10 +182,6 @@ namespace tests::testSuite
 
         // === NEW EDGE CASE ERROR TESTS ===
         // Advanced interface error scenarios
-
-        addTestFromFile("Diamond Method Conflict Error",
-                        errorPath + "diamondMethodConflict.mt",
-                        TestType::ERROR_EXPECTED);
 
         // ====================================
         // ADDITIONAL TESTS - Files that exist but weren't registered
@@ -339,10 +339,51 @@ namespace tests::testSuite
 
         addTestFromFile("Circular Interface Inheritance Error",
                         errorPath + "circularInterfaceInheritance.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: Interface 'B' creates a cycle when extending [A]");
+        addOutputVerificationTest("MYT-742 Deep And Wide Interfaces",
+                        passPath + "deepAndWideInterfaces.mt");
+        addMtcRoundTripTest("MYT-742 Deep And Wide Interfaces (.mtc)",
+                        passPath + "deepAndWideInterfaces.mt");
+        addTestFromFile("MYT-742 A Method Of An Interface Far Up Is Missing",
+                        errorPath + "missingMethodFarUp.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingMethodFarUp.mt:44:7: Class 'Leaf' must implement method 'top' from interface 'Far0' (via 'Far40')");
+        addTestFromFile("MYT-742 Interface Inheritance Too Deep",
+                        errorPath + "inheritanceTooDeep.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inheritanceTooDeep.mt:103:11: Inheritance chain exceeds maximum depth of 100 levels above 'I101'");
         addTestFromFile("Interface Final Method Error",
                         errorPath + "interfaceFinalMethod.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === A method declared again keeps the inherited types ===
+        addOutputVerificationTest("Redeclared Interface Methods",
+                        passPath + "redeclaredMethods.mt");
+        addTestFromFile("Redeclared Method Parameter Type",
+                        errorPath + "redeclaredParameterType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Return Type",
+                        errorPath + "redeclaredReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Nullable Return",
+                        errorPath + "redeclaredNullableReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Apple?' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Refuses Null",
+                        errorPath + "redeclaredNarrowedNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Apple' but the interface 'Source<Apple>' it extends requires 'Apple?'");
+        addTestFromFile("Redeclared Method Type Parameter Count",
+                        errorPath + "redeclaredTypeParameterCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "declares 0 type parameter(s) but the interface 'Source<Apple>' it extends requires 1");
+        addTestFromFile("Redeclared Method Of A Grandparent",
+                        errorPath + "redeclaredThroughGrandparent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
 
         // === VK-1458: host API sees base-class interface implementations ===
         // classImplementsInterface must walk the parent chain: a game-engine
@@ -361,7 +402,20 @@ namespace tests::testSuite
                         "interface implemented by nobody must stay false");
                 require(!interp.classImplementsInterface("GreeterBase", "IFarewell"),
                         "unrelated interface must stay false on the base class too");
+                require(interp.classImplementsInterface("GreeterChild", "IRoot"),
+                        "an interface five levels above the implemented one must be detected");
             });
+
+        addCallbackTest("MYT-742 A Registry Keeps Any Number Of Interfaces", "", [](auto&) {
+            runtimeTypes::klass::InterfaceRegistry registry;
+            constexpr size_t kInterfaces = 9000;
+            for (size_t i = 0; i < kInterfaces; ++i) {
+                const std::string name = "I" + std::to_string(i);
+                registry.registerInterface(name, std::make_shared<runtimeTypes::klass::InterfaceDefinition>(name));
+            }
+            require(registry.count() == kInterfaces, "an interface was dropped");
+            require(registry.findInterface("I0") != nullptr, "the first interface is gone");
+        });
 
         // === MYT-565: capability probes for the collections/Stream design (spike) ===
         // Each probe pins what the compiler accepts today for a shape the
@@ -532,7 +586,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-594 Concrete Class With Only Abstract Provider Rejected",
                         errorPath + "implementsConcreteInheritsOnlyAbstract.mt",
                         TestType::ERROR_EXPECTED,
-                        "Class 'Leaf' must implement method 'size' from interface 'Sized'");
+                        "Concrete class 'Leaf' must implement all abstract methods: size");
 
         // === MYT-595: the implements-check covers the parent-interface closure ===
         addOutputVerificationTest("MYT-595 Parent Interface With Concrete Type Args",
@@ -591,5 +645,97 @@ namespace tests::testSuite
                         errorPath + "interfaceArityTwoDeclaredCounts.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'put' expects 1 or 2 parameter(s) but got 3");
+
+        // === MYT-499: `[]` and `?` inside the arguments of an inheritance clause ===
+        addOutputVerificationTest("MYT-499 Implements A Nested Array Argument",
+                        passPath + "myt499ImplementsNestedArray.mt");
+        addMtcRoundTripTest("MYT-499 Implements A Nested Array Argument (.mtc)",
+                        passPath + "myt499ImplementsNestedArray.mt");
+        addTestFromFile("MYT-499 Implements A Nested Array Argument, Wrongly",
+                        errorPath + "myt499ImplementsNestedArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'Bag<Apple>' but interface 'Sink<Bag<Apple[]>>' requires 'Bag<Apple[]>'");
+        addOutputVerificationTest("MYT-499 Extends With A Nested Array Argument",
+                        passPath + "myt499ExtendsNestedArray.mt");
+        addTestFromFile("MYT-499 Extends With A Nested Array Argument, Wrongly",
+                        errorPath + "myt499ExtendsNestedArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'Bag<Apple>' but interface 'Sink<Bag<Apple[]>>' requires 'Bag<Apple[]>'");
+        addOutputVerificationTest("MYT-499 Nullable Type Argument",
+                        passPath + "myt499NullableArgument.mt");
+        addMtcRoundTripTest("MYT-499 Nullable Type Argument (.mtc)",
+                        passPath + "myt499NullableArgument.mt");
+        addTestFromFile("MYT-499 Nullable Type Argument Needs A Nullable Parameter",
+                        errorPath + "myt499NullableArgumentNarrowed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "requires the nullable 'Apple?'");
+        addTestFromFile("MYT-499 Nullable Type Argument Makes The Result Nullable",
+                        errorPath + "myt499NullableReturnUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "on nullable receiver");
+        addOutputVerificationTest("MYT-499 Sound Nullability Differences",
+                        passPath + "myt499NullabilityMayDiffer.mt");
+        addOutputVerificationTest("MYT-499 Nullable Type Argument, Inherited Implementation",
+                        passPath + "myt499NullableArgumentInherited.mt");
+        addOutputVerificationTest("MYT-499 Type Tests Ignore A Nested Nullable",
+                        passPath + "myt499NullableArgumentTypeTests.mt");
+        addOutputVerificationTest("MYT-499 Generic Class With A Nested Array Clause As Argument",
+                        passPath + "myt499GenericSinkArgument.mt");
+        addOutputVerificationTest("MYT-499 for-each Over Iterable<Apple?>",
+                        passPath + "myt499ForEachNullableElement.mt");
+        addTestFromFile("MYT-499 Two Question Marks",
+                        errorPath + "myt499DoubleNullableArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected one '?' after a type name");
+        addTestFromFile("MYT-499 Question Mark Without A Type",
+                        errorPath + "myt499NullableWithoutType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected one '?' after a type name");
+
+        // === MYT-723: Object's methods on an interface receiver ===
+        addOutputVerificationTest("MYT-723 Object Methods On An Interface",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addOutputVerificationTest("MYT-723 Interface Declares Its Own toString",
+                        passPath + "myt723InterfaceDeclaresToString.mt");
+        addOutputVerificationTest("MYT-723 Object Methods, Class And Lambda Receivers, Hot",
+                        passPath + "myt723ObjectMethodsHot.mt");
+        addMtcRoundTripTest("MYT-723 Object Methods On An Interface (.mtc)",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addTestFromFile("MYT-723 equals Without An Argument",
+                        errorPath + "myt723EqualsWrongCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("MYT-723 Unknown Method On An Interface",
+                        errorPath + "myt723UnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' not found in interface 'Named'");
+        addTestFromFile("MYT-723 toString On An Interface Is A string",
+                        errorPath + "myt723ToStringResultType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign string to int");
+
+        // === MYT-750: AN INTERFACE METHOD IS THE ONE WITH ITS TYPES ===
+        for (const std::string fixture : {"twoInterfacesOneName", "interfaceCallByParameterType"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-750 implementsInterfaceTwice", errorPath + "implementsInterfaceTwice.mt",
+                        TestType::ERROR_EXPECTED, "Class 'X' implements interface 'Mark' twice");
+        addTestFromFile("MYT-750 inheritsOverloadsOfOneCount", errorPath + "inheritsOverloadsOfOneCount.mt",
+                        TestType::ERROR_EXPECTED, "Interface 'H' inherits 'f(string)' from 'F' and 'f(int)' from 'G'");
+        addTestFromFile("MYT-750 staticMethodImplements", errorPath + "staticMethodImplements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'name' in class 'Apple' must not be static when implementing interface 'Named'");
+        addTestFromFile("MYT-750 inheritedStaticMethodImplements", errorPath + "inheritedStaticMethodImplements.mt",
+                        TestType::ERROR_EXPECTED, "must not be static when implementing interface 'Named' (inherited from 'Fruit')");
+        addTestFromFile("MYT-750 boundReceiverWrongArgument", errorPath + "boundReceiverWrongArgument.mt",
+                        TestType::ERROR_EXPECTED, "Method 'f' parameter 1 expects string but got int");
+
+        for (const std::string fixture : {"undefinedInterfaceSignature", "undefinedParentInterfaceArgument"})
+        {
+            addTestFromFile("MYT-748 Undefined Type: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Undefined type 'Missing'. Did you forget to import it?");
+        }
     }
 }

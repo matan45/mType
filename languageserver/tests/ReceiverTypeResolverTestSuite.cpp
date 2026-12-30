@@ -671,6 +671,29 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
             "below the class its T is not in scope");
     });
 
+    harness.addTest("MYT-740 a T with several bounds erases to the one that has the member", []() {
+        const std::string src =
+            "interface Named { function name(): string; }\n"          // 0
+            "interface Sized { function size(): int; }\n"             // 1
+            "class Bag<U extends Sized, T extends Named, T extends U> {\n" // 2
+            "    public T item;\n"                                    // 3
+            "    public function m(): void {\n"                       // 4
+            "        item.size();\n"                                  // 5
+            "    }\n"                                                 // 6
+            "}\n";                                                    // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 5, 13);
+        const auto item = resolver.lookupVariableType("item");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "size")) == "Sized", "size() is Sized's");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "name")) == "Named", "name() is Named's");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(item, "nope")) == "Named",
+            "the first bound when none has the member");
+        require(resolver.memberTypeNames(item) == std::vector<std::string>{"Named", "Sized"},
+            "every bound, the chain through U followed");
+    });
+
     harness.addTest("MYT-497 bare inherited field from a generic parent substitutes", []() {
         const std::string src = std::string(kBareFieldPrelude) +
             "class Car extends Holder<Engine> {\n"                  // 11
@@ -886,6 +909,49 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
             "expected App::make() to parse as the FunctionCallNode \"App::make\"");
         ReceiverTypeResolver resolver(doc->environment, &doc->ast, 4, 15);
         require(resolver.resolveTypeName(call) == "Apple", "App::make() returns Apple");
+    });
+
+    // The compiler and the language server read the same table
+    // (BuiltinSignatures.hpp).
+    harness.addTest("a call to a builtin native types as what it returns", []() {
+        const std::vector<std::pair<std::string, std::string>> calls = {
+            {"strLength(\"a\")", "int"}, {"sqrt(4.0)", "float"},
+            {"toUpperCase(\"a\")", "string"}, {"compareStrings(\"a\", \"b\")", "int"},
+            {"delay(1)", "Promise<void>"},
+        };
+        for (const auto& [text, expected] : calls) {
+            auto docMgr = makeDocManager("file:///t.mt", "print(1);\n" + text + ";\n");
+            auto* doc = docMgr->getDocument("file:///t.mt");
+            require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+            const std::string name = text.substr(0, text.find('('));
+            const ast::nodes::functions::FunctionCallNode* call = nullptr;
+            walkAst(doc->ast, [&](const ast::ASTNode* n) {
+                const auto* typed = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(n);
+                if (typed && typed->getFunctionName() == name) call = typed;
+                return call != nullptr;
+            });
+            require(call != nullptr, "expected " + text);
+            ReceiverTypeResolver resolver(doc->environment, &doc->ast, 1, 1);
+            const std::string actual = analysis::typeNameOf(resolver.resolve(call));
+            require(actual == expected, text + " types as " + expected + ", got '" + actual + "'");
+        }
+    });
+
+    harness.addTest("a class's own method wins over a builtin native of its name", []() {
+        const char* src =
+            "class K {\n"                                                        // 0
+            "    public function indexOf(string a, string b): float { return 2.5; }\n" // 1
+            "    public function go(): void {\n"                                 // 2
+            "        indexOf(\"x\", \"y\");\n"                                    // 3
+            "    }\n"                                                            // 4
+            "}\n";                                                               // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* call = findFirst<ast::nodes::functions::FunctionCallNode>(doc->ast);
+        require(call != nullptr, "expected indexOf(...)");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 3, 12);
+        require(analysis::typeNameOf(resolver.resolve(call)) == "float", "K's indexOf returns float");
     });
 }
 

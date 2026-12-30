@@ -1,5 +1,6 @@
 #include "TypeCatalog.hpp"
 
+#include "../../constants/SecurityConstants.hpp"
 #include "../../errors/TypeResolutionException.hpp"
 #include "../../types/ReifiedTypeRegistry.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -25,6 +26,11 @@ namespace environment::registry
     {
         ClassRegistry::registerInheritance(child, parent);
         // Inheritance edge changed — string-keyed subtype cache must reset.
+        subtypeCache.clear();
+    }
+
+    void TypeCatalog::onParentsRelinked()
+    {
         subtypeCache.clear();
     }
 
@@ -192,10 +198,10 @@ namespace environment::registry
         // Walk parent chain via inherited InheritanceTracker (string-keyed lookup).
         std::string current = child;
         std::unordered_set<std::string> visited;
-        int depth = 0;
+        size_t depth = 0;
         bool result = false;
 
-        while (depth < MAX_INHERITANCE_DEPTH)
+        while (depth < constants::security::MAX_INHERITANCE_DEPTH)
         {
             std::string nextParent = getParentClass(current);
             if (nextParent.empty())
@@ -232,7 +238,7 @@ namespace environment::registry
         std::unordered_set<std::string> visited;
         int distance = 0;
 
-        while (distance < MAX_INHERITANCE_DEPTH)
+        while (distance < static_cast<int>(constants::security::MAX_INHERITANCE_DEPTH))
         {
             std::string nextParent = getParentClass(current);
             if (nextParent.empty())

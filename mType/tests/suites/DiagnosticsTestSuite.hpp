@@ -21,5 +21,8 @@ namespace tests::testSuite
         explicit DiagnosticsTestSuite() : TestSuite("Diagnostics Test Suite") {}
 
         void setupTests() override;
+
+    private:
+        void addUnusedVariableTests();
     };
 }

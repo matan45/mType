@@ -57,7 +57,7 @@ class ComparableArrayList<T extends Comparable<T>> {
 
     public function print(): void {
         for (int i = 0; i < this.items.size(); i++) {
-            Person person = this.items.get(i);
+            Person person = (Person) this.items.get(i);
             print(person.name + " (" + person.age + ")");
         }
     }

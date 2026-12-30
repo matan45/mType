@@ -89,6 +89,12 @@ void registerPositionTests(LspTestHarness& harness) {
     harness.addTest("interface extends", []() {
         requireOneAt("interface Round extends Shape {}\n", "Shape", 0, 24);
     });
+    harness.addTest("bound of a class type parameter", []() {
+        requireOneAt("class Box<T extends Circle> {}\n", "Circle", 0, 20);
+    });
+    harness.addTest("bound of a function type parameter, nested", []() {
+        requireOneAt("class Box<T> {}\nfunction <T extends Box<Circle>> f(T x): void {}\n", "Circle", 1, 24);
+    });
     harness.addTest("static call head", []() {
         requireOneAt("Circle::unit();\n", "Circle", 0, 0);
     });
@@ -120,6 +126,25 @@ void registerPositionTests(LspTestHarness& harness) {
         requireAt(diags[0], "Circle", 0, 14);
         requireAt(diags[1], "Circle", 0, 25);
     });
+    harness.addTest("MYT-748 cast", []() {
+        requireOneAt("Object? o = null;\nObject? p = (Circle) o;\n", "Circle", 1, 13);
+    });
+    harness.addTest("MYT-748 isClassOf", []() {
+        requireOneAt("Object? o = null;\nprint(o isClassOf Circle);\n", "Circle", 1, 18);
+    });
+    harness.addTest("MYT-748 arm of a match", []() {
+        requireOneAt("Object? o = null;\nmatch (o) {\n    case Circle c -> print(c);\n    default -> print(1);\n}\n",
+                     "Circle", 2, 9);
+    });
+    harness.addTest("MYT-748 a class of the standard library without its import", []() {
+        for (const std::string name : {"Int", "Float", "Bool", "String"}) {
+            requireOneAt("class Holder {\n    public " + name + "? value;\n}\n", name, 1, 11);
+        }
+    });
+    harness.addTest("MYT-748 a lowercase and a one-letter name", []() {
+        requireOneAt("class Holder {\n    public boolean on;\n}\n", "boolean", 1, 11);
+        requireOneAt("class Holder {\n    public T? value;\n}\n", "T", 1, 11);
+    });
     harness.addTest("every occurrence of an unresolved name is flagged", []() {
         // The MYT-445 acceptance line: the declaration and the `new`.
         const auto diags = analyzeSource("Circle c = new Circle();\n");
@@ -141,9 +166,10 @@ void registerExclusionTests(LspTestHarness& harness) {
                                   "int[] xs = new int[1];\nObject o = id<int[]>(xs);\n"),
             "int[] needs no import");
     });
-    harness.addTest("wrapper types are not flagged", []() {
-        requireNone(analyzeSource("Int i = null;\nString s = null;\nFloat f = null;\nBool b = null;\n"),
-            "wrapper types are excluded by the MYT-440 spec");
+    harness.addTest("MYT-748 every primitive name is known", []() {
+        requireNone(analyzeSource("class Holder {\n    public object? any;\n"
+                                  "    public function f(int a, float b, bool c, string d): void {\n    }\n}\n"),
+            "the names the compiler knows need no import");
     });
     harness.addTest("Object and Promise are builtins", []() {
         requireNone(analyzeSource("Object o = null;\n"
@@ -220,6 +246,9 @@ void registerImportTests(LspTestHarness& harness) {
         TempDir dir;
         requireNone(analyzeInDir(dir, "import lib \"collections\";\nCircle c = null;\n"),
             "library types are invisible to the language server");
+        dir.createFile("shapes/Round.mt", "import lib \"collections\";\nclass Round {}\n");
+        requireNone(analyzeInDir(dir, "import * from \"./shapes/Round.mt\";\nCircle c = null;\n"),
+            "also those of an imported file");
     });
 }
 

@@ -26,6 +26,7 @@ namespace ast::nodes::classes {
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
 namespace mtype::lsp::analysis { struct CompletionScope; }
+namespace vm::compiler::types { class TypeValidator; }
 
 // Namespace stays `mtype::lsp` (not `mtype::lsp::analysis`) so the engine-side
 // `::analysis::*` references elsewhere in the LSP code don't get shadowed.
@@ -69,14 +70,15 @@ public:
     // Convenience: resolve and return only the base class/interface name
     // (e.g., "Foo" for Foo, "Foo" for Foo[], "List" for List<Foo>). Empty
     // string if resolution fails. Used by DocumentManager call sites that
-    // currently key into symbolLocations by class name.
-    std::string resolveName(const ast::ASTNode* receiver) const;
+    // currently key into symbolLocations by class name. `member` is the one
+    // looked up on it (eraseTypeParameter).
+    std::string resolveName(const ast::ASTNode* receiver, const std::string& member = {}) const;
 
     // MYT-496 — the full resolved spelling ("Box<Int>", "Foo[]", "Bar?"),
     // what analysis::TypeHierarchy needs to bind the receiver's own generic
     // arguments and to tell arrays apart. "" if resolution fails. Never use
     // it as a symbolLocations key — that is resolveName's job.
-    std::string resolveTypeName(const ast::ASTNode* receiver) const;
+    std::string resolveTypeName(const ast::ASTNode* receiver, const std::string& member = {}) const;
 
     // Look up a bare variable / class-name's declared type. Public so the
     // legacy DocumentManager::getVariableType API (called from
@@ -96,15 +98,38 @@ public:
     // parameter of that name wins, or the cursor isn't inside a class member.
     std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
 
-    // MYT-533 — a receiver typed by a type parameter of the enclosing method,
-    // function or class, erased to what its members are looked up on: the
-    // first `extends` bound, else Object (the compiler dispatches a call on a
-    // `T` receiver by name at runtime, and Object's methods always exist).
+    // MYT-718 — whose members a bare name inside a member of a class can mean:
+    // the class itself in an instance method or constructor, and the statics
+    // of the class and each ancestor. Empty outside a class.
+    struct BareMemberSource {
+        std::string type;
+        bool isStatic = false;
+    };
+    std::vector<BareMemberSource> bareMemberSources() const;
+
+    // MYT-718 — the methods a bare `name(...)` inside a member of a class can
+    // call, as the compiler decides it (UnqualifiedCallTarget): in an instance
+    // method the class's own, inherited and Object's methods, from anywhere in
+    // the class its own and inherited statics; never a parent's private one.
+    // They win over a free function. Empty outside a class.
+    std::vector<analysis::MethodHit> bareMethodHits(const std::string& name) const;
+
+    // MYT-740 — the types whose members a value of `type` has. For a type
+    // parameter of the enclosing method, function or class those of all its
+    // `extends` bounds, in order, else Object (its methods always exist).
     // Follows `T extends U` chains and keeps `?`; any other type, and a name
-    // the enclosing declarations don't declare, comes back unchanged.
+    // the enclosing declarations don't declare, is the only entry, unchanged.
+    std::vector<types::UnifiedTypePtr> memberTypes(const types::UnifiedTypePtr& type) const;
+    std::vector<std::string> memberTypeNames(const types::UnifiedTypePtr& type) const;
+
+    // MYT-533 — the one of memberTypes that has `member`, else the first.
     // resolveName / resolveTypeName apply it; resolve() keeps the declared
     // `T` for display.
-    types::UnifiedTypePtr eraseTypeParameter(types::UnifiedTypePtr type) const;
+    types::UnifiedTypePtr eraseTypeParameter(const types::UnifiedTypePtr& type, const std::string& member = {}) const;
+
+    // The compiler's rules for which type fits another one, with the type
+    // parameters of the enclosing declarations. Needs an environment.
+    vm::compiler::types::TypeValidator typeValidator() const;
 
 private:
     types::UnifiedTypePtr resolveVariable(const ast::nodes::expressions::VariableNode& node) const;
@@ -131,6 +156,8 @@ private:
     std::optional<analysis::FieldHit> enclosingFieldHit(const std::string& name) const;
     // The scope's class when a scope is given, else the line-based finder.
     const ast::nodes::classes::ClassNode* enclosingClassNode() const;
+    // The name of the class the code stands in, "" outside of one.
+    std::string enclosingClassName() const;
 
     // The class and callable enclosing the cursor: the scope's exactly when a
     // scope is given (either may be null), else the line-based finders, the
@@ -141,6 +168,9 @@ private:
         const ast::ASTNode* callable = nullptr;
     };
     const EnclosingMembers& enclosingMembers() const;
+    // Its callable where the type parameters are in scope; null in script code
+    // below a class, where the line-based finder still gives its last method.
+    const ast::ASTNode* enclosingCallable() const;
 
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;

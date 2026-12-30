@@ -1,7 +1,12 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
+#include "ConditionalBranches.hpp"
+#include "ElementRead.hpp"
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "../types/NullableSpelling.hpp"
+#include "../types/NullFlowPreview.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -99,12 +104,8 @@ namespace vm::compiler::visitors
     bool ParameterValidator::isTypeParameterName(const std::string& typeName,
                                                  const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        if (calleeTypeParameters && calleeTypeParameters->count(typeName))
-        {
-            return true;
-        }
-        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0])) &&
-               !ctx.env->findClass(typeName);
+        return (calleeTypeParameters && calleeTypeParameters->count(typeName)) ||
+               (!isTypeParamInScope(ctx, typeName) && types::TypeParameterSpelling::matches(*ctx.env, typeName));
     }
 
     bool ParameterValidator::validateGenericParameter(const std::string& methodName, const std::string& expectedType,
@@ -143,18 +144,42 @@ namespace vm::compiler::visitors
         return true;
     }
 
+    void ParameterValidator::reject(const std::string& methodName, size_t paramIndex, const std::string& expected,
+                                    const std::string& actual, const ast::SourceLocation& location) const
+    {
+        throw errors::TypeException("Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
+                                        " expects " + expected + " but got " + actual +
+                                        ctx.typeValidator.typeParameterNote(expected, actual),
+                                    location);
+    }
+
     void ParameterValidator::validateSingleParameterType(const std::string& methodName, size_t paramIndex,
                                                          const std::string& expectedType, ast::ASTNode* argument,
                                                          const ast::SourceLocation& location,
                                                          bool isNullable,
                                                          const std::unordered_set<std::string>* calleeTypeParameters)
     {
-        // Resolve generic type parameters if present
-        std::string resolvedExpectedType = ctx.resolveGenericType(expectedType);
+        ConditionalBranches::forEach(ctx, argument, location, [&](ast::ASTNode* value, const auto& place) {
+            validateArgumentValue(methodName, paramIndex, expectedType, value, place, isNullable, calleeTypeParameters);
+        });
+    }
+
+    void ParameterValidator::validateArgumentValue(const std::string& methodName, size_t paramIndex,
+                                                   const std::string& expectedType, ast::ASTNode* argument,
+                                                   const ast::SourceLocation& location,
+                                                   bool isNullable,
+                                                   const std::unordered_set<std::string>* calleeTypeParameters)
+    {
+        std::string resolvedExpectedType = expectedType;
+        // MYT-727: `T x` of a `Holder<Apple?>` takes null. So does a `T` of the
+        // code being compiled that may stand for such a type (MYT-280).
+        const bool takesNull = isNullable || ::types::TypeConversionUtils::isNullableType(resolvedExpectedType) ||
+            typeParamInScopeMayBeNullable(ctx, resolvedExpectedType);
 
         // Strip nullable suffix for type compatibility checks
         // Non-nullable values are always assignable to nullable parameters
         resolvedExpectedType = ::types::TypeConversionUtils::stripNullable(resolvedExpectedType);
+        ElementRead::setTakesNull(argument, takesNull || isTypeParameterName(resolvedExpectedType, calleeTypeParameters));
 
         // Infer argument type early for validation checks
         value::ValueType argType = ctx.typeInference.inferExpressionType(argument);
@@ -162,7 +187,8 @@ namespace vm::compiler::visitors
 
         // MYT-602: an argument of unknown type (e.g. an untyped lambda
         // parameter) is not checked, as for free functions.
-        if (argType == value::ValueType::VOID)
+        const bool argIsNullable = ctx.typeInference.inferExpressionNullable(argument);
+        if (argType == value::ValueType::VOID && !argIsNullable)
         {
             return;
         }
@@ -175,18 +201,18 @@ namespace vm::compiler::visitors
         }
 
         // Null safety enforcement: reject nullable values passed to non-nullable parameters
-        if (!isNullable)
+        if (!takesNull && argIsNullable)
         {
-            bool argIsNullable = ctx.typeInference.inferExpressionNullable(argument);
-            if (argIsNullable)
-            {
-                throw errors::TypeException(
-                    "Cannot pass nullable value to non-nullable parameter " + std::to_string(paramIndex + 1) +
-                    " of '" + methodName + "'. Parameter type is '" + resolvedExpectedType +
-                    "', use '" + resolvedExpectedType + "?' to allow null.",
-                    location
-                );
-            }
+            throw errors::TypeException(
+                "Cannot pass nullable value to non-nullable parameter " + std::to_string(paramIndex + 1) +
+                " of '" + methodName + "'. Parameter type is '" + resolvedExpectedType +
+                "', use " + types::NullableSpelling::of(resolvedExpectedType) + " to allow null.",
+                location
+            );
+        }
+        if (argType == value::ValueType::VOID)
+        {
+            return;
         }
 
         // Array parameters (T[], E[], Array<T>, int[], Num[], ...).
@@ -202,11 +228,7 @@ namespace vm::compiler::visitors
                 if (auto mismatch = mismatchedArrayArgument(ctx, argument, resolvedExpectedType,
                                                             calleeTypeParameters, location))
                 {
-                    throw errors::TypeException(
-                        "Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
-                        " expects " + resolvedExpectedType + " but got " + *mismatch,
-                        location
-                    );
+                    reject(methodName, paramIndex, resolvedExpectedType, *mismatch, location);
                 }
                 return;
             }
@@ -225,16 +247,17 @@ namespace vm::compiler::visitors
             // Methods used to require an exact match.
             const value::ValueType expectedPrimitive =
                 ::types::TypeConversionUtils::stringToValueType(resolvedExpectedType);
-            if (argType != value::ValueType::OBJECT &&
+            // MYT-649: an object argument must be the parameter's box (the
+            // call site unboxes it: BoxUnboxing); any object used to pass.
+            const bool boxArgument = argType == value::ValueType::OBJECT &&
+                ::types::TypeConversionUtils::isBoxClassFor(
+                    expectedPrimitive, ctx.typeInference.inferExpressionClassName(argument));
+            if (!boxArgument &&
                 !::types::TypeConversionUtils::canImplicitlyConvert(argType, expectedPrimitive))
             {
                 if (!dynamic_cast<ast::NullNode*>(argument))
                 {
-                    throw errors::TypeException(
-                        "Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
-                        " expects " + resolvedExpectedType + " but got " + argTypeStr,
-                        location
-                    );
+                    reject(methodName, paramIndex, resolvedExpectedType, argTypeStr, location);
                 }
             }
         }
@@ -264,20 +287,16 @@ namespace vm::compiler::visitors
                         canAutoBox = true;
                     }
 
-                    if (!canAutoBox)
+                    if (!canAutoBox && !ctx.typeInference.givesBoxFor(argument, resolvedExpectedType))
                     {
-                        throw errors::TypeException(
-                            "Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
-                            " expects " + resolvedExpectedType + " but got " + argTypeStr,
-                            location
-                        );
+                        reject(methodName, paramIndex, resolvedExpectedType, argTypeStr, location);
                     }
                 }
             }
             else if (resolvedExpectedType != "object")
             {
                 // For objects, check class name compatibility
-                std::string argClassName = ctx.typeInference.inferExpressionClassName(argument);
+                std::string argClassName = ctx.typeInference.classNameFor(argument, resolvedExpectedType);
                 if (!argClassName.empty())
                 {
                     // Normalize both type strings to handle whitespace differences
@@ -286,30 +305,15 @@ namespace vm::compiler::visitors
 
                     if (normalizedArg != normalizedExpected)
                     {
-                        // PHASE 4: Allow generic type parameters to pass validation
-                        // If argClassName is a single uppercase letter (T, E, K, V, R, etc.), it's likely a generic type parameter
-                        // These will be bound to concrete types at call time, so allow them through.
-                        // MYT-534: so is any type parameter declared in scope, whatever
-                        // its spelling (Item, Elem, T1); the bound is checked at instantiation.
-                        // MYT-608: a two-letter argument class (`Bx`) is a class,
-                        // not a type parameter.
-                        bool isGenericTypeParameter = isTypeParameterName(argClassName, nullptr) ||
-                                                      isTypeParamInScope(ctx,
-                                                          ::types::TypeConversionUtils::stripNullable(argClassName));
-
                         // MYT-600: the shared assignability rule. An argument of the
                         // parameter's own class used to be accepted without comparing
-                        // its type arguments ("validated at runtime").
-                        if (!isGenericTypeParameter &&
-                            ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
+                        // its type arguments ("validated at runtime"). MYT-744: and one
+                        // typed by a type parameter without looking at its bounds.
+                        if (ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
                                                                        calleeTypeParameters) !=
                                 types::TypeValidator::ObjectAssignability::Ok)
                         {
-                            throw errors::TypeException(
-                                "Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
-                                " expects " + resolvedExpectedType + " but got " + argClassName,
-                                location
-                            );
+                            reject(methodName, paramIndex, resolvedExpectedType, argClassName, location);
                         }
                     }
                 }
@@ -345,7 +349,7 @@ namespace vm::compiler::visitors
         validateParameterCount(methodName, methodMetadata, arguments.size(), location);
 
         const std::unordered_set<std::string> calleeTypeParameters =
-            collectCalleeTypeParameters(methodMetadata, qualifiedName);
+            collectOpenTypeParameters(methodMetadata, qualifiedName);
 
         // For instance methods, parameterTypes[0] is 'this', so we skip it
         size_t parameterTypeOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
@@ -356,6 +360,7 @@ namespace vm::compiler::visitors
             return; // No actual parameters to validate (only 'this' or empty)
         }
 
+        types::NullFlowPreview flow(&ctx.nullNarrowing, ctx.typeInference);
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             // Make sure we don't go out of bounds
@@ -364,33 +369,26 @@ namespace vm::compiler::visitors
                 break;
             }
 
-            std::string expectedType = methodMetadata->parameterTypes[i + parameterTypeOffset];
+            const std::string expectedType =
+                ctx.resolveGenericType(methodMetadata->parameterTypes[i + parameterTypeOffset]);
             bool paramNullable = (i + parameterTypeOffset < methodMetadata->parameterNullable.size())
                                  ? methodMetadata->parameterNullable[i + parameterTypeOffset] : false;
             validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, paramNullable,
                                         &calleeTypeParameters);
+            flow.evaluate(arguments[i].get());
         }
     }
 
-    std::unordered_set<std::string> ParameterValidator::collectCalleeTypeParameters(
+    std::unordered_set<std::string> ParameterValidator::collectOpenTypeParameters(
         const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
         const std::string& qualifiedName) const
     {
-        // MYT-600: the method's own type parameters and those of its class and
-        // ancestors. Bindings only substitute the innermost scope, so these
-        // names can reach the comparison unsubstituted; they are never
-        // concrete type arguments.
-        std::unordered_set<std::string> names(methodMetadata->genericTypeParameters.begin(),
-                                              methodMetadata->genericTypeParameters.end());
+        // MYT-600: the type parameters of the method and its class that the call
+        // leaves open reach the comparison; they are no concrete type arguments.
         const std::string className = ::types::TypeConversionUtils::extractBaseTypeName(
             qualifiedName.substr(0, qualifiedName.find("::")));
-        for (auto cls = ctx.env->findClass(className); cls; cls = cls->getParentClass())
-        {
-            for (const auto& param : cls->getGenericParameters())
-            {
-                names.insert(param.name);
-            }
-        }
-        return names;
+        return openTypeParameters(
+            calleeTypeParameters(ctx, methodMetadata->genericTypeParameters, methodMetadata->isStatic, className),
+            ctx.getCurrentGenericTypeBindings());
     }
 }

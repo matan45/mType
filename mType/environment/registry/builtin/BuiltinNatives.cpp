@@ -15,6 +15,10 @@
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include "../../../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../../../vm/runtime/utils/NativeObjectMethods.hpp"
+#include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
+#include "../../../vm/runtime/utils/SameClassEquality.hpp"
 #include <optional>
 #include <cmath>
 #include <algorithm>
@@ -52,23 +56,23 @@ namespace environment::registry::builtin
         return engine;
     }
 
-    static int64_t randomNextInt_fn(int64_t min, int64_t max)
+    // An argument a native cannot take is an exception of the script.
+    [[noreturn]] static void refuse(const ::environment::NativeContext& ctx, const char* exceptionClass, const char* message)
     {
-        if (max <= min)
-        {
-            throw errors::RuntimeException("__random_nextInt: max must be greater than min");
-        }
+        ::vm::runtime::utils::ErrorLocationHelper::throwUserException(ctx.env, exceptionClass, message);
+    }
+
+    static int64_t randomNextInt_fn(::environment::NativeContext& ctx, int64_t min, int64_t max)
+    {
+        if (max <= min) refuse(ctx, "IllegalArgumentException", "Random.nextInt: max must be greater than min");
 
         std::uniform_int_distribution<int64_t> distribution(min, max - 1);
         return distribution(randomEngine());
     }
 
-    static double randomNextFloat_fn(double min, double max)
+    static double randomNextFloat_fn(::environment::NativeContext& ctx, double min, double max)
     {
-        if (max <= min)
-        {
-            throw errors::RuntimeException("__random_nextFloat: max must be greater than min");
-        }
+        if (!(min < max)) refuse(ctx, "IllegalArgumentException", "Random.nextFloat: max must be greater than min");
 
         std::uniform_real_distribution<double> distribution(min, max);
         return distribution(randomEngine());
@@ -110,16 +114,15 @@ namespace environment::registry::builtin
         return static_cast<int64_t>(pos);
     }
 
-    static std::string substring_fn(const std::string& str, int64_t startIndex, int64_t length)
+    static std::string substring_fn(::environment::NativeContext& ctx, const std::string& str,
+                                    int64_t startIndex, int64_t length)
     {
-        if (startIndex < 0)
-            throw errors::RuntimeException("substring: startIndex cannot be negative");
-        if (length < 0)
-            throw errors::RuntimeException("substring: length cannot be negative");
+        if (startIndex < 0) refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex cannot be negative");
+        if (length < 0) refuse(ctx, "IllegalArgumentException", "substring: length cannot be negative");
 
         const size_t strLen = str.length();
         if (static_cast<size_t>(startIndex) > strLen)
-            throw errors::RuntimeException("substring: startIndex out of bounds");
+            refuse(ctx, "IndexOutOfBoundsException", "substring: startIndex out of bounds");
 
         size_t actualLength = static_cast<size_t>(length);
         if (static_cast<size_t>(startIndex) + actualLength > strLen)
@@ -206,7 +209,7 @@ namespace environment::registry::builtin
             Running(std::vector<const void*>& l, const void* id) : list(l) { list.push_back(id); }
             ~Running() { list.pop_back(); }
         } guard(running, identity);
-        const Value result = vm->callMethodFromJit(receiver, "hashCode", std::vector<Value>{});
+        const Value result = vm->callMethodFromJit(receiver, "hashCode", {});
         if (!value::isInt(result))
         {
             return std::nullopt;
@@ -269,6 +272,8 @@ namespace environment::registry::builtin
                 return *declared;
             return ::value::hashutils::stringHash(obj->getContentHash());
         }
+        if (value::isAnyPromise(arg))
+            return vm::runtime::utils::PromiseObjectMethods::hash(arg);  // MYT-724
         return 0;
     }
 
@@ -309,6 +314,22 @@ namespace environment::registry::builtin
             }
         }
         return Value(hashValue(arg, 0, vm));
+    }
+
+    // MYT-726: Object's default equals, ignoring one the class declares.
+    static Value defaultEquals_fn(::environment::NativeContext&, std::span<const Value> args)
+    {
+        const auto* self = args.size() == 2 && value::isAnyObject(args[0]) ? value::asObjectInstanceRaw(args[0]) : nullptr;
+        if (!self)
+        {
+            throw errors::RuntimeException("__defaultEquals: expected an object and the value to compare it with");
+        }
+        return Value(vm::runtime::utils::NativeObjectMethods::defaultEquals(*self, args.subspan(1)));
+    }
+
+    static Value sameClass_fn(::environment::NativeContext&, std::span<const Value> args)
+    {
+        return Value(args.size() == 2 && vm::runtime::utils::SameClassEquality::sameClass(args[0], args[1]));
     }
 
     static Value delay_fn(::environment::NativeContext& ctx,
@@ -434,8 +455,12 @@ namespace environment::registry::builtin
         // Misc — accept any Value, dispatch internally.
         registry.registerNativeFunction("parsePrimitive", NativeBinder::bind("parsePrimitive", &parsePrimitive_fn));
         registry.registerNativeFunction("hashCode",       NativeBinder::bind(&hashCode_fn));
+        registry.registerNativeFunction(::constants::call::VALUE_HASH_NATIVE, NativeBinder::bind(&hashCode_fn));
         registry.registerNativeFunction(::constants::call::DEFAULT_HASH_CODE_NATIVE,
                                         NativeBinder::bind(&defaultHashCode_fn));  // MYT-630
+        registry.registerNativeFunction(::constants::call::DEFAULT_EQUALS_NATIVE,
+                                        NativeBinder::bind(&defaultEquals_fn));  // MYT-726
+        registry.registerNativeFunction(::constants::call::SAME_CLASS_NATIVE, NativeBinder::bind(&sameClass_fn));
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
         registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 

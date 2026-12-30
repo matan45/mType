@@ -3,9 +3,7 @@
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
 #include <string>
-#include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -19,31 +17,6 @@ namespace vm::jit
         const int index = s.stackDepth - static_cast<int>(argCount) - 1;
         return index >= 0 && index < static_cast<int>(s.slotTypes.size()) &&
                !isBoxedSlotType(s.slotTypes[index]);
-    }
-
-    // MYT-611: a primitive receiver is boxed from the primitive stack, as the
-    // interpreter's CALL_METHOD boxes it (ObjectExecutor::handleCallMethod).
-    // The receiver used to be read from the boxed stack whatever its slot
-    // type, where a primitive's slot holds no value: a compiled
-    // `x.toString()` on an int failed with "JIT: cannot call method".
-    void emitMarshalReceiver(JitEmissionState& s, size_t argCount)
-    {
-        auto& cc = s.cc;
-        const int index = s.stackDepth - static_cast<int>(argCount) - 1;
-        Gp destAddr = cc.new_gp64();
-        cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-        if (receiverIsPrimitiveSlot(s, argCount))
-        {
-            emitBox(s, destAddr, index, s.slotTypes[index]);
-            return;
-        }
-        Gp srcAddr = cc.new_gp64();
-        cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(index * JitEmissionState::VALUE_SIZE)));
-        InvokeNode* copy;
-        cc.invoke(Out(copy), reinterpret_cast<uint64_t>(jit_value_copy),
-                  FuncSignature::build<void, value::Value*, const value::Value*>());
-        copy->set_arg(0, destAddr);
-        copy->set_arg(1, srcAddr);
     }
 
     // Copy receiver + args from the caller's boxed operand stack into the
@@ -77,6 +50,8 @@ namespace vm::jit
         static_assert(valueSize % 8 == 0,
                       "Fix B raw-memcpy assumes sizeof(Value) is 8-byte aligned");
         constexpr size_t numQWords = valueSize / 8;
+
+        s.frameExtent.useLocals(localsBaseSlot + std::max(callee.localCount, callee.parameterCount));
 
         const size_t total = callee.parameterCount;  // includes implicit `this`
         for (size_t i = 0; i < total; ++i)
@@ -269,17 +244,11 @@ namespace vm::jit
     }
 
     // MYT-185/186/187: physical-state fix. The slow path's
-    // emitReturnValueCopyBoxed populates BOTH boxedBase[receiverStackIdx]
-    // (via jit_value_copy from ctx->returnValue) AND
-    // stackBase[receiverStackIdx] (via jit_unbox_int mirror), and pushes
-    // slotTypes BOXED. Compile-time state at endLabel therefore expects top
-    // = BOXED with both slots valid. The fast path's callee body in boxed-
-    // mode emission leaves the return value in exactly one of the two:
-    // INT/BOOL primitives live in stackBase (emitLoadLocal unboxes into
-    // stackBase; ADD_INT / arithmetic produce INT in stackBase); BOXED
-    // family values (GET_FIELD results, string concats, CALL_METHOD returns)
-    // live in boxedBase. This helper converges both slots so the endLabel
-    // join sees matching physical state regardless of which path ran.
+    // emitReturnValueCopyBoxed leaves the result in boxedBase
+    // [receiverStackIdx] and pushes slotTypes BOXED, so that is the state at
+    // endLabel. The fast path's callee body leaves an INT / BOOL / FLOAT it
+    // computed or loaded raw in stackBase: it is boxed here. A value of the
+    // BOXED family is in boxedBase already.
     void emitInlineReturnMaterialize(JitEmissionState& s, int receiverStackIdx,
                                      SlotType returnSlotType)
     {
@@ -288,20 +257,7 @@ namespace vm::jit
 
         if (isBoxedSlotType(returnSlotType))
         {
-            // Value in boxedBase; mirror to stackBase. jit_unbox_int returns
-            // 0 for non-numeric Value variants (harmless, matches slow path's
-            // behaviour for string/object returns).
-            Gp addr = cc.new_gp64();
-            cc.lea(addr, Mem(s.boxedBase,
-                             static_cast<int32_t>(receiverStackIdx * valueSize)));
-            InvokeNode* unbox;
-            cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                      FuncSignature::build<int64_t, const value::Value*>());
-            unbox->set_arg(0, addr);
-            Gp unboxed = cc.new_gp64();
-            unbox->set_ret(0, unboxed);
-            cc.mov(Mem(s.stackBase, receiverStackIdx * 8), unboxed);
-            clearSlotHint(s, receiverStackIdx);  // MYT-611: memory only
+            clearSlotHint(s, receiverStackIdx);
             return;
         }
 
@@ -372,33 +328,5 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*>());
             inv->set_arg(0, addr);
         }
-    }
-
-    bool finalizeAndStore(Compiler& cc, CodeHolder& code,
-                          JitCodeCache& codeCache, const std::string& key,
-                          size_t& compileCount, size_t& bailoutCount)
-    {
-        Error err = cc.finalize();
-        if (err != Error::kOk)
-        {
-            std::cerr << "[JIT] finalize failed for '" << key << "': "
-                      << DebugUtils::error_as_string(err) << "\n";
-            bailoutCount++;
-            return false;
-        }
-
-        JitFunction fn = nullptr;
-        err = codeCache.getRuntime().add(&fn, &code);
-        if (err != Error::kOk)
-        {
-            std::cerr << "[JIT] runtime add failed for '" << key << "': "
-                      << DebugUtils::error_as_string(err) << "\n";
-            bailoutCount++;
-            return false;
-        }
-
-        codeCache.store(key, fn);
-        compileCount++;
-        return true;
     }
 }

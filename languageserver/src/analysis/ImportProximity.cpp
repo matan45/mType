@@ -1,5 +1,6 @@
 #include "ImportProximity.hpp"
 
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 
 #include <cctype>
@@ -16,9 +17,9 @@ namespace mtype::lsp::analysis
         // keeps the case it is given).
         fs::path comparablePath(const std::string& path)
         {
-            std::string s = fs::path(path).lexically_normal().generic_string();
+            std::string s = PathText::toGenericUtf8(PathText::toPath(path).lexically_normal());
             if (s.size() >= 2 && s[1] == ':') s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
-            return fs::path(s);
+            return PathText::toPath(s);
         }
     }
 

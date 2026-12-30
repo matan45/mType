@@ -48,11 +48,6 @@ namespace ast::nodes::statements
         return !catchBlocks.empty();
     }
 
-    bool TryNode::hasFinallyBlock() const
-    {
-        return finallyBlock != nullptr;
-    }
-
     size_t TryNode::getCatchBlockCount() const
     {
         return catchBlocks.size();

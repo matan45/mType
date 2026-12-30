@@ -133,34 +133,51 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return kJitFault;
         }
     }
 
-    // MYT-601: resolves the type parameter with the interpreter's own
-    // call-stack walk (TypeExecutor::resolveTypeParameter) and then runs the
-    // interpreter's instanceof, so compiled and interpreted code agree on
+    int64_t jit_check_type(value::Value* dest, const value::Value* src, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                           uint64_t ip)
+    {
+        if (ctx->pendingException)
+            return kJitFault;
+        const std::string& typeName = prog->getConstantPool().getString(typeIndex);
+        try
+        {
+            value::Value checked = ctx->vm->getTypeExecutor()->primitiveAt(*src, typeName, prog,
+                                                                           static_cast<size_t>(ip));
+            *dest = std::move(checked);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            keepPendingException(ctx);
+            return kJitFault;
+        }
+    }
+
+    // MYT-601: the interpreter's own test (TypeExecutor::isInstanceOfBoundType), so compiled and interpreted code agree on
     // every receiver shape (inline strings, interfaces, parameterized names,
     // arrays). An unbound T throws in the interpreter; here the error is
     // stashed on ctx->pendingException and the emitter exits the function.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
-                                      uint32_t paramNameIndex)
+                                      uint32_t typeIndex)
     {
         if (ctx->pendingException || !ctx->vm || !ctx->vm->getTypeExecutor())
             return 0;
 
-        const std::string& paramName = ctx->program->getConstantPool().getString(paramNameIndex);
+        const std::string& typeText = ctx->program->getConstantPool().getString(typeIndex);
         try
         {
-            const std::string resolved = ctx->vm->getTypeExecutor()->resolveTypeParameter(paramName);
-            return vm::runtime::TypeExecutor::checkInstanceOfByName(
-                *val, resolved, ctx->vm->getEnvironment()) ? 1 : 0;
+            return ctx->vm->getTypeExecutor()->isInstanceOfBoundType(*val, typeText) ? 1 : 0;
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return 0;
         }
     }
@@ -210,10 +227,7 @@ namespace vm::jit
             if (kind == vm::bytecode::TypeArgValueKind::ForwardFromCaller) {
                 allConcrete = false;
                 // MYT-603: mirrors TypeExecutor::handleBindTypeArgs.
-                std::optional<std::string> forwarded;
-                if (!callStack.empty()) {
-                    forwarded = vm::runtime::utils::resolveForwardedTypeArg(callStack.back(), rawValue);
-                }
+                auto forwarded = vm::runtime::utils::resolveForwardedTypeArg(callStack, rawValue);
                 if (!forwarded) {
                     continue;
                 }
@@ -235,13 +249,12 @@ namespace vm::jit
         }
     }
 
-    // MYT-601: mirrors TypeExecutor::handleCastTypeParam. An unresolvable T is
-    // a no-op; otherwise the interpreter's cast runs and a failure is stashed
-    // on ctx->pendingException (never thrown through generated code). `*dest`
-    // always receives a valid Value.
+    // MYT-601: the interpreter's cast (TypeExecutor::castToBoundType). A failure
+    // is stashed on ctx->pendingException (never thrown through generated code).
+    // `*dest` always receives a valid Value.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex,
+                             uint32_t typeIndex,
                              uint64_t ip)
     {
         auto* typeExecutor = ctx->vm ? ctx->vm->getTypeExecutor() : nullptr;
@@ -251,28 +264,17 @@ namespace vm::jit
             return;
         }
 
-        const std::string& paramName = ctx->program->getConstantPool().getString(paramNameIndex);
-        std::string resolved;
+        const std::string& typeText = ctx->program->getConstantPool().getString(typeIndex);
         try
         {
-            resolved = typeExecutor->resolveTypeParameter(paramName);
-        }
-        catch (const errors::RuntimeException&)
-        {
-            *dest = *src;
-            return;
-        }
-
-        try
-        {
-            value::Value cast = typeExecutor->castValueAt(
-                *src, resolved, ctx->program, static_cast<size_t>(ip));
+            value::Value cast = typeExecutor->castToBoundType(
+                *src, typeText, ctx->program, static_cast<size_t>(ip));
             *dest = std::move(cast);
         }
         catch (...)
         {
             *dest = *src;
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 }

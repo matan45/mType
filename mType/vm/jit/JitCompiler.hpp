@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "JitCodeCache.hpp"
 #include "JitContext.hpp"
+#include "JitJoinState.hpp"
 #include "SlotType.hpp"
 #include "OSRState.hpp"
 #include "LoopProfiler.hpp"
@@ -47,6 +47,17 @@ namespace vm::jit
     class JitCompiler
     {
     public:
+        // Local slots a compiled function or loop may have.
+        static constexpr size_t MAX_LOCAL_COUNT = 1024;
+
+        // Instructions a compiled function or loop may have. asmjit's register
+        // allocator keeps a bit per register and block, so its time and memory
+        // grow with the square of the code: 20,000 instructions took 270 MB,
+        // 70,000 took 2.1 GB. The largest function of the standard library and
+        // of the editor test has 325, the equals() of a record with 300 fields
+        // 2,400.
+        static constexpr size_t MAX_COMPILED_INSTRUCTIONS = 10000;
+
         JitCompiler();
 
         bool compile(const std::string& functionName,
@@ -58,6 +69,10 @@ namespace vm::jit
         size_t getBailoutCount() const { return bailoutCount; }
         const std::array<uint64_t, 256>& getFunctionBailoutOpcodes() const { return functionBailoutOpcodes; }
         const std::array<uint64_t, 256>& getOSRBailoutOpcodes() const { return osrBailoutOpcodes; }
+        // Refused functions by reason; the index is an OSRBailoutReason. Those
+        // of loops are in their profiles (LoopProfile::bailoutReason).
+        using BailoutReasonCounts = std::array<uint64_t, OSR_BAILOUT_REASONS>;
+        const BailoutReasonCounts& getFunctionBailoutReasons() const { return functionBailoutReasons; }
 
         // MYT-172 AC #3: inline field-IC hit/miss counters bumped from JIT
         // emitted code. Pointers are baked as immediates at emit time, so
@@ -108,30 +123,68 @@ namespace vm::jit
                             uint8_t* outOffendingOpcode = nullptr);
 
     private:
-        bool canCompile(const bytecode::BytecodeProgram::FunctionMetadata& meta,
-                        const bytecode::BytecodeProgram& program,
-                        bytecode::OpCode* outOpcode = nullptr) const;
+        // Counts a refused function; false, for the caller to return.
+        bool refuseFunction(OSRBailoutReason reason);
 
-        // Returns true if every opcode in [start, end] is JIT-supported. On
-        // failure, *outOpcode (if non-null) gets the offending opcode.
-        bool canCompileLoopOSR(size_t loopStartOffset, size_t loopEndOffset,
-                               const bytecode::BytecodeProgram& program,
-                               bytecode::OpCode* outOpcode = nullptr) const;
+        // Why the instructions of a function, or of the loop in [start, end],
+        // cannot be compiled; NONE when they can. For UNSUPPORTED_OPCODE
+        // `outOpcode` gets the first such opcode, unless the function is native.
+        OSRBailoutReason refusalOf(const bytecode::BytecodeProgram::FunctionMetadata& meta,
+                                   const bytecode::BytecodeProgram& program, bytecode::OpCode& outOpcode) const;
+        OSRBailoutReason refusalOfLoop(size_t loopStartOffset, size_t loopEndOffset,
+                                       const bytecode::BytecodeProgram& program, bytecode::OpCode& outOpcode) const;
 
-        static const std::unordered_set<uint8_t>& getSupportedOpcodes();
+        // One emission of the function. False when it was refused, or when it
+        // has to be emitted again because `joinFacts` changed (see
+        // JitJoinFacts).
+        bool compileFunctionOnce(const std::string& functionName,
+                                 const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
+                                 size_t localCount,
+                                 const bytecode::BytecodeProgram& program,
+                                 JitCodeCache& codeCache,
+                                 ic::TypeFeedbackCollector* typeFeedback,
+                                 JitJoinFacts& joinFacts);
 
-        // MYT-302 follow-up: counts how many times the for-loop-condition
-        // safety guard in hasForwardConditionalCallRegion fired during
-        // canCompileLoopOSR scans. The guard pattern-matches the bytecode
-        // compiler's lowering of `for` condition exits (JUMP_IF_FALSE+JUMP);
-        // if the compiler ever changes that lowering the guard silently
-        // becomes a no-op. Tests / --jit-stats can read this counter to
-        // detect regressions where the guard stops firing.
-        static uint64_t getLoopConditionGuardHits();
+        // One emission of a loop, as compileFunctionOnce. `reason` is why it
+        // was refused, with the opcode if there is one to blame.
+        struct LoopRange
+        {
+            size_t start;
+            size_t end;
+            size_t jumpBack;
+        };
+        bool compileLoopOnce(const std::string& osrKey, const LoopRange& loop,
+                             const std::vector<LocalSlotInfo>& localSlotInfos,
+                             size_t localCount,
+                             const bytecode::BytecodeProgram& program,
+                             JitCodeCache& codeCache,
+                             ic::TypeFeedbackCollector* typeFeedback,
+                             JitJoinFacts& joinFacts,
+                             OSRBailoutReason& reason, uint8_t& offendingOpcode);
+
+        // What emitting counts at compile time; a discarded emission is not
+        // counted.
+        struct EmissionCounters
+        {
+            InlineDecisionCounters inlineDecisions;
+            uint64_t tailCallsOptimized;
+            uint64_t selfDirectCalls;
+        };
+        EmissionCounters emissionCounters() const
+        {
+            return {inlineDecisions, tailCallsOptimized, selfDirectCalls};
+        }
+        void restoreEmissionCounters(const EmissionCounters& before)
+        {
+            inlineDecisions = before.inlineDecisions;
+            tailCallsOptimized = before.tailCallsOptimized;
+            selfDirectCalls = before.selfDirectCalls;
+        }
 
         size_t compileCount = 0;
         size_t bailoutCount = 0;
         std::array<uint64_t, 256> functionBailoutOpcodes = {};
+        BailoutReasonCounts functionBailoutReasons = {};
         std::array<uint64_t, 256> osrBailoutOpcodes = {};
         uint64_t inlineFieldICHits = 0;
         uint64_t inlineFieldICMisses = 0;

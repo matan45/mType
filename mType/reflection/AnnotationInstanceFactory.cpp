@@ -3,6 +3,7 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/NativeArray.hpp"
+#include "../types/UnifiedType.hpp"
 #include <vector>
 
 namespace reflection
@@ -21,7 +22,7 @@ namespace reflection
             case AnnotationValueType::FLOAT:       return value::ValueType::FLOAT;
             case AnnotationValueType::BOOL:        return value::ValueType::BOOL;
             case AnnotationValueType::STRING:      return value::ValueType::STRING;
-            case AnnotationValueType::CLASS_REF:   return value::ValueType::STRING; // Class ref stored as name
+            case AnnotationValueType::CLASS_REF:   return value::ValueType::OBJECT; // a Class mirror (MYT-554)
             case AnnotationValueType::CLASS_ARRAY: return value::ValueType::ARRAY;
             case AnnotationValueType::INT_ARRAY:   return value::ValueType::ARRAY;
             case AnnotationValueType::FLOAT_ARRAY: return value::ValueType::ARRAY;
@@ -44,7 +45,41 @@ namespace reflection
             return result;
         }
 
-        value::Value toRuntimeValue(const TypedAnnotationValue& v)
+        // MYT-554: the declared type of a synthetic field ("int", "Class[]", ...).
+        ::types::UnifiedTypePtr toUnifiedType(AnnotationValueType t)
+        {
+            using ::types::UnifiedType;
+            switch (t)
+            {
+            case AnnotationValueType::INT:          return UnifiedType::primitive(value::ValueType::INT);
+            case AnnotationValueType::FLOAT:        return UnifiedType::primitive(value::ValueType::FLOAT);
+            case AnnotationValueType::BOOL:         return UnifiedType::primitive(value::ValueType::BOOL);
+            case AnnotationValueType::STRING:       return UnifiedType::primitive(value::ValueType::STRING);
+            case AnnotationValueType::CLASS_REF:    return UnifiedType::classType("Class");
+            case AnnotationValueType::CLASS_ARRAY:  return UnifiedType::arrayOf(UnifiedType::classType("Class"));
+            case AnnotationValueType::INT_ARRAY:    return UnifiedType::arrayOf(toUnifiedType(AnnotationValueType::INT));
+            case AnnotationValueType::FLOAT_ARRAY:  return UnifiedType::arrayOf(toUnifiedType(AnnotationValueType::FLOAT));
+            case AnnotationValueType::BOOL_ARRAY:   return UnifiedType::arrayOf(toUnifiedType(AnnotationValueType::BOOL));
+            case AnnotationValueType::STRING_ARRAY: return UnifiedType::arrayOf(toUnifiedType(AnnotationValueType::STRING));
+            case AnnotationValueType::NULL_VALUE:   break;
+            }
+            return nullptr;
+        }
+
+        // A Class[] parameter as an array of Class mirrors.
+        value::Value classArray(const std::vector<std::string>& names,
+                                const AnnotationInstanceFactory::ClassResolver& resolveClass)
+        {
+            auto result = std::make_shared<value::NativeArray>(names.size(), value::ValueType::OBJECT, "Class");
+            for (size_t i = 0; i < names.size(); ++i)
+            {
+                result->set(static_cast<int>(i), resolveClass(names[i]));
+            }
+            return result;
+        }
+
+        value::Value toRuntimeValue(const TypedAnnotationValue& v,
+                                    const AnnotationInstanceFactory::ClassResolver& resolveClass)
         {
             switch (v.getType())
             {
@@ -53,9 +88,8 @@ namespace reflection
             case AnnotationValueType::FLOAT:       return v.asFloat();
             case AnnotationValueType::BOOL:        return v.asBool();
             case AnnotationValueType::STRING:      return v.asString();
-            case AnnotationValueType::CLASS_REF:   return v.asClassRef();
-            case AnnotationValueType::CLASS_ARRAY:
-                return makeNativeArray(v.asClassArray(), value::ValueType::STRING);
+            case AnnotationValueType::CLASS_REF:   return resolveClass(v.asClassRef());
+            case AnnotationValueType::CLASS_ARRAY: return classArray(v.asClassArray(), resolveClass);
             case AnnotationValueType::INT_ARRAY:
                 return makeNativeArray(v.asIntArray(), value::ValueType::INT);
             case AnnotationValueType::FLOAT_ARRAY:
@@ -85,6 +119,8 @@ namespace reflection
                 /*static=*/false,
                 /*final=*/true,
                 ast::AccessModifier::PUBLIC);
+            field->setUnifiedType(toUnifiedType(schema.declaredType));
+            field->setDeclaredNullability(schema.nullable ? FieldNullability::Nullable : FieldNullability::NonNull);
             cls->addInstanceField(schema.name, field);
         }
         def->setSyntheticClass(cls);
@@ -94,7 +130,8 @@ namespace reflection
     std::shared_ptr<ObjectInstance>
         AnnotationInstanceFactory::buildInstance(
             std::shared_ptr<AnnotationDefinition> def,
-            std::shared_ptr<ast::nodes::annotations::AnnotationNode> annotation)
+            std::shared_ptr<ast::nodes::annotations::AnnotationNode> annotation,
+            const ClassResolver& resolveClass)
     {
         auto cls = getOrCreateSyntheticClass(def);
         if (!cls || !annotation) return nullptr;
@@ -108,7 +145,7 @@ namespace reflection
                 value = &(*schema.defaultValue);
             }
             if (!value) continue;
-            instance->setField(schema.name, toRuntimeValue(*value));
+            instance->setField(schema.name, toRuntimeValue(*value, resolveClass));
         }
         return instance;
     }

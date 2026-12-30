@@ -92,8 +92,10 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution, those of the other outcome too:
+            // they can never run now, and they hold what they would resume.
             thenCallbacks.clear();
+            catchCallbacks.clear();
             finallyCallbacks.clear();
         }
 
@@ -145,7 +147,8 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution (see resolve)
+            thenCallbacks.clear();
             catchCallbacks.clear();
             finallyCallbacks.clear();
         }
@@ -157,7 +160,8 @@ namespace value
         }
     }
 
-    void AsyncPromiseValue::rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error)
+    void AsyncPromiseValue::rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error,
+                                                const std::optional<errors::SourceLocation>& place)
     {
         // Local storage for errors to log outside the lock
         std::vector<std::string> errorsToLog;
@@ -166,7 +170,7 @@ namespace value
             std::lock_guard<std::mutex> lock(callbackMutex);
 
             // Call parent rejectWithException() which validates state and stores exception
-            PromiseValue::rejectWithException(exceptionVal, typeName, error);
+            PromiseValue::rejectWithException(exceptionVal, typeName, error, place);
 
             // Execute all .catch() callbacks
             for (auto& callback : catchCallbacks)
@@ -198,7 +202,8 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution (see resolve)
+            thenCallbacks.clear();
             catchCallbacks.clear();
             finallyCallbacks.clear();
         }

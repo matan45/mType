@@ -2,6 +2,7 @@
 #include "../errors/TypeException.hpp"
 #include "../value/ValueType.hpp"
 #include "../constants/ExceptionConstants.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <sstream>
 #include <unordered_set>
 
@@ -135,6 +136,18 @@ namespace validation
                 << "  function onDestroy(): void\n\n"
                 << "Please add this method to your class.";
             throw TypeException(oss.str(), location);
+        }
+    }
+
+    void AnnotationValidator::validateBuilderAnnotation(const ClassDefinition& classDefinition,
+                                                        const SourceLocation& location)
+    {
+        if (classDefinition.isAbstract())
+        {
+            throw TypeException(
+                "Class '" + classDefinition.getName() + "' is marked with @Builder but is abstract: "
+                "its builder could not create one. Put @Builder on the concrete subclasses; "
+                "their builders include the inherited fields.", location);
         }
     }
 
@@ -302,7 +315,9 @@ namespace validation
                 break;
             }
 
-            std::string parentClassName = currentClass->getParentClassName();
+            // MYT-498: a generic parent ("Err<Tag>") is registered as Err.
+            std::string parentClassName =
+                ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName());
             if (parentClassName == constants::exception::BASE_EXCEPTION_CLASS)
             {
                 return true;

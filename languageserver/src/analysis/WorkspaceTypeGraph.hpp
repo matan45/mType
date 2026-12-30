@@ -41,6 +41,9 @@ namespace mtype::lsp::analysis
         // Every declaration of `name`.
         std::vector<TypeDecl> findTypes(const std::string& name) const;
 
+        // MYT-756 — what `fileUri` contributed, in the order of its text.
+        std::vector<TypeFacts> typesIn(const std::string& fileUri) const;
+
         // The declarations `name`'s extends/implements edges point at. A
         // parent that isn't indexed is still visible as a raw edge in
         // `findTypes(name)[i].supertypes`.

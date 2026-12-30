@@ -45,6 +45,7 @@ namespace mtype::lsp::analysis
         hit.isStatic = method->isStatic();
         hit.method = method;
         hit.declaredReturn = method->getUnifiedReturnType();
+        hit.typeParameters = typeParameterNames(method->getGenericTypeParameters());
         hit.returnType = substituteTypeName(
             displayOf(hit.declaredReturn, method->getReturnType()), typeArgs);
 
@@ -72,6 +73,7 @@ namespace mtype::lsp::analysis
         hit.typeArgs = typeArgs;
         hit.access = ast::AccessModifier::PUBLIC;
         hit.declaredReturn = signature.returnType;
+        hit.typeParameters = typeParameterNames(signature.genericParameters);
         if (signature.returnType) {
             hit.returnType = substituteTypeName(signature.returnType->toString(), typeArgs);
         }
@@ -97,6 +99,32 @@ namespace mtype::lsp::analysis
         hit.field = field;
         hit.type = substituteTypeName(displayOf(field->getUnifiedType(), field->getType()), typeArgs);
         return hit;
+    }
+
+    ::types::UnifiedTypePtr callResult(const MethodHit& hit, const std::vector<std::string>& typeArguments)
+    {
+        TypeArgMap bindings = bindTypeArguments(hit.typeParameters, typeArguments);
+        bindings.insert(hit.typeArgs.begin(), hit.typeArgs.end());
+        return substituteTypeArgs(hit.declaredReturn, bindings);
+    }
+
+    TypeArgMap bindTypeArguments(const std::vector<std::string>& typeParameters,
+                                 const std::vector<std::string>& typeArguments)
+    {
+        TypeArgMap bindings;
+        if (typeParameters.size() != typeArguments.size()) return bindings;
+        for (std::size_t i = 0; i < typeParameters.size(); ++i) {
+            bindings[typeParameters[i]] = typeArguments[i];
+        }
+        return bindings;
+    }
+
+    std::vector<std::string> typeParameterNames(const std::vector<ast::GenericTypeParameter>& parameters)
+    {
+        std::vector<std::string> names;
+        names.reserve(parameters.size());
+        for (const auto& parameter : parameters) names.push_back(parameter.name);
+        return names;
     }
 
     std::string overrideKey(const MethodHit& hit)

@@ -1,12 +1,46 @@
 #include "TypeExecutor.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "../utils/CastCompatibility.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../../../value/ValueShim.hpp"
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // Cast errors read their source location from context.program /
+        // context.instructionPointer. Compiled code does not advance them, so
+        // point them at the JIT's cast site for the duration of the call.
+        class LocationScope
+        {
+        public:
+            LocationScope(ExecutionContext& ctx, const bytecode::BytecodeProgram* program, size_t instructionPointer)
+                : ctx(ctx), savedProgram(ctx.program), savedIp(ctx.instructionPointer)
+            {
+                if (program)
+                {
+                    ctx.program = program;
+                }
+                ctx.instructionPointer = instructionPointer;
+            }
+            ~LocationScope()
+            {
+                ctx.program = savedProgram;
+                ctx.instructionPointer = savedIp;
+            }
+            LocationScope(const LocationScope&) = delete;
+            LocationScope& operator=(const LocationScope&) = delete;
+
+        private:
+            ExecutionContext& ctx;
+            const bytecode::BytecodeProgram* savedProgram;
+            size_t savedIp;
+        };
+    }
+
     TypeExecutor::TypeExecutor(ExecutionContext& ctx,
                                std::shared_ptr<environment::Environment> env)
         : context(ctx)
@@ -23,25 +57,15 @@ namespace vm::runtime
         return checkInstanceofObject(val, targetTypeName, env.get());
     }
 
-    std::string TypeExecutor::resolveTypeParameter(const std::string& paramName) {
+    const std::string* TypeExecutor::boundTypeName(const std::string& typeText, std::string& storage) const {
+        if (!utils::isBareTypeName(typeText)) {
+            storage = utils::bindMarkedType(typeText, context.callStack);
+            return &storage;
+        }
         // Per-frame precedence (typeArgBindings, then receiver class-level
-        // bindings) lives in utils::resolveTypeParamInFrame so the JIT helpers
-        // can share it. Walk innermost frame outward.
-        auto& callStack = context.callStack;
-        if (callStack.empty()) {
-            throw errors::RuntimeException(
-                "Type parameter '" + paramName +
-                "' cannot be resolved outside of a function call");
-        }
-
-        for (auto it = callStack.rbegin(); it != callStack.rend(); ++it) {
-            if (const auto* resolved = utils::resolveTypeParamInFrame(*it, paramName)) {
-                return *resolved;
-            }
-        }
-
-        throw errors::RuntimeException(
-            "Type parameter '" + paramName + "' is not bound in this context");
+        // bindings) lives in utils::resolveTypeParamInFrame.
+        return context.callStack.empty() ? nullptr
+                                         : utils::resolveTypeParamInFrame(context.callStack.back(), typeText, storage);
     }
 
     void TypeExecutor::handleBindTypeArgs(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -100,10 +124,7 @@ namespace vm::runtime
                 allConcrete = false;
                 // MYT-603: substitutes inside composites (`T[]`, `Bx<T>`);
                 // an unbound bare name is left out (see resolveForwardedTypeArg).
-                std::optional<std::string> forwarded;
-                if (!context.callStack.empty()) {
-                    forwarded = utils::resolveForwardedTypeArg(context.callStack.back(), rawValue);
-                }
+                auto forwarded = utils::resolveForwardedTypeArg(context.callStack, rawValue);
                 if (!forwarded) {
                     continue;
                 }
@@ -126,24 +147,25 @@ namespace vm::runtime
     }
 
     void TypeExecutor::handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
-        const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& typeText = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const value::Value val = context.stackManager->pop();
+        context.stackManager->push(castToBoundType(val, typeText, context.program, context.instructionPointer));
+    }
 
-        std::string resolved;
-        try {
-            resolved = resolveTypeParameter(paramName);
-        } catch (const errors::RuntimeException&) {
-            // Phase 1 generics: free generic functions don't have reified
-            // type parameters at runtime — cast to an erased type parameter
-            // is a no-op. Value is already on top of the stack.
-            return;
-        }
+    void TypeExecutor::handleCheckType(const bytecode::BytecodeProgram::Instruction& instr) {
+        const std::string& typeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const value::Value val = context.stackManager->pop();
+        context.stackManager->push(toPrimitive(val, typeName));
+    }
 
-        // MYT-600: only an unresolvable T is a no-op. A failed cast used to be
-        // swallowed by the catch above AFTER the pop (a ClassCastException
-        // degrades to RuntimeException when lib/exceptions is not loaded),
-        // which dropped the value from the stack and hid the error.
-        value::Value val = context.stackManager->pop();
-        context.stackManager->push(castValueToTypeName(val, resolved));
+    value::Value TypeExecutor::castToBoundType(const value::Value& val, const std::string& typeText,
+                                               const bytecode::BytecodeProgram* program,
+                                               size_t instructionPointer) {
+        std::string storage;
+        const auto* bound = boundTypeName(typeText, storage);
+        // Phase 1 generics: a generic method called without type arguments has
+        // no reified T, and a cast to it is a no-op.
+        return bound ? castValueAt(val, *bound, program, instructionPointer) : val;
     }
 
     // MYT-601: one cast routine for CAST, CAST_TYPEPARAM and the JIT's
@@ -160,17 +182,25 @@ namespace vm::runtime
         if (auto unboxed = unboxForPrimitiveCast(val, targetTypeName)) {
             return *unboxed;
         }
-        if (targetTypeName == "Int" || targetTypeName == "int") {
-            return castToInt(val);
+        // `(Int) null` is null, as for any class; `(int) null` failed above.
+        if (utils::isNullValue(val)) {
+            return val;
         }
-        if (targetTypeName == "Float" || targetTypeName == "float") {
-            return castToFloat(val);
-        }
-        if (targetTypeName == "String" || targetTypeName == "string") {
-            return castToString(val);
-        }
-        if (targetTypeName == "Bool" || targetTypeName == "bool") {
-            return castToBool(val);
+        // Only a primitive converts. An object is cast to a box class like to
+        // any other class: `(String) o` made a string of the Int in `o`.
+        if (value::isInt(val) || value::isFloat(val) || value::isBool(val) || value::isAnyString(val)) {
+            if (targetTypeName == "Int" || targetTypeName == "int") {
+                return castToInt(val);
+            }
+            if (targetTypeName == "Float" || targetTypeName == "float") {
+                return castToFloat(val);
+            }
+            if (targetTypeName == "String" || targetTypeName == "string") {
+                return valueToString(val);
+            }
+            if (targetTypeName == "Bool" || targetTypeName == "bool") {
+                return castToBool(val);
+            }
         }
         return castToObject(val, targetTypeName);
     }
@@ -179,20 +209,14 @@ namespace vm::runtime
                                            const std::string& targetTypeName,
                                            const bytecode::BytecodeProgram* program,
                                            size_t instructionPointer) {
-        // Cast errors read their source location from context.program /
-        // context.instructionPointer. Compiled code does not advance them, so
-        // point them at the JIT's cast site for the duration of the call.
-        struct LocationScope {
-            ExecutionContext& ctx;
-            const bytecode::BytecodeProgram* savedProgram;
-            size_t savedIp;
-            ~LocationScope() { ctx.program = savedProgram; ctx.instructionPointer = savedIp; }
-        } scope{context, context.program, context.instructionPointer};
-        if (program) {
-            context.program = program;
-        }
-        context.instructionPointer = instructionPointer;
+        const LocationScope scope(context, program, instructionPointer);
         return castValueToTypeName(val, targetTypeName);
+    }
+
+    value::Value TypeExecutor::primitiveAt(const value::Value& val, const std::string& typeName,
+                                           const bytecode::BytecodeProgram* program, size_t instructionPointer) {
+        const LocationScope scope(context, program, instructionPointer);
+        return toPrimitive(val, typeName);
     }
 
     // MYT-281: array values flow through Object slots and back.
@@ -212,7 +236,7 @@ namespace vm::runtime
             if (value::isNativeArray(val)) {
                 auto arr = value::asNativeArray(val);
                 std::string fullName = arr->getElementTypeName() + "[]";
-                if (fullName == targetTypeName) {
+                if (utils::CastCompatibility::mayBeSameType(fullName, targetTypeName, environment.get())) {
                     return val;
                 }
                 utils::ErrorLocationHelper::throwUserException(context, environment,

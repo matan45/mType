@@ -61,7 +61,8 @@ The first two lines come from `__native__hello_greet`. The `12` line comes from
 `__native__hello_apply_twice("double", 3)` — the plugin called the mType `double`
 function twice (3 → 6 → 12) using `host->callFunction`. The last line is
 the plugin enumerating every registered function (via
-`host->listFunctions`) and counting them.
+`host->listFunctions`) and counting them. The engine's internal natives
+(`__` names other than `__native__` ones) are not listed.
 
 ## How it works
 

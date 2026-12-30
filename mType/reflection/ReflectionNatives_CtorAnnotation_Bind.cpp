@@ -1,8 +1,9 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionArrayMirror.hpp"
-#include "ReflectionHandle.hpp"
+#include "ReflectionTypeMirror.hpp"
+#include "core/ReflectionContext.hpp"
+#include "core/ReflectionErrors.hpp"
 #include "../environment/Environment.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/InternedString.hpp"
@@ -15,66 +16,14 @@ namespace reflection
 {
     using namespace value;
     using namespace runtimeTypes::klass;
-
-    Value ReflectionNatives::__reflect_newInstanceWithArgs(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 4, "__reflect_newInstanceWithArgs");
-
-        if (!ctx.vm) {
-            throw errors::RuntimeException("VM not initialized for reflection constructor invocation");
-        }
-
-        int64_t classHandle = extractInt(args[0], "__reflect_newInstanceWithArgs", "classHandle");
-        int64_t ctorHandle = extractInt(args[1], "__reflect_newInstanceWithArgs", "ctorHandle");
-        bool accessible = extractBool(args[3], "__reflect_newInstanceWithArgs", "accessible");
-
-        auto& registry = ReflectionHandleRegistry::instance();
-        auto classDef = registry.getClass(classHandle);
-        if (!classDef)
-        {
-            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
-            throw errors::RuntimeException("Invalid class handle");
-        }
-
-        auto ctorInfo = registry.getConstructor(ctorHandle);
-        if (!ctorInfo.constructor)
-        {
-            throw errors::RuntimeException("Invalid constructor handle");
-        }
-
-        if (ctorInfo.classHandle != classHandle)
-        {
-            throw errors::RuntimeException("Constructor does not belong to class '" + classDef->getName() + "'");
-        }
-
-        if (!accessible && ctorInfo.constructor->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            throw errors::RuntimeException("Cannot invoke non-public constructor without setting accessible to true");
-        }
-
-        std::vector<Value> argsVec;
-        if (isNativeArray(args[2]))
-        {
-            auto argArray = asNativeArray(args[2]);
-            for (size_t i = 0; i < argArray->size(); ++i)
-            {
-                argsVec.push_back(argArray->get(i));
-            }
-        }
-        else if (!isVoid(args[2]) && !isNullType(args[2]))
-        {
-            throw errors::RuntimeException("Expected array for arguments parameter in __reflect_newInstanceWithArgs");
-        }
-
-        return ctx.vm->createObject(classDef->getName(), argsVec);
-    }
+    using Kind = ReflectionErrors::Kind;
 
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 1, "__reflect_getMethodAnnotations");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodAnnotations", "methodHandle");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto methodInfo = handleRegistry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -82,12 +31,12 @@ namespace reflection
         }
 
         const auto& annotations = methodInfo.method->getAnnotations();
-        std::vector<int> annotationHandles;
+        std::vector<int64_t> annotationHandles;
 
         for (const auto& annotation : annotations)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
-            annotationHandles.push_back(static_cast<int>(handle));
+            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.openDeclaringClass);
+            annotationHandles.push_back(static_cast<int64_t>(handle));
         }
 
         auto result = std::make_shared<NativeArray>(annotationHandles.size(), ValueType::INT);
@@ -101,9 +50,24 @@ namespace reflection
 
     Value ReflectionNatives::__reflect_getFieldAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
-        // Fields don't have annotations in the current implementation.
-        auto result = std::make_shared<NativeArray>(0, ValueType::INT);
-        return result;
+        validateArgCount(args, 1, "__reflect_getFieldAnnotations");
+        int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldAnnotations", "fieldHandle");
+
+        // MYT-554: a field's annotations (restored from bytecode for .mtc too).
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
+        const FieldHandleInfo* fieldInfo = handleRegistry.getFieldInfo(fieldHandle);
+        if (!fieldInfo || !fieldInfo->field)
+        {
+            throw errors::RuntimeException("Invalid field handle");
+        }
+
+        std::vector<int64_t> handles;
+        for (const auto& annotation : fieldInfo->field->getAnnotations())
+        {
+            handles.push_back(handleRegistry.registerAnnotation(annotation, annotation->getName(),
+                                                                fieldInfo->openDeclaringClass));
+        }
+        return toHandleArray(handles);
     }
 
     Value ReflectionNatives::__reflect_getAnnotationParam(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -112,7 +76,7 @@ namespace reflection
         int64_t annotationHandle = extractInt(args[0], "__reflect_getAnnotationParam", "annotationHandle");
         std::string paramKey = extractString(args[1], "__reflect_getAnnotationParam", "paramKey");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto annotationInfo = registry.getAnnotation(annotationHandle);
         if (!annotationInfo.annotation)
         {
@@ -133,7 +97,7 @@ namespace reflection
         int64_t annotationHandle = extractInt(args[0], "__reflect_hasAnnotationParam", "annotationHandle");
         std::string paramKey = extractString(args[1], "__reflect_hasAnnotationParam", "paramKey");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto annotationInfo = registry.getAnnotation(annotationHandle);
         if (!annotationInfo.annotation)
         {
@@ -148,7 +112,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getAnnotationParams");
         int64_t annotationHandle = extractInt(args[0], "__reflect_getAnnotationParams", "annotationHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto annotationInfo = registry.getAnnotation(annotationHandle);
         if (!annotationInfo.annotation)
         {
@@ -178,7 +142,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodParameters");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodParameters", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -204,7 +168,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getConstructorParameters");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorParameters", "ctorHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = registry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -222,34 +186,21 @@ namespace reflection
         return result;
     }
 
-    Value ReflectionNatives::__reflect_getParameterType(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 1, "__reflect_getParameterType");
-        int64_t typeHandle = extractInt(args[0], "__reflect_getParameterType", "typeHandle");
-
-        // typeHandle is actually a class handle in this context.
-        auto& registry = ReflectionHandleRegistry::instance();
-        auto classDef = registry.getClass(typeHandle);
-        if (classDef)
-        {
-            return classDef->getName();
-        }
-
-        return "unknown";
-    }
+    // MYT-546: __reflect_getParameterType (unused, a class handle's name or
+    // "unknown") was removed; Parameter.getType() returns a Class.
 
     // Annotation lookup-by-name natives. Each pair (get/has) walks the
     // annotation list on the target handle's definition (method/field/ctor)
     // and either registers a handle for the matched annotation (get*) or
     // returns 0 on miss so the mType wrapper can materialize null.
 
-    Value ReflectionNatives::__reflect_getMethodAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_getMethodAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_getMethodAnnotation");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodAnnotation", "methodHandle");
         std::string annotationName = extractString(args[1], "__reflect_getMethodAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto methodInfo = handleRegistry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -260,20 +211,20 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
-                return static_cast<int>(handle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.openDeclaringClass);
+                return static_cast<int64_t>(handle);
             }
         }
         return static_cast<int>(0);
     }
 
-    Value ReflectionNatives::__reflect_hasMethodAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_hasMethodAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_hasMethodAnnotation");
         int64_t methodHandle = extractInt(args[0], "__reflect_hasMethodAnnotation", "methodHandle");
         std::string annotationName = extractString(args[1], "__reflect_hasMethodAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto methodInfo = handleRegistry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -287,13 +238,13 @@ namespace reflection
         return false;
     }
 
-    Value ReflectionNatives::__reflect_getFieldAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_getFieldAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_getFieldAnnotation");
         int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldAnnotation", "fieldHandle");
         std::string annotationName = extractString(args[1], "__reflect_getFieldAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = handleRegistry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -304,20 +255,20 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
-                return static_cast<int>(handle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), fieldInfo.openDeclaringClass);
+                return static_cast<int64_t>(handle);
             }
         }
         return static_cast<int>(0);
     }
 
-    Value ReflectionNatives::__reflect_hasFieldAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_hasFieldAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_hasFieldAnnotation");
         int64_t fieldHandle = extractInt(args[0], "__reflect_hasFieldAnnotation", "fieldHandle");
         std::string annotationName = extractString(args[1], "__reflect_hasFieldAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = handleRegistry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -331,12 +282,12 @@ namespace reflection
         return false;
     }
 
-    Value ReflectionNatives::__reflect_getConstructorAnnotations(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_getConstructorAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 1, "__reflect_getConstructorAnnotations");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorAnnotations", "constructorHandle");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = handleRegistry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -347,19 +298,19 @@ namespace reflection
         auto result = std::make_shared<NativeArray>(annotations.size(), ValueType::INT);
         for (size_t i = 0; i < annotations.size(); ++i)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName());
-            result->set(static_cast<int>(i), static_cast<int>(handle));
+            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName(), ctorInfo.openDeclaringClass);
+            result->set(static_cast<int>(i), static_cast<int64_t>(handle));
         }
         return result;
     }
 
-    Value ReflectionNatives::__reflect_getConstructorAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_getConstructorAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_getConstructorAnnotation");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorAnnotation", "constructorHandle");
         std::string annotationName = extractString(args[1], "__reflect_getConstructorAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = handleRegistry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -370,20 +321,20 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
-                return static_cast<int>(handle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), ctorInfo.openDeclaringClass);
+                return static_cast<int64_t>(handle);
             }
         }
         return static_cast<int>(0);
     }
 
-    Value ReflectionNatives::__reflect_hasConstructorAnnotation(void* /*userData*/, environment::NativeContext& /*ctx*/, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_hasConstructorAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_hasConstructorAnnotation");
         int64_t ctorHandle = extractInt(args[0], "__reflect_hasConstructorAnnotation", "constructorHandle");
         std::string annotationName = extractString(args[1], "__reflect_hasConstructorAnnotation", "annotationName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = handleRegistry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -397,13 +348,13 @@ namespace reflection
         return false;
     }
 
-    Value ReflectionNatives::__reflect_getAnnotationMeta(void* /*userData*/, environment::NativeContext& ctx, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_getAnnotationMeta(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_getAnnotationMeta");
         int64_t annotationHandle = extractInt(args[0], "__reflect_getAnnotationMeta", "annotationHandle");
         std::string metaName = extractString(args[1], "__reflect_getAnnotationMeta", "metaName");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto annotationInfo = handleRegistry.getAnnotation(annotationHandle);
         if (!annotationInfo.annotation)
         {
@@ -436,7 +387,7 @@ namespace reflection
             return static_cast<int>(0);
         }
 
-        int64_t metaHandle = handleRegistry.registerAnnotation(metaAnnotation, metaAnnotation->getName());
-        return static_cast<int>(metaHandle);
+        int64_t metaHandle = handleRegistry.registerAnnotation(metaAnnotation, metaAnnotation->getName(), 0);
+        return static_cast<int64_t>(metaHandle);
     }
 }

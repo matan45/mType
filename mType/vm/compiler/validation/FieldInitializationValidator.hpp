@@ -1,7 +1,7 @@
 #pragma once
 #include "../../../ast/ASTNode.hpp"
 #include "../../../environment/Environment.hpp"
-#include <unordered_map>
+#include <map>
 #include <unordered_set>
 #include <vector>
 #include <string>
@@ -26,33 +26,39 @@ namespace vm::compiler::validation
     private:
         std::shared_ptr<environment::Environment> environment;
 
-        // Dependency graph: className -> set of classes it depends on
-        std::unordered_map<std::string, std::unordered_set<std::string>> staticFieldDependencies;
-        std::unordered_map<std::string, std::unordered_set<std::string>> instanceFieldDependencies;
+        // The classes a class creates in its field initializers, each with the
+        // place of the `new`. Ordered: which cycle is reported must not depend
+        // on hashing.
+        using Dependencies = std::map<std::string, ast::SourceLocation>;
+        using Graph = std::map<std::string, Dependencies>;
+
+        Graph staticFieldDependencies;
+        Graph instanceFieldDependencies;
+
+        // Throws "Circular <kind> field initialization detected: ..." at the
+        // `new` that starts the cycle.
+        void requireNoCycle(const Graph& graph, const std::string& kind);
 
         // Analyze a single class's field initializers
         void analyzeClassFields(ast::nodes::classes::ClassNode* node);
 
         // Extract class dependencies from an expression (finds all 'new ClassName()' calls)
-        void extractDependencies(ast::ASTNode* expr, std::unordered_set<std::string>& dependencies);
+        void extractDependencies(ast::ASTNode* expr, Dependencies& dependencies);
 
         // Detect cycles in the dependency graph
         bool hasCycle(
-            const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
+            const Graph& graph,
             const std::string& startClass,
             std::vector<std::string>& cycle
         );
 
         // DFS helper for cycle detection
         bool hasCycleDFS(
-            const std::unordered_map<std::string, std::unordered_set<std::string>>& graph,
+            const Graph& graph,
             const std::string& currentClass,
             std::unordered_set<std::string>& visited,
             std::unordered_set<std::string>& recursionStack,
             std::vector<std::string>& path
         );
-
-        // Traverse AST to find all classes
-        void findAllClasses(ast::ASTNode* node, std::vector<ast::nodes::classes::ClassNode*>& classes);
     };
 }

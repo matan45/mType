@@ -1,10 +1,12 @@
 #include "CodeLensHandler.hpp"
+#include "../utils/LSPUtils.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include <algorithm>
-#include <regex>
 #include <sstream>
+#include <string_view>
+#include <unordered_map>
 
 namespace mtype::lsp {
 
@@ -24,34 +26,21 @@ int toLspColumn(const errors::SourceLocation& loc) {
     return std::max(0, loc.getColumn() - 1);
 }
 
-std::string lineAt(const std::string& content, int targetLine) {
-    std::istringstream stream(content);
-    std::string line;
-    int lineNum = 0;
-    while (std::getline(stream, line)) {
-        if (lineNum == targetLine) {
-            return line;
-        }
-        lineNum++;
-    }
-    return "";
-}
-
-int findNameColumn(const std::string& content,
+int findNameColumn(const Document& doc,
                    const std::string& name,
                    int line,
                    int fallbackColumn) {
-    std::string text = lineAt(content, line);
+    const std::string_view text = doc.tokenOffsets ? doc.tokenOffsets->lineText(line) : std::string_view{};
     if (text.empty()) {
         return fallbackColumn;
     }
 
     auto start = static_cast<std::size_t>(std::max(0, fallbackColumn));
     auto pos = text.find(name, start);
-    if (pos == std::string::npos) {
+    if (pos == std::string_view::npos) {
         pos = text.find(name);
     }
-    return pos == std::string::npos ? fallbackColumn : static_cast<int>(pos);
+    return pos == std::string_view::npos ? fallbackColumn : static_cast<int>(pos);
 }
 
 std::vector<LocalLensSymbol> collectLocalLensSymbols(const Document* doc) {
@@ -77,7 +66,7 @@ std::vector<LocalLensSymbol> collectLocalLensSymbols(const Document* doc) {
             symbols.push_back(LocalLensSymbol{
                 cls->getClassName(),
                 line,
-                findNameColumn(doc->content, cls->getClassName(), line, fallbackColumn)
+                findNameColumn(*doc, cls->getClassName(), line, fallbackColumn)
             });
         } else if (auto* iface = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node)) {
             const int line = toLspLine(iface->getLocation());
@@ -85,7 +74,7 @@ std::vector<LocalLensSymbol> collectLocalLensSymbols(const Document* doc) {
             symbols.push_back(LocalLensSymbol{
                 iface->getName(),
                 line,
-                findNameColumn(doc->content, iface->getName(), line, fallbackColumn)
+                findNameColumn(*doc, iface->getName(), line, fallbackColumn)
             });
         }
     }
@@ -166,33 +155,71 @@ std::string maskCommentsAndStrings(const std::string& content) {
     return masked;
 }
 
-} // namespace
+// Where the text, comments and strings left out, has the names of the
+// symbols. Reads it once for all of them.
+std::unordered_map<std::string, std::vector<Location>> findUsages(const Document& doc,
+                                                                  const std::vector<LocalLensSymbol>& symbols) {
+    std::unordered_map<std::string, std::vector<Location>> usages;
+    for (const auto& symbol : symbols) usages[symbol.name];
 
-// Helper function to URL decode a string
-static std::string urlDecode(const std::string& str) {
-    std::string result;
-    result.reserve(str.size());
-
-    for (size_t i = 0; i < str.size(); ++i) {
-        if (str[i] == '%' && i + 2 < str.size()) {
-            // Convert hex to char
-            int value;
-            std::istringstream iss(str.substr(i + 1, 2));
-            if (iss >> std::hex >> value) {
-                result += static_cast<char>(value);
-                i += 2;
-            } else {
-                result += str[i];
-            }
-        } else if (str[i] == '+') {
-            result += ' ';
-        } else {
-            result += str[i];
-        }
+    std::istringstream stream(maskCommentsAndStrings(doc.content));
+    std::string line;
+    for (int lineNum = 0; std::getline(stream, line); ++lineNum) {
+        utils::forEachWord(line, [&](std::size_t start, const std::string& word) {
+            const auto usage = usages.find(word);
+            if (usage == usages.end()) return;
+            Location loc;
+            loc.uri = doc.uri;
+            loc.range.start = Position{lineNum, static_cast<int>(start)};
+            loc.range.end = Position{lineNum, static_cast<int>(start + word.size())};
+            usage->second.push_back(loc);
+        });
     }
-
-    return result;
+    return usages;
 }
+
+CodeLens lensFor(const std::string& uri, const LocalLensSymbol& symbol, const std::vector<Location>& refLocations) {
+    CodeLens lens;
+    // Place range at start of line (character 0) so it renders above the declaration
+    lens.range.start.line = symbol.line;
+    lens.range.start.character = 0;
+    lens.range.end.line = symbol.line;
+    lens.range.end.character = 0;
+
+    // mtype.showReferences runs in the client (MYT-667): the VS Code
+    // extension registers it, the Java editor asks for the references.
+    Command cmd;
+    if (refLocations.size() == 1) {
+        cmd.title = "1 reference";
+    } else {
+        cmd.title = std::to_string(refLocations.size()) + " references";
+    }
+    cmd.command = "mtype.showReferences"; // Use custom command that converts JSON to VS Code types
+
+    // Build arguments: uri, position, locations
+    // URIs go out as the client spelled them; it does its own decoding.
+    json args = json::array();
+    args.push_back(uri);
+
+    json positionJson = {
+        {"line", symbol.line},
+        {"character", symbol.column}
+    };
+    args.push_back(positionJson);
+
+    json locationsArray = json::array();
+    for (const auto& loc : refLocations) {
+        locationsArray.push_back(loc.toJson());
+    }
+    args.push_back(locationsArray);
+
+    cmd.arguments = args;
+
+    lens.command = cmd;
+    return lens;
+}
+
+} // namespace
 
 CodeLensHandler::CodeLensHandler(DocumentManager* docMgr)
     : documentManager_(docMgr) {}
@@ -205,111 +232,17 @@ std::vector<CodeLens> CodeLensHandler::handleCodeLens(const std::string& uri) {
         return lenses;
     }
 
-    for (const auto& symbol : collectLocalLensSymbols(doc)) {
-        int refCount = countReferences(symbol.name, doc, symbol.line);
-        if (refCount == 0) {
-            continue;
-        }
-
-        CodeLens lens;
-        // Place range at start of line (character 0) so it renders above the declaration
-        lens.range.start.line = symbol.line;
-        lens.range.start.character = 0;
-        lens.range.end.line = symbol.line;
-        lens.range.end.character = 0;
-
-        // Create command to show references using custom mtype.showReferences command
-        Command cmd;
-        if (refCount == 1) {
-            cmd.title = "1 reference";
-        } else {
-            cmd.title = std::to_string(refCount) + " references";
-        }
-        cmd.command = "mtype.showReferences"; // Use custom command that converts JSON to VS Code types
-
-        // Find actual reference locations
-        std::vector<Location> refLocations = findUsages(symbol.name, doc, symbol.line);
-        // Decode URI for VS Code command
-        std::string decodedUri = urlDecode(uri);
-
-        // Build arguments: uri, position, locations
-        json args = json::array();
-        args.push_back(decodedUri);
-
-        json positionJson = {
-            {"line", symbol.line},
-            {"character", symbol.column}
-        };
-        args.push_back(positionJson);
-
-        json locationsArray = json::array();
-        for (const auto& loc : refLocations) {
-            locationsArray.push_back(loc.toJson());
-        }
-        args.push_back(locationsArray);
-
-        cmd.arguments = args;
-
-        lens.command = cmd;
-        lenses.push_back(lens);
+    const auto symbols = collectLocalLensSymbols(doc);
+    const auto usages = findUsages(*doc, symbols);
+    for (const auto& symbol : symbols) {
+        std::vector<Location> refLocations = usages.at(symbol.name);
+        refLocations.erase(std::remove_if(refLocations.begin(), refLocations.end(), [&symbol](const Location& usage) {
+            return usage.range.start.line == symbol.line;  // the declaration
+        }), refLocations.end());
+        if (!refLocations.empty()) lenses.push_back(lensFor(uri, symbol, refLocations));
     }
 
     return lenses;
-}
-
-int CodeLensHandler::countReferences(const std::string& symbolName, const Document* doc, int declarationLine) {
-    if (!doc) {
-        return 0;
-    }
-
-    return static_cast<int>(findUsages(symbolName, doc, declarationLine).size());
-}
-
-std::vector<Location> CodeLensHandler::findUsages(const std::string& symbolName, const Document* doc, int declarationLine) {
-    std::vector<Location> locations;
-
-    if (!doc) {
-        return locations;
-    }
-
-    const std::string content = maskCommentsAndStrings(doc->content);
-
-    // Use regex to find all references to the symbol
-    std::string pattern = "\\b" + symbolName + "\\b";
-    std::regex symbolRegex(pattern);
-
-    std::string line;
-    std::istringstream stream(content);
-    int lineNum = 0;
-
-    while (std::getline(stream, line)) {
-        // Find all matches in this line
-        auto words_begin = std::sregex_iterator(line.begin(), line.end(), symbolRegex);
-        auto words_end = std::sregex_iterator();
-
-        for (std::sregex_iterator i = words_begin; i != words_end; ++i) {
-            std::smatch match = *i;
-            size_t matchPos = match.position();
-
-            if (lineNum == declarationLine) {
-                continue;
-            }
-
-            // Create a location for this reference
-            Location loc;
-            loc.uri = urlDecode(doc->uri); // Decode URI for VS Code
-            loc.range.start.line = lineNum;
-            loc.range.start.character = static_cast<int>(matchPos);
-            loc.range.end.line = lineNum;
-            loc.range.end.character = static_cast<int>(matchPos + symbolName.length());
-
-            locations.push_back(loc);
-        }
-
-        lineNum++;
-    }
-
-    return locations;
 }
 
 } // namespace mtype::lsp

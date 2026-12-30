@@ -211,6 +211,7 @@ public value class Matrix4f {
     }
 
     // Utility
+    @Override
     public function toString(): string {
         return "Matrix4f[\n" +
                "  " + parsePrimitive(this.m00) + ", " + parsePrimitive(this.m01) + ", " + parsePrimitive(this.m02) + ", " + parsePrimitive(this.m03) + "\n" +

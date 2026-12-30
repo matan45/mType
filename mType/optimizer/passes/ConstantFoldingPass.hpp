@@ -66,6 +66,8 @@ namespace optimizer::passes {
 
 			// Try to fold a ternary conditional node
 			std::unique_ptr<ast::ASTNode> tryFoldTernary(ast::TernaryOpNode* node);
+			std::unique_ptr<ast::ASTNode> foldedBranch(const value::Value& chosen, const value::Value& left,
+			                                           const value::Value& right, const errors::SourceLocation& loc);
 
 			// Try to fold a type cast expression
 			std::unique_ptr<ast::ASTNode> tryFoldCast(ast::CastExpression* node);

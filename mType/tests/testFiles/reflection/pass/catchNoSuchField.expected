@@ -1,0 +1,4 @@
+getField: Field not found: absent
+getDeclaredField: Field not found: absent
+not public: Field secret is not public. Use getDeclaredField() instead.
+declared lookup still works: secret

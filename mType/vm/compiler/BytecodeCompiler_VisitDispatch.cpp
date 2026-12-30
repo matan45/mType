@@ -1,4 +1,6 @@
 #include "BytecodeCompiler.hpp"
+#include "types/UnqualifiedCallTarget.hpp"
+#include "visitors/ExpectedTypeScope.hpp"
 #include "visitors/VoidValueCheck.hpp"
 #include "../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../ast/nodes/classes/NewNode.hpp"
@@ -13,6 +15,21 @@
 
 namespace vm::compiler
 {
+    namespace
+    {
+        // Around an expression that uses its parts: what the expression is
+        // expected to be is not what an operand, a receiver or an index is.
+        // MYT-752: `Dog d = dogs[maker.same(1)];`.
+        class PartsScope : public visitors::ExpectedTypeScope
+        {
+        public:
+            explicit PartsScope(visitors::CompilerContext& context)
+                : ExpectedTypeScope(context, types::ExpectedTypeContext::unknown())
+            {
+            }
+        };
+    }
+
     value::Value BytecodeCompiler::visitProgramNode(ast::ProgramNode* node)
     {
         return statementCompiler.compileProgram(node);
@@ -55,21 +72,29 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitAssignmentNode(ast::AssignmentNode* node)
     {
-        return statementCompiler.compileAssignment(node);
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
+        value::Value result = statementCompiler.compileAssignment(node);
+        context.typeInference.forgetNestedConditionals();
+        return result;
     }
 
     value::Value BytecodeCompiler::visitBinaryOpNode(ast::BinaryOpNode* node)
     {
+        const PartsScope scope(context);
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         return expressionCompiler.compileBinaryOp(node);
     }
 
     value::Value BytecodeCompiler::visitUnaryOpNode(ast::UnaryOpNode* node)
     {
+        const PartsScope scope(context);
         return expressionCompiler.compileUnaryOp(node);
     }
 
     value::Value BytecodeCompiler::visitTernaryOpNode(ast::TernaryOpNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Conditional);
         return expressionCompiler.compileTernaryOp(node);
     }
 
@@ -147,8 +172,16 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitFunctionCallNode(ast::FunctionCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         // MYT-612: an argument that is a void call has no value.
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
+        // MYT-718: a bare call of an inherited or generic method is `this.m(...)`.
+        if (auto* onThis = types::UnqualifiedCallTarget::callOnThis(context.currentClassNode, context.inInstanceMethod,
+                                                                    *context.env, *node))
+        {
+            return classCompiler.compileMethodCall(onThis);
+        }
         return functionCompiler.compileFunctionCall(node);
     }
 
@@ -159,6 +192,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitLambdaNode(ast::LambdaNode* node)
     {
+        using Scope = types::TypeInferenceEngine::ConditionalScope;
+        const Scope scope(context.typeInference, Scope::Kind::Lambda);
         return functionCompiler.compileLambda(node);
     }
 
@@ -184,23 +219,28 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitNewNode(ast::NewNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileNew(node);
     }
 
     value::Value BytecodeCompiler::visitMemberAccessNode(ast::MemberAccessNode* node)
     {
+        const PartsScope scope(context);
         return classCompiler.compileMemberAccess(node);
     }
 
     value::Value BytecodeCompiler::visitMemberAssignmentNode(ast::MemberAssignmentNode* node)
     {
+        const PartsScope scope(context);
         return classCompiler.compileMemberAssignment(node);
     }
 
     value::Value BytecodeCompiler::visitMethodCallNode(ast::MethodCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileMethodCall(node);
     }
 
@@ -218,7 +258,9 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitSuperMethodCallNode(ast::SuperMethodCallNode* node)
     {
+        const types::TypeInferenceEngine::ChainScope chain(context.typeInference);
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        visitors::VoidValueCheck::requireStatement(context, node);
         return classCompiler.compileSuperMethodCall(node);
     }
 
@@ -241,6 +283,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitArrayCreationNode(ast::ArrayCreationNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileArrayCreation(node);
     }
 
@@ -252,11 +295,13 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitIndexAccessNode(ast::IndexAccessNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileIndexAccess(node);
     }
 
     value::Value BytecodeCompiler::visitIndexAssignmentNode(ast::IndexAssignmentNode* node)
     {
+        const PartsScope scope(context);
         return arrayCompiler.compileIndexAssignment(node);
     }
 
@@ -267,13 +312,17 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitInstanceOfExpression(ast::InstanceOfExpression* node)
     {
+        const PartsScope scope(context);
         return expressionCompiler.compileInstanceOf(node);
     }
 
     value::Value BytecodeCompiler::visitAwaitExpression(ast::AwaitExpression* node)
     {
         // Compile the expression being awaited (should evaluate to a Promise)
-        node->getExpressionPtr()->accept(*this);
+        {
+            visitors::ExpectedTypeScope scope(context, visitors::ExpectedTypeScope::forAwaited(context));
+            node->getExpressionPtr()->accept(*this);
+        }
 
         // Emit AWAIT to unwrap the Promise. In the Phase 2 synchronous model,
         // this immediately returns the Promise's value.

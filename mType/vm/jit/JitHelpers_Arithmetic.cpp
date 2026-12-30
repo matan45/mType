@@ -1,11 +1,14 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <sstream>
+#include <utility>
 #include <variant>
 #include <vector>
+#include "JitActivation.hpp"
 #include "JitCodeCache.hpp"
-#include "guards/DeoptimizationHandler.hpp"
+#include "JitMethodAccess.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../environment/Environment.hpp"
@@ -13,7 +16,6 @@
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../../value/StringPool.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -41,8 +43,7 @@ namespace vm::jit
         // 256-slot boxedBase × Value=32B + locals); the global MAX=256 is
         // calibrated for non-boxed (pure-primitive) frames at ~1KB. Even
         // ~80 levels of async self-recursion blow Windows' 1MB native stack
-        // — and unlike a clean unwind via OSRDeoptException, a deep
-        // pushCallFrame throw stashes through pendingException across each
+        // — and a deep pushCallFrame throw stashes through pendingException across each
         // JIT-from-JIT level whose asmjit body has no pending-exception
         // checks between opcodes (jit_has_pending_exception is only emitted
         // for OSR loops). The result is a silent process exit before the
@@ -67,28 +68,13 @@ namespace vm::jit
         frame.localBase = 0;
         frame.functionName = frameName;
         frame.thisInstance = nullptr;
+        // MYT-719: the callee is the caller's program's own.
+        frame.programIndex = cs.empty() ? 0 : cs.back().programIndex;
         ctx->vm->pushCallFrame(std::move(frame));
         ctx->vm->incrementJitNativeDepth();
 
-        JitContext nestedCtx{};
-        nestedCtx.args = ctx->callArgs;
-        nestedCtx.argCount = argCount;
-        nestedCtx.hasReturnValue = false;
-        nestedCtx.program = ctx->program;
-        nestedCtx.stackManager = ctx->stackManager;
-        nestedCtx.environment = ctx->environment;
-        nestedCtx.vm = ctx->vm;
-        nestedCtx.jitCodeCache = ctx->jitCodeCache;
-        nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = ctx->callingClassName;
-
-        // MYT-268: jit_await stashes OSRDeoptException on
-        // nestedCtx.pendingException instead of throwing (the throw form
-        // crashed silently on Windows x64 — no PE unwind data registered
-        // for the asmjit frame). The deopt now propagates via the
-        // pendingException field below; the prior catch (OSRDeoptException&)
-        // wrapper is unreachable.
-        jitFn(&nestedCtx);
+        JitContext nestedCtx = JitContext::calledFrom(*ctx, ctx->program, frameName, argCount);
+        runCompiled(jitFn, nestedCtx);
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();
 
@@ -98,7 +84,7 @@ namespace vm::jit
             return true;
         }
 
-        ctx->returnValue = nestedCtx.returnValue;
+        ctx->returnValue = std::move(nestedCtx.returnValue);
         ctx->hasReturnValue = nestedCtx.hasReturnValue;
         return true;
     }
@@ -110,7 +96,7 @@ namespace vm::jit
         if (!ctx->jitCodeCache || !ctx->vm)
             return false;
 
-        auto jitFn = ctx->jitCodeCache->lookup(funcName);
+        auto jitFn = ctx->jitCodeCache->lookup(ctx->program->id(), funcName);
         if (!jitFn)
             return false;
 
@@ -138,10 +124,41 @@ namespace vm::jit
         return true;
     }
 
+    // MYT-719: the function a call in ctx's program reaches, in that program
+    // or in another loaded one.
+    static vm::runtime::utils::FunctionOwner ownerOf(JitContext* ctx, const std::string& funcName)
+    {
+        auto owner = vm::runtime::utils::findFunctionOwner(
+            funcName, ctx->program, jitProgramIndexOf(ctx, ctx->program), ctx->vm->getLoadedPrograms());
+        if (!owner.metadata)
+            vm::runtime::utils::throwFunctionNotFound(funcName, ctx->vm->getEnvironment());
+        return owner;
+    }
+
+    // The last resort of the name-keyed calls: a function that is not a native
+    // and has no compiled code in ctx's program.
+    static void callOwnedFunction(JitContext* ctx, const std::string& funcName, size_t argCount)
+    {
+        const auto owner = ownerOf(ctx, funcName);
+        const auto compiled = owner.program != ctx->program && ctx->jitCodeCache
+            ? ctx->jitCodeCache->lookup(owner.program->id(), funcName) : nullptr;
+        if (compiled && ctx->vm->canEnterJitNatively())
+        {
+            jit_call_function_direct(ctx, JitDirectCallArgs{
+                reinterpret_cast<const void*>(compiled), owner.program, owner.metadata,
+                owner.program->internFrameName(funcName), owner.programIndex, argCount});
+            return;
+        }
+        ctx->returnValue = ctx->vm->callFunctionFromJit(
+            funcName, owner, std::span<value::Value>(ctx->callArgs, argCount));
+        ctx->hasReturnValue = true;
+    }
+
     void jit_call_function(JitContext* ctx, uint32_t nameIndex, size_t argCount)
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -158,24 +175,18 @@ namespace vm::jit
 
             if (ctx->vm)
             {
-                ctx->returnValue = ctx->vm->callFunctionFromJit(
-                    funcName, std::span<const value::Value>(ctx->callArgs, argCount));
-                ctx->hasReturnValue = true;
+                callOwnedFunction(ctx, funcName, argCount);
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {
             // Function-level JIT bodies have no implicit pendingException check
             // between opcodes, so each helper's entry-check short-circuits until
             // the body returns and executeCallWithJit rethrows.
-            // MYT-268: includes the OSRDeoptException stashed by jit_await
-            // (now propagated via nestedCtx.pendingException in
-            // tryJitDispatchResolved, then assigned to ctx->pendingException
-            // before the helper returns).
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -184,6 +195,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -230,7 +242,7 @@ namespace vm::jit
                         if (!directTarget && ctx->jitCodeCache)
                         {
                             directTarget = reinterpret_cast<void*>(
-                                ctx->jitCodeCache->lookup(funcName));
+                                ctx->jitCodeCache->lookup(cached->cachedProgram->id(), funcName));
                             if (directTarget)
                             {
                                 ctx->program->getOrCreateCachedState(bytecodeOffset)
@@ -238,7 +250,7 @@ namespace vm::jit
                             }
                         }
                         // MYT-637: no room for another native frame: the
-                        // interpreter path below (callFunctionFromJitDirect).
+                        // interpreter path below (callFunctionFromJit).
                         if (directTarget && ctx->vm->canEnterJitNatively())
                         {
                             JitDirectCallArgs directArgs{
@@ -252,9 +264,9 @@ namespace vm::jit
                             return;
                         }
                     }
-                    ctx->returnValue = ctx->vm->callFunctionFromJitDirect(
-                        funcName, cached->cachedFuncMetadata,
-                        std::span<const value::Value>(ctx->callArgs, argCount));
+                    ctx->returnValue = ctx->vm->callFunctionFromJit(
+                        funcName, {cached->cachedProgram, cached->cachedProgramIndex, cached->cachedFuncMetadata},
+                        std::span<value::Value>(ctx->callArgs, argCount));
                     ctx->hasReturnValue = true;
                     return;
                 }
@@ -274,23 +286,15 @@ namespace vm::jit
                 nativeFn = nativeRegistry->findNativeFunction(funcName);
             }
 
-            const bytecode::BytecodeProgram::FunctionMetadata* funcMeta = nullptr;
-            if (!nativeFn)
+            // MYT-719: a library's function called from the main program lives
+            // in the library's program (this used to look in ctx's only).
+            vm::runtime::utils::FunctionOwner owner;
+            if (!nativeFn && ctx->vm)
             {
-                funcMeta = ctx->program->getFunction(funcName);
+                owner = ownerOf(ctx, funcName);
             }
-
-            // MYT-322: resolve the callee's program index once. The old code
-            // unconditionally stored `0`, which was wrong for library callees.
-            size_t calleeProgramIndex = 0;
-            if (funcMeta && ctx->vm)
-            {
-                const auto& loadedPrograms = ctx->vm->getLoadedPrograms();
-                for (size_t i = 0; i < loadedPrograms.size(); ++i)
-                {
-                    if (loadedPrograms[i] == ctx->program) { calleeProgramIndex = i; break; }
-                }
-            }
+            const auto* funcMeta = owner.metadata;
+            JitMethodAccess::requireStatic(funcName, ctx, bytecodeOffset);
 
             // MYT-322: probe JitCodeCache exactly once per IP. Native delegates
             // are never JIT-dispatched; skip the lookup when nativeFn is set.
@@ -302,9 +306,9 @@ namespace vm::jit
             {
                 if (ctx->jitCodeCache)
                 {
-                    jitFnPtr = reinterpret_cast<void*>(ctx->jitCodeCache->lookup(funcName));
+                    jitFnPtr = reinterpret_cast<void*>(ctx->jitCodeCache->lookup(owner.program->id(), funcName));
                 }
-                frameName = ctx->program->internFrameName(funcName);
+                frameName = owner.program->internFrameName(funcName);
             }
 
             {
@@ -314,8 +318,8 @@ namespace vm::jit
                 {
                     slot.cachedFuncMetadata = funcMeta;
                     slot.cachedStartOffset = funcMeta->startOffset;
-                    slot.cachedProgram = ctx->program;
-                    slot.cachedProgramIndex = calleeProgramIndex;
+                    slot.cachedProgram = owner.program;
+                    slot.cachedProgramIndex = owner.programIndex;
                     slot.cachedJitFnPtr = jitFnPtr;
                     slot.cachedFrameName = frameName;
                 }
@@ -332,18 +336,18 @@ namespace vm::jit
             }
             if (funcMeta && ctx->vm)
             {
-                ctx->returnValue = ctx->vm->callFunctionFromJitDirect(
-                    funcName, funcMeta,
-                    std::span<const value::Value>(ctx->callArgs, argCount));
+                ctx->returnValue = ctx->vm->callFunctionFromJit(
+                    funcName, owner,
+                    std::span<value::Value>(ctx->callArgs, argCount));
                 ctx->hasReturnValue = true;
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -351,6 +355,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -364,7 +369,7 @@ namespace vm::jit
             // compiled functions (e.g. fib/ack/gcd in recursive.mt).
             if (ctx->jitCodeCache)
             {
-                auto cached = ctx->jitCodeCache->lookupByIndex(funcIndex);
+                auto cached = ctx->jitCodeCache->lookupByIndex(ctx->program->id(), funcIndex);
                 if (cached.fn)
                 {
                     if (tryJitDispatchResolved(ctx, cached.fn,
@@ -392,23 +397,26 @@ namespace vm::jit
 
             if (ctx->vm)
             {
-                ctx->returnValue = ctx->vm->callFunctionFromJit(
-                    funcName, std::span<const value::Value>(ctx->callArgs, argCount));
-                ctx->hasReturnValue = true;
+                callOwnedFunction(ctx, funcName, argCount);
                 return;
             }
 
-            throw errors::RuntimeException("JIT: cannot call function '" + funcName + "'");
+            throw errors::RuntimeException("Function not found: " + funcName);
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
     void jit_value_copy(value::Value* dest, const value::Value* src)
     {
         *dest = *src;
+    }
+
+    void jit_value_move(value::Value* dest, value::Value* src)
+    {
+        *dest = std::move(*src);
     }
 
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val)
@@ -428,8 +436,6 @@ namespace vm::jit
                           const vm::bytecode::BytecodeProgram* prog,
                           uint32_t constIndex)
     {
-        const std::string& str = prog->getConstantPool().getString(constIndex);
-        auto& pool = value::StringPool::getInstance();
-        *dest = pool.intern(str);
+        *dest = prog->getConstantPool().getLiteral(constIndex);
     }
 }

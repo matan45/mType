@@ -21,6 +21,7 @@ abstract class AbstractSet<T> extends AbstractCollection<T> implements Set<T> {
     // ===== Written once =====
 
     // Order-independent: the sum of the element hashes, so equal sets hash alike.
+    @Override
     public function hashCode(): int {
         int hash = 0;
         T[] items = this.toArray();
@@ -31,11 +32,13 @@ abstract class AbstractSet<T> extends AbstractCollection<T> implements Set<T> {
     }
 
     // Equal to any Set with the same elements, in any order.
+    @Override
     public function equals(Object other): bool {
         if (other == null || !(other isClassOf Set)) {
             return false;
         }
-        Set<T> that = (Set<T>) other;
+        // Raw: a set of another type argument can be equal too.
+        Set<T> that = (Set) other;
         if (that.size() != this.size()) {
             return false;
         }

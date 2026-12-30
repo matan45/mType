@@ -1,0 +1,6 @@
+count: 5
+zeta/0 static=false
+zeta/1 static=false
+mid/1 static=false
+beta/0 static=false
+alpha/0 static=true

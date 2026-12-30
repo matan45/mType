@@ -77,8 +77,10 @@ namespace gc
 
         /**
          * @brief Convenience: Force collection
+         * @return false when it did not run: the collector is not initialized,
+         *         or a collection is in progress
          */
-        static void forceCollect();
+        static bool forceCollect();
 
         /**
          * @brief Print GC statistics to stdout

@@ -5,7 +5,7 @@
 // captured object. No collection has forEach(Consumer) yet (it arrives with
 // MYT-574), so the stream terminal is the only built-in forEach today; when
 // MYT-574 lands, switch to xs.forEach(action) and capture a new baseline.
-// Inner sequence: M = 1000 elements per forEach. MYT-254 (docs/limitations.md)
+// Inner sequence: M = 1000 elements per forEach. MYT-254
 // needs an iterator whose hasNext() runs its own loop; ListIterator has none,
 // so the size is not capped by it.
 

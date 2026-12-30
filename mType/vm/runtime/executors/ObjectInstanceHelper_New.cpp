@@ -1,4 +1,5 @@
 #include "ObjectInstanceHelper.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../utils/NativeStoreAttacher.hpp"
 #include "../VirtualMachine.hpp"
@@ -10,15 +11,20 @@
 #include "../../../value/StringCache.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
-#include "../../../errors/SourceLocation.hpp"
 
 namespace vm::runtime
 {
+    const std::string* ObjectInstanceHelper::constructorSignature(const bytecode::BytecodeProgram& program,
+                                                                  const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        return instr.numOperands() > 2 ? &program.getConstantPool().getString(instr.inlineOperands[2]) : nullptr;
+    }
+
     void ObjectInstanceHelper::invokeConstructor(const value::Value& receiverValue,
                                                 const std::string& baseClassName,
-                                                std::span<const value::Value> args)
+                                                std::span<const value::Value> args,
+                                                const std::string* constructorSignature)
     {
         // MYT-208: tag-aware unwrap. raw is the only handle used for data
         // access (ensureFieldVector, setFieldByIndex, etc.). The original
@@ -29,7 +35,7 @@ namespace vm::runtime
         auto classRegistry = environment->getClassRegistry();
         auto classDef = classRegistry->findClass(baseClassName);
 
-        auto constructor = classDef->findConstructorByTypes(args);
+        auto constructor = classDef->selectConstructor(args, constructorSignature);
         if (!constructor) {
             bool hasAnyConstructor = !classDef->getConstructors().empty();
 
@@ -73,7 +79,7 @@ namespace vm::runtime
             return;
         }
 
-        std::string typeSignature = constructor->getTypeSignature();
+        const std::string& typeSignature = constructor->getTypeSignature();
 
         std::string constructorName = typeSignature.empty()
             ? baseClassName + "::<init>"
@@ -129,28 +135,13 @@ namespace vm::runtime
 
         vm::profiler::ProfilerHookHelper::onFunctionEntry(constructorName);
 
-        if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
-            if (sourceLoc) {
-                errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
-                debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-            } else {
-                auto ctorStartLoc = context.program->getSourceLocation(funcMetadata->startOffset);
-                if (ctorStartLoc) {
-                    errors::SourceLocation errorsLoc(ctorStartLoc->filename, ctorStartLoc->line, ctorStartLoc->column);
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errorsLoc);
-                } else {
-                    debugger::DebugHookHelper::enterFunctionHook(constructorName, errors::SourceLocation());
-                }
-            }
-        }
-
         // MYT-208: push the receiver Value preserving its tag so the ctor
         // body's LOAD_LOCAL 0 reads STACK_OBJECT for stack-promoted ctors.
         context.stackManager->push(receiverValue);
         for (size_t i = 0; i < argCount; ++i) {
             context.stackManager->push(args[i]);
         }
+        utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
         context.instructionPointer = funcMetadata->startOffset - 1;
     }
@@ -162,6 +153,7 @@ namespace vm::runtime
 
         const std::string& fullClassName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
+        const std::string* signature = constructorSignature(*context.program, instr);
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
@@ -189,7 +181,7 @@ namespace vm::runtime
                         // Cache hit! Skip constructor invocation; the cached
                         // object is already properly initialized.
                         // MYT-208: invokeConstructor takes a Value receiver.
-                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span());
+                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span(), signature);
                         return;
                     }
                 }
@@ -204,7 +196,7 @@ namespace vm::runtime
                 auto cachedInstance = value::BoolCache::getBool(value::asBool(args[0]), boolClassDef);
                 if (cachedInstance) {
                     // MYT-208: invokeConstructor takes a Value receiver.
-                    invokeConstructor(value::Value(cachedInstance), baseClassName, args.span());
+                    invokeConstructor(value::Value(cachedInstance), baseClassName, args.span(), signature);
                     return;
                 }
             }
@@ -221,7 +213,7 @@ namespace vm::runtime
                 if (floatClassDef) {
                     auto cachedInstance = value::FloatCache::getFloat(floatValue, floatClassDef);
                     if (cachedInstance) {
-                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span());
+                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span(), signature);
                         return;
                     }
                 }
@@ -245,7 +237,7 @@ namespace vm::runtime
                 if (stringClassDef) {
                     auto cachedInstance = value::StringCache::getString(strValue, stringClassDef);
                     if (cachedInstance) {
-                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span());
+                        invokeConstructor(value::Value(cachedInstance), baseClassName, args.span(), signature);
                         return;
                     }
                 }
@@ -261,7 +253,7 @@ namespace vm::runtime
         // but constructor bytecode is registered under "Int::<init>").
         std::string actualClassName = instance->getClassDefinition()->getName();
         // MYT-208: NEW_OBJECT path always produces an OBJECT-tagged Value.
-        invokeConstructor(value::Value(instance), actualClassName, args.span());
+        invokeConstructor(value::Value(instance), actualClassName, args.span(), signature);
     }
 
     void ObjectInstanceHelper::handleNewStack(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -271,6 +263,7 @@ namespace vm::runtime
 
         const std::string& fullClassName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
+        const std::string* signature = constructorSignature(*context.program, instr);
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
@@ -299,14 +292,21 @@ namespace vm::runtime
         // recycling that NEW_OBJECT uses. Falling back to the heap path
         // restores recycling. The cap matches CallFrame::kStackObjectsCap
         // (the inline array's fixed size).
-        if (context.callStack.empty() ||
+        //
+        // Only an object whose constructor is plain field copies may live on
+        // the stack, as in VirtualMachine::createStackObject: any other body
+        // is a script's code, which can store `this` where it outlives the
+        // frame, and the escape analysis does not look into constructors.
+        const auto* constructor = classDef->selectConstructor(args.span(), signature);
+        const bool runsNoCode = constructor ? constructor->isTrivialConstructor() : classDef->getConstructors().empty();
+        if (!runsNoCode || context.callStack.empty() ||
             context.callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
             auto instance = createObjectInstance(baseClassName, genericTypeBindings);
             utils::NativeStoreAttacher::attachIfEligible(
                 instance.get(), baseClassName, genericTypeBindings, args.span(), classRegistry);
             std::string actualClassName = instance->getClassDefinition()->getName();
-            invokeConstructor(value::Value(instance), actualClassName, args.span());
+            invokeConstructor(value::Value(instance), actualClassName, args.span(), signature);
             return;
         }
 
@@ -317,7 +317,7 @@ namespace vm::runtime
         // so that an exception thrown inside the ctor body still releases
         // the slot via ExceptionHandler's frame-teardown path.
         auto* raw = value::ObjectInstancePool::getInstance().acquireRaw(classDef, genericTypeBindings);
-        initializeObjectFields(raw, classDef);
+        raw->initializeFields();
         utils::NativeStoreAttacher::attachIfEligible(
             raw, baseClassName, genericTypeBindings, args.span(), classRegistry);
 
@@ -329,6 +329,6 @@ namespace vm::runtime
         // tag flows through invokeConstructor's tag-branched frame setup so
         // the new ctor frame uses thisInstanceRaw, and the operand stack push
         // for `this` stays refcount-free.
-        invokeConstructor(value::makeStackObjectValue(raw), actualClassName, args.span());
+        invokeConstructor(value::makeStackObjectValue(raw), actualClassName, args.span(), signature);
     }
 }

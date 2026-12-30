@@ -45,8 +45,8 @@ namespace vm::jit::detail
         extractInv->set_arg(1, infoAddr);
         extractInv->set_arg(2, s.ctxPtr);
         extractInv->set_arg(3, ip);
-        // MYT-608: a non-array raises "<OP>: Invalid array type" as in the
-        // interpreter (multi-dim arrays report their length, data = null).
+        // MYT-608: a non-array raises the ClassCastException the interpreter
+        // raises (multi-dim arrays report their length, data = null).
         asmjit::x86::Gp status = cc.new_gp64();
         extractInv->set_ret(0, status);
         emitStatusExit(s, status);

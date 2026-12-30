@@ -8,8 +8,13 @@
 #include "../../diagnostics/ExceptionConverter.hpp"
 #include "../../diagnostics/SourceFileCache.hpp"
 
+#include "../testFramework/TestTempDir.hpp"
+
 #include "../../analysis/OverrideAnnotationChecker.hpp"
+#include "../../lexer/Lexer.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../analysis/UnusedVariableAnalyzer.hpp"
+#include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
@@ -40,11 +45,13 @@
 #include "../../errors/TypeResolutionException.hpp"
 #include "../../errors/UndefinedException.hpp"
 
-#include "../../vm/runtime/utils/InteropExceptionDecorator.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+#include "../../vm/runtime/utils/FrameTrace.hpp"
 
 #include "../../util/DidYouMean.hpp"
 #include "../../util/EditDistance.hpp"
 
+#include <fstream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -66,6 +73,14 @@ namespace tests::testSuite
             {
                 throw std::runtime_error(msg);
             }
+        }
+
+        // A statement that runs: a file that only declares is there to be
+        // imported, and none of its variables is reported.
+        std::unique_ptr<ast::ASTNode> emptyPrint()
+        {
+            return std::make_unique<ast::nodes::functions::FunctionCallNode>(
+                "println", std::vector<std::unique_ptr<ast::ASTNode>>{}, errors::SourceLocation("a.mt", 2, 1));
         }
     }
 
@@ -454,11 +469,11 @@ namespace tests::testSuite
                     "function name in headline");
             });
 
-        addCallbackTest("MYT-46: decorateFromCallStack no-ops on empty stack", "",
+        addCallbackTest("MYT-46: FrameTrace no-ops on empty stack", "",
             [](ScriptAPI&) {
                 errors::NullPointerException ex("oops");
-                std::vector<vm::runtime::CallFrame> emptyStack;
-                vm::runtime::utils::decorateFromCallStack(ex, emptyStack, nullptr);
+                const vm::runtime::VirtualMachine idle(environment::EnvironmentBuilder::createDefault());
+                vm::runtime::utils::FrameTrace(idle).describe(ex);
                 require(ex.getLocation().getFilename() == "<unknown>",
                     "loc unchanged");
                 require(ex.getStackTrace().empty(), "stack trace unchanged");
@@ -711,13 +726,13 @@ namespace tests::testSuite
                     "Always mode should emit at least one ANSI escape");
             });
 
-        addCallbackTest("renderer: missing source line falls back gracefully", "",
+        addCallbackTest("renderer: a place without its source has no snippet", "",
             [](ScriptAPI&) {
-                // Don't publish anything for this filename — the renderer
-                // should print "<source unavailable>" rather than crashing.
+                // Nothing is published for this filename, as in a built
+                // program without its sources.
                 auto diag = diagnostics::DiagnosticBuilder(diagnostics::codes::TypeGeneric)
                     .withMessage("type error")
-                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7))
+                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7), "expected int")
                     .build();
 
                 std::ostringstream out;
@@ -727,10 +742,10 @@ namespace tests::testSuite
                 diagnostics::DiagnosticRenderer(opts).render(diag);
                 const std::string output = out.str();
 
-                require(output.find("<source unavailable>") != std::string::npos,
-                    "should fall back to <source unavailable>");
-                require(output.find("--> never_published.mt:42:7") != std::string::npos,
-                    "arrow line should still appear");
+                require(output.find("--> never_published.mt:42:7 (expected int)\n") != std::string::npos,
+                    "the label should follow the place, got: " + output);
+                require(output.find("|") == std::string::npos && output.find("^") == std::string::npos,
+                    "no line of a snippet should appear, got: " + output);
             });
 
         addCallbackTest("renderer: diagnostic without location skips snippet block", "",
@@ -988,7 +1003,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: method_overriding_without_annotation_warns",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1,
                     "expected exactly one missing-@Override warning, got "
                     + std::to_string(warns.size()));
@@ -1001,7 +1017,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: method_with_override_annotation_not_warned",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(true, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.empty(),
                     "method with @Override should not produce a warning");
             });
@@ -1022,7 +1039,8 @@ namespace tests::testSuite
                 childMethod->setSourceLocation(errors::SourceLocation("c.mt", 1, 1));
                 child->addInstanceMethod("uniqueToChild", childMethod);
 
-                auto warns = analysis::OverrideAnnotationChecker::check(*child);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(child));
                 require(warns.empty(),
                     "method unique to child must not be flagged as override");
             });
@@ -1030,7 +1048,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: private_parent_method_not_warned",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PRIVATE);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.empty(),
                     "private parent methods are not visible — child is not overriding");
             });
@@ -1038,7 +1057,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: warning_has_secondary_span_at_parent",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1, "expected one warning");
                 require(warns[0].secondarySpans.size() == 1,
                     "expected one secondary span pointing at parent");
@@ -1052,7 +1072,8 @@ namespace tests::testSuite
         addCallbackTest("phase50: warning_suggestion_inserts_override",
             "", [buildOverridePair](ScriptAPI&) {
                 auto pair = buildOverridePair(false, ast::AccessModifier::PUBLIC);
-                auto warns = analysis::OverrideAnnotationChecker::check(*pair.second);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(pair.second));
                 require(warns.size() == 1, "expected one warning");
                 require(warns[0].suggestions.size() == 1,
                     "expected one Add @Override suggestion");
@@ -1070,9 +1091,46 @@ namespace tests::testSuite
             "", [](ScriptAPI&) {
                 using runtimeTypes::klass::ClassDefinition;
                 auto orphan = std::make_shared<ClassDefinition>("Orphan");
-                auto warns = analysis::OverrideAnnotationChecker::check(*orphan);
+                auto warns = analysis::OverrideAnnotationChecker::check(
+                    analysis::AbstractMethodCheck::linkedChain(orphan));
                 require(warns.empty(),
                     "classes without a parent should produce no warnings");
+            });
+
+        // The parameters count, also of a generic parent; `this` does not.
+        addCallbackTest("missing @Override with parameters, by script", "",
+            [](ScriptAPI&) {
+                services::ScriptInterpreter interp;
+                interp.runScript("mType/tests/testFiles/class/pass/missingOverrideWarnings.mt");
+                std::string lines;
+                for (const auto& warning : interp.getCompilerWarnings()) {
+                    if (std::string(warning.code->id) != "MT-W2002") continue;
+                    lines += std::to_string(warning.primarySpan.start.getLine()) + " ";
+                }
+                require(lines == "23 24 33 ", "wrong lines warned about: " + lines);
+            });
+
+        // An assignment without a type is no declaration: its target is a
+        // static field, or a global of an imported file.
+        for (const char* script : {"class/pass/staticFieldStoreIsNoUnusedVariable.mt", "import/pass/storeToImportedGlobal.mt"})
+        {
+            const std::string path = std::string("mType/tests/testFiles/") + script;
+            addOutputVerificationTest(std::string("no unused variable: ") + script, path);
+            addInterpreterCallbackTest(std::string("no unused variable, warnings: ") + script, "",
+                [path](services::ScriptInterpreter& interp) {
+                    interp.runScript(path);
+                    require(interp.getCompilerWarnings().empty(), "expected no warning");
+                });
+        }
+
+        // The snippet of a file with Windows line ends had one more line end.
+        addCallbackTest("source lines of a CRLF file", "",
+            [](ScriptAPI&) {
+                const std::string path = (testFramework::TestTempDir::path() / "crlf_lines.mt").string();
+                std::ofstream(path, std::ios::binary) << "int a = 1;\r\nint b = 2;\r\n";
+                const lexer::Lexer lexer(path);
+                const auto line = diagnostics::SourceFileCache::instance().getLine(path, 2);
+                require(line.has_value() && *line == "int b = 2;", "the line should end before its line end");
             });
 
         addCallbackTest("phase5: rendered diagnostic includes help line", "",
@@ -1120,6 +1178,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1185,6 +1244,27 @@ namespace tests::testSuite
                     "_-prefixed variables are deliberately marked unused");
             });
 
+        // The compiler and the language server warn with this analyzer. A static
+        // field may be read in a method, an imported global in its own file.
+        addCallbackTest("MYT-738 assignment_without_a_type_is_no_declaration",
+            "", [](ScriptAPI&) {
+                using namespace ast::nodes;
+                std::vector<std::unique_ptr<ast::ASTNode>> stmts;
+                for (const char* name : {"A::on", "importedCounter"})
+                {
+                    auto value = std::make_unique<expressions::IntegerNode>(
+                        42, errors::SourceLocation("a.mt", 1, 9));
+                    stmts.push_back(std::make_unique<statements::AssignmentNode>(
+                        name, std::move(value), value::ValueType::VOID, "", false, false,
+                        errors::SourceLocation("a.mt", 1, 1)));
+                }
+                auto program = std::make_unique<statements::ProgramNode>(
+                    std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
+
+                auto warns = analysis::UnusedVariableAnalyzer::analyze(program.get());
+                require(warns.empty(), "a store to a static field or a global declares no variable");
+            });
+
         addCallbackTest("phase49: warning_carries_unnecessary_tag",
             "", [](ScriptAPI&) {
                 using namespace ast::nodes;
@@ -1197,6 +1277,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1220,6 +1301,7 @@ namespace tests::testSuite
 
                 std::vector<std::unique_ptr<ast::ASTNode>> stmts;
                 stmts.push_back(std::move(decl));
+                stmts.push_back(emptyPrint());
                 auto program = std::make_unique<statements::ProgramNode>(
                     std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
 
@@ -1252,5 +1334,6 @@ namespace tests::testSuite
                 require(warns.empty(),
                     "null AST should return empty vector, not crash");
             });
+        addUnusedVariableTests();
     }
 }

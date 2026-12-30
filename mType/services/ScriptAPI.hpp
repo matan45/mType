@@ -91,7 +91,10 @@ namespace services
         // program uses. Intended for C++ tests and FFI extensions.
         const std::shared_ptr<environment::Environment>& getEnvironment() const { return environment; }
 
-        // Object creation and manipulation
+        // Object creation and manipulation. The constructor is the one that
+        // fits the arguments; when several fit equally well (null for a
+        // Point? and for a Size?), the parameter types follow the class:
+        // createObject("Shape/Point", {null}).
         value::Value createObject(const std::string& className,
                                  const std::vector<value::Value>& constructorArgs = {});
 
@@ -102,23 +105,30 @@ namespace services
         // ================================================================
         // Generic type metadata / Class FFI (MYT-42)
         //
-        // All methods below route through the same reflection path as the
-        // language surface (Class.forName / Class.getTypeArguments), so
-        // identity is preserved across the FFI boundary — the Class
-        // returned by classOf("Box<Int>") is the same interned instance
-        // as language-side Class.forName("Box<Int>").
+        // MYT-543: all methods below work on the reflection core directly
+        // (no script call): a Class is the canonical mirror of its type
+        // handle, so identity holds across the FFI boundary — while the type
+        // is loaded, the Class returned by classOf("Box<Int>") is the same
+        // object as language-side Class::forName("Box<Int>") and
+        // `new Box<Int>(..).getClass()`. A rebuild (resetForRebuild) or the
+        // unload of the library that declares the type retires that mirror
+        // (using it then throws an IllegalStateException, "Stale reflection
+        // handle"); the next lookup builds a new one. Classes, interfaces,
+        // arrays and primitives all have mirrors (MYT-544).
         // ================================================================
 
         /**
-         * Get the runtime Class of an object, including parameterized type
+         * Get the runtime Class of a value, including parameterized type
          * arguments for generic instances. Equivalent to language-side
-         * obj.getClass().
+         * x.getClass() (MYT-547): an object or value object gives its class,
+         * a raw int / float / bool / string its box class (Int, ...), an
+         * array its array Class, a lambda the "lambda" Class.
          *
          * Example:
          *   Value box = api.createObject("Box", { Value(int64_t{42}) });
          *   api::Class cls = api.getClass(box);   // Class for "Box<Int>"
          *
-         * @throws ObjectException if `object` is not an ObjectInstance.
+         * @throws ObjectException if `object` is null.
          */
         api::Class getClass(const value::Value& object);
 
@@ -143,6 +153,19 @@ namespace services
          * @throws ObjectException if `object` is not an ObjectInstance.
          */
         std::vector<api::Class> getGenericArguments(const value::Value& object);
+
+        /**
+         * @brief MYT-556 (MYT-488's first query): the classes of the running
+         * program that carry the annotation `annotationName`, by name, from
+         * every library and the main program, as the language-side
+         * Library::findClassesWithAnnotation lists them (an @Inherited
+         * annotation of a superclass counts). Read from the loaded metadata:
+         * a .mtcLib with no sources on disk answers too. Requires lib/reflect
+         * (the Class mirrors).
+         *
+         *   for (auto& cls : api.findClassesWithAnnotation("Script")) { ... }
+         */
+        std::vector<api::Class> findClassesWithAnnotation(const std::string& annotationName);
 
         /**
          * String-typed parameterized instance-of check. Mirrors

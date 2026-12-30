@@ -1,0 +1,7 @@
+[BetaTests] multiplies PASSED
+--- BetaTests: 1 passed, 0 failed, 0 skipped (1 total) ---
+[AlphaTests] adds PASSED
+--- AlphaTests: 1 passed, 0 failed, 0 skipped (1 total) ---
+
+=== mtest: 2 passed, 0 failed, 0 skipped ===
+ALL PASSED

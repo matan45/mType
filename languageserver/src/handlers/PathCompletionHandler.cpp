@@ -1,4 +1,5 @@
 #include "PathCompletionHandler.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/UriUtils.hpp"
 #include <sstream>
@@ -44,16 +45,17 @@ namespace mtype::lsp
         //                                       then walk into the remaining path.
         if (!currentPath.empty() && currentPath[0] == '@' && projectConfig_)
         {
+            const auto rules = projectConfig_->configFor(UriUtils::uriToFilePath(uri));
             size_t slashPos = currentPath.find('/');
             if (slashPos == std::string::npos) slashPos = currentPath.find('\\');
 
             if (slashPos == std::string::npos)
             {
-                return listAliasCompletions();
+                return listAliasCompletions(*rules);
             }
 
             std::string aliasName = currentPath.substr(0, slashPos);
-            const auto& aliases = projectConfig_->getAliases();
+            const auto& aliases = rules->getAliases();
             auto it = aliases.find(aliasName);
             if (it != aliases.end())
             {
@@ -62,11 +64,11 @@ namespace mtype::lsp
                 // they are still inside, just like the relative-path branch.
                 std::string remainder = currentPath.substr(slashPos);
                 std::string expanded = it->second + remainder;
-                fs::path expandedPath = fs::path(expanded).lexically_normal();
+                fs::path expandedPath = PathText::toPath(expanded).lexically_normal();
                 fs::path dir = expandedPath.has_filename() && !fs::is_directory(expandedPath)
                     ? expandedPath.parent_path()
                     : expandedPath;
-                return listDirectoryContents(dir.string());
+                return listDirectoryContents(PathText::toUtf8(dir));
             }
         }
 
@@ -79,12 +81,10 @@ namespace mtype::lsp
         return completions;
     }
 
-    std::vector<CompletionItem> PathCompletionHandler::listAliasCompletions() const
+    std::vector<CompletionItem> PathCompletionHandler::listAliasCompletions(const ProjectImports& rules)
     {
         std::vector<CompletionItem> items;
-        if (!projectConfig_) return items;
-
-        for (const auto& [name, path] : projectConfig_->getAliases())
+        for (const auto& [name, path] : rules.getAliases())
         {
             CompletionItem item;
             item.label = name + "/";
@@ -189,10 +189,10 @@ namespace mtype::lsp
 
         try
         {
-            fs::path currentFilePath(basePath);
+            fs::path currentFilePath = PathText::toPath(basePath);
             fs::path currentDir = currentFilePath.parent_path();
-            fs::path targetPath = currentDir / relativePath;
-            return targetPath.lexically_normal().string();
+            fs::path targetPath = currentDir / PathText::toPath(relativePath);
+            return PathText::toUtf8(targetPath.lexically_normal());
         }
         catch (...)
         {
@@ -210,7 +210,7 @@ namespace mtype::lsp
 
         try
         {
-            fs::path dirPath(directoryPath);
+            const fs::path dirPath = PathText::toPath(directoryPath);
 
             // If path doesn't exist or is not a directory, return empty
             if (!fs::exists(dirPath) || !fs::is_directory(dirPath))
@@ -225,15 +225,15 @@ namespace mtype::lsp
 
                 if (entry.is_directory() && includeFolders)
                 {
-                    item.label = entry.path().filename().string() + "/";
+                    item.label = PathText::toUtf8(entry.path().filename()) + "/";
                     item.kind = static_cast<int>(CompletionItemKind::Folder);
                     item.detail = "folder";
-                    item.insertText = entry.path().filename().string() + "/";
+                    item.insertText = PathText::toUtf8(entry.path().filename()) + "/";
                     items.push_back(item);
                 }
                 else if (entry.is_regular_file() && includeFiles)
                 {
-                    std::string filename = entry.path().filename().string();
+                    std::string filename = PathText::toUtf8(entry.path().filename());
 
                     // Only show .mt files (C++17 compatible check)
                     if (filename.length() >= 3 &&

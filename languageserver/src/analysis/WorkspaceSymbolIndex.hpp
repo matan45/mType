@@ -2,11 +2,15 @@
 
 #include "WorkspaceSymbol.hpp"
 #include "WorkspaceTypeGraph.hpp"
+#include "../protocol/CancellationToken.hpp"
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -29,11 +33,13 @@ namespace mtype::lsp::analysis
      * file. Each file is parsed once (WorkspaceFileParser) and that parse
      * feeds both the top-level symbol tables and `typeGraph()`. Reads
      * happen on the main request thread; the internal mutex covers the
-     * read/write race.
+     * read/write race. Files are parsed outside of it, so a large one
+     * holds up no request.
      *
      * Freshness rules (MYT-432 / MYT-426):
      * - A file's entries are replaced only after a successful parse, so a
-     *   parse error keeps the last good entries.
+     *   parse error keeps the last good entries. Of two parses of a file
+     *   that run at once, the later content's entries stay.
      * - Every entry point keys files by `UriUtils::canonicalFileUri`, so
      *   different client spellings of one file never duplicate entries.
      * - A file opened through `openFile` is owned by its editor buffer
@@ -52,16 +58,21 @@ namespace mtype::lsp::analysis
         /**
          * Initial scan. Walks the workspace recursively, parses every
          * `.mt` file, and indexes it. Files open in the editor keep their
-         * buffer's entries. Takes the lock once per file, so readers and
-         * didOpen are not blocked for the whole scan. Safe to call from
-         * any thread; the LSP initialise handler kicks this off via
-         * `std::async` to avoid blocking the initialise response on a
+         * buffer's entries. Safe to call from
+         * any thread; the LSP initialise handler runs this on its own
+         * thread to avoid blocking the initialise response on a
          * large workspace.
          */
         void buildFromWorkspace(const std::string& workspaceRoot);
 
         /**
-         * Hand the index the future returned by the std::async that
+         * Ends a running `buildFromWorkspace` before its next file, for a
+         * server that is shutting down. Later scans end at once too.
+         */
+        void cancelBuild() { buildCancelled_ = true; }
+
+        /**
+         * Hand the index the future of the background task that
          * runs `buildFromWorkspace`. The index doesn't own the build
          * task itself — the LSP server does — but it needs the future
          * so consumers can call `waitForReady()` without poking at the
@@ -86,6 +97,13 @@ namespace mtype::lsp::analysis
         bool waitForReady(std::chrono::milliseconds timeout) const;
 
         /**
+         * MYT-756 — waits until that scan has read every file, for a search
+         * whose answer is wrong without all of them. `cancellation` ends the
+         * wait.
+         */
+        void waitUntilReady(const CancellationToken& cancellation) const;
+
+        /**
          * The editor opened `fileUri` (didOpen). Indexes the buffer and
          * marks the file as owned by it, so disk events and the workspace
          * scan leave it alone until `revertToDisk` (didClose).
@@ -96,6 +114,8 @@ namespace mtype::lsp::analysis
          * Refresh one file from disk — a file-system event for a document
          * the editor doesn't have open. Skipped for a file owned by an open
          * buffer: the buffer takes precedence, and closing it re-reads disk.
+         * Skipped too for a file that the workspace scan would not have
+         * indexed (outside the root or in a skipped folder, MYT-756).
          */
         void reindexFile(const std::string& fileUri);
 
@@ -159,10 +179,13 @@ namespace mtype::lsp::analysis
         std::vector<WorkspaceSymbol> listAll(std::size_t maxResults) const;
 
         /**
-         * Return the URIs of all files currently in the index.
-         * Used by the references handler to search across the workspace.
+         * MYT-756 — the URIs of all files of the workspace, sorted, whether
+         * or not they declare a symbol, parse, or are indexed yet. Waits
+         * while the initial scan walks over the directories; it knows the
+         * files before it reads the first one. `cancellation` ends the wait.
          */
-        std::vector<std::string> getAllIndexedFiles() const;
+        std::vector<std::string> workspaceFiles(
+            const CancellationToken& cancellation = CancellationToken::none()) const;
 
         /**
          * MYT-432 — supertype/subtype edges and member locations for every
@@ -192,7 +215,14 @@ namespace mtype::lsp::analysis
         std::unordered_map<std::string, std::vector<std::string>> byFile_; // fileUri → names
         std::unordered_set<std::string> indexedFiles_; // every key with committed entries
         std::unordered_set<std::string> bufferOwned_;  // keys opened by the editor (openFile)
+        std::unordered_set<std::string> workspaceFiles_; // every file on disk, indexed or not
+        std::atomic<bool> filesListed_{false};           // the scan has filled workspaceFiles_
+        // Contents are numbered as they come in; the number of the one that
+        // each file's entries are from, or of its removal.
+        std::uint64_t lastVersion_ = 0;
+        std::unordered_map<std::string, std::uint64_t> versionOf_;
         WorkspaceTypeGraph typeGraph_;
+        std::atomic<bool> buildCancelled_{false};
         std::string root_; // workspace root given to buildFromWorkspace; empty until then
 
         // Future of the initial workspace scan, set by setReadyFuture
@@ -202,9 +232,13 @@ namespace mtype::lsp::analysis
         mutable std::shared_future<void> readyFuture_;
 
         // Parses `content` and, only if that succeeds, replaces the file's
-        // symbols and type facts. `key` is a canonical file URI. Caller
-        // must hold the mutex.
-        void indexContentLocked(const std::string& key, const std::string& content);
+        // symbols and type facts, unless they are from a later version. `key`
+        // is a canonical file URI. Caller must not hold the mutex.
+        void indexContent(const std::string& key, const std::string& content, std::uint64_t version);
+
+        // The version of a content read from disk; nullopt when an open
+        // buffer owns the file.
+        std::optional<std::uint64_t> diskVersion(const std::string& key);
 
         // Drops everything the file contributed. Caller must hold the mutex.
         void dropFileLocked(const std::string& key);

@@ -1324,6 +1324,9 @@ void CodeActionHandlerTestSuite::registerTests(LspTestHarness& harness) {
 
     // MYT-594 — inherited methods are not stubbed.
     registerMyt594CodeActionTests(harness);
+
+    // MYT-756 — stubs of generic and async methods.
+    registerMyt756CodeActionTests(harness);
 }
 
 } // namespace mtype::lsp::test

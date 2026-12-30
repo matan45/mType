@@ -1,0 +1,8 @@
+15000 Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+15000 Element 0 of the 'Point[]' was never set. Set it before it is read, or declare the array as 'Point?[]'
+6000 Cannot get the length of a null array
+6000 Cannot access an element of a null array
+0 Cannot set an element of a null array
+9000 Cannot iterate over null
+9000 Cannot iterate over null
+12000 Cannot iterate over null

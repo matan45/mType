@@ -1,0 +1,3 @@
+static async gives a promise: true
+static awaited
+override ran: 10

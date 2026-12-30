@@ -1,0 +1,4 @@
+int 3
+string x
+float 2.5
+receiver ignored: string y

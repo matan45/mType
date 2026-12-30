@@ -3,6 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/StaticFieldBindings.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 
@@ -91,90 +92,26 @@ namespace vm::runtime
     // inlining. handleGetFieldTyped / handleSetFieldTyped are in
     // ObjectExecutor_Fields.cpp.
 
-    void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction& instr) {
-        if (instr.numOperands() == 0) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "GET_STATIC requires operand");
-        }
-
-        const std::string& qualifiedName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-
-        size_t colonPos = qualifiedName.find("::");
-        if (colonPos == std::string::npos) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "GET_STATIC requires qualified name (ClassName::fieldName): " + qualifiedName);
-        }
-
-        std::string className = qualifiedName.substr(0, colonPos);
-        std::string fieldName = qualifiedName.substr(colonPos + 2);
-
-        auto classRegistry = environment->getClassRegistry();
-        auto classDef = classRegistry->findClass(className);
-        if (!classDef) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "Class not found: " + className);
-        }
-
-        auto fieldDef = classDef->getField(fieldName);
-        if (!fieldDef) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        if (!fieldDef->isStatic()) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "Field '" + fieldName + "' is not static");
-        }
-
-        auto accessContext = createAccessContext(className, false);
-        validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-
-        value::Value fieldValue = fieldDef->getValue();
-        context.stackManager->push(fieldValue);
+    void ObjectExecutor::handleGetStatic(const bytecode::BytecodeProgram::Instruction&) {
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
+        if (!target.field.isPublic()) requireFieldAccess(target.field, target.name);
+        context.stackManager->push(target.field.definition->getValue());
     }
 
-    void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction& instr) {
-        if (instr.numOperands() == 0) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "SET_STATIC requires operand");
+    void ObjectExecutor::handleSetStatic(const bytecode::BytecodeProgram::Instruction&) {
+        const value::Value newValue = context.stackManager->pop();
+        const auto& target = utils::StaticFieldBindings::at(
+            *environment->getClassRegistryRaw(), *context.program, context.instructionPointer);
+        target.requireAssignable(*context.program, context.instructionPointer);
+
+        // A static initializer runs in global scope, for its class. Any other
+        // store there is checked by the compiler
+        // (FieldStoreCheck::checkStaticAccessFromGlobalScope).
+        if (!target.field.isPublic() && !isGlobalScope()) {
+            requireFieldAccess(target.field, target.name);
         }
-
-        const std::string& qualifiedName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-        value::Value newValue = context.stackManager->pop();
-
-        size_t colonPos = qualifiedName.find("::");
-        if (colonPos == std::string::npos) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "SET_STATIC requires qualified name (ClassName::fieldName): " + qualifiedName);
-        }
-
-        std::string className = qualifiedName.substr(0, colonPos);
-        std::string fieldName = qualifiedName.substr(colonPos + 2);
-
-        auto classRegistry = environment->getClassRegistry();
-        auto classDef = classRegistry->findClass(className);
-        if (!classDef) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "Class not found: " + className);
-        }
-
-        auto fieldDef = classDef->getField(fieldName);
-        if (!fieldDef) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        if (!fieldDef->isStatic()) {
-            utils::ErrorLocationHelper::throwRuntimeError(context,
-                "Field '" + fieldName + "' is not static");
-        }
-
-        if (fieldDef->isFinal()) {
-            // Allow initialization of final fields when not yet initialized.
-            if (fieldDef->isInitialized()) {
-                utils::ErrorLocationHelper::throwRuntimeError(context,
-                    "Cannot assign to final static field '" + qualifiedName + "'");
-            }
-        }
-
-        auto accessContext = createAccessContext(className, true);
-        validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-
-        fieldDef->setValue(newValue);
+        target.field.definition->setValue(newValue);
     }
 
     void ObjectExecutor::handleSuperConstructor(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -221,6 +158,14 @@ namespace vm::runtime
         return "";
     }
 
+    bool ObjectExecutor::runsInClass(const std::string& className) {
+        // Compared where it is: a field access asks this.
+        if (!context.callStack.empty() && !context.callStack.back().definingClassName.empty()) {
+            return context.callStack.back().definingClassName == className;
+        }
+        return getCurrentClassName() == className;
+    }
+
     bool ObjectExecutor::isSubclass(const std::string& derivedClass, const std::string& baseClass) {
         if (derivedClass.empty()) return false;
         auto currentClass = environment->getClassRegistry()->findClass(derivedClass);
@@ -244,6 +189,20 @@ namespace vm::runtime
         return false;
     }
 
+    bool ObjectExecutor::isGlobalScope() {
+        // MYT-197: compare interned handles (integer compare) instead of std::strings.
+        return context.callStack.empty() ||
+               (getCurrentClassName().empty() &&
+                context.callStack.back().functionName == context.program->internFrameName("__script_main__"));
+    }
+
+    void ObjectExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) {
+        // A class may use its own fields: nearly every access needs no context.
+        if (field.isPublic() || runsInClass(field.owner->getName())) return;
+        validation::AccessValidator::validateFieldAccess(
+            fieldName, field.definition->getAccessModifier(), createAccessContext(field.owner->getName(), false));
+    }
+
     validation::AccessContext ObjectExecutor::createAccessContext(
         const std::string& targetClassName,
         bool isSetter
@@ -258,29 +217,14 @@ namespace vm::runtime
         // abstract bases under every collection).
         bool isSubclassCheck = !isSameClass && isSubclass(currentClassName, targetClassName);
 
-        // Static field initialization (SET) happens in global scope.
-        // Allow SET during static init (no call stack or in __script_main__).
-        // MYT-197: compare interned handles (integer compare) instead of std::strings.
-        bool inScriptMain = !context.callStack.empty() &&
-                           context.callStack.back().functionName
-                               == context.program->internFrameName("__script_main__");
-        if (currentClassName.empty() && (context.callStack.empty() || inScriptMain) && isSetter) {
-            isSameClass = true;
-        }
-
-        errors::SourceLocation location(
-            context.currentSourceFile,
-            context.currentSourceLine,
-            1  // Column information not currently tracked
-        );
-
         return validation::AccessContext(
             currentClassName,
             targetClassName,
             isSameClass,
             isSubclassCheck,
             isSetter,
-            location
+            context.program,
+            context.instructionPointer
         );
     }
 }

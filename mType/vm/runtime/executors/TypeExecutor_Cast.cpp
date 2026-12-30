@@ -3,6 +3,8 @@
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/CastCompatibility.hpp"
+#include "../utils/LambdaInterface.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 
@@ -27,21 +29,6 @@ namespace vm::runtime
                 throwCastError("Cannot cast string to int: " + str);
             }
         }
-        if (value::isAnyObject(val)) {
-            // MYT-208: accept STACK_OBJECT (cast on a stack-promoted Int box).
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Int") {
-                return val;
-            }
-            throwCastError("Cannot cast object to int");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Int") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to int");
-        }
         throwCastError("Cannot cast to int from this type");
     }
 
@@ -61,40 +48,7 @@ namespace vm::runtime
                 throwCastError("Cannot cast string to float: " + str);
             }
         }
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Float") {
-                return val;
-            }
-            throwCastError("Cannot cast object to float");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Float") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to float");
-        }
         throwCastError("Cannot cast to float from this type");
-    }
-
-    value::Value TypeExecutor::castToString(const value::Value& val) {
-        // A String boxed-class instance must pass through unchanged — unboxing
-        // to a primitive string here would strip the wrapper and break later
-        // method dispatch (e.g. `(String)list.get(i)` then `.getValue()`).
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "String") {
-                return val;
-            }
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "String") {
-                return val;
-            }
-        }
-        return valueToString(val);
     }
 
     value::Value TypeExecutor::castToBool(const value::Value& val) {
@@ -111,20 +65,6 @@ namespace vm::runtime
             // MYT-317: SSO-aware. Non-empty strings of any form are true.
             return !value::asStringView(val).empty();
         }
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Bool") {
-                return val;
-            }
-            throwCastError("Cannot cast object to bool");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Bool") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to bool");
-        }
         throwCastError("Cannot cast to bool from this type");
     }
 
@@ -136,25 +76,28 @@ namespace vm::runtime
         if (utils::isNullValue(val)) {
             return val;
         }
-        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
-
         if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (!obj) {
-                throwCastError("Cannot cast null to " + targetTypeName);
+            return castValueObject(val, targetTypeName);
+        }
+
+        // MYT-724: a promise is an Object; it records no T, so a cast to
+        // Promise<X> takes any promise, as `isClassOf` does.
+        if (value::isAnyPromise(val)) {
+            if (!::types::BuiltinPromise::isInstanceOf(targetTypeName, environment.get())) {
+                throwCastError("Cannot cast Promise to " + targetTypeName);
             }
-            const std::string fullType = reconstructValueObjectFullType(obj);
-            if (utils::CastCompatibility::canCast(*obj->getClassDefinition(), fullType,
-                                                  targetTypeName, environment.get())) {
-                return val;
-            }
-            throwIncompatibleCastError(fullType, targetTypeName);
+            return val;
         }
 
         // MYT-208: accept STACK_OBJECT — `(Point) p` on a stack-promoted local
         // is valid and cheap; raw pointer access is enough for the cast.
         if (!value::isAnyObject(val)) {
-            throwCastError("Cannot cast primitive type to " + targetTypeName);
+            // `(Comparable) x` for the x of `stream.map(n -> n + 1)`.
+            if (const auto* box = boxOf(val, environment.get());
+                box && utils::CastCompatibility::canCast(*box, box->getName(), targetTypeName, environment.get())) {
+                return val;
+            }
+            return castLambda(val, targetTypeName);
         }
 
         auto* obj = value::asObjectInstanceRaw(val);
@@ -164,15 +107,41 @@ namespace vm::runtime
 
         // A raw target is decided by class names alone, so the full type
         // (a string built from the bindings) is only needed otherwise.
+        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
         const auto* classDef = obj->getClassDefinitionRaw();
         const std::string receiverType = rawTarget ? classDef->getName() : reconstructObjectFullType(obj);
-        if (utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
-            // Cast is a runtime type check — preserve the original Value's tag
-            // (OBJECT or STACK_OBJECT). Returning the raw `obj` pointer here
-            // would silently match Value(bool) via pointer→bool decay.
-            return val;
+        if (!utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
+            throwIncompatibleCastError(rawTarget ? reconstructObjectFullType(obj) : receiverType, targetTypeName);
         }
-        throwIncompatibleCastError(rawTarget ? reconstructObjectFullType(obj) : receiverType, targetTypeName);
+        // The original value, for its tag (OBJECT or STACK_OBJECT): the raw
+        // `obj` would silently match Value(bool) via pointer→bool decay.
+        return val;
+    }
+
+    value::Value TypeExecutor::castValueObject(const value::Value& val, const std::string& targetTypeName) {
+        const auto obj = value::asValueObject(val);
+        if (!obj) {
+            throwCastError("Cannot cast null to " + targetTypeName);
+        }
+        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
+        const std::string receiverType = rawTarget ? obj->getClassName() : reconstructValueObjectFullType(obj);
+        if (!utils::CastCompatibility::canCast(*obj->getClassDefinition(), receiverType, targetTypeName,
+                                               environment.get())) {
+            throwIncompatibleCastError(rawTarget ? reconstructValueObjectFullType(obj) : receiverType, targetTypeName);
+        }
+        return val;
+    }
+
+    // MYT-744: a lambda is what it was made for, whatever holds it now.
+    value::Value TypeExecutor::castLambda(const value::Value& val, const std::string& targetTypeName) {
+        if (!value::isLambda(val)) {
+            throwCastError("Cannot cast primitive type to " + targetTypeName);
+        }
+        if (!utils::LambdaInterface::canCast(val, targetTypeName, environment.get())) {
+            const std::string type = utils::LambdaInterface::of(*value::asLambda(val));
+            throwCastError("Cannot cast " + (type.empty() ? "a lambda" : "a lambda for " + type) + " to " +
+                           targetTypeName);
+        }
         return val;
     }
 

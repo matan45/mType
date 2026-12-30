@@ -152,8 +152,10 @@ namespace vm::bytecode
         // the heap path. No operands.
         STACK_SCOPE_ENTER,
         STACK_SCOPE_LEAVE,
-        GET_FIELD,          // Get object field (operand: field name index)
-        SET_FIELD,          // Set object field (operand: field name index)
+        // The field instructions below also carry the class that declares the
+        // field when the receiver's static type is known (utils::FieldBinding).
+        GET_FIELD,          // Get object field (operands: field name index, class index?)
+        SET_FIELD,          // Set object field (operands: field name index, class index?)
         GET_FIELD_FAST,     // Get field with cached offset
         SET_FIELD_FAST,     // Set field with cached offset
         INLINE_SET_FIELD,   // Inlined trivial setter (operand: field name index, no push-back)
@@ -199,10 +201,12 @@ namespace vm::bytecode
 
         // === Type Operations (80-85) ===
         INSTANCEOF,         // Check if object is instance of class (operand: type name string index)
-        INSTANCEOF_TYPEPARAM, // Check instance-of against a type parameter (operand: parameter name string index)
+        INSTANCEOF_TYPEPARAM, // Check instance-of against a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
         CAST,               // Cast object to type
-        CAST_TYPEPARAM,     // Cast object to a type parameter (operand: parameter name string index)
-        CHECK_TYPE,         // Runtime type check
+        CAST_TYPEPARAM,     // Cast to a type naming type parameters, "T" or "Pair<T>" (operand: type string index)
+        CHECK_TYPE,         // MYT-752: a value whose type is a type parameter that nothing binds, as
+                            // the primitive it is needed as (operand: "int", or "int?" where null
+                            // may stay): the box of one is unboxed, any other value cannot be cast
         INT_TO_FLOAT,       // MYT-606: widen an INT top-of-stack to FLOAT; any other
                             // value is left unchanged (was the unused TYPE_CONVERT slot)
         GET_TYPE,           // Get type of value
@@ -210,29 +214,16 @@ namespace vm::bytecode
         // === Array Operations (85-94) ===
         NEW_ARRAY,          // Create new array (operand: size on stack)
         NEW_ARRAY_MULTI,    // Create multi-dimensional array
-        ARRAY_GET,          // Get array element at index (non-materializing; transient consumer)
-        ARRAY_GET_ALIAS,    // MYT-303: Get arr[i] and convert SoA→heterogeneous so the
-                            // returned Value can be aliased into a local (handles
-                            // `Box a = arr[i]; arr[i].x = N` correctly). Peephole-
-                            // rewritten from ARRAY_GET when followed by STORE_LOCAL.
+        ARRAY_GET,          // Get array element at index (operand: element type, if it must have been set)
         ARRAY_SET,          // Set array element at index
-        // MYT-612: the typed int-array opcodes were never emitted by the
-        // compiler or any pass and are gone. The enum slots stay (as
-        // RESERVED_*) because opcodes are serialized as their uint8_t value:
-        // removing them would renumber every later opcode. The .mtc reader
-        // rejects them.
-        RESERVED_ARRAY_GET_INT,
-        RESERVED_ARRAY_SET_INT,
         ARRAY_LENGTH,       // Get array length
         ARRAY_LITERAL,      // Create array from literal values (operand: count)
 
-        // SoA Field Access Optimization (avoids object materialization)
-        ARRAY_GET_FIELD,    // Get array[index].field (generic, SoA-optimized)
-        ARRAY_SET_FIELD,    // Set array[index].field = value (generic, SoA-optimized)
+        // Element field access in one instruction
+        ARRAY_GET_FIELD,    // Get array[index].field
+        ARRAY_SET_FIELD,    // Set array[index].field = value
 
-        // Fused local-array operations (eliminates array copy/destroy overhead)
-        RESERVED_ARRAY_GET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
-        RESERVED_ARRAY_SET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
+        // Fused local-array operation (eliminates array copy/destroy overhead)
         ARRAY_LENGTH_LOCAL,   // arr from local, push length (operand: local index)
 
         // === Lambda Operations (95-99) ===
@@ -336,7 +327,8 @@ namespace vm::bytecode
         INVOKE_STRING_IS_EMPTY, // String.isEmpty() -> bool
 
         // === Iterator Operations (151-154) ===
-        GET_ITERATOR,           // Get iterator from iterable object (calls iterator() method)
+        GET_ITERATOR,           // Get iterator from iterable object (calls iterator() method); the
+                                // operand says what the source is (runtime/utils/LoopSource.hpp)
         ITERATOR_HAS_NEXT,      // Check if iterator has more elements (calls hasNext())
         ITERATOR_NEXT,          // Get next element from iterator (calls next())
         ITERATOR_CLOSE,         // Close iterator for cleanup (calls close())
@@ -375,7 +367,7 @@ namespace vm::bytecode
         LOAD_LOAD_ADD_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + ADD_INT   (operands: [s1, s2])
         LOAD_LOAD_SUB_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + SUB_INT   (operands: [s1, s2])
         LOAD_LOAD_MUL_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + MUL_INT   (operands: [s1, s2])
-        LOAD_GET_FIELD,           // LOAD_LOCAL s  + GET_FIELD name_idx        (operands: [s, name_idx])
+        LOAD_GET_FIELD,           // LOAD_LOCAL s  + GET_FIELD name_idx        (operands: [s, name_idx, class_idx?])
         LOAD_STORE_LOCAL,         // LOAD_LOCAL src + STORE_LOCAL dst          (operands: [src, dst])
         ADD_INT_STORE_LOCAL,      // ADD_INT + STORE_LOCAL dst                 (operands: [dst])
         OBJECT_TO_VALUE_CREATE_PROMISE,  // OBJECT_TO_VALUE + CREATE_PROMISE   (no operands)
@@ -429,8 +421,8 @@ namespace vm::bytecode
         //                       (ints living in the value array).
         //
         // STRUCT_EQ_INT — pops `other` (Object), pops `this`, pushes bool.
-        //   operands[0] = ownerClassNameIndex (constant-pool string idx) for
-        //                 the isClassOf gate.
+        //   operands[0] = ownerClassNameIndex (constant-pool string idx), for
+        //                 the disassembly: both sides must be of one class.
         //   operands[1] = useSuperEquals (0 or 1) — if 1, the runtime first
         //                 calls super.equals(other) via a stub; when false
         //                 short-circuits to false.
@@ -450,6 +442,11 @@ namespace vm::bytecode
         // runs on an instance whose changed fields can be stored back into
         // the variable the receiver came from.
         VALUE_TO_OBJECT,
+
+        // The end of a finally block that an exception entered: throws the
+        // exception on top of the stack again. Unlike THROW it is not a new
+        // throw: the exception keeps its place and its `stackTrace`.
+        RETHROW,
 
         // Sentinel — must remain the last entry. Used by isValidOpCode and
         // bytecode deserialization to range-check incoming opcode bytes
@@ -588,16 +585,11 @@ namespace vm::bytecode
             case OpCode::NEW_ARRAY: return "NEW_ARRAY";
             case OpCode::NEW_ARRAY_MULTI: return "NEW_ARRAY_MULTI";
             case OpCode::ARRAY_GET: return "ARRAY_GET";
-            case OpCode::ARRAY_GET_ALIAS: return "ARRAY_GET_ALIAS";
             case OpCode::ARRAY_SET: return "ARRAY_SET";
-            case OpCode::RESERVED_ARRAY_GET_INT: return "RESERVED_ARRAY_GET_INT";
-            case OpCode::RESERVED_ARRAY_SET_INT: return "RESERVED_ARRAY_SET_INT";
             case OpCode::ARRAY_LENGTH: return "ARRAY_LENGTH";
             case OpCode::ARRAY_LITERAL: return "ARRAY_LITERAL";
             case OpCode::ARRAY_GET_FIELD: return "ARRAY_GET_FIELD";
             case OpCode::ARRAY_SET_FIELD: return "ARRAY_SET_FIELD";
-            case OpCode::RESERVED_ARRAY_GET_INT_LOCAL: return "RESERVED_ARRAY_GET_INT_LOCAL";
-            case OpCode::RESERVED_ARRAY_SET_INT_LOCAL: return "RESERVED_ARRAY_SET_INT_LOCAL";
             case OpCode::ARRAY_LENGTH_LOCAL: return "ARRAY_LENGTH_LOCAL";
 
             case OpCode::LAMBDA: return "LAMBDA";
@@ -616,6 +608,7 @@ namespace vm::bytecode
             case OpCode::CATCH: return "CATCH";
             case OpCode::THROW: return "THROW";
             case OpCode::FINALLY: return "FINALLY";
+            case OpCode::RETHROW: return "RETHROW";
 
             case OpCode::LINE: return "LINE";
             case OpCode::SOURCE_FILE: return "SOURCE_FILE";

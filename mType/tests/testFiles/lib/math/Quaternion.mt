@@ -286,11 +286,13 @@ public value class Quaternion {
     }
 
     // Utility
+    @Override
     public function toString(): string {
         return "Quaternion(" + parsePrimitive(this.x) + ", " + parsePrimitive(this.y) +
                ", " + parsePrimitive(this.z) + ", " + parsePrimitive(this.w) + ")";
     }
 
+    @Override
     public function hashCode(): int {
         int result = hashCode(this.x);
         result = result * 31 + hashCode(this.y);

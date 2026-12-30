@@ -30,6 +30,9 @@ namespace parser
         std::vector<GenericTypeParameter> parseDelimitedTypeParameters();
 
     private:
+        // Appends `parsed`, or adds its bound to the parameter of that name.
+        static void addParameter(std::vector<GenericTypeParameter>& parameters, const GenericTypeParameter& parsed);
+        static std::string severalBoundsHint(const std::string& paramName);
         std::string parseNestedGenericConstraint();
         void validateGenericParameterName(const std::string& paramName);
         void validateNoCircularDependencies(const std::vector<GenericTypeParameter>& parameters);

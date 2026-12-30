@@ -1,51 +1,79 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
+#include "MemberLinkName.hpp"
 #include "../../MethodSignature.hpp"
+#include "../analysis/ComputingMembers.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../errors/DuplicateDeclarationException.hpp"
-#include "../../../errors/DuplicateSignatureException.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
-#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
+#include "../../../environment/registry/StaticFieldDefault.hpp"
+#include "../../../environment/registry/TypeDeclarationClash.hpp"
+#include "../../../environment/registry/TypeKindClash.hpp"
+#include "../../bytecode/DeclarationShape.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        // The main program's, declared in the class name's file.
+        runtimeTypes::klass::DefinitionOrigin originOf(const ast::ClassNode& classNode,
+                                                       const bytecode::BytecodeProgram::ClassMetadata& metadata)
+        {
+            using runtimeTypes::klass::DefinitionOrigin;
+            return DefinitionOrigin{std::string(), DefinitionOrigin::normalizePath(classNode.getLocation().getFilename()),
+                                    bytecode::DeclarationShape::of(metadata), metadata.codeFingerprint};
+        }
+    }
+
     void ClassRegistrar::registerSingleClass(ast::ClassNode* classNode)
     {
         std::string className = classNode->getClassName();
 
         // Diamond-import vs redefinition: same physical node seen twice is
         // legitimate (A imports B, A imports C, both import D); a different
-        // node with the same name is a real redefinition.
-        auto seenIt = firstClassNodeByName.find(className);
-        if (seenIt != firstClassNodeByName.end())
+        // node with the same name is a real redefinition, also when it is an
+        // interface (MYT-718): each use of the name would pick one of the two.
+        if (const auto* first = typeDeclarations.find(className))
         {
-            if (seenIt->second == classNode) {
+            if (first->node == classNode) {
                 return;
             }
             throw errors::DuplicateDeclarationException(
                 "class",
                 className,
-                seenIt->second->getLocation(),
-                classNode->getLocation()
+                first->location,
+                classNode->getLocation(),
+                first->kind
             );
         }
 
-        // Built-in classes (e.g. Object) are pre-registered without entries in
-        // firstClassNodeByName; preserve the original silent skip for those.
-        if (environment->findClass(className)) {
+        // Object is pre-registered without an entry in typeDeclarations, and so
+        // are the classes of linked libraries: a class of the program must be
+        // the same one (MYT-718), as a standard library class both use is.
+        if (const auto registered = environment->findClass(className)) {
+            compareWithLibraryClass(classNode);
+            if (!registered->getOrigin().library.empty()) recordLibraryClass(classNode);
             return;
         }
 
-        firstClassNodeByName[className] = classNode;
+        // A linked library's interface (MYT-718): both would answer to the name.
+        if (const auto clash = environment::registry::TypeKindClash::withLibrary(
+                *environment, className, environment::registry::TypeKindClash::Kind::Class)) {
+            throw errors::TypeException(*clash, classNode->getLocation());
+        }
+
+        typeDeclarations.add(className, { "class", classNode, classNode->getLocation() });
 
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
@@ -57,6 +85,7 @@ namespace vm::compiler::registration
         classDef->setFinal(classNode->isFinal());
         classDef->setAbstract(classNode->isAbstract());
         classDef->setValueClass(classNode->isValueClass());
+        classDef->setVisibility(classNode->getVisibility());  // MYT-545
 
         for (const auto& annotation : classNode->getAnnotations()) {
             if (!annotation) continue;
@@ -80,14 +109,37 @@ namespace vm::compiler::registration
         registerSingleClassConstructors(classNode, classDef);
         registerSingleClassMethods(classNode, className, classDef);
         registerSingleClassFields(classNode, classDef);
+        if (classNode->isValueClass()) {
+            analysis::ComputingMembers::mark(*classNode, *classDef, *environment);
+        }
 
+        const auto classMetadata = extractClassMetadata(classNode);
+        classDef->setOrigin(originOf(*classNode, classMetadata));  // MYT-556
         classRegistry->registerClass(className, classDef);
 
         // MYT-594: the implements-check needs the linked parent chain, so it
-        // runs after linking (ClassRegistrar::validateImplementedInterfaces).
+        // runs after linking (ClassRegistrar::validateInheritedContracts).
 
-        auto classMetadata = extractClassMetadata(classNode);
+        registerStaticMethodFunctions(*classNode);
         program.registerClass(classMetadata);
+    }
+
+    void ClassRegistrar::compareWithLibraryClass(ast::ClassNode* classNode)
+    {
+        const std::string& className = classNode->getClassName();
+        const auto origin = originOf(*classNode, extractClassMetadata(classNode));
+        const auto clash = environment::registry::TypeDeclarationClash::ofClass(*environment, className, origin);
+        if (clash) throw errors::TypeException(*clash, classNode->getLocation());
+        libraryCodeDifferences.compare(*environment, className, origin, classNode->getLocation());
+    }
+
+    void ClassRegistrar::recordLibraryClass(ast::ClassNode* classNode)
+    {
+        const auto& recorded = program.getClasses();
+        const bool known = std::any_of(recorded.begin(), recorded.end(), [&](const auto& metadata) {
+            return metadata.name == classNode->getClassName();
+        });
+        if (!known) program.registerClass(extractClassMetadata(classNode));
     }
 
     void ClassRegistrar::registerSingleClassConstructors(
@@ -100,6 +152,7 @@ namespace vm::compiler::registration
                 emptyParams,
                 nullptr
             );
+            defaultCtor->setLinkName(MemberLinkName::constructor(emptyParams, classNode->getClassName()));  // MYT-545
             classDef->addConstructor(defaultCtor);
             return;
         }
@@ -113,6 +166,8 @@ namespace vm::compiler::registration
                 ctorNode->getBody(),
                 ctorNode->getAccessModifier()
             );
+            ctorDef->setLinkName(MemberLinkName::constructor(  // MYT-545
+                ctorNode->getParametersWithTypes(), classNode->getClassName()));
 
             // MYT-108: copy ctor annotations (drop SOURCE-retention per MYT-109).
             for (const auto& annotation : ctorNode->getAnnotations()) {
@@ -157,6 +212,13 @@ namespace vm::compiler::registration
         if (genericType->isGenericParameter()) {
             std::string typeName = genericType->toString();
 
+            // MYT-282: array params carry ARRAY tag + precise form ("int[]",
+            // "Animal[][]"). Before the class lookup: `List<Int>[]` starts with
+            // the name of an interface, and is an array of them.
+            if (::types::TypeConversionUtils::hasArraySuffix(typeName)) {
+                return value::ParameterType::forArray(typeName);
+            }
+
             std::string baseTypeName = typeName;
             size_t anglePos = typeName.find('<');
             if (anglePos != std::string::npos) {
@@ -180,15 +242,6 @@ namespace vm::compiler::registration
             }
             if (isInterface) {
                 return value::ParameterType::forInterface(typeName);
-            }
-
-            // MYT-282: array params carry ARRAY tag + precise form ("int[]",
-            // "Animal[][]"). Pre-MYT-282 these were coerced to forClass()
-            // and lied about basicType (claiming OBJECT).
-            if (typeName.size() >= 2 &&
-                typeName.compare(typeName.size() - 2, 2, "[]") == 0)
-            {
-                return value::ParameterType::forArray(typeName);
             }
 
             return value::ParameterType::forClass(typeName);
@@ -236,6 +289,7 @@ namespace vm::compiler::registration
 
             methodDef->setSourceLocation(methodNode->getLocation());
             methodDef->setMutatesThis(mutating.count(methodNode) > 0);
+            methodDef->setLinkName(MemberLinkName::method(*methodNode, className));  // MYT-545
 
             if (methodNode->getGenericReturnType()) {
                 methodDef->setUnifiedReturnType(
@@ -257,10 +311,6 @@ namespace vm::compiler::registration
             methodDef->setGenericTypeParameters(methodNode->getGenericTypeParameters());
 
             methodDef->setAbstract(methodNode->isAbstract());
-            if (methodNode->isAbstract()) {
-                classDef->addAbstractMethod(methodNode->getName());
-            }
-
             methodDef->setFinal(methodNode->isFinal());
 
             // MYT-113: propagate async flag so VM::invokeMethod takes the
@@ -270,6 +320,7 @@ namespace vm::compiler::registration
             // MYT-274: propagate synthetic flag so reflection filters
             // compiler-generated hashCode/equals out of getDeclaredMethods().
             methodDef->setSynthetic(methodNode->isSynthetic());
+            methodDef->setGenerated(methodNode->isGenerated());
 
             for (const auto& annotation : methodNode->getAnnotations()) {
                 if (!annotation) continue;
@@ -303,40 +354,10 @@ namespace vm::compiler::registration
                 methodDef->setParameterAnnotations(std::move(filtered));
             }
 
+            // The parser refused two methods of one signature.
             if (methodNode->getIsStatic()) {
-                auto existingMethod = classDef->findStaticMethodBySignature(
-                    methodNode->getName(),
-                    methodDef->getParameters()
-                );
-                if (existingMethod) {
-                    throw errors::DuplicateSignatureException(
-                        "static method",
-                        methodNode->getName(),
-                        runtimeTypes::klass::SignatureUtils::generateTypeSignature(methodDef->getParameters()),
-                        existingMethod->getSourceLocation(),
-                        methodNode->getLocation()
-                    );
-                }
                 classDef->addStaticMethod(methodNode->getName(), methodDef);
             } else {
-                auto existingMethod = classDef->findInstanceMethodBySignature(
-                    methodNode->getName(),
-                    methodDef->getParameters()
-                );
-                if (existingMethod) {
-                    auto paramsWithoutThis = methodDef->getParameters();
-                    if (!paramsWithoutThis.empty() && paramsWithoutThis[0].first == "this") {
-                        paramsWithoutThis.erase(paramsWithoutThis.begin());
-                    }
-
-                    throw errors::DuplicateSignatureException(
-                        "method",
-                        methodNode->getName(),
-                        runtimeTypes::klass::SignatureUtils::generateTypeSignature(paramsWithoutThis),
-                        existingMethod->getSourceLocation(),
-                        methodNode->getLocation()
-                    );
-                }
                 classDef->addMethod(methodDef);
             }
         }
@@ -350,25 +371,11 @@ namespace vm::compiler::registration
             auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get());
             if (!fieldNode) continue;
 
-            value::Value defaultValue;
-            if (fieldNode->getIsStatic())
-            {
-                value::ValueType fieldType = fieldNode->getType();
-                switch (fieldType)
-                {
-                case value::ValueType::INT:    defaultValue = 0; break;
-                case value::ValueType::FLOAT:  defaultValue = 0.0; break;
-                case value::ValueType::STRING: defaultValue = std::string(""); break;
-                case value::ValueType::BOOL:   defaultValue = false; break;
-                default:                       defaultValue = nullptr; break;
-                }
-            }
-            else
-            {
-                // Instance fields use monostate sentinel; ObjectInstanceHelper
-                // applies the proper type default at allocation time.
-                defaultValue = std::monostate{};
-            }
+            // Instance fields use monostate sentinel; ObjectInstanceHelper
+            // applies the proper type default at allocation time.
+            const value::Value defaultValue = fieldNode->getIsStatic()
+                ? runtimeTypes::klass::staticFieldDefault(fieldNode->getType())
+                : value::Value(std::monostate{});
 
             auto fieldDef = std::make_shared<runtimeTypes::klass::FieldDefinition>(
                 fieldNode->getName(),

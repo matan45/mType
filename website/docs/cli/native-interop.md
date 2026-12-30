@@ -34,6 +34,8 @@ void registerBuiltins(NativeRegistry& registry) {
 }
 ```
 
+List a native that scripts call by name in `mType/environment/registry/builtin/BuiltinSignatures.hpp` with its parameters and return type. The compiler types a call from that table, so `strLength(s) + 1.5` converts the `int` to a `float` and `string t = strLength(s)` is a compile error, and the language server shows the same signature. The result of a native that is not listed, such as one of a plugin or of your host program, has no type until it runs: assign it to a typed variable or cast it before you mix number types. Only the cast checks it: `int n = (int) __native__h_count()` fails when the native returns a text, `int n = __native__h_count()` keeps the text. The JIT compiles a function that calls such a native like any other.
+
 For functions that need direct access to the runtime (e.g. to allocate objects or schedule async work), pass a `NativeFunction` taking `(NativeContext, args)` directly:
 
 ```cpp
@@ -65,8 +67,8 @@ The runtime exposes two natives:
 
 | Function | Purpose |
 |---|---|
-| `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws on architecture mismatch, missing entry point, or ABI version mismatch. |
-| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. |
+| `__plugin_load(path: string): void` | Opens a `.dll`/`.so`/`.dylib`, calls its `mtype_plugin_register`, registers any natives it declares. Throws a `RuntimeException` on a missing file, architecture mismatch, missing entry point, or ABI version mismatch. |
+| `__plugin_unload(path: string): void` | Removes the plugin's registered natives, invalidates inline-cache slots holding plugin function pointers, then closes the OS handle. A later call of one of them throws an `IllegalStateException` ("Function not found: ..."). |
 
 ### Plugin author quick start
 
@@ -109,9 +111,9 @@ int mtype_plugin_register(uint32_t hostAbiVersion,
 Build it as a shared library that exports `mtype_plugin_register`. From `.mt` code:
 
 ```mtype
-__plugin_load("./hello.dll")
-print(__native__hello_greet("world"))   // -> "hello, world"
-__plugin_unload("./hello.dll")
+__plugin_load("./hello.dll");
+print(__native__hello_greet("world"));   // -> "hello, world"
+__plugin_unload("./hello.dll");
 ```
 
 A complete buildable example with a CMake project lives at [`examples/plugin-hello/`](https://github.com/matan45/mType/tree/dev/examples/plugin-hello).
@@ -125,17 +127,17 @@ The `MTypePluginHost` struct is a function-pointer table (no C++ types cross the
 | **Constructors** | `makeNull`, `makeVoid`, `makeBool`, `makeInt`, `makeFloat`, `makeString`, `makeArray(elemTag, length)`, `makeObject(className)` |
 | **Inspection** | `getTag`, `getBool`, `getInt`, `getFloat`, `getString` |
 | **Arrays (read+write)** | `arrayLen`, `arrayGet`, `arraySet` (mType arrays are fixed-size — choose `length` at `makeArray`) |
-| **Objects (read+write)** | `objGet(obj, fieldName)`, `objSet(obj, fieldName, v)` — class must already be registered in the engine's `ClassRegistry` |
+| **Objects (read+write)** | `objGet(obj, fieldName)`, `objSet(obj, fieldName, v)` — any field of the object, whatever its access level. `objSet` follows the script's rules (MYT-658): the value is widened or boxed for the field's type, and an assigned final field, a value of another type, `null` for a non-nullable field and an unknown field are refused |
 | **Registration** | `registerFunction(ctx, name, fn, userData)` — call from `mtype_plugin_register` only |
 | **Errors** | `raiseError(ctx, type, message)` — non-throwing; the host trampoline rethrows after the plugin returns |
-| **Existence checks** *(ABI v2)* | `hasClass(ctx, name)`, `hasFunction(ctx, name)` — `hasFunction` covers both global mType functions and registered natives |
-| **Enumeration** *(ABI v2)* | `listClasses(ctx, cb, userData)`, `listFunctions(ctx, cb, userData)` — invoke `cb(userData, name)` once per registered name in alphabetical order |
+| **Existence checks** *(ABI v2)* | `hasClass(ctx, name)`, `hasFunction(ctx, name)` — `hasClass` answers as script reflection does: by the class's own name; an import alias in a script is a name of that file only and does not count, nor does a compiler-internal name (`$` or `__` in front, `<` anywhere); `hasFunction` answers 1 exactly for the names `listFunctions` lists (a 1 for a native does not mean `callFunction` can call it: `callFunction` runs compiled mType functions) |
+| **Enumeration** *(ABI v2)* | `listClasses(ctx, cb, userData)`, `listFunctions(ctx, cb, userData)` — invoke `cb(userData, name)` once per name. `listClasses` lists the classes `Library.getClasses` lists: one name per class, in byte order, no compiler-internal name. `listFunctions` lists the mType functions and the registered natives in one list, in byte order, no name twice, leaving out compiler- and engine-internal names (`$` or `__` in front, `<` anywhere) except `__native__` ones: name your plugin's natives `__native__...` to keep them visible (MYT-657) |
 | **Reentrancy** *(ABI v2)* | `callFunction(ctx, name, args, argc)`, `callMethod(ctx, receiver, name, args, argc)` — call back into mType from a plugin native; runs on the VM thread, saves/restores VM IP and call stack across the inner execution |
 
 ### Lifetime, errors, and ABI versioning
 
 - **Value lifetime.** Every `MTypeValue*` handed to a plugin (input args, return values from `makeXxx` / `arrayGet` / `objGet`) is owned by a per-call host arena. Pointers are valid only for the duration of the current native call. To retain a primitive across calls, copy it out with `getInt`/`getFloat`/`getString`/etc.
-- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception.
+- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception: of the class `type` when the program has an exception class of that name (`"IllegalArgumentException"`, or one of its own that extends `Exception`), else a `RuntimeException` with the message `type: message`. The program must import `lib/exceptions/Exception.mt` or a file that does; without an exception class the error ends it. A refused `objSet` (status `MT_ERR_TYPE`) and an `objGet` of an unknown field record such an error themselves (MYT-658), so the script sees it even if the plugin ignores the status; the first such error is kept, and a later `raiseError` replaces it.
 - **ABI version.** `mtype_plugin_register`'s first argument is the host's ABI version. Plugins must check it equals `MTYPE_PLUGIN_ABI_VERSION` (defined in the header) and return non-zero on mismatch — the loader will close the library and report failure.
 
 ### Reentrancy
@@ -153,6 +155,8 @@ MTypeValue* r1 = host->callFunction(ctx, funcName, args1, 1);
 const MTypeValue* args2[] = { r1 };
 return host->callFunction(ctx, funcName, args2, 1);
 ```
+
+The name of a function or method is enough as long as one of that name takes the number of arguments given. When several do, the parameter types follow the name: `"scale/int"`, `"put/Apple"`, `"put/int,string"`. The name alone is then an error that lists the choices ("Method name 'put' is ambiguous: class 'Bag' has 'put/int', 'put/Apple'. Give the parameter types with the name"). A method called this way is the one the object's class has, so an override runs. Private overloads do not count beside one that is not.
 
 ### Current limitations
 
@@ -228,7 +232,7 @@ value::Value promise = api.callMethod(gameObj, "onInteropTest", {
 // Pump the event loop until the promise settles.
 ```
 
-`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance. Async methods are detected automatically and scheduled via the VM's event loop — the call returns a promise `Value` representing the in-flight task.
+`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance; `callStaticMethod(className, name, args)` runs a static method. When a name has several overloads with that many parameters, the parameter types follow it, as for [plugins](#reentrancy): `api.callMethod(bag, "put/Apple", {apple})`. `createObject(className, args)` runs the constructor that fits the arguments; when several fit equally well, as `null` does for a `Point?` and a `Size?`, that is an error that names them, and the parameter types follow the class: `api.createObject("Shape/Point", {Value(nullptr)})`. Async methods are detected automatically and scheduled via the VM's event loop — the call returns a promise `Value` representing the in-flight task.
 
 ## CLI Helpers
 
@@ -246,4 +250,5 @@ Use the second one as a smoke test when adding `@Script` classes.
 - [Annotations — `@Script`](../language/annotations.md)
 - [Async / Await](../language/async-await.md) — async methods called from C++ are scheduled on the VM event loop
 - [Reflection](../stdlib/reflect.md) — for discovering classes and methods at runtime from inside mType
+- [`docs/embedding-inventory.md`](https://github.com/matan45/mType/blob/dev/docs/embedding-inventory.md) — every host-facing reflection function, and whether it goes through the reflection core
 - [`languageserver/README.md`](https://github.com/matan45/mType/blob/dev/languageserver/README.md) — the LSP server's embedding pattern is a working example of `ScriptAPI` use

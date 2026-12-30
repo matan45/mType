@@ -1,7 +1,11 @@
 #include "ArrayLiteralElementType.hpp"
+#include <algorithm>
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
-#include "../../../ast/nodes/classes/NewNode.hpp"
+#include "OpenValueCheck.hpp"
+#include "../types/DiamondSpelling.hpp"
+#include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -82,7 +86,8 @@ namespace vm::compiler::visitors
         {
             return targetElement;
         }
-        const std::string inferred = fromElements(literal);
+        const bool mayHoldNull = ctx.typeInference.mayHoldNull(literal->getElements());
+        const std::string inferred = fromElements(literal) + (mayHoldNull ? "?" : "");
         // A literal headed for an object-typed array slot (`Int[]`, `Object[]`,
         // `T[]`) may later receive objects through it: never primitive storage.
         if (!targetElement.empty() && !isPrimitiveElement(targetElement) && isPrimitiveElement(inferred))
@@ -116,11 +121,12 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        return TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(target));
+        return TypeConversionUtils::peelArrayDimension(target);
     }
 
-    bool ArrayLiteralElementType::fitsTarget(const std::string& elementType, ArrayLiteralNode* literal) const
+    bool ArrayLiteralElementType::fitsTarget(const std::string& declaredElement, ArrayLiteralNode* literal) const
     {
+        const std::string elementType = TypeConversionUtils::stripNullable(declaredElement);
         if (!isUsable(elementType, literal))
         {
             return false;
@@ -166,7 +172,9 @@ namespace vm::compiler::visitors
         if (allNumeric) return "float";
         if (allBool) return "bool";
         if (allString) return "string";
-        if (sameClass && isUsable(common, literal) && nestedLiteralsFit(common, literal)) return common;
+        // An array of `K<>` would take no object: that names no type.
+        const bool isNamed = sameClass && !types::DiamondSpelling::isIn(common);
+        if (isNamed && isUsable(common, literal) && nestedLiteralsFit(common, literal)) return common;
         return "Object";
     }
 
@@ -208,13 +216,19 @@ namespace vm::compiler::visitors
             // Statically known only: a primitive array is not scanned by the GC.
             const value::ValueType target = TypeConversionUtils::stringToValueType(elementType);
             const value::ValueType type = ctx.typeInference.inferExpressionType(element);
-            return type == target || (target == value::ValueType::FLOAT && type == value::ValueType::INT);
+            return type == target || (target == value::ValueType::FLOAT && type == value::ValueType::INT) ||
+                   (type == value::ValueType::VOID && OpenValueCheck::isOpen(ctx, element));  // converted
         }
         return objectElementFits(elementType, element);
     }
 
     bool ArrayLiteralElementType::objectElementFits(const std::string& elementType, ast::ASTNode* element) const
     {
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(element))
+        {
+            return elementFits(elementType, conditional->getTrueExpression()) &&
+                   elementFits(elementType, conditional->getFalseExpression());
+        }
         const value::ValueType type = ctx.typeInference.inferExpressionType(element);
         if (type == value::ValueType::VOID)
         {
@@ -224,11 +238,15 @@ namespace vm::compiler::visitors
         {
             return nestedLiteralFits(elementType, nested);
         }
+        if (mentionsTypeParamInScope(ctx, elementType) && isPrimitiveValue(type))
+        {
+            return false; // nothing says that T is a box class
+        }
         if (boxedPrimitive(elementType) == type)
         {
-            return true; // a raw `1` in an `Int[]` literal is stored unboxed, as before
+            return true; // boxed when it is stored
         }
-        const std::string source = staticClassName(element);
+        const std::string source = classNameFor(elementType, element);
         return source.empty() ||
                ctx.typeValidator.classifyObjectAssignment(elementType, source) ==
                    types::TypeValidator::ObjectAssignability::Ok;
@@ -236,10 +254,31 @@ namespace vm::compiler::visitors
 
     bool ArrayLiteralElementType::isUsable(const std::string& elementType, ArrayLiteralNode* literal) const
     {
-        return isConcrete(elementType) && genericElementsMatch(elementType, literal);
+        return mentionsTypeParamInScope(ctx, elementType)
+            ? namesTypes(elementType, true) && typeParameterRowsMatch(elementType, literal)
+            : isConcrete(elementType);
+    }
+
+    bool ArrayLiteralElementType::typeParameterRowsMatch(const std::string& elementType,
+                                                         ArrayLiteralNode* literal) const
+    {
+        if (!TypeConversionUtils::hasArraySuffix(elementType))
+        {
+            return true;
+        }
+        const auto& elements = literal->getElements();
+        return std::all_of(elements.begin(), elements.end(), [](const auto& element) {
+            return isNullLiteral(element.get()) || dynamic_cast<ArrayLiteralNode*>(element.get()) ||
+                   dynamic_cast<ast::ArrayCreationNode*>(element.get());
+        });
     }
 
     bool ArrayLiteralElementType::isConcrete(const std::string& typeName) const
+    {
+        return namesTypes(typeName, false);
+    }
+
+    bool ArrayLiteralElementType::namesTypes(const std::string& typeName, bool allowTypeParameters) const
     {
         const auto identifiers = TypeConversionUtils::typeIdentifiers(typeName);
         if (identifiers.empty())
@@ -250,7 +289,11 @@ namespace vm::compiler::visitors
         {
             if (isTypeParamInScope(ctx, identifier))
             {
-                return false;
+                if (!allowTypeParameters)
+                {
+                    return false;
+                }
+                continue;
             }
             if (!isPrimitiveElement(identifier) && !ctx.env->findClass(identifier) &&
                 !ctx.env->findInterface(identifier))
@@ -261,33 +304,14 @@ namespace vm::compiler::visitors
         return true;
     }
 
-    bool ArrayLiteralElementType::genericElementsMatch(const std::string& elementType,
-                                                       ArrayLiteralNode* literal) const
-    {
-        // Storing into a `Box<Int>` array compares the stored object's full
-        // type name exactly, so only `new Box<Int>(...)` elements qualify.
-        if (elementType.find('<') == std::string::npos || TypeConversionUtils::hasArraySuffix(elementType))
-        {
-            return true;
-        }
-        for (const auto& element : literal->getElements())
-        {
-            if (isNullLiteral(element.get()))
-            {
-                continue;
-            }
-            auto* newNode = dynamic_cast<ast::NewNode*>(element.get());
-            if (!newNode || TypeConversionUtils::canonicalTypeName(newNode->getClassName()) != elementType)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
     std::string ArrayLiteralElementType::staticClassName(ast::ASTNode* element) const
     {
         return TypeConversionUtils::canonicalTypeName(ctx.typeInference.inferExpressionClassName(element));
+    }
+
+    std::string ArrayLiteralElementType::classNameFor(const std::string& elementType, ast::ASTNode* element) const
+    {
+        return TypeConversionUtils::canonicalTypeName(ctx.typeInference.classNameFor(element, elementType));
     }
 
     std::optional<ArrayLiteralElementType::Mismatch> ArrayLiteralElementType::findMismatch(
@@ -310,8 +334,8 @@ namespace vm::compiler::visitors
     {
         const std::string elementType =
             TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(arrayType));
-        // `Object` takes any element; a type parameter proves nothing.
-        if (elementType == "Object" || !isConcrete(elementType) || namesAny(elementType, openTypeParameters))
+        // A type parameter proves nothing.
+        if ((elementType == "Object" && literal->getTakesPrimitives()) || !isConcrete(elementType) || namesAny(elementType, openTypeParameters))
         {
             return std::nullopt;
         }
@@ -339,6 +363,11 @@ namespace vm::compiler::visitors
 
     std::string ArrayLiteralElementType::provenMisfit(const std::string& elementType, ast::ASTNode* element) const
     {
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(element))
+        {
+            const std::string misfit = provenMisfit(elementType, conditional->getTrueExpression());
+            return misfit.empty() ? provenMisfit(elementType, conditional->getFalseExpression()) : misfit;
+        }
         if (isNullLiteral(element))
         {
             return ""; // null in a primitive literal is reported by ArrayCompiler
@@ -351,11 +380,11 @@ namespace vm::compiler::visitors
         }
         else if (type == value::ValueType::OBJECT || type == value::ValueType::ARRAY)
         {
-            actual = TypeConversionUtils::stripNullable(staticClassName(element));
+            actual = TypeConversionUtils::stripNullable(classNameFor(elementType, element));
         }
-        if (actual.empty())
+        if (actual.empty() || (elementType == "Object" && !isPrimitiveValue(type)))
         {
-            return ""; // unknown static type
+            return ""; // unknown static type, or any object or array in an Object
         }
 
         if (isPrimitiveElement(elementType))
@@ -369,11 +398,9 @@ namespace vm::compiler::visitors
         }
         if (isPrimitiveValue(type))
         {
-            // A primitive in an object slot: a box class stores its primitive
-            // raw, and an interface slot is left to the assignment check.
-            const bool open = boxedPrimitive(elementType) != value::ValueType::VOID ||
-                              ctx.env->findInterface(TypeConversionUtils::extractBaseTypeName(elementType));
-            return open ? "" : actual;
+            // MYT-734: only its box class takes a primitive (and stores it
+            // raw); Object and an interface do not.
+            return boxedPrimitive(elementType) == type ? "" : actual;
         }
         if (!isConcrete(actual))
         {

@@ -175,10 +175,11 @@ std::optional<bool> assignmentChildren(const ast::ASTNode* node, const ChildFn& 
         return child(n->getValue(), fn);
     }
     if (auto* n = dynamic_cast<const ast::nodes::statements::MemberAssignmentNode*>(node)) {
-        return child(n->getObject(), fn) || child(n->getValue(), fn);
+        // Not the value: that of `a.f += 1` reads `a.f`, which is written once.
+        return child(n->getObject(), fn) || child(n->getWrittenValue(), fn);
     }
     if (auto* n = dynamic_cast<const ast::nodes::statements::IndexAssignmentNode*>(node)) {
-        return child(n->getObject(), fn) || child(n->getIndex(), fn) || child(n->getValue(), fn);
+        return child(n->getObject(), fn) || child(n->getIndex(), fn) || child(n->getWrittenValue(), fn);
     }
     if (auto* n = dynamic_cast<const ast::nodes::classes::SuperMemberAssignmentNode*>(node)) {
         return child(n->getValue(), fn);

@@ -1,13 +1,20 @@
 #pragma once
 #include "SlotType.hpp"
+#include "JitFrameExtent.hpp"
+#include "JitHandlerPads.hpp"
+#include "JitJoinState.hpp"
+#include "JitOperandDepth.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "JitContext.hpp"
 #include "JitHelpers.hpp"
 #include "LoopProfiler.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "../bytecode/LambdaCaptures.hpp"
 #include "../bytecode/OpCode.hpp"
 #include <asmjit/x86.h>
+#include <map>
+#include <set>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,6 +24,7 @@ namespace vm::jit
 {
     class JitCodeCache;
     struct InlineDecisionCounters;
+    struct JitPlaceNote;
     namespace ic { class TypeFeedbackCollector; }
     enum class CmpOp { EQ, NE, LT, GT, LE, GE };
 
@@ -43,6 +51,14 @@ namespace vm::jit
         // consult the top-of-stack frame's map before falling back to the
         // outer function's s.labels / onExit path.
         std::unordered_map<size_t, asmjit::Label> localJumpLabels;
+        // As JitEmissionState::backwardTargets, for the callee.
+        std::unordered_set<size_t> backwardTargets;
+        // MYT-743: the callee's name in a stack trace, and the call it is
+        // inlined for (noteInlinedCallee).
+        bytecode::FunctionNameHandle calleeName = bytecode::INVALID_FN_HANDLE;
+        const JitPlaceNote* calledAt = nullptr;
+        // The instruction of that call.
+        size_t callIP = 0;
     };
 
     // MYT-211: virtual-register operand-stack cache. The interpreter's JIT
@@ -71,6 +87,9 @@ namespace vm::jit
         bool isConstant = false;       // constValue holds the slot's value
     };
 
+    struct JitEmissionState;
+    using ExitHandler = std::function<void(JitEmissionState& s, size_t target)>;
+
     struct JitEmissionState
     {
         asmjit::x86::Compiler& cc;
@@ -85,7 +104,7 @@ namespace vm::jit
         size_t localCount;
         size_t localStride;
 
-        int stackDepth = 0;
+        JitOperandDepth stackDepth;
         std::vector<SlotType> slotTypes;
         // MYT-211: per-stack-slot hint cache, sized in lockstep with stackDepth.
         // Only populated when !usesBoxedTypes; in boxed mode left empty so all
@@ -100,11 +119,9 @@ namespace vm::jit
         std::unordered_map<size_t, asmjit::x86::Vec> invariantFloatLocals;
         std::unordered_map<size_t, SlotType> localTypes;
         bool compileFailed = false;
-        // MYT-148: when compileFailed is set during OSR emission, record which
-        // gate tripped so compileLoopOSR can mark the loop profile with a
-        // diagnosable reason. Ignored by function-level compilation.
-        OSRBailoutReason osrBailoutReason = OSRBailoutReason::NONE;
-        uint8_t osrBailoutOpcode = 0;
+        // The opcode being emitted: when compileFailed is set, the one that
+        // failed, for --jit-stats (MYT-148, MYT-738).
+        uint8_t emittedOpcode = 0;
         size_t currentIP = 0;
         std::unordered_map<size_t, asmjit::Label> labels;
 
@@ -139,6 +156,10 @@ namespace vm::jit
         // owned by JitCompiler.
         InlineDecisionCounters* inlineDecisions = nullptr;
 
+        // Instructions of callees this body may still inline: with its own
+        // they stay near JitCompiler::MAX_COMPILED_INSTRUCTIONS.
+        size_t inlineBudget = 0;
+
         // MYT-163: name of the top-level function currently being compiled.
         // Used by InlineAnalysis::checkInlineEligibility to reject self-recursive
         // inline candidates. Empty for OSR emission (self-recursion already
@@ -164,9 +185,8 @@ namespace vm::jit
         // RETURN_VALUE emission, set BEFORE emitReturnValueOp calls popType,
         // so inline onExit handlers can tell whether the return value lives
         // in boxedBase (isBoxedSlotType true) or stackBase (INT/FLOAT/BOOL).
-        // The materialize helper boxes in one direction or mirrors in the
-        // other so the fast-path physical state matches the slow path's
-        // emitReturnValueCopyBoxed at endLabel.
+        // The materialize helper boxes the latter, so that the fast path ends
+        // as the slow path's emitReturnValueCopyBoxed does.
         SlotType lastReturnSlotType = SlotType::BOXED;
 
         // Self-recursive tail-call optimization: entry label for the function
@@ -180,31 +200,20 @@ namespace vm::jit
         asmjit::x86::Gp tailCallCounter;  // MYT-226: per-frame depth counter
         bool selfTailCallEnabled = true;
 
-        // MYT-601: also the pending-exception exit for failed calls and
-        // type-parameter helpers (emitPendingExceptionExit), in function and
-        // OSR loop compiles; emitOSRBody binds it too.
-        // MYT-268: per-function deopt-exit label for AWAIT bail-out.
-        // jit_await stashes OSRDeoptException on ctx->pendingException
-        // (the throw form crashed silently on Windows x64 — no PE unwind
-        // data registered for the asmjit frame), and emitAwaitOp's post-
-        // invoke jit_has_pending_exception check jumps here. Allocated
-        // lazily by emitAwaitOp on first AWAIT in the function;
-        // emitFunctionBody binds it after emitCodegenLoop and emits
-        // emitCleanup + cc.ret. Reused across every AWAIT in the body —
-        // only one cleanup epilogue per function, mirroring the OSR
-        // path's single osrExit lambda. hasAwaitDeoptExit is true once
-        // the label has been created (not yet bound — cc.bind happens
-        // later in emitFunctionBody).
-        asmjit::Label functionDeoptExitLabel;
-        bool hasAwaitDeoptExit = false;
+        // Where compiled code stops for an exception that no handler in it
+        // takes, whatever instruction raised it (MYT-268, MYT-601): the cleanup
+        // and the return, once per function or OSR loop. exceptionLeaveLabel
+        // makes the label for the first instruction that needs it;
+        // emitFunctionBody and emitOSRBody bind it behind the body.
+        asmjit::Label exceptionExitLabel;
+        bool hasExceptionExit = false;
 
         // MYT-207: self-recursive direct-call optimization for NON-tail sites.
         // selfFuncCallLabel == FuncNode->label() of the currently compiling
         // function — emitted by `cc.invoke(label, ...)` in tryEmitSelfDirectCall
         // to skip jit_call_function's dispatch overhead (CallFrame push,
-        // JitContext zero-init, exception-frame setup). Tail-optimized frames
-        // do NOT appear in stack traces and recursive depth is not bounded by
-        // the CallFrame stack — same semantic for the SelfDirectCall path.
+        // JitContext zero-init, exception-frame setup). The recursive depth is
+        // not bounded by the CallFrame stack, nor is it in a tail-call loop.
         // OSR frames disable this (their func->label() points at the OSR
         // prelude, not the function prologue).
         asmjit::Label selfFuncCallLabel;
@@ -230,12 +239,31 @@ namespace vm::jit
         // unaffected and the field default-inits to nullptr.
         JitCodeCache* codeCache = nullptr;
 
-        // Short-circuit merges (JUMP_IF_FALSE_OR_POP / JUMP_IF_TRUE_OR_POP):
-        // target IP -> slot type the jump path leaves on the stack (the raw
-        // condition). reconcileShortCircuitMerge() makes the fall-through path
-        // agree before the label is bound. Appended last, like codeCache, so
-        // the positional brace-init at the construction sites is unaffected.
-        std::unordered_map<size_t, SlotType> shortCircuitMergeTypes;
+        // Control-flow joins (JitCompiler_Joins.hpp): what the jumps emitted so
+        // far left for their targets, and the operand types that labels which
+        // are jumped back to were bound with. `unreachable`: the code above
+        // ended in a jump, a return or a throw. Appended last, like codeCache.
+        std::map<JoinKey, JitJoinState> pendingJoins;
+        std::map<JoinKey, std::vector<SlotType>> boundJoins;
+        // Labels that were bound for a jump of code that is still to come.
+        std::set<JoinKey> awaitedJumps;
+        std::unordered_set<size_t> backwardTargets;
+        JitJoinFacts* joinFacts = nullptr;
+        bool unreachable = false;
+        // The compiled function returns void: callers discard its result.
+        bool returnsVoid = false;
+        bool isAsyncFunction = false;
+        // OSR only: leaves the loop for the interpreter at a bytecode offset.
+        const ExitHandler* osrExit = nullptr;
+        // What the frame is cut down to once the body is emitted.
+        JitFrameExtent frameExtent;
+        // Compiled `try`: where a failed instruction goes on.
+        JitHandlerPads handlerPads;
+        // What the lambdas of the function (or of the one around the loop) do
+        // with its variables.
+        bytecode::LambdaCaptures lambdas;
+        // OSR only: the frame slots the loop was handed, in order (LoopLocals.hpp).
+        std::vector<size_t> loopLocals;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -276,6 +304,22 @@ namespace vm::jit
         return true;
     }
 
+    // MYT-646: the underflow side of checkOpStackHeadroom. A stack model below
+    // its base emits writes outside the frame, and slotAt would index
+    // slotHints[-1] (a heap write while compiling). Every codegen loop checks
+    // it before each instruction, so a future imbalance bails to the
+    // interpreter instead of corrupting memory. Returns false (and sets
+    // compileFailed) on underflow.
+    inline bool checkOpStackFloor(JitEmissionState& s)
+    {
+        if (s.stackDepth < 0)
+        {
+            s.compileFailed = true;
+            return false;
+        }
+        return true;
+    }
+
     // MYT-211: virtual-register operand-stack helpers. See SlotHint for the
     // model. All functions are no-ops in boxed mode (s.usesBoxedTypes == true)
     // so the boxed pipeline keeps its memory-only behavior unchanged.
@@ -305,27 +349,27 @@ namespace vm::jit
     // writes a slot's memory without publishing the register it came from.
     void dropDeadHints(JitEmissionState& s);
 
-    // Call right before binding the label at `ip` (every codegen loop does).
-    // When `ip` is the target of a short-circuit jump, the stack top was left
-    // by two paths: the jump path (the raw BOOL/INT condition, in stackBase)
-    // and the fall-through path (the right operand). If the right operand is a
-    // boxed value, unbox it into stackBase and retype the slot, so code after
-    // the label reads the same representation on both paths. Without this, a
-    // jump path read the boxed slot's stale Value: `return this.count <
-    // this.max && this.flag;` returned the old boxed `count` (truthy) when the
-    // comparison was false (found by MYT-572, LimitingIterator.hasNext).
-    void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip);
     void clearSlotHint(JitEmissionState& s, int stackIdx);
+    // MYT-646: PUSH_NULL's emission: a boxed null. The unboxed operand stack
+    // has no null; there it is an int 0 that must be discarded (a POP, the
+    // return of a void function), and any other use needs boxed mode.
+    // Also the result of a call to a void function: the bytecode contract is
+    // that every call leaves one value (a void body ends PUSH_NULL;
+    // RETURN_VALUE, and a call statement is followed by POP).
+    void emitPushNull(JitEmissionState& s);
     void emitBox(JitEmissionState& s, asmjit::x86::Gp destAddr,
                  int stackOff, SlotType type);
+    // The raw value of an operand slot into the slot's own place on the boxed stack.
+    void emitBoxInPlace(JitEmissionState& s, int stackIdx, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
                    int stackOff, SlotType type);
-    // MYT-609: a helper wrote a BOXED slot: mirror its primitive payload into
-    // stackBase (jit_unbox_int, 0 for non-numbers), as GET_FIELD does, so an
-    // emitter reading stackBase directly (array index, array size) sees it.
-    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
                            SlotType type, SlotType targetType);
+    // MYT-738: the int or the bool in an operand slot, whatever the slot's
+    // type. The payload of a BOXED slot is in its Value only; it is also left
+    // in stackBase, where the target of a short-circuit jump reads a BOOL.
+    asmjit::x86::Gp emitOperandPayload(JitEmissionState& s, int stackIdx,
+                                       SlotType type, SlotType targetType);
     void emitBoxOrCopy(JitEmissionState& s, asmjit::x86::Gp destAddr,
                        int stackOff, SlotType type);
     SlotType popType(JitEmissionState& s);
@@ -333,19 +377,29 @@ namespace vm::jit
     void emitCleanup(JitEmissionState& s);
     // MYT-601: post-invoke jump to the compile's pending-exception exit
     // (function and OSR loop compiles; defined in
-    // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
+    // JitCompiler_ExceptionExits.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
+    // MYT-754: debug builds stop after an instruction that raised an exception
+    // and went on, because its emitter has no exit after the helper.
+    void emitMissedExitCheck(JitEmissionState& s);
     // MYT-613: jumps to `target` when ctx->pendingException is set
     // (`whenPending`) or when it is not. One compare against the context
     // where the exception pointer's layout allows it
     // (pendingExceptionReadsAsFirstWord), the helper call otherwise.
     void emitJumpIfPendingException(JitEmissionState& s, const asmjit::Label& target,
                                     bool whenPending = true);
-    // The compile's pending-exception exit label (created on first use; bound
-    // by the function and OSR compiles). MYT-606: jumped to directly by
-    // helpers that report an error through their return value.
+    // Where the instruction being emitted goes when it has failed: the pad of
+    // the `try` around it, else exceptionLeaveLabel. MYT-606: jumped to
+    // directly by helpers that report an error through their return value.
     asmjit::Label pendingExceptionExitLabel(JitEmissionState& s);
+    // The exit for an exception that the compiled code does not handle (created
+    // on first use; bound by the function and OSR compiles).
+    asmjit::Label exceptionLeaveLabel(JitEmissionState& s);
+    bool emitLambdaOp(JitEmissionState& s);
+    // After a store to local `slot`: lambdas that read it by reference see the
+    // new value.
+    void emitShareLocal(JitEmissionState& s, size_t slot);
     // MYT-608: leave through the pending-exception exit when a helper's
     // returned status is kJitFault (it already stored the error).
     void emitStatusExit(JitEmissionState& s, asmjit::x86::Gp status);
@@ -383,7 +437,6 @@ namespace vm::jit
     bool emitArithmeticOps(JitEmissionState& s,
                            const bytecode::BytecodeProgram::Instruction& instr);
 
-    using ExitHandler = std::function<void(JitEmissionState& s, size_t target)>;
     bool emitControlFlowOps(JitEmissionState& s,
                             const bytecode::BytecodeProgram::Instruction& instr,
                             const ExitHandler& onExit);
@@ -394,9 +447,19 @@ namespace vm::jit
     bool emitObjectOps(JitEmissionState& s,
                        const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Emits one instruction with the emitter that takes it. The compile fails
+    // when none does.
+    void emitInstruction(JitEmissionState& s,
+                         const bytecode::BytecodeProgram::Instruction& instr,
+                         const ExitHandler& onExit);
+
+    void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
-    asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType valType);
+    // The address of an operand as a Value: its slot, or the argument area of a
+    // frame without boxed slots, where `scratchIndex` tells the operands of one
+    // instruction apart (JitCompiler_CallArguments.cpp).
+    asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType type, size_t scratchIndex = 0);
 
     // MYT-163 Phase F-a inline-emission helpers.
     void emitInlineShapeGuard(JitEmissionState& s, int receiverStackIdx,
@@ -421,14 +484,13 @@ namespace vm::jit
 
     // MYT-185/186/187: at every inline fast-path RETURN_VALUE, converge the
     // runtime physical state with the slow path's emitReturnValueCopyBoxed
-    // output so the join at endLabel is consistent regardless of which path
-    // executed. Dispatch by the snapshotted return SlotType:
+    // output (a Value in boxedBase) so the join at endLabel is consistent
+    // regardless of which path executed. Dispatch by the snapshotted return
+    // SlotType:
     //   - INT/BOOL/FLOAT: value is in stackBase (LOAD_LOCAL/PUSH_INT/ADD_INT
     //     etc. in boxed-mode emission leave primitives raw in stackBase);
-    //     box into boxedBase so downstream boxed consumers get a valid Value.
-    //   - BOXED family: value is in boxedBase; mirror to stackBase via
-    //     jit_unbox_int (returns 0 for non-numeric variants — harmless, and
-    //     matches what the slow path writes for string/object returns).
+    //     box into boxedBase.
+    //   - BOXED family: value is in boxedBase already.
     void emitInlineReturnMaterialize(JitEmissionState& s, int receiverStackIdx,
                                      SlotType returnSlotType);
 
@@ -440,17 +502,24 @@ namespace vm::jit
                                               const void* expectedShape,
                                               asmjit::Label missLabel);
 
-    void emitBoxCallArgs(JitEmissionState& s, size_t argCount,
-                         size_t destStartSlot = 0);
-    void emitPopAndDestroyArgs(JitEmissionState& s, size_t argCount);
+    // The top `count` operands become the arguments of a call: Values in a row
+    // that ctx->callArgs points to. They leave the emitter's operand stack; the
+    // callee and JitCallArguments end their life.
+    void emitCallArguments(JitEmissionState& s, size_t count);
     // MYT-611: the receiver of a method call with `argCount` arguments is
     // held as a raw primitive (`x.toString()` on an int): it has no Value in
     // the boxed operand stack.
     bool receiverIsPrimitiveSlot(const JitEmissionState& s, size_t argCount);
-    // Copies that receiver into ctx->callArgs[0], boxing a primitive one.
-    void emitMarshalReceiver(JitEmissionState& s, size_t argCount);
 
     void emitLocalsWriteBack(JitEmissionState& s);
+
+    // The declared return type of the function a CALL or CALL_FAST names. Empty
+    // when this program does not know the function, one of the embedding
+    // program, a plugin or another loaded program: the result can be any Value.
+    std::string calledReturnType(const bytecode::BytecodeProgram& program,
+                                 const bytecode::BytecodeProgram::Instruction& instr);
+    // Whether a frame without boxed slots can take a result of this type.
+    bool isUnboxedResult(const std::string& returnType);
 
     // MYT-316: `selfFnName` lets the scan ask "would the inliner reject
     // self-recursive calls in this function?" Pass the function being
@@ -469,11 +538,12 @@ namespace vm::jit
         const bytecode::BytecodeProgram& program,
         size_t startOffset, size_t endOffset);
 
-    void emitMemoryInit(asmjit::x86::Compiler& cc,
-                        asmjit::x86::Gp localsBase, size_t localCount,
-                        asmjit::x86::Gp boxedBase, size_t boxedCount);
+    void emitMemoryInit(asmjit::x86::Compiler& cc, JitFrameExtent& extent,
+                        asmjit::x86::Gp localsBase, asmjit::x86::Gp boxedBase);
 
-    bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
-                          JitCodeCache& codeCache, const std::string& key,
-                          size_t& compileCount, size_t& bailoutCount);
+    // Allocates the registers, writes the code of `func` and stores it under
+    // `key`. NONE when that worked (JitCompiler_Finalize.cpp).
+    OSRBailoutReason finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
+                                      asmjit::FuncNode* func, JitCodeCache& codeCache,
+                                      uint32_t programId, const std::string& key);
 }

@@ -132,6 +132,7 @@ namespace packagemanager
     {
         validatePackageName(packageName);
         gitSources[packageName] = source;
+        remoteVersions.erase(packageName);
     }
 
     std::vector<SemVer> PackageRegistry::getAvailableVersionsWithFetch(const std::string& packageName)
@@ -146,8 +147,13 @@ namespace packagemanager
         auto it = gitSources.find(packageName);
         if (it != gitSources.end())
         {
-            std::string cloneUrl = GitSource::toCloneUrl(it->second);
-            auto remoteTags = GitSource::listRemoteTags(cloneUrl);
+            auto known = remoteVersions.find(packageName);
+            if (known == remoteVersions.end())
+            {
+                const std::string cloneUrl = GitSource::toCloneUrl(it->second);
+                known = remoteVersions.emplace(packageName, GitSource::listRemoteTags(cloneUrl)).first;
+            }
+            const auto& remoteTags = known->second;
 
             // Both lists are already sorted — merge with set_union (O(n log n) total)
             std::vector<SemVer> merged;

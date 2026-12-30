@@ -1,24 +1,30 @@
 #include "MtcPathResolver.hpp"
+#include "DependencyResolver.hpp"
+#include "../ProjectNames.hpp"
+#include "SemVer.hpp"
 #include <filesystem>
 #include <cstdlib>
 #include <sstream>
 #include <algorithm>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace project::mtclib
 {
-    MtcPathResolver::MtcPathResolver(const std::string& projectRoot)
+    MtcPathResolver::MtcPathResolver()
     {
-        initializeDefaultPaths(projectRoot);
+        addInstalledLibraries();
         loadMtcPathEnv();
     }
 
-    void MtcPathResolver::initializeDefaultPaths(const std::string& projectRoot)
+    MtcPathResolver::MtcPathResolver(const std::string& projectRoot) : MtcPathResolver()
     {
-        // Project-local libs directory
-        auto projectLibs = std::filesystem::path(projectRoot) / "libs";
-        searchPaths.push_back(projectLibs.string());
+        addFirstSearchPaths({(std::filesystem::path(projectRoot) / "libs").string()});
+    }
 
+    void MtcPathResolver::addInstalledLibraries()
+    {
         // User-level libs directory
 #ifdef _WIN32
         const char* home = std::getenv("USERPROFILE");
@@ -68,157 +74,126 @@ namespace project::mtclib
         registryRoots.push_back(path);
     }
 
-    std::optional<std::string> MtcPathResolver::resolve(const std::string& libraryName) const
+    void MtcPathResolver::addFirstSearchPaths(const std::vector<std::string>& paths)
     {
-        // Check cache first
-        auto cacheIt = cache.find(libraryName);
-        if (cacheIt != cache.end()) {
-            return cacheIt->second;
-        }
+        searchPaths.insert(searchPaths.begin(), paths.begin(), paths.end());
+    }
 
-        for (const auto& searchDir : searchPaths) {
-            // Try: {searchDir}/{name}.mtcLib
-            auto path = std::filesystem::path(searchDir) / (libraryName + ".mtcLib");
-            if (std::filesystem::exists(path)) {
-                auto resolved = std::filesystem::canonical(path);
-                auto base = std::filesystem::canonical(searchDir);
-                // Containment check: ensure resolved path is inside the search directory
-                auto resolvedStr = resolved.string();
-                auto baseStr = base.string();
-                if (resolvedStr.rfind(baseStr, 0) != 0) {
-                    continue;  // Path escapes search directory — skip
-                }
-                cache[libraryName] = resolvedStr;
-                return resolvedStr;
-            }
+    std::vector<std::string> MtcPathResolver::candidates(
+        const std::string& libraryName, const std::string& version) const
+    {
+        namespace fs = std::filesystem;
+        std::vector<fs::path> places;
+        for (const auto& folder : searchPaths) {
+            places.push_back(fs::path(folder) / (libraryName + "-" + version + ".mtcLib"));
+            places.push_back(fs::path(folder) / (libraryName + ".mtcLib"));
         }
+        for (const auto& root : registryRoots) {
+            places.push_back(fs::path(root) / libraryName / version / (libraryName + ".mtcLib"));
+        }
+        std::vector<std::string> found;
+        for (const auto& place : places) {
+            std::error_code ignored;
+            if (fs::is_regular_file(place, ignored)) found.push_back(place.string());
+        }
+        return found;
+    }
 
-        // Fall back to registry layout: pick the highest version available.
-        auto registryHit = resolveInRegistryHighest(libraryName);
-        if (registryHit) {
-            cache[libraryName] = *registryHit;
+    std::string MtcPathResolver::describePlaces(const std::string& libraryName) const
+    {
+        std::string places;
+        for (const auto& folder : searchPaths) places += (places.empty() ? "'" : ", '") + folder + "'";
+        for (const auto& root : registryRoots) {
+            places += (places.empty() ? "'" : ", '") + root + "/" + libraryName + "/<version>'";
         }
-        return registryHit;
+        return places;
     }
 
     std::optional<std::string> MtcPathResolver::resolve(
-        const std::string& libraryName, const std::string& version) const
+        const std::string& libraryName, const std::string& constraint) const
     {
-        // Check cache
-        std::string cacheKey = libraryName + "-" + version;
-        auto cacheIt = cache.find(cacheKey);
-        if (cacheIt != cache.end()) {
-            return cacheIt->second;
-        }
-
-        // Registry layout takes priority when a version is requested —
-        // <root>/<name>/<version>/<name>.mtcLib is the only place version-pinned
-        // builds land.
-        auto registryHit = resolveInRegistry(libraryName, version);
-        if (registryHit) {
-            cache[cacheKey] = *registryHit;
-            return registryHit;
-        }
-
-        for (const auto& searchDir : searchPaths) {
-            // Try versioned: {searchDir}/{name}-{version}.mtcLib
-            auto versionedPath = std::filesystem::path(searchDir) / (libraryName + "-" + version + ".mtcLib");
-            if (std::filesystem::exists(versionedPath)) {
-                std::string resolved = std::filesystem::canonical(versionedPath).string();
-                cache[cacheKey] = resolved;
-                return resolved;
-            }
-
-            // Fall back to unversioned: {searchDir}/{name}.mtcLib
-            auto path = std::filesystem::path(searchDir) / (libraryName + ".mtcLib");
-            if (std::filesystem::exists(path)) {
-                std::string resolved = std::filesystem::canonical(path).string();
-                cache[cacheKey] = resolved;
-                return resolved;
-            }
-        }
-
-        return std::nullopt;
+        const auto files = filesFor(libraryName, constraint);
+        return files.empty() ? std::nullopt : std::optional(files.front());
     }
 
-    std::optional<std::string> MtcPathResolver::resolveInRegistry(
-        const std::string& libraryName, const std::string& version) const
+    std::vector<std::string> MtcPathResolver::filesFor(
+        const std::string& libraryName, const std::string& constraint) const
     {
-        // Version may be a range like "^0.0.1" — first try it literally, then strip
-        // common range prefixes ('^', '~', '=', '>=') and retry with the bare version.
-        auto tryVersion = [&](const std::string& v) -> std::optional<std::string> {
-            for (const auto& root : registryRoots) {
-                auto path = std::filesystem::path(root) / libraryName / v / (libraryName + ".mtcLib");
-                if (std::filesystem::exists(path)) {
-                    return std::filesystem::canonical(path).string();
-                }
-            }
-            return std::nullopt;
-        };
+        namespace fs = std::filesystem;
+        // The name may come from the file of another library.
+        if (!ProjectNames::problemWithName(libraryName).empty()) return {};
 
-        if (auto hit = tryVersion(version)) return hit;
-
-        std::string stripped = version;
-        while (!stripped.empty() && (stripped.front() == '^' || stripped.front() == '~' ||
-                                       stripped.front() == '=' || stripped.front() == '>' ||
-                                       stripped.front() == ' ')) {
-            stripped.erase(0, 1);
+        // Only the names in the registry tell every version: it comes first
+        // when one is asked for.
+        std::vector<fs::path> files;
+        if (!constraint.empty()) files = inRegistry(libraryName, constraint);
+        for (const auto& folder : searchPaths) {
+            const fs::path file = fs::path(folder) / (libraryName + ".mtcLib");
+            const auto versioned = versionedFiles(file, constraint);
+            std::error_code ignored;
+            const bool exists = fs::is_regular_file(file, ignored);
+            if (exists && constraint.empty()) files.push_back(file);
+            files.insert(files.end(), versioned.begin(), versioned.end());
+            if (exists && !constraint.empty()) files.push_back(file);
         }
-        if (stripped != version && !stripped.empty()) {
-            if (auto hit = tryVersion(stripped)) return hit;
+        if (constraint.empty()) {
+            const auto installed = inRegistry(libraryName, constraint);
+            files.insert(files.end(), installed.begin(), installed.end());
         }
 
-        // If the version is a range and lockfile pinning didn't kick in,
-        // accept the highest available version under the package dir. This
-        // matches the spirit of `^X.Y.Z` while keeping the resolver free of
-        // SemVer logic (which lives in packagemanager). Exact requests that
-        // had no prefix stripped do NOT reach here — they already returned.
-        if (stripped != version)
-        {
-            return resolveInRegistryHighest(libraryName);
-        }
-        return std::nullopt;
+        std::vector<std::string> paths;
+        for (const auto& file : files) paths.push_back(fs::canonical(file).string());
+        return paths;
     }
 
-    std::optional<std::string> MtcPathResolver::resolveInRegistryHighest(
-        const std::string& libraryName) const
+    std::vector<std::filesystem::path> MtcPathResolver::inRegistry(
+        const std::string& libraryName, const std::string& constraint) const
     {
-        std::vector<std::filesystem::path> candidates;
+        namespace fs = std::filesystem;
+        Versions found;
         for (const auto& root : registryRoots) {
-            auto pkgDir = std::filesystem::path(root) / libraryName;
-            std::error_code ec;
-            if (!std::filesystem::exists(pkgDir, ec) || !std::filesystem::is_directory(pkgDir, ec)) {
-                continue;
-            }
-            for (const auto& entry : std::filesystem::directory_iterator(pkgDir, ec)) {
-                if (!entry.is_directory(ec)) continue;
-                auto candidate = entry.path() / (libraryName + ".mtcLib");
-                if (std::filesystem::exists(candidate, ec)) {
-                    candidates.push_back(candidate);
-                }
+            std::error_code ignored;
+            for (const auto& entry : fs::directory_iterator(fs::path(root) / libraryName, ignored)) {
+                const std::string version = entry.path().filename().string();
+                const fs::path file = entry.path() / (libraryName + ".mtcLib");
+                if (!DependencyResolver::satisfies(version, constraint)) continue;
+                if (fs::is_regular_file(file, ignored)) found.emplace_back(version, file);
             }
         }
+        return highestFirst(std::move(found));
+    }
 
-        if (candidates.empty()) return std::nullopt;
+    std::vector<std::filesystem::path> MtcPathResolver::versionedFiles(
+        const std::filesystem::path& file, const std::string& constraint)
+    {
+        namespace fs = std::filesystem;
+        const std::string start = file.stem().string() + "-";
+        Versions found;
+        std::error_code ignored;
+        for (const auto& entry : fs::directory_iterator(file.parent_path(), ignored)) {
+            const std::string name = entry.path().stem().string();
+            if (entry.path().extension() != file.extension() || name.rfind(start, 0) != 0) continue;
+            if (!entry.is_regular_file(ignored)) continue;
+            const std::string version = name.substr(start.size());
+            // "Cells-Extra-1.0.0" is another library, not a version of "Cells".
+            const bool isVersion = version == constraint || (!version.empty() && version[0] >= '0' && version[0] <= '9');
+            if (isVersion && DependencyResolver::satisfies(version, constraint)) found.emplace_back(version, entry.path());
+        }
+        return highestFirst(std::move(found));
+    }
 
-        // Sort by the version segment (directory name), comparing numeric
-        // dotted components so 1.9.0 < 1.10.0 (lexicographic order would
-        // pick 1.9.0 as larger). Inlined rather than pulling in
-        // packagemanager::SemVer so the resolver stays free of that dep —
-        // the comparator below only needs the dotted-int prefix and falls
-        // back to lex compare on any trailing non-numeric piece (pre-release,
-        // build metadata). On exact-version tie the latest mtime wins.
-        std::sort(candidates.begin(), candidates.end(),
-            [](const std::filesystem::path& a, const std::filesystem::path& b) {
-                const std::string verA = a.parent_path().filename().string();
-                const std::string verB = b.parent_path().filename().string();
-                if (compareDottedVersions(verA, verB) < 0) return true;
-                if (compareDottedVersions(verA, verB) > 0) return false;
-                std::error_code ec;
-                return std::filesystem::last_write_time(a, ec) <
-                       std::filesystem::last_write_time(b, ec);
-            });
-        return std::filesystem::canonical(candidates.back()).string();
+    std::vector<std::filesystem::path> MtcPathResolver::highestFirst(Versions versions)
+    {
+        // By number, so that 1.10.0 comes before 1.9.0. As for mtpm, a version
+        // with a suffix is the choice only when there is no other.
+        const auto hasSuffix = [](const std::string& version) { return version.find('-') != std::string::npos; };
+        std::stable_sort(versions.begin(), versions.end(), [&hasSuffix](const auto& a, const auto& b) {
+            if (hasSuffix(a.first) != hasSuffix(b.first)) return hasSuffix(b.first);
+            return compareDottedVersions(a.first, b.first) > 0;
+        });
+        std::vector<std::filesystem::path> files;
+        for (auto& [version, file] : versions) files.push_back(std::move(file));
+        return files;
     }
 
     int MtcPathResolver::compareDottedVersions(const std::string& a, const std::string& b)
@@ -258,10 +233,10 @@ namespace project::mtclib
             if (va > vb) return  1;
         }
 
-        // Numeric prefix equal — fall back to lex on the tail. Note: this
-        // does NOT implement SemVer pre-release precedence (1.0.0-alpha <
-        // 1.0.0). For registry resolution that's acceptable; users wanting
-        // strict pre-release ordering should pin via lockfile.
+        // Numeric prefix equal: a tail such as -rc.1 has numbers too.
+        if (!tailA.empty() && !tailB.empty() && tailA[0] == '-' && tailB[0] == '-') {
+            return packagemanager::SemVer::comparePrereleases(tailA.substr(1), tailB.substr(1));
+        }
         if (tailA < tailB) return -1;
         if (tailA > tailB) return  1;
         return 0;

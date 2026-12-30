@@ -11,6 +11,8 @@ namespace tests::testSuite
 
         // MYT-469 XML entity / quoting tests (WorkspaceTestSuite_Xml.cpp).
         void setupXmlEntityTests();
+        // MYT-757 (WorkspaceTestSuite_Clean.cpp).
+        void setupCleanTests();
     public:
         explicit WorkspaceTestSuite() : TestSuite("Workspace Test Suite") {}
         void setupTests() override;

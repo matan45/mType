@@ -1,11 +1,14 @@
 #include "ArrayExecutor.hpp"
+#include "../utils/ArrayErrorMessages.hpp"
+#include "../utils/TypeArgResolution.hpp"
+#include "ObjectExecutor.hpp"
+#include "../utils/NullAccessMessages.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
 #include <functional>
 #include "../../../environment/Environment.hpp"
-#include "../../../environment/registry/ClassRegistry.hpp"
-#include "../../../value/arrays/ArrayFactory.hpp"
 
 namespace vm::runtime
 {
@@ -14,48 +17,79 @@ namespace vm::runtime
     // helpers) and the heavy setNativeArrayElement (with its full
     // ClassRegistry/InterfaceRegistry compat checking) stay here.
 
+    void ArrayExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const {
+        objectExecutor->requireFieldAccess(field, fieldName);
+    }
+
+    void ArrayExecutor::throwNotAnArray(const value::Value& receiver) const {
+        const auto& instr = context.program->getInstructions()[context.instructionPointer];
+        if (utils::isNullValue(receiver)) {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
+                                                           utils::NullAccessMessages::array(instr));
+        }
+        utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException",
+                                                       utils::ArrayErrorMessages::notAnArray(instr, receiver));
+    }
+
+    void ArrayExecutor::throwRowStore() const {
+        utils::ErrorLocationHelper::throwUserException(context, environment, "UnsupportedOperationException",
+                                                       utils::ArrayErrorMessages::rowStore());
+    }
+
+    void ArrayExecutor::throwNoElementField(const value::NativeArray& array, int64_t index,
+                                            const std::string& fieldName, bool isSet) const {
+        if (utils::isNullValue(array.getUnchecked(static_cast<size_t>(index)))) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::elementField(
+                    context.program->getInstructions()[context.instructionPointer], index,
+                    array.getElementTypeName(), fieldName, isSet));
+        }
+        utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
+            context, utils::NativeArrayAccess::elementFieldError(isSet, fieldName));
+    }
+
+    void ArrayExecutor::handleCheckedArrayGet(const bytecode::BytecodeProgram::Instruction& instr) {
+        const int64_t index = value::asInt(context.stackManager->peek());
+        handleArrayGet();
+        if (utils::isNullValue(context.stackManager->peek())) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::unsetElement(
+                    index, context.program->getConstantPool().getString(instr.inlineOperands[0])));
+        }
+    }
+
     void ArrayExecutor::handleNewArray(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool
-        const std::string& elementTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& writtenType = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        std::string storage;
+        const bool namesTypeParameter = instr.numOperands() > 1;
+        const std::string& elementTypeName = namesTypeParameter
+            ? utils::createdElementType(writtenType, context.callStack, storage) : writtenType;
 
         // Pop array size from stack
         value::Value sizeVal = context.stackManager->pop();
         int64_t size = value::asInt(sizeVal);
 
         if (size < 0) {
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context,
-                "Array size cannot be negative: " + std::to_string(size)
-            );
+            utils::ErrorLocationHelper::throwUserException(context, environment, "IllegalArgumentException",
+                                                           utils::ArrayErrorMessages::negativeSize(size, false));
         }
 
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
 
-        // MYT-606: an array literal of objects passes operand 1 = 1 for plain
-        // storage: SoA would copy the elements' fields on store and lose their
-        // identity. (jit_new_array never builds SoA either.)
-        if (instr.numOperands() >= 2 && instr.inlineOperands[1] == 1) {
-            context.stackManager->push(std::make_shared<value::NativeArray>(
-                static_cast<size_t>(size), elemType, elementTypeName));
-            return;
-        }
-
-        // Use ArrayFactory for optimized array creation
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        auto array = mType::value::arrays::ArrayFactory::create1DArray(
-            static_cast<size_t>(size),
-             elemType,
-            elementTypeName,
-            nullptr,  // ClassDefinition will be resolved by ArrayFactory
-            classRegistry
-        );
-
-        context.stackManager->push(array);
+        // MYT-655: the array jit_new_array builds: an object slot is null until
+        // assigned, whatever the size.
+        context.stackManager->push(std::make_shared<value::NativeArray>(
+            static_cast<size_t>(size), elemType, elementTypeName));
     }
 
     void ArrayExecutor::handleNewArrayMulti(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool
-        const std::string& elementTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& writtenType = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        std::string storage;
+        const std::string& elementTypeName = utils::createdElementType(writtenType, context.callStack, storage);
         // Compiler emits: [typeIndex, dimensionCount (total), specifiedDimensions]
         size_t totalDimensions = instr.inlineOperands[1];
         size_t specifiedDimensions = instr.numOperands() > 2 ? instr.inlineOperands[2] : totalDimensions;
@@ -64,32 +98,26 @@ namespace vm::runtime
         std::vector<int64_t> dimensions;
         dimensions.reserve(specifiedDimensions);
         for (size_t i = 0; i < specifiedDimensions; ++i) {
-            value::Value sizeVal = context.stackManager->pop();
-            int64_t size = value::asInt(sizeVal);
-            if (size < 0) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Array dimension size cannot be negative: " + std::to_string(size)
-                );
-            }
-            dimensions.push_back(size);
+            dimensions.push_back(value::asInt(context.stackManager->pop()));
         }
         std::reverse(dimensions.begin(), dimensions.end());
+        for (const int64_t size : dimensions) {
+            if (size < 0) {
+                utils::ErrorLocationHelper::throwUserException(context, environment, "IllegalArgumentException",
+                                                               utils::ArrayErrorMessages::negativeSize(size, true));
+            }
+        }
 
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        value::Value result = buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
-                                              multiArrayPlainStorage(instr));
+        value::Value result = buildMultiArray(elementTypeName, dimensions, totalDimensions);
         context.stackManager->push(result);
     }
 
     // MYT-146: pure-factory entry point - used by both handleNewArrayMulti and
     // VirtualMachine::createMultiArrayFromJit.
     value::Value ArrayExecutor::buildMultiArray(
-        environment::registry::ClassRegistry* classRegistry,
         const std::string& elementTypeName,
         const std::vector<int64_t>& dimensions,
-        size_t totalDimensions,
-        bool plainStorage)
+        size_t totalDimensions)
     {
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
         bool isPrimitive = (elemType == value::ValueType::INT ||
@@ -115,9 +143,7 @@ namespace vm::runtime
         // MYT-610: level d holds elements of type `elem` + "[]" x (total - d - 1),
         // so the rows of `new Num[2][3]` are Num[] and the array itself is a
         // Num[][] (isClassOf, casts). Outer and jagged levels used to be named
-        // "Array", so the whole array answered as Array[]. They are built
-        // directly: ArrayFactory would strip `<...>` from a "Bx<Num>[]" name
-        // and resolve Bx's class (SoA storage), which these levels never use.
+        // "Array", so the whole array answered as Array[].
         auto levelElementName = [&](size_t dimIndex) {
             std::string name = elementTypeName;
             for (size_t k = dimIndex + 1; k < totalDimensions; ++k) {
@@ -133,11 +159,7 @@ namespace vm::runtime
                 }
                 const size_t currentDimSize = static_cast<size_t>(dimensions[dimIndex]);
                 if (dimIndex == totalDimensions - 1) {
-                    if (plainStorage) {
-                        return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
-                    }
-                    return mType::value::arrays::ArrayFactory::create1DArray(
-                        currentDimSize, elemType, elementTypeName, nullptr, classRegistry);
+                    return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
                 }
                 auto level = std::make_shared<value::NativeArray>(
                     currentDimSize, value::ValueType::OBJECT, levelElementName(dimIndex));
@@ -160,7 +182,7 @@ namespace vm::runtime
         std::string mismatch;
         if (!utils::NativeArrayAccess::checkStore(*array, static_cast<size_t>(index), valueToSet,
                                                   environment.get(), mismatch)) {
-            utils::ErrorLocationHelper::throwError<errors::TypeException>(context, mismatch);
+            utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException", mismatch);
         }
 
         // Set element using unchecked access (bounds already verified).

@@ -35,6 +35,7 @@
 
 #include <optional>
 #include <unordered_set>
+#include <vector>
 
 namespace mtype::lsp {
 
@@ -99,12 +100,19 @@ types::UnifiedTypePtr globalVariableType(const environment::Environment& env, co
     return nullptr;
 }
 
-// `this` is the enclosing class itself; `super` keeps the `extends` clause's
+// `this` is the enclosing class itself, `Node<T>` in `class Node<T>`, as the
+// compiler types it; `super` keeps the `extends` clause's
 // arguments (MYT-496: `Box<Int>`) so the parent's members substitute, and no
 // `extends` means the implicit Object. Null when there's no enclosing class.
 types::UnifiedTypePtr thisOrSuperType(const ast::nodes::classes::ClassNode* cls, const std::string& name) {
     if (!cls) return nullptr;
-    if (name == "this") return types::UnifiedType::classType(cls->getClassName());
+    if (name == "this") {
+        std::vector<types::UnifiedTypePtr> own;
+        for (const auto& parameter : cls->getGenericParameters()) {
+            own.push_back(types::UnifiedType::classType(parameter.name));
+        }
+        return types::UnifiedType::classType(cls->getClassName(), own);
+    }
     if (cls->hasParentClass()) return analysis::unifiedTypeFromTypeName(cls->getParentClassName());
     return types::UnifiedType::classType(analysis::kObjectClassName);
 }
@@ -225,12 +233,12 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver
 
 // MYT-533 — both are member-lookup spellings, so a `T` receiver erases to its
 // bound (ReceiverTypeResolver_TypeParams.cpp).
-std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver) const {
-    return baseName(eraseTypeParameter(resolve(receiver)));
+std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver, const std::string& member) const {
+    return baseName(eraseTypeParameter(resolve(receiver), member));
 }
 
-std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver) const {
-    return analysis::typeNameOf(eraseTypeParameter(resolve(receiver)));
+std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver, const std::string& member) const {
+    return analysis::typeNameOf(eraseTypeParameter(resolve(receiver), member));
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveVariable(
@@ -247,7 +255,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     // shortcut, so the same code path serves both static and instance.
     // MYT-496 — the full type ("Box<Int>", "Foo[]") so the receiver's own
     // generic arguments bind and arrays reach their `length`.
-    const std::string ownerType = resolveTypeName(node.getObject());
+    const std::string ownerType = resolveTypeName(node.getObject(), node.getMemberName());
     if (ownerType.empty()) return nullptr;
 
     return memberFieldType(*env_, ownerType, node.getMemberName(), node.getIsStaticAccess());
@@ -263,12 +271,6 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveIndexAccess(
         return collType->getElementType();
     }
     return nullptr;
-}
-
-types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
-    const ast::nodes::expressions::TernaryExpNode& node) const {
-    if (auto t = resolve(node.getTrueExpression())) return t;
-    return resolve(node.getFalseExpression());
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveNew(
@@ -411,6 +413,11 @@ const ast::nodes::classes::ClassNode* ReceiverTypeResolver::enclosingClassNode()
     return documentAst_ ? findEnclosingClass(*documentAst_, cursorLine_, cursorCol_) : nullptr;
 }
 
+std::string ReceiverTypeResolver::enclosingClassName() const {
+    const auto* cls = enclosingMembers().cls;
+    return cls ? cls->getClassName() : "";
+}
+
 const ReceiverTypeResolver::EnclosingMembers& ReceiverTypeResolver::enclosingMembers() const {
     if (enclosingMembers_) return *enclosingMembers_;
     EnclosingMembers members;
@@ -426,6 +433,36 @@ const ReceiverTypeResolver::EnclosingMembers& ReceiverTypeResolver::enclosingMem
     }
     enclosingMembers_ = members;
     return *enclosingMembers_;
+}
+
+std::vector<ReceiverTypeResolver::BareMemberSource> ReceiverTypeResolver::bareMemberSources() const {
+    std::vector<BareMemberSource> sources;
+    const auto& [cls, callable] = enclosingMembers();
+    if (!env_ || !cls) return sources;
+    const FieldContext context = fieldContextOf(*cls, callable);
+    if (context == FieldContext::None) return sources;
+
+    const std::string& self = cls->getClassName();
+    if (context == FieldContext::Instance) sources.push_back({self, false});
+    // The static scope covers one class only.
+    analysis::TypeHierarchy(*env_).forEachClass(self, [&](const analysis::ClassLink& link) {
+        sources.push_back({link.cls->getName(), true});
+        return true;
+    });
+    return sources;
+}
+
+std::vector<analysis::MethodHit> ReceiverTypeResolver::bareMethodHits(const std::string& name) const {
+    std::vector<analysis::MethodHit> visible;
+    if (name.empty() || name.find("::") != std::string::npos) return visible;
+    for (const auto& [type, isStatic] : bareMemberSources()) {
+        const auto scope = isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
+        for (auto& hit : analysis::TypeHierarchy(*env_).methodsNamed(type, name, scope)) {
+            if (hit.access == ast::AccessModifier::PRIVATE && hit.owner != enclosingMembers().cls->getClassName()) continue;
+            visible.push_back(std::move(hit));
+        }
+    }
+    return visible;
 }
 
 std::optional<analysis::FieldHit> ReceiverTypeResolver::bareFieldHit(const std::string& name) const {

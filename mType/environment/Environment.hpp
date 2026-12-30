@@ -13,7 +13,8 @@
 #include "registry/InterfaceRegistry.hpp"
 #include "registry/FunctionDefinition.hpp"
 #include "registry/VariableDefinition.hpp"
-#include "../circularDependency/CircularDependencyDetector.hpp"
+#include <algorithm>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -54,11 +55,34 @@ namespace environment
         // Import manager for clean architecture
         services::ImportManager* importManager;
 
-        // Enhanced circular dependency detection for imports
-        std::shared_ptr<circularDependency::CircularDependencyDetector> importDependencyDetector;
-
         // Loaded library tracking (for deduplication)
         std::unordered_set<std::string> loadedLibraryNames;
+
+    public:
+        // MYT-540: state an extension keeps per Environment without mtype-core
+        // naming its type (the reflection context). The owner picks the
+        // address of an object of its own as the key; the hooks run when the
+        // environment is rebuilt and before a class is removed from it.
+        using ServiceKey = const void*;
+        struct ServiceHooks
+        {
+            std::function<void()> onReset;
+            std::function<void(const ClassDefinition&)> onClassRemoved;
+            // MYT-544: before an interface is removed (removeInterface,
+            // cleanupUnusedInterfaces).
+            std::function<void(const runtimeTypes::klass::InterfaceDefinition&)> onInterfaceRemoved;
+        };
+
+    private:
+        struct ServiceSlot
+        {
+            ServiceKey key;
+            std::shared_ptr<void> service;
+            ServiceHooks hooks;
+        };
+        // Last member: destroyed first, before the registries whose
+        // definitions a service may hold.
+        std::vector<ServiceSlot> serviceSlots;
 
     public:
         explicit Environment(
@@ -76,6 +100,8 @@ namespace environment
         void resetForRebuild();
 
         std::shared_ptr<ClassRegistry> getClassRegistry() const;
+        // For hot paths: the same registry, without a reference count.
+        const ClassRegistry* getClassRegistryRaw() const noexcept { return classRegistry.get(); }
         std::shared_ptr<TypeCatalog> getTypeCatalog() const;
         std::shared_ptr<FunctionRegistry> getFunctionRegistry() const;
         std::shared_ptr<VariableManager> getVariableManager() const;
@@ -89,20 +115,17 @@ namespace environment
         void setImportManager(services::ImportManager* importManager);
         services::ImportManager* getImportManager() const;
 
-        // Enhanced circular dependency detection for imports
-        bool wouldCauseCircularImport(const std::string& filePath);
-        bool enterImportDependency(const std::string& filePath, const std::string& location = "");
-        void exitImportDependency(const std::string& filePath);
-        std::vector<std::string> getImportDependencyChain() const;
-
-        // Configuration for import dependency limits
-        void setImportDependencyConfig(const circularDependency::CircularDependencyConfig& config);
-        circularDependency::CircularDependencyConfig getImportDependencyConfig() const;
-
         // Library loading tracking
         bool isLibraryLoaded(const std::string& name) const { return loadedLibraryNames.count(name) > 0; }
         void markLibraryLoaded(const std::string& name) { loadedLibraryNames.insert(name); }
         [[nodiscard]] bool unmarkLibraryLoaded(const std::string& name) { return loadedLibraryNames.erase(name) > 0; }
+        // MYT-556: the loaded libraries' names, sorted (Library.getLoaded()).
+        std::vector<std::string> getLoadedLibraryNames() const
+        {
+            std::vector<std::string> names(loadedLibraryNames.begin(), loadedLibraryNames.end());
+            std::sort(names.begin(), names.end());
+            return names;
+        }
 
         void registerClass(const std::string& name, std::shared_ptr<ClassDefinition> classDefinition);
         void registerFunction(const std::string& name, std::shared_ptr<FunctionDefinition> functionDefinition);
@@ -113,6 +136,15 @@ namespace environment
         std::shared_ptr<FunctionDefinition> findFunction(const std::string& name) const;
         std::shared_ptr<VariableDefinition> findVariable(const std::string& name) const;
         std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> findInterface(const std::string& name) const;
+
+        // MYT-540: the service installed under `key`, or nullptr.
+        [[nodiscard]] void* findService(ServiceKey key) const;
+        // Installs `service` under `key`; throws std::logic_error if the key
+        // is taken (a service is reset in place, never replaced).
+        void installService(ServiceKey key, std::shared_ptr<void> service, ServiceHooks hooks);
+        // MYT-540: removes the class `name` (library unload), after running
+        // every service's onClassRemoved hook. False if no class has the name.
+        bool removeClass(const std::string& name);
 
         // Interface registry cleanup methods
         bool removeInterface(const std::string& name);

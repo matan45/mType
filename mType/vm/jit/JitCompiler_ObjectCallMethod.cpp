@@ -27,15 +27,9 @@ namespace vm::jit
         auto& cc = s.cc;
         uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
         if (tryEmitInlinedStaticCall(s, instr))
             return true;
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
         // Pass the call-site IP so jit_call_function_ic can cache the resolved
         // FunctionMetadata. Static call sites are monomorphic by definition;
         // the cache eliminates the per-call program->getFunction hashmap probe.
@@ -62,28 +56,17 @@ namespace vm::jit
     // tryEmitInlinedMethodCall when the shape guard misses, and as the direct
     // emission when the site is not eligible for inlining.
     //
-    // Marshals receiver + args into ctx->callArgs[], cleans the caller's
-    // boxed operand stack, invokes jit_call_method_ic (which handles IC
-    // lookup and either direct JIT→JIT dispatch or the interpreter path),
-    // then copies the return value back onto the operand stack.
+    // Hands receiver + args over (emitCallArguments), invokes
+    // jit_call_method_ic (which handles IC lookup and either direct JIT→JIT
+    // dispatch or the interpreter path), then copies the return value back
+    // onto the operand stack.
     void emitCallMethodOpGeneric(JitEmissionState& s,
                                  const bytecode::BytecodeProgram::Instruction& instr)
     {
         auto& cc = s.cc;
         uint32_t methodNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        emitMarshalReceiver(s, argCount);
-        emitBoxCallArgs(s, argCount, 1);
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (isBoxedSlotType(at))
-                emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i));
-        }
-        // MYT-611: a primitive receiver left nothing in the boxed stack.
-        if (isBoxedSlotType(popType(s)))
-            emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
-        s.stackDepth -= static_cast<int>(argCount) + 1;
+        emitCallArguments(s, argCount + 1);
         Gp ipReg = cc.new_gp64();
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp miReg = cc.new_gp64();
@@ -91,13 +74,19 @@ namespace vm::jit
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
+        auto* siteCache = s.typeFeedback
+            ? &s.typeFeedback->getICTable().getMethodIC(s.program.siteKey(s.currentIP)) : nullptr;
+        Gp cacheReg = cc.new_gp64();
+        cc.mov(cacheReg, reinterpret_cast<uint64_t>(siteCache));
+
         InvokeNode* callInv;
         cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_method_ic),
-                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t>());
+                  FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t, void*>());
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, ipReg);
         callInv->set_arg(2, miReg);
         callInv->set_arg(3, acReg);
+        callInv->set_arg(4, cacheReg);
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
@@ -113,44 +102,14 @@ namespace vm::jit
     const void* resolveCachedJit(JitEmissionState& s,
                                   const ic::MethodICEntry& entry)
     {
-        if (entry.receiverIsValueObject) return nullptr;
+        if (entry.receiverIsValueObject || entry.checksArgument) return nullptr;
         const auto* funcMeta = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(
             entry.funcMetadata);
         if (!funcMeta || !entry.program) return nullptr;
         if (entry.cachedJit) return entry.cachedJit;
         if (!s.codeCache) return nullptr;
         return reinterpret_cast<const void*>(
-            s.codeCache->lookup(entry.qualifiedName));
-    }
-
-    // Shared by tryEmitDirectMethodCall and the POLY inliner's rejected-arm
-    // branch. Mirrors emitCallMethodOpGeneric's marshal+cleanup half without
-    // the cc.invoke to jit_call_method_ic.
-    void emitMethodCallMarshalAndCleanup(JitEmissionState& s, size_t argCount)
-    {
-        auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        int objIdx = s.stackDepth - static_cast<int>(argCount) - 1;
-        Gp destAddr = cc.new_gp64();
-        cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-        Gp srcAddr = cc.new_gp64();
-        cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(objIdx * valueSize)));
-        InvokeNode* cpInv;
-        cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                  FuncSignature::build<void, value::Value*, const value::Value*>());
-        cpInv->set_arg(0, destAddr);
-        cpInv->set_arg(1, srcAddr);
-
-        emitBoxCallArgs(s, argCount, 1);
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (isBoxedSlotType(at))
-                emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i));
-        }
-        popType(s);
-        emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
-        s.stackDepth -= static_cast<int>(argCount) + 1;
+            s.codeCache->lookup(entry.program->id(), entry.qualifiedName));
     }
 
     static void emitMethodDirectInvoke(JitEmissionState& s,
@@ -168,17 +127,20 @@ namespace vm::jit
         cc.mov(metaReg, reinterpret_cast<uint64_t>(funcMetadata));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCountPlusReceiver));
+        Gp nameReg = cc.new_gp64();
+        cc.mov(nameReg, static_cast<int64_t>(jitFrameNameId(*calleeProgram, funcMetadata)));
         InvokeNode* dcInv;
         cc.invoke(Out(dcInv),
                   reinterpret_cast<uint64_t>(jit_call_method_direct),
                   FuncSignature::build<void, JitContext*, const void*,
                                        const bytecode::BytecodeProgram*,
-                                       const void*, size_t>());
+                                       const void*, size_t, uint32_t>());
         dcInv->set_arg(0, s.ctxPtr);
         dcInv->set_arg(1, cjReg);
         dcInv->set_arg(2, progReg);
         dcInv->set_arg(3, metaReg);
         dcInv->set_arg(4, acReg);
+        dcInv->set_arg(5, nameReg);
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
     }
@@ -188,9 +150,9 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getMethodIC(s.currentIP);
+        auto& cache = icTable.getMethodIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC &&
             cache.state != ic::ICState::POLYMORPHIC)
             return false;
@@ -207,12 +169,11 @@ namespace vm::jit
         if (!anyCachedJit) return false;
 
         const size_t argCount = instr.inlineOperands[1];
-        if (argCount + 1 > JitContext::MAX_CALL_ARGS) return false;
 
         const int receiverStackIdx = s.stackDepth - static_cast<int>(argCount) - 1;
         if (receiverStackIdx < 0) return false;
 
-        // Boxed-mode required: callArgs marshalling, emitReturnValueCopyBoxed,
+        // Boxed-mode required: emitReturnValueCopyBoxed
         // and the shape-guard's boxed-receiver extract all rely on the boxed
         // operand stack.
         if (!s.usesBoxedTypes) return false;
@@ -235,7 +196,7 @@ namespace vm::jit
             }
 
             emitInlineShapeGuard(s, receiverStackIdx, entry.shape, slowLabel);
-            emitMethodCallMarshalAndCleanup(s, argCount);
+            emitCallArguments(s, argCount + 1);
             emitMethodDirectInvoke(s, monoTarget, entry.program,
                                    entry.funcMetadata, argCount + 1);
             emitReturnValueCopyBoxed(s);
@@ -279,7 +240,7 @@ namespace vm::jit
                 // already has snap state; iterations 1+ must restore.
                 if (i > 0) restoreEmitStateForInline(s, snap);
 
-                emitMethodCallMarshalAndCleanup(s, argCount);
+                emitCallArguments(s, argCount + 1);
                 emitMethodDirectInvoke(s, polyTarget, entry.program,
                                        entry.funcMetadata, argCount + 1);
                 emitReturnValueCopyBoxed(s);
@@ -303,10 +264,10 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
         const std::string& rawMethodName =
             s.program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
-        return siteMayReachNativeStore(icTable.getMethodIC(s.currentIP), rawMethodName,
+        return siteMayReachNativeStore(icTable.getMethodIC(s.program.siteKey(s.currentIP)), rawMethodName,
                                        instr.inlineOperands[1]);
     }
 
@@ -314,11 +275,6 @@ namespace vm::jit
                           const bytecode::BytecodeProgram::Instruction& instr)
     {
         size_t argCount = instr.inlineOperands[1];
-        if (argCount + 1 > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
         // MYT-611: a primitive receiver has no Value to guard or inline on;
         // the generic path boxes it.
         if (receiverIsPrimitiveSlot(s, argCount))

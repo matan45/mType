@@ -1,6 +1,8 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
 #include "FunctionRegistrar.hpp"
+#include "MemberLinkName.hpp"
+#include "TypeParameterFacts.hpp"
 #include "../../MethodSignature.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -17,34 +19,6 @@ namespace vm::compiler::registration
     namespace
     {
         using Metadata = bytecode::BytecodeProgram;
-        using AnnotationNodes = std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>;
-
-        // MYT-108 / MYT-109: typed-arg annotations, SOURCE-retention stripped
-        // so they don't reach the bytecode/runtime layers.
-        std::vector<Metadata::AnnotationData> retainedAnnotations(
-            const AnnotationNodes& nodes, const std::shared_ptr<environment::Environment>& environment)
-        {
-            std::vector<Metadata::AnnotationData> retained;
-            for (const auto& annotationNode : nodes) {
-                if (!annotationNode || !shouldRetainAnnotation(*annotationNode, environment)) continue;
-                Metadata::AnnotationData annot;
-                populateAnnotationData(annot, *annotationNode);
-                retained.push_back(std::move(annot));
-            }
-            return retained;
-        }
-
-        // MYT-110: per-parameter annotations, parallel to the parameters.
-        std::vector<std::vector<Metadata::AnnotationData>> parameterAnnotations(
-            const std::vector<AnnotationNodes>& perParameter, size_t parameterCount,
-            const std::shared_ptr<environment::Environment>& environment)
-        {
-            std::vector<std::vector<Metadata::AnnotationData>> result(parameterCount);
-            for (size_t pi = 0; pi < parameterCount && pi < perParameter.size(); ++pi) {
-                result[pi] = retainedAnnotations(perParameter[pi], environment);
-            }
-            return result;
-        }
 
         // The value type recorded for a parameter without a named type.
         value::ValueType parameterValueType(const std::shared_ptr<ast::GenericType>& genType)
@@ -71,15 +45,21 @@ namespace vm::compiler::registration
                     ? runtimeTypes::klass::FieldNullability::Nullable
                     : runtimeTypes::klass::FieldNullability::NonNull);
             }
-            fieldMeta.annotations = retainedAnnotations(field.getAnnotations(), environment);
+            fieldMeta.annotations = retainedAnnotationData(field.getAnnotations(), environment);
             return fieldMeta;
         }
 
-        Metadata::MethodMetadata methodMetadata(const ast::MethodNode& method,
+        Metadata::MethodMetadata methodMetadata(const ast::MethodNode& method, const std::string& className,
                                                 const std::shared_ptr<environment::Environment>& environment)
         {
             Metadata::MethodMetadata methodMeta;
             methodMeta.name = method.getName();
+            // MYT-545 (.mtc v19): the facts reflection reads, as the source registrar sets them.
+            methodMeta.isAsync = method.getIsAsync();
+            methodMeta.isSynthetic = method.isSynthetic();
+            recordTypeParameters(method.getGenericTypeParameters(), methodMeta.typeParameters,
+                                 methodMeta.typeParameterBounds);
+            methodMeta.linkName = MemberLinkName::method(method, className);
             // MYT-612: declared types, as for fields.
             methodMeta.returnType = ::types::RecordedType::of(method.getGenericReturnType().get(), method.getReturnType());
             methodMeta.isStatic = method.getIsStatic();
@@ -98,9 +78,9 @@ namespace vm::compiler::registration
                 // MYT-596 (.mtc v17): the declared `?` (the recorded type drops it).
                 methodMeta.parameterNullable.push_back(genType && genType->isNullable());
             }
-            methodMeta.annotations = retainedAnnotations(method.getAnnotations(), environment);
+            methodMeta.annotations = retainedAnnotationData(method.getAnnotations(), environment);
             methodMeta.parameterAnnotations =
-                parameterAnnotations(method.getParameterAnnotations(), genericParams.size(), environment);
+                retainedParameterAnnotationData(method.getParameterAnnotations(), genericParams.size(), environment);
             return methodMeta;
         }
 
@@ -130,46 +110,57 @@ namespace vm::compiler::registration
             fm.isNative = false;
             fm.isAsync = method.getIsAsync();
             if (method.isGeneric()) {
-                for (const auto& param : method.getGenericTypeParameters()) {
-                    fm.genericTypeParameters.push_back(param.name);
-                }
+                recordTypeParameters(method.getGenericTypeParameters(), fm.genericTypeParameters,
+                                     fm.genericTypeParameterBounds);
                 fm.parameterTypeParameterUsage = computeParameterTypeParameterUsage(
                     methodGenericParams, method.getGenericTypeParameters());
             }
             return fm;
         }
 
-        Metadata::ConstructorMetadata constructorMetadata(const ast::ConstructorNode& ctor,
+        Metadata::ConstructorMetadata constructorMetadata(const ast::ConstructorNode& ctor, const std::string& className,
                                                           const std::shared_ptr<environment::Environment>& environment)
         {
             Metadata::ConstructorMetadata ctorMeta;
             ctorMeta.startOffset = 0;
             ctorMeta.access = static_cast<uint8_t>(ctor.getAccessModifier());  // MYT-611 (.mtc v16)
             const auto& params = ctor.getParametersWithTypes();
+            ctorMeta.linkName = MemberLinkName::constructor(params, className);  // MYT-545 (.mtc v19)
             for (const auto& param : params) {
                 ctorMeta.parameterNames.push_back(param.first);
                 ctorMeta.parameterTypes.push_back(param.second.toString());
             }
-            ctorMeta.annotations = retainedAnnotations(ctor.getAnnotations(), environment);
+            ctorMeta.annotations = retainedAnnotationData(ctor.getAnnotations(), environment);
             ctorMeta.parameterAnnotations =
-                parameterAnnotations(ctor.getParameterAnnotations(), params.size(), environment);
+                retainedParameterAnnotationData(ctor.getParameterAnnotations(), params.size(), environment);
             return ctorMeta;
+        }
+
+        // The class's own facts (no members).
+        Metadata::ClassMetadata classHeaderMetadata(const ast::ClassNode& classNode,
+                                                    const std::shared_ptr<environment::Environment>& environment)
+        {
+            Metadata::ClassMetadata metadata;
+            metadata.name = classNode.getClassName();
+            metadata.parentClassName = classNode.hasParentClass() ? classNode.getParentClassName() : "";
+            metadata.isAbstract = classNode.isAbstract();
+            metadata.isFinal = classNode.isFinal();
+            metadata.isValueClass = classNode.isValueClass();
+            metadata.implementedInterfaces = classNode.getImplementedInterfaces();
+            // MYT-545 (.mtc v19): bounds beside the names, and the visibility.
+            recordTypeParameters(classNode.getGenericParameters(), metadata.genericParameters,
+                                 metadata.genericParameterBounds);
+            metadata.visibility = static_cast<uint8_t>(classNode.getVisibility());
+            metadata.annotations = retainedAnnotationData(classNode.getAnnotations(), environment);
+            metadata.codeFingerprint = classNode.getCodeFingerprint();
+            return metadata;
         }
     }
 
     bytecode::BytecodeProgram::ClassMetadata ClassRegistrar::extractClassMetadata(ast::ClassNode* classNode) const
     {
-        bytecode::BytecodeProgram::ClassMetadata metadata;
-        metadata.name = classNode->getClassName();
-        metadata.parentClassName = classNode->hasParentClass() ? classNode->getParentClassName() : "";
-        metadata.isAbstract = classNode->isAbstract();
-        metadata.isFinal = classNode->isFinal();
-        metadata.isValueClass = classNode->isValueClass();
-        metadata.implementedInterfaces = classNode->getImplementedInterfaces();
-        for (const auto& param : classNode->getGenericParameters()) {
-            metadata.genericParameters.push_back(param.name);
-        }
-        metadata.annotations = retainedAnnotations(classNode->getAnnotations(), environment);
+        bytecode::BytecodeProgram::ClassMetadata metadata = classHeaderMetadata(*classNode, environment);
+        const std::string& className = classNode->getClassName();
 
         for (const auto& fieldNode : classNode->getFields()) {
             auto* field = dynamic_cast<ast::FieldNode*>(fieldNode.get());
@@ -182,16 +173,13 @@ namespace vm::compiler::registration
             auto* method = dynamic_cast<ast::MethodNode*>(methodNode.get());
             if (!method) continue;
             auto& target = method->getIsStatic() ? metadata.staticMethods : metadata.instanceMethods;
-            target.push_back(methodMetadata(*method, environment));
+            target.push_back(methodMetadata(*method, className, environment));
             target.back().mutatesThis = methodsChangingThis.count(method) > 0;  // MYT-631 (.mtc v18)
-            if (method->getIsStatic()) {
-                registerStaticMethodFunction(*method, classNode->getClassName());
-            }
         }
 
         for (const auto& ctorNode : classNode->getConstructors()) {
             if (auto* ctor = dynamic_cast<ast::ConstructorNode*>(ctorNode.get())) {
-                metadata.constructors.push_back(constructorMetadata(*ctor, environment));
+                metadata.constructors.push_back(constructorMetadata(*ctor, className, environment));
             }
         }
 
@@ -203,9 +191,20 @@ namespace vm::compiler::registration
             bytecode::BytecodeProgram::ConstructorMetadata implicitCtor;
             implicitCtor.startOffset = 0;
             implicitCtor.access = static_cast<uint8_t>(ast::AccessModifier::PUBLIC);
+            implicitCtor.linkName = MemberLinkName::constructor({}, className);  // MYT-545 (.mtc v19)
             metadata.constructors.push_back(implicitCtor);
         }
         return metadata;
+    }
+
+    void ClassRegistrar::registerStaticMethodFunctions(const ast::ClassNode& classNode) const
+    {
+        for (const auto& methodNode : classNode.getMethods()) {
+            const auto* method = dynamic_cast<const ast::MethodNode*>(methodNode.get());
+            if (method && method->getIsStatic()) {
+                registerStaticMethodFunction(*method, classNode.getClassName());
+            }
+        }
     }
 
     void ClassRegistrar::registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const

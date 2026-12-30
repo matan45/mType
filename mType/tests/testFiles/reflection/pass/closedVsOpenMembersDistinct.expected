@@ -1,0 +1,7 @@
+fields distinct: true true true
+field again: true true
+methods distinct: true true
+method again: true
+constructors distinct: true
+inherited shared: true
+instance view: true

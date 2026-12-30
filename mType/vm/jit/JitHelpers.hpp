@@ -8,6 +8,12 @@
 
 namespace vm::jit
 {
+    namespace ic
+    {
+        struct FieldInlineCache;
+        struct MethodInlineCache;
+    }
+
     // GC safepoint polling counter. JIT-emitted code (JUMP_BACK back-edge,
     // self-recursive tail call) inlines the inc + threshold check and only
     // invokes jit_gc_safepoint() once per gc::config::GC_CHECK_INTERVAL
@@ -32,6 +38,14 @@ namespace vm::jit
     // often compiled code asks the (process-wide) GC whether to collect.
     extern size_t g_jit_gc_poll_counter;
 
+    // For the catch (...) of a helper: compiled code cannot be unwound, so the
+    // exception waits in ctx->pendingException until it has returned. An error
+    // that has no place or trace yet gets them here, while the calls inside of
+    // the compiled code can still be read (MYT-743).
+    void keepPendingException(JitContext* ctx);
+    // The same for a RuntimeException(message) of the helper's own.
+    void raisePendingException(JitContext* ctx, const std::string& message);
+
     // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test
     // ctx->pendingException by reading its first word.
     bool pendingExceptionReadsAsFirstWord();
@@ -52,6 +66,8 @@ namespace vm::jit
         // though it can't throw, so asmjit's invoke matches it as a
         // standard C function.
         int64_t jit_has_pending_exception(const JitContext* ctx);
+        // MYT-754: see emitMissedExitCheck.
+        void jit_missed_exit(const JitContext* ctx, uint64_t instruction);
 
         int64_t jit_unbox_int(const value::Value* val);
         void jit_set_return_int(JitContext* ctx, int64_t val);
@@ -138,12 +154,23 @@ namespace vm::jit
     };
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
-    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception);
+    // RETHROW, at the end of a finally block; always returns kJitFault.
+    int64_t jit_rethrow_value(JitContext* ctx, const value::Value* exception);
+    // At every exit of a compiled async function: a script exception still
+    // pending becomes the function's result, a rejected promise, as in the
+    // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.
+    void jit_reject_async(JitContext* ctx);
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
-    // MYT-611: the same for the interpreter's TypeException(message).
-    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // The NullPointerException of an access through null (NullAccessMessages).
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
+    // MYT-749: the ARRAY_GET at `ip` read an element that was never set.
+    int64_t jit_raise_unset_element(JitContext* ctx, uint64_t ip, int64_t index);
+    // The ClassCastException of an access whose receiver or value is of a
+    // class the static type did not rule out (ArrayErrorMessages).
+    int64_t jit_raise_class_cast(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
     // boxed operand, as the interpreter's typed handler does it: the op's type
     // or its box, else the generic op's error. Status; payload into *out.
@@ -168,6 +195,7 @@ namespace vm::jit
                                   int64_t index, uint64_t ip);
 
     void jit_value_copy(value::Value* dest, const value::Value* src);
+    void jit_value_move(value::Value* dest, value::Value* src);
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val);
     void jit_value_swap(value::Value* a, value::Value* b);
 
@@ -192,6 +220,8 @@ namespace vm::jit
     // "Array [dimension ]size cannot be negative" is then pending).
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
                           uint32_t typeIndex, int64_t size, uint64_t ip);
+    int64_t jit_new_array_typeparam(value::Value* dest, JitContext* ctx,
+                                    uint32_t typeIndex, int64_t size, uint64_t ip);
     int64_t jit_new_array_multi(value::Value* dest, JitContext* ctx,
                                 uint32_t typeIndex,
                                 uint32_t totalDims,
@@ -203,9 +233,6 @@ namespace vm::jit
     // kJitFault (error already on ctx->pendingException, `dest` untouched).
     int64_t jit_array_get(value::Value* dest, const value::Value* array,
                           int64_t index, JitContext* ctx, uint64_t ip);
-    // MYT-303: alias-creating variant; demotes SoA→heterogeneous before read.
-    int64_t jit_array_get_alias(value::Value* dest, const value::Value* array,
-                                int64_t index, JitContext* ctx, uint64_t ip);
     int64_t jit_array_set(const value::Value* array, int64_t index,
                           const value::Value* newValue, JitContext* ctx, uint64_t ip);
 
@@ -250,7 +277,12 @@ namespace vm::jit
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
-                             size_t argCount);
+                             size_t argCount,
+                             ic::MethodInlineCache* siteCache);
+
+    // The name a frame of `funcMetadata` shows, interned in the program that
+    // owns it.
+    uint32_t jitFrameNameId(const bytecode::BytecodeProgram& program, const void* funcMetadata);
 
     // MYT-315: direct JIT-to-JIT method dispatch. Called from the JIT emitter
     // after an inline shape guard has matched and the IC entry holds a non-null
@@ -265,7 +297,8 @@ namespace vm::jit
     // including the receiver (i.e. argCount + 1).
     // `calleeProgram` and `funcMetadata` must describe the program/function
     // that owns `cachedJit`; library callees must not run against the caller's
-    // constant pool.
+    // constant pool. `frameNameId` is the callee's name interned in that
+    // program (jitFrameNameId), so the call does not hash the name.
     //
     // Stores any thrown exception on ctx->pendingException (the same channel
     // jit_call_method_ic uses); the JIT caller's emit pattern is unchanged
@@ -274,11 +307,12 @@ namespace vm::jit
                                  const void* cachedJit,
                                  const bytecode::BytecodeProgram* calleeProgram,
                                  const void* funcMetadata,
-                                 size_t argCountPlusReceiver);
+                                 size_t argCountPlusReceiver,
+                                 uint32_t frameNameId);
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
-    // Smaller callees stay on callFunctionFromJitDirect's mini-interpret path:
+    // Smaller callees stay on callFunctionFromJit's mini-interpret path:
     // their bodies fit in a handful of opcodes and the per-call cost is
     // dominated by asmjit's cc.new_stack prologue (the cause of the original
     // MYT-321 +56% generic_dispatch_hot.mt regression). Tuned against
@@ -324,7 +358,6 @@ namespace vm::jit
                                 const uint64_t* slots);
     int64_t jit_struct_eq_int(const value::Value* thisVal,
                               const value::Value* otherVal,
-                              const char* className,
                               uint64_t fieldCount,
                               const uint64_t* slots);
 
@@ -338,38 +371,51 @@ namespace vm::jit
     // MYT-208: DECLARE_VAR — registers a new global with the value popped
     // from the operand stack. Used in the JIT emitter for the rare-but-real
     // case where a function's metadata range trails into top-level globals.
-    void jit_declare_var(JitContext* ctx, uint32_t nameIndex,
+    void jit_declare_var(JitContext* ctx, uint32_t nameIndex, uint32_t typeIndex,
                          const value::Value* val, uint8_t isFinal);
 
-    // MYT-147: iterator protocol helpers. Receiver is marshalled into
-    // ctx->callArgs[0] by the emitter before each call. Methods that return a
-    // value (get/has_next/next) write the result into *dest.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx);
-    void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
+    // MYT-738: STRING_BUILD on `count` boxed operands, which lie next to each
+    // other. The text replaces the first one, the others are destroyed. kJitOk,
+    // or kJitFault with the exception of a toString() pending and the operands
+    // as they were.
+    int64_t jit_string_build(value::Value* operands, uint64_t count, JitContext* ctx);
+
+    // MYT-738: GET_STATIC and SET_STATIC of the instruction at `ip`, with the
+    // interpreter's checks (StaticFieldBindings). kJitOk, or kJitFault with the
+    // interpreter's error pending.
+    int64_t jit_get_static(value::Value* dest, JitContext* ctx, uint64_t ip);
+    int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip);
+
+    // MYT-147: iterator protocol helpers. The receiver is in *dest, and the
+    // result, also the null of close(), replaces it there.
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t sourceKind);
+    void jit_iterator_has_next(value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
-    void jit_iterator_close   (JitContext* ctx);
+    void jit_iterator_close   (value::Value* dest, JitContext* ctx);
 
     int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
                            const vm::bytecode::BytecodeProgram* prog,
                            uint32_t typeIndex);
-    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper. Resolves the
-    // type-param name with the interpreter's call-stack walk
-    // (TypeExecutor::resolveTypeParameter), then runs the interpreter's
-    // name-based instanceof. An unbound parameter stashes the interpreter's
+    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper: the interpreter's
+    // TypeExecutor::isInstanceOfBoundType. An unbound parameter stashes the interpreter's
     // error on ctx->pendingException.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
-                                      uint32_t paramNameIndex);
+                                      uint32_t typeIndex);
     // MYT-608: kJitOk, or kJitFault with the interpreter's cast error pending.
     int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
                      uint64_t ip);
+    // MYT-752: CHECK_TYPE (TypeExecutor::primitiveAt), with the same results.
+    int64_t jit_check_type(value::Value* dest, const value::Value* src, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                           uint64_t ip);
     // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
-    // (TypeExecutor::castValueAt) with the error location at `ip`; a failed
+    // (TypeExecutor::castToBoundType) with the error location at `ip`; a failed
     // cast is stashed on ctx->pendingException.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex,
+                             uint32_t typeIndex,
                              uint64_t ip);
     // MYT-228: BIND_TYPE_ARGS JIT helper. Mirrors
     // TypeExecutor::handleBindTypeArgs — reads the operand vector inline
@@ -382,11 +428,19 @@ namespace vm::jit
                          uint32_t classIndex, size_t argCount);
     void jit_new_value_object(value::Value* dest, JitContext* ctx,
                               uint32_t classIndex, size_t argCount);
+    // LAMBDA, the instruction at that offset; `locals` are the function's.
+    void jit_make_lambda(JitContext* ctx, uint64_t instruction, const value::Value* locals, value::Value* dest);
+    // A variable that lambdas read by reference was assigned.
+    void jit_share_local(JitContext* ctx, uint64_t slot, const value::Value* local);
     // MYT-208: stack-promoted allocation. Same calling convention as
     // jit_new_object; produces a STACK_OBJECT-tagged Value (or OBJECT if
     // VM-side fallback fired for a non-trivial ctor).
     void jit_new_stack(value::Value* dest, JitContext* ctx,
                         uint32_t classIndex, size_t argCount);
+    // MYT-721: the same three for an instruction that names its constructor
+    // (its class has several of this arity). `opcode` is the instruction's.
+    void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
+                                  uint32_t signatureIndex, uint32_t opcode);
     // Per-scope NEW_STACK release helpers. Mirror the interpreter cases in
     // VirtualMachineDispatch_Routing.cpp. Empty-slice LEAVE path costs ~5-10
     // cycles (one branch + one decrement); non-empty path pays per-released
@@ -400,25 +454,17 @@ namespace vm::jit
     void jit_create_promise(JitContext* ctx, value::Value* val);
     void jit_object_to_value_create_promise(JitContext* ctx, value::Value* val);
 
-    // AWAIT: handles all three resolution paths in a single helper so the
-    // emit case stays a thin cc.invoke. PROMISE_INT inline-tag and heap-
-    // fulfilled paths write the resolved value back through `val`. Pending,
-    // rejected, or non-promise inputs stash an OSRDeoptException(bytecodeOffset)
-    // on ctx->pendingException; emitAwaitOp emits a jit_has_pending_exception
-    // check after the cc.invoke and jumps to the per-function deopt-exit
-    // label on hit. The interpreter-resume catch sites in executeCallWithJit
-    // / executeCallFastWithJit / OSRManager::executeOSRLoop rethrow the
-    // stashed exception and run the existing AWAIT execution (suspend,
-    // UserException, RuntimeException) on the interpreter side.
-    // Returns early without touching `val` when ctx->pendingException is
-    // already set — a CALL helper on an earlier opcode may have stashed
-    // an exception (Stack overflow, etc.) and the operand-stack TOS is
-    // undefined garbage until executeCallWithJit's pendingException
-    // rethrow at body-return.
-    // MYT-268: previously threw OSRDeoptException directly; on Windows
-    // x64 the throw silently terminated the process because the asmjit
-    // JIT frame has no PE x64 unwind data registered.
+    // AWAIT: replaces the promise in `val` by its value. A pending promise
+    // is waited for in place (VirtualMachine::awaitFromJit): the compiled
+    // frame cannot be suspended, nor its call run again from the start. A
+    // rejection, or a `val` that is no promise, is stashed on
+    // ctx->pendingException, like every helper's error; emitAwaitOp checks
+    // for it and leaves through the function's exception exit. Does nothing
+    // when an earlier helper stashed an exception: `val` is garbage then.
     void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset);
+    // The first half of jit_await, for OSR loops: 0 when `val` is not a
+    // settled value, untouched. The loop then leaves for the interpreter.
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val);
 
     extern "C" {
         void jit_osr_write_local(JitContext* ctx, size_t slot, const value::Value* val);
@@ -439,14 +485,16 @@ namespace vm::jit
     // and an access violation are the interpreter's exceptions, stored on
     // ctx->pendingException (they used to be thrown through JIT frames, or
     // the receiver was dereferenced unchecked).
+    // `cache` is the site's cache, or null when the code was compiled without
+    // feedback.
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex, const ic::FieldInlineCache* cache);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

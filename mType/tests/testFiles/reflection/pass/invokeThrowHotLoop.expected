@@ -1,0 +1,3 @@
+sum: 59970
+wrapped: 8, causes ok: 8
+last: IllegalStateException: bad 18006

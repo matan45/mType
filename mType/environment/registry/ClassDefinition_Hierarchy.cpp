@@ -1,6 +1,11 @@
 #include "ClassDefinition.hpp"
 #include <algorithm>
+#include <iterator>
 #include <set>
+#include <vector>
+#include "OverrideSignature.hpp"
+#include "SignatureUtils.hpp"
+#include "../../types/TypeSubstitutionService.hpp"
 #include "../../vm/MethodSignature.hpp"
 
 namespace runtimeTypes::klass
@@ -12,7 +17,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (current->getName() == className) {
@@ -23,6 +28,35 @@ namespace runtimeTypes::klass
         }
 
         return false;
+    }
+
+    bool ClassDefinition::isInheritanceTooDeep() const
+    {
+        size_t ancestors = 0;
+        for (auto current = parentClass.lock(); current; current = current->parentClass.lock()) {
+            if (++ancestors > MAX_INHERITANCE_DEPTH) return true;
+        }
+        return false;
+    }
+
+    bool ClassDefinition::hasUnresolvedAncestor() const
+    {
+        if (!hasParentClass()) {
+            return false;
+        }
+
+        auto current = parentClass.lock();
+        size_t depth = 0;
+
+        while (current && depth < MAX_INHERITANCE_DEPTH) {
+            if (!current->hasParentClass()) {
+                return false;
+            }
+            current = current->parentClass.lock();
+            depth++;
+        }
+
+        return !current;
     }
 
     std::shared_ptr<MethodDefinition> ClassDefinition::findMethodInHierarchy(const std::string& methodName, size_t argCount) const
@@ -49,24 +83,12 @@ namespace runtimeTypes::klass
         });
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodInHierarchy(const std::string& methodName, size_t argCount) const
-    {
-        auto method = findStaticMethod(methodName, argCount);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findStaticMethod(methodName, argCount);
-        });
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> ClassDefinition::getInheritanceChain() const
     {
         std::vector<std::shared_ptr<ClassDefinition>> chain;
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             chain.push_back(current);
@@ -77,188 +99,73 @@ namespace runtimeTypes::klass
         return chain;
     }
 
-    std::vector<std::string> ClassDefinition::getUnimplementedAbstractMethods() const
+    std::vector<std::unordered_map<std::string, std::string>> ClassDefinition::ancestorTypeBindings() const
     {
-        std::vector<std::string> unimplemented;
-
-        for (const auto& methodName : abstractMethods) {
-            unimplemented.push_back(methodName);
-        }
-
-        auto chain = getInheritanceChain();
-        for (const auto& parentClass : chain) {
-            if (parentClass && parentClass->isAbstract()) {
-                for (const auto& abstractMethod : parentClass->getAbstractMethods()) {
-                    // An abstract method is implemented when any class in the
-                    // chain between `this` and the declaring class provides a
-                    // non-abstract override with the same arity.
-                    bool isImplemented = false;
-
-                    auto abstractMethodDef = parentClass->getInstanceMethod(abstractMethod);
-                    if (!abstractMethodDef) {
-                        continue;
-                    }
-
-                    size_t requiredArgCount = abstractMethodDef->getParameters().size();
-                    // findInstanceMethod expects parameter count WITHOUT 'this'.
-                    size_t argCountWithoutThis = (requiredArgCount > 0) ? requiredArgCount - 1 : 0;
-
-                    auto implementingMethod = findInstanceMethod(abstractMethod, argCountWithoutThis);
-                    if (implementingMethod && !implementingMethod->isAbstract()) {
-                        isImplemented = true;
-                    }
-
-                    if (!isImplemented) {
-                        for (const auto& intermediateClass : chain) {
-                            if (intermediateClass == parentClass) {
-                                break;
-                            }
-
-                            auto intermediateMethod = intermediateClass->findInstanceMethod(abstractMethod, argCountWithoutThis);
-                            if (intermediateMethod && !intermediateMethod->isAbstract()) {
-                                isImplemented = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (!isImplemented && std::find(unimplemented.begin(), unimplemented.end(), abstractMethod) == unimplemented.end()) {
-                        unimplemented.push_back(abstractMethod);
-                    }
+        const ::types::TypeSubstitutionService substitution;
+        std::vector<std::unordered_map<std::string, std::string>> levels;
+        std::shared_ptr<ClassDefinition> child;
+        for (auto parent = parentClass.lock();
+             parent && levels.size() < MAX_INHERITANCE_DEPTH; parent = parent->parentClass.lock())
+        {
+            auto bindings = child ? child->parentTypeSubstitutionMap : parentTypeSubstitutionMap;
+            if (!levels.empty())
+            {
+                for (auto& [parameter, argument] : bindings)
+                {
+                    argument = substitution.resolveGenericType(argument, levels.back());
                 }
             }
+            levels.push_back(std::move(bindings));
+            child = parent;
         }
-
-        return unimplemented;
-    }
-
-    bool ClassDefinition::hasAllAbstractMethodsImplemented() const
-    {
-        if (abstractClass) {
-            return true;
-        }
-
-        auto unimplemented = getUnimplementedAbstractMethods();
-        return unimplemented.empty();
-    }
-
-    std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllInstanceMethodOverloadsInHierarchy(const std::string& methodName) const
-    {
-        std::vector<std::shared_ptr<MethodDefinition>> allOverloads;
-        std::set<std::string> seenSignatures;
-
-        // Signature key skips 'this' for instance methods so a derived override
-        // dedups against the base's signature on lookup collision.
-        auto getSignature = [](const std::shared_ptr<MethodDefinition>& method) {
-            std::string sig = method->getName() + "(";
-            const auto& params = method->getParametersWithTypes();
-            size_t startIdx = (!method->isStatic() && !params.empty() && params[0].first == "this") ? 1 : 0;
-            for (size_t i = startIdx; i < params.size(); ++i) {
-                if (i > startIdx) sig += ",";
-                sig += params[i].second.toString();
-            }
-            sig += ")";
-            return sig;
-        };
-
-        auto localOverloads = getAllInstanceMethodOverloads(methodName);
-        for (const auto& overload : localOverloads) {
-            std::string sig = getSignature(overload);
-            if (seenSignatures.insert(sig).second) {
-                allOverloads.push_back(overload);
-            }
-        }
-
-        auto parent = getParentClass();
-        while (parent) {
-            auto parentOverloads = parent->getAllInstanceMethodOverloads(methodName);
-            for (const auto& overload : parentOverloads) {
-                std::string sig = getSignature(overload);
-                if (seenSignatures.insert(sig).second) {
-                    allOverloads.push_back(overload);
-                }
-            }
-            parent = parent->getParentClass();
-        }
-
-        return allOverloads;
+        return levels;
     }
 
     std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getAllStaticMethodOverloadsInHierarchy(const std::string& methodName) const
     {
-        std::vector<std::shared_ptr<MethodDefinition>> allOverloads;
-        std::set<std::string> seenSignatures;
-
-        auto getSignature = [](const std::shared_ptr<MethodDefinition>& method) {
-            std::string sig = method->getName() + "(";
-            const auto& params = method->getParametersWithTypes();
-            size_t startIdx = (!method->isStatic() && !params.empty() && params[0].first == "this") ? 1 : 0;
-            for (size_t i = startIdx; i < params.size(); ++i) {
-                if (i > startIdx) sig += ",";
-                sig += params[i].second.toString();
-            }
-            sig += ")";
-            return sig;
+        auto methods = getAllStaticMethodOverloads(methodName);
+        const auto signature = [](const std::shared_ptr<MethodDefinition>& method) {
+            return SignatureUtils::signatureType(OverrideSignature::exact(*method));
         };
-
-        auto localOverloads = getAllStaticMethodOverloads(methodName);
-        for (const auto& overload : localOverloads) {
-            std::string sig = getSignature(overload);
-            if (seenSignatures.insert(sig).second) {
-                allOverloads.push_back(overload);
-            }
+        for (auto parent = getParentClass(); parent; parent = parent->getParentClass())
+        {
+            const auto inherited = parent->getAllStaticMethodOverloads(methodName);
+            if (inherited.empty()) continue;
+            // f(Apple) of a class hides the f(Apple?) of its parent: one signature (MYT-750).
+            // Only methods of two classes are compared: every call comes here.
+            std::set<std::string> hiding;
+            std::transform(methods.begin(), methods.end(), std::inserter(hiding, hiding.end()), signature);
+            std::copy_if(inherited.begin(), inherited.end(), std::back_inserter(methods), [&](const auto& method) {
+                return hiding.empty() || !hiding.contains(signature(method));
+            });
         }
-
-        auto parent = getParentClass();
-        while (parent) {
-            auto parentOverloads = parent->getAllStaticMethodOverloads(methodName);
-            for (const auto& overload : parentOverloads) {
-                std::string sig = getSignature(overload);
-                if (seenSignatures.insert(sig).second) {
-                    allOverloads.push_back(overload);
-                }
-            }
-            parent = parent->getParentClass();
-        }
-
-        return allOverloads;
+        return methods;
     }
 
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
+    std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getSyntheticInstanceMethodOverloads(
+        const std::string& methodName) const
     {
-        auto method = findInstanceMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
+        auto it = syntheticInstanceMethods.find(methodName);
+        return it != syntheticInstanceMethods.end() ? it->second : std::vector<std::shared_ptr<MethodDefinition>>{};
+    }
+
+    ClassDefinition::MethodLookupResult ClassDefinition::findOverrideOf(
+        const MethodDefinition& declared, const std::string& declaringType,
+        const environment::Environment& environment) const
+    {
+        // By the name a compiled call of `declared` carries ("Base::m/int,Label").
+        const auto signature = vm::MethodSignature::fromMethodDefinition(&declared);
+        return findInstanceMethodForCallNameCached(signature.toMangledName(declaringType, false),
+                                                   signature.getParameterCount(), environment);
+    }
+
+    std::string ClassDefinition::selfType() const
+    {
+        std::string arguments;
+        for (const auto& parameter : genericParameters)
+        {
+            arguments += (arguments.empty() ? "" : ",") + parameter.name;
         }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findInstanceMethodBySignature(methodName, parameters);
-        });
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodBySignatureInHierarchy(
-        const std::string& methodName,
-        const std::vector<std::pair<std::string, value::ParameterType>>& parameters) const
-    {
-        auto method = findStaticMethodBySignature(methodName, parameters);
-        if (method) {
-            return method;
-        }
-
-        return traverseHierarchyForMethod([&](const ClassDefinition* classDef) {
-            return classDef->findStaticMethodBySignature(methodName, parameters);
-        });
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findInstanceMethodInHierarchy(const vm::MethodSignature& signature) const
-    {
-        return findInstanceMethodInHierarchy(signature.getMethodName(), signature.getParameterCount());
-    }
-
-    std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodInHierarchy(const vm::MethodSignature& signature) const
-    {
-        return findStaticMethodInHierarchy(signature.getMethodName(), signature.getParameterCount());
+        return arguments.empty() ? name : name + "<" + arguments + ">";
     }
 }

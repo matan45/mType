@@ -7,6 +7,7 @@
 #include "../../gc/GC.hpp"
 #include "../../json/JsonNatives.hpp"
 #include "../../reflection/ReflectionNatives.hpp"
+#include "../../services/ScriptFileKind.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../vm/profiler/ProfilerContext.hpp"
 #include "../../vm/profiler/ProfilerMode.hpp"
@@ -68,6 +69,7 @@ namespace runMain::commands
         struct ExecutionFlags
         {
             std::string filename;
+            bool runCached = false;
             bool debugMode = false;
             int debugPort = 0;
             bool printGCStats = false;
@@ -87,7 +89,11 @@ namespace runMain::commands
             {
                 std::string arg = argv[i];
 
-                if (arg == "--debug")
+                if (arg == "--run-cached")
+                {
+                    flags.runCached = true;
+                }
+                else if (arg == "--debug")
                 {
                     flags.debugMode = true;
                 }
@@ -249,19 +255,19 @@ namespace runMain::commands
             std::cerr << "Use --help for usage information\n";
             return 1;
         }
+        // A compiled program runs as a script does, with this flag or without.
+        if (flags.runCached && services::scriptFileKindOf(flags.filename) != services::ScriptFileKind::Bytecode)
+        {
+            std::cerr << "Error: --run-cached runs a .mtc file, not '" << flags.filename << "'\n";
+            return 1;
+        }
 
         // Run in debug mode if --debug / --debug-port flag present
         if (flags.debugMode)
         {
-            if (flags.debugPort > 0)
-            {
-                runInDebugModePort(flags.filename, execMode, flags.debugPort);
-            }
-            else
-            {
-                runInDebugMode(flags.filename, execMode);
-            }
-            return 0;
+            return flags.debugPort > 0
+                ? runInDebugModePort(flags.filename, execMode, flags.debugPort)
+                : runInDebugMode(flags.filename, execMode);
         }
 
         GcRuntimeGuard guard;

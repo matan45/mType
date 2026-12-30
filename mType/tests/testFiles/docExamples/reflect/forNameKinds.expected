@@ -1,0 +1,5 @@
+Holder generic=true closed=false
+Holder<Int> closed=true
+true
+true
+int

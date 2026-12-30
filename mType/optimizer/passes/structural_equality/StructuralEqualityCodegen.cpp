@@ -1,4 +1,5 @@
 #include "StructuralEqualityCodegen.hpp"
+#include <algorithm>
 #include <cstdint>
 
 #include "../../../ast/GenericType.hpp"
@@ -11,15 +12,16 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
-#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ValueType.hpp"
 
@@ -37,15 +39,8 @@ namespace optimizer::passes::structural_equality
     {
         // ---- Type classification helpers --------------------------------
 
-        // True iff the field is a primitive that supports direct == and direct
-        // hash component (no .hashCode() call needed).
-        bool isPrimitiveValueType(ValueType vt)
-        {
-            return vt == ValueType::INT || vt == ValueType::FLOAT || vt == ValueType::BOOL;
-        }
-
         // Resolves a field's GenericType into a coarse "kind" for codegen.
-        enum class FieldKind { INT, FLOAT, BOOL, OBJECT };
+        enum class FieldKind { INT, PRIMITIVE, OBJECT };
 
         FieldKind classifyField(const FieldNode* field)
         {
@@ -60,111 +55,145 @@ namespace optimizer::passes::structural_equality
             }
             ValueType vt = genericType->getConcreteType();
             if (vt == ValueType::INT) return FieldKind::INT;
-            if (vt == ValueType::FLOAT) return FieldKind::FLOAT;
-            if (vt == ValueType::BOOL) return FieldKind::BOOL;
+            if (vt == ValueType::FLOAT || vt == ValueType::BOOL || vt == ValueType::STRING)
+            {
+                return FieldKind::PRIMITIVE;
+            }
             return FieldKind::OBJECT;
         }
 
-        bool isFieldNullable(const FieldNode* field)
+        // A field typed by the class's own type parameter counts as nullable:
+        // T may be bound to `Apple?` (MYT-728).
+        bool isFieldNullable(const FieldNode* field, const ClassNode* owner)
         {
             auto genericType = field->getGenericType();
-            return genericType && genericType->isNullable();
+            if (!genericType) return false;
+            if (genericType->isNullable()) return true;
+            const auto& parameters = owner->getGenericParameters();
+            return std::any_of(parameters.begin(), parameters.end(), [&](const GenericTypeParameter& parameter) {
+                return parameter.name == genericType->toString();
+            });
         }
 
         // ---- Tiny AST builders ------------------------------------------
 
-        std::unique_ptr<ASTNode> makeThisField(const std::string& fieldName)
+        std::unique_ptr<ASTNode> makeThisField(const std::string& fieldName, const SourceLocation& at)
         {
-            std::unique_ptr<ASTNode> receiver = std::make_unique<VariableNode>("this");
+            std::unique_ptr<ASTNode> receiver = std::make_unique<VariableNode>("this", at);
             return std::make_unique<MemberAccessNode>(
-                std::move(receiver), fieldName, /*isStatic*/ false);
+                std::move(receiver), fieldName, /*isStatic*/ false, at);
         }
 
         std::unique_ptr<ASTNode> makeOtherField(const std::string& localName,
-                                                const std::string& fieldName)
+                                                const std::string& fieldName,
+                                                const SourceLocation& at)
         {
-            std::unique_ptr<ASTNode> receiver = std::make_unique<VariableNode>(localName);
+            std::unique_ptr<ASTNode> receiver = std::make_unique<VariableNode>(localName, at);
             return std::make_unique<MemberAccessNode>(
-                std::move(receiver), fieldName, /*isStatic*/ false);
+                std::move(receiver), fieldName, /*isStatic*/ false, at);
         }
 
-        std::unique_ptr<ASTNode> makeIntLiteral(int64_t v)
+        std::unique_ptr<ASTNode> makeIntLiteral(int64_t v, const SourceLocation& at)
         {
-            return std::make_unique<IntegerNode>(v);
+            return std::make_unique<IntegerNode>(v, at);
         }
 
         std::unique_ptr<ASTNode> makeBinary(std::unique_ptr<ASTNode> lhs,
                                             TokenType op,
-                                            std::unique_ptr<ASTNode> rhs)
+                                            std::unique_ptr<ASTNode> rhs,
+                                            const SourceLocation& at)
         {
-            return std::make_unique<BinaryExpNode>(std::move(lhs), op, std::move(rhs));
+            return std::make_unique<BinaryExpNode>(std::move(lhs), op, std::move(rhs), at);
         }
 
         std::unique_ptr<ASTNode> makeMethodCall(std::unique_ptr<ASTNode> receiver,
-                                                const std::string& methodName)
+                                                const std::string& methodName,
+                                                const SourceLocation& at)
         {
             std::vector<std::unique_ptr<ASTNode>> args;
             return std::make_unique<MethodCallNode>(
-                std::move(receiver), methodName, std::move(args), /*isStatic*/ false);
+                std::move(receiver), methodName, std::move(args), /*isStatic*/ false,
+                /*genericArgs*/ std::vector<std::string>{}, at);
         }
 
         std::unique_ptr<ASTNode> makeMethodCall1Arg(std::unique_ptr<ASTNode> receiver,
                                                     const std::string& methodName,
-                                                    std::unique_ptr<ASTNode> arg)
+                                                    std::unique_ptr<ASTNode> arg,
+                                                    const SourceLocation& at)
         {
             std::vector<std::unique_ptr<ASTNode>> args;
             args.push_back(std::move(arg));
             return std::make_unique<MethodCallNode>(
-                std::move(receiver), methodName, std::move(args), /*isStatic*/ false);
+                std::move(receiver), methodName, std::move(args), /*isStatic*/ false,
+                /*genericArgs*/ std::vector<std::string>{}, at);
+        }
+
+        // `{ <statement> }`: the tree shape the parser gives a branch.
+        std::unique_ptr<ASTNode> makeBranch(std::unique_ptr<ASTNode> statement, const SourceLocation& at)
+        {
+            std::vector<std::unique_ptr<ASTNode>> statements;
+            statements.push_back(std::move(statement));
+            return std::make_unique<BlockNode>(std::move(statements), at);
+        }
+
+        // `if (<condition>) return false;`
+        std::unique_ptr<ASTNode> makeReturnFalseIf(std::unique_ptr<ASTNode> condition, const SourceLocation& at)
+        {
+            return std::make_unique<IfNode>(
+                std::move(condition),
+                makeBranch(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false, at), at), at),
+                /*elseStmt*/ nullptr, at);
+        }
+
+        // The type a cast names inside the class: `Pair<A, B>` for a generic one.
+        // (`isClassOf` takes the bare name: it does not bind A and B.)
+        std::shared_ptr<GenericType> selfType(const ClassNode* owner)
+        {
+            std::vector<std::shared_ptr<GenericType>> arguments;
+            for (const auto& parameter : owner->getGenericParameters())
+            {
+                arguments.push_back(std::make_shared<GenericType>(parameter.name));
+            }
+            return arguments.empty() ? std::make_shared<GenericType>(owner->getClassName())
+                                     : std::make_shared<GenericType>(owner->getClassName(), arguments);
         }
 
         // ---- hashCode component synthesis -------------------------------
 
         // Given a field, returns the AST that produces its hash int.
         // Caller composes it as `result = 31 * result + <component>`.
-        // NOTE: BOOL/FLOAT branches below are unreachable in Phase 1 —
-        // StructuralEqualityPolicy::allFieldsSafeForSynthesis gates non-INT
-        // primitives out today. Pre-staged so codegen is ready when the
-        // gate relaxes in Phase 1.5+.
-        std::unique_ptr<ASTNode> makeHashComponent(const FieldNode* field)
+        std::unique_ptr<ASTNode> makeHashComponent(const FieldNode* field, const SourceLocation& at)
         {
             FieldKind kind = classifyField(field);
-            std::unique_ptr<ASTNode> thisField = makeThisField(field->getName());
+            std::unique_ptr<ASTNode> thisField = makeThisField(field->getName(), at);
 
             if (kind == FieldKind::INT)
             {
                 return thisField;
             }
-            if (kind == FieldKind::BOOL)
+            if (kind == FieldKind::PRIMITIVE)
             {
-                // Phase 1.5+: ternary unavailable cleanly here without
-                // complicating the op budget; emit `(this.f ? 1231 : 1237)`
-                // via inline expansion would need TernaryExpNode + extra
-                // ops. Cheaper: call .hashCode() through Bool wrapper.
-                // The protocol fast path handles Bool.hashCode in the JIT.
-                return makeMethodCall(std::move(thisField), "hashCode");
+                // A native, not `.hashCode()`: that boxes the value, which
+                // needs the box class to be imported.
+                std::vector<std::unique_ptr<ASTNode>> args;
+                args.push_back(std::move(thisField));
+                return std::make_unique<FunctionCallNode>(constants::call::VALUE_HASH_NATIVE, std::move(args), at);
             }
-            if (kind == FieldKind::FLOAT)
-            {
-                // Phase 1.5+: same reasoning as BOOL — Float wrapper
-                // protocol fast path.
-                return makeMethodCall(std::move(thisField), "hashCode");
-            }
-            // OBJECT: needs null-guard if nullable.
-            if (isFieldNullable(field))
-            {
-                // Lower as an if-statement at the *statement* level; the
-                // expression-level hash component returns 0 here, and the
-                // synthesizer wraps the statement to handle the call.
-                // But for simplicity: emit (this.f == null ? 0 :
-                // this.f.hashCode()) using a comparison + method call by
-                // having the caller generate the if/else assignment.
-                // We signal nullability by returning the .hashCode() call
-                // and let the equals-style early-out handle it in the if
-                // branch in the statement composer.
-                return makeMethodCall(makeThisField(field->getName()), "hashCode");
-            }
-            return makeMethodCall(std::move(thisField), "hashCode");
+            // OBJECT: the caller null-guards a nullable field (makeNullableHashStmt).
+            return makeMethodCall(std::move(thisField), "hashCode", at);
+        }
+
+        // `h = 31 * h + <component>;`
+        std::unique_ptr<ASTNode> makeAccumulate(
+            const std::string& accumulatorVar, std::unique_ptr<ASTNode> component, const SourceLocation& at)
+        {
+            auto shifted = makeBinary(makeIntLiteral(31, at),
+                                      TokenType::MULTIPLY,
+                                      std::make_unique<VariableNode>(accumulatorVar, at), at);
+            return std::make_unique<AssignmentNode>(
+                accumulatorVar,
+                makeBinary(std::move(shifted), TokenType::PLUS, std::move(component), at),
+                ValueType::VOID, "", false, false, at);
         }
 
         // For a nullable-object field, synthesize:
@@ -172,158 +201,139 @@ namespace optimizer::passes::structural_equality
         // and append both AssignmentNodes to the statements list. Returns
         // the if-statement.
         std::unique_ptr<ASTNode> makeNullableHashStmt(
-            const FieldNode* field, const std::string& accumulatorVar)
+            const FieldNode* field, const std::string& accumulatorVar, const SourceLocation& at)
         {
             // condition: this.f == null
             auto cond = makeBinary(
-                makeThisField(field->getName()),
+                makeThisField(field->getName(), at),
                 TokenType::EQUALS,
-                std::make_unique<NullNode>());
+                std::make_unique<NullNode>(at), at);
 
             // then: h = 31 * h + 0;
-            auto thenAssign = std::make_unique<AssignmentNode>(
-                accumulatorVar,
-                makeBinary(
-                    makeBinary(makeIntLiteral(31),
-                               TokenType::MULTIPLY,
-                               std::make_unique<VariableNode>(accumulatorVar)),
-                    TokenType::PLUS,
-                    makeIntLiteral(0)),
-                ValueType::VOID, "", false, false);
+            auto thenAssign = makeAccumulate(accumulatorVar, makeIntLiteral(0, at), at);
 
             // else: h = 31 * h + this.f.hashCode();
-            auto elseAssign = std::make_unique<AssignmentNode>(
-                accumulatorVar,
-                makeBinary(
-                    makeBinary(makeIntLiteral(31),
-                               TokenType::MULTIPLY,
-                               std::make_unique<VariableNode>(accumulatorVar)),
-                    TokenType::PLUS,
-                    makeMethodCall(makeThisField(field->getName()), "hashCode")),
-                ValueType::VOID, "", false, false);
-
-            // Wrap each branch as a single-statement BlockNode so the parser-
-            // tree shape matches normal user code.
-            std::vector<std::unique_ptr<ASTNode>> thenStmts;
-            thenStmts.push_back(std::move(thenAssign));
-            std::vector<std::unique_ptr<ASTNode>> elseStmts;
-            elseStmts.push_back(std::move(elseAssign));
+            auto elseAssign = makeAccumulate(
+                accumulatorVar, makeMethodCall(makeThisField(field->getName(), at), "hashCode", at), at);
 
             return std::make_unique<IfNode>(
                 std::move(cond),
-                std::make_unique<BlockNode>(std::move(thenStmts)),
-                std::make_unique<BlockNode>(std::move(elseStmts)));
+                makeBranch(std::move(thenAssign), at),
+                makeBranch(std::move(elseAssign), at), at);
         }
 
         // Synthesize a single accumulating assignment for one field:
         //   h = 31 * h + <component>;
         std::unique_ptr<ASTNode> makeHashAccumulatorStmt(
-            const FieldNode* field, const std::string& accumulatorVar)
+            const FieldNode* field, const std::string& accumulatorVar, const SourceLocation& at)
         {
-            auto component = makeHashComponent(field);
-            auto rhs = makeBinary(
-                makeBinary(makeIntLiteral(31),
-                           TokenType::MULTIPLY,
-                           std::make_unique<VariableNode>(accumulatorVar)),
-                TokenType::PLUS,
-                std::move(component));
-            return std::make_unique<AssignmentNode>(
-                accumulatorVar, std::move(rhs),
-                ValueType::VOID, "", false, false);
+            return makeAccumulate(accumulatorVar, makeHashComponent(field, at), at);
         }
 
         // ---- equals component synthesis ---------------------------------
 
-        // For each field, emit `if (<this.f != o.f>) return false;`.
-        // NOTE: FLOAT/BOOL fall into the same fast `!=` branch below but
-        // are unreachable in Phase 1 (Policy gates them out). Pre-staged
-        // for Phase 1.5+ so this path doesn't need a follow-up edit when
-        // the gate relaxes.
-        std::unique_ptr<ASTNode> makeFieldInequalityEarlyOut(
-            const FieldNode* field, const std::string& castedLocal)
+        // `!this.f.equals(o.f)`
+        std::unique_ptr<ASTNode> makeFieldsNotEqual(
+            const FieldNode* field, const std::string& castedLocal, const SourceLocation& at)
         {
-            FieldKind kind = classifyField(field);
-            std::unique_ptr<ASTNode> condition;
+            auto eqCall = makeMethodCall1Arg(
+                makeThisField(field->getName(), at), "equals",
+                makeOtherField(castedLocal, field->getName(), at), at);
+            return std::make_unique<UnaryExpNode>(
+                TokenType::NOT, std::move(eqCall), UnaryPosition::PREFIX, at);
+        }
 
-            if (kind == FieldKind::INT || kind == FieldKind::FLOAT || kind == FieldKind::BOOL)
+        // The early-out of a reference field that may be null on either side.
+        std::unique_ptr<ASTNode> makeNullGuardedInequality(
+            const FieldNode* field, const std::string& castedLocal, const SourceLocation& at)
+        {
+            // If both null, equal (skip early-out). If one null,
+            // not equal (emit return false). Else compare via
+            // .equals(). To keep op count down we lower this as:
+            //   if (this.f == null) {
+            //       if (o.f != null) return false;
+            //   } else {
+            //       if (o.f == null) return false;
+            //       if (!this.f.equals(o.f)) return false;
+            //   }
+            // Without the second test an equals(Int) got the null.
+            auto thisIsNull = makeBinary(
+                makeThisField(field->getName(), at),
+                TokenType::EQUALS,
+                std::make_unique<NullNode>(at), at);
+            auto otherNotNull = makeBinary(
+                makeOtherField(castedLocal, field->getName(), at),
+                TokenType::NOT_EQUALS,
+                std::make_unique<NullNode>(at), at);
+            auto otherIsNull = makeBinary(
+                makeOtherField(castedLocal, field->getName(), at),
+                TokenType::EQUALS,
+                std::make_unique<NullNode>(at), at);
+
+            std::vector<std::unique_ptr<ASTNode>> elseStmts;
+            elseStmts.push_back(makeReturnFalseIf(std::move(otherIsNull), at));
+            elseStmts.push_back(makeReturnFalseIf(makeFieldsNotEqual(field, castedLocal, at), at));
+
+            return std::make_unique<IfNode>(
+                std::move(thisIsNull),
+                makeBranch(makeReturnFalseIf(std::move(otherNotNull), at), at),
+                std::make_unique<BlockNode>(std::move(elseStmts), at), at);
+        }
+
+        // For each field, emit `if (<this.f != o.f>) return false;`.
+        std::unique_ptr<ASTNode> makeFieldInequalityEarlyOut(
+            const FieldNode* field, const ClassNode* owner, const std::string& castedLocal,
+            const SourceLocation& at)
+        {
+            if (classifyField(field) != FieldKind::OBJECT)
             {
                 // condition: this.f != o.f
-                condition = makeBinary(
-                    makeThisField(field->getName()),
-                    TokenType::NOT_EQUALS,
-                    makeOtherField(castedLocal, field->getName()));
+                return makeReturnFalseIf(
+                    makeBinary(makeThisField(field->getName(), at),
+                               TokenType::NOT_EQUALS,
+                               makeOtherField(castedLocal, field->getName(), at), at),
+                    at);
+            }
+            if (isFieldNullable(field, owner))
+            {
+                return makeNullGuardedInequality(field, castedLocal, at);
+            }
+            return makeReturnFalseIf(makeFieldsNotEqual(field, castedLocal, at), at);
+        }
+
+        // ---- equals class guard -----------------------------------------
+
+        // if (!super.equals(other)) return false;, or at the root of the chain
+        // if (!__sameClass(this, other)) return false;
+        // The same runtime class on both sides, as Object's default asks: with
+        // `other isClassOf Owner` an A equalled a B extends A with the same
+        // fields, and the B did not equal the A. A parent's pair is generated
+        // too (enforceParentConflictRule), so super.equals has asked already.
+        std::unique_ptr<ASTNode> makeClassGuard(bool composeWithSuper, const SourceLocation& at)
+        {
+            std::vector<std::unique_ptr<ASTNode>> guardArgs;
+            std::unique_ptr<ASTNode> guard;
+            if (composeWithSuper)
+            {
+                guardArgs.push_back(std::make_unique<VariableNode>("other", at));
+                guard = std::make_unique<SuperMethodCallNode>("equals", std::move(guardArgs), at);
             }
             else
             {
-                // OBJECT: !(this.f.equals(o.f)) — but null-guard if nullable.
-                if (isFieldNullable(field))
-                {
-                    // If both null, equal (skip early-out). If one null,
-                    // not equal (emit return false). Else compare via
-                    // .equals(). To keep op count down we lower this as:
-                    //   if (this.f == null) {
-                    //       if (o.f != null) return false;
-                    //   } else {
-                    //       if (!this.f.equals(o.f)) return false;
-                    //   }
-                    auto thisIsNull = makeBinary(
-                        makeThisField(field->getName()),
-                        TokenType::EQUALS,
-                        std::make_unique<NullNode>());
-                    auto otherNotNull = makeBinary(
-                        makeOtherField(castedLocal, field->getName()),
-                        TokenType::NOT_EQUALS,
-                        std::make_unique<NullNode>());
-
-                    std::vector<std::unique_ptr<ASTNode>> innerThenStmts;
-                    innerThenStmts.push_back(std::make_unique<ReturnNode>(
-                        std::make_unique<BoolNode>(false)));
-                    auto thenIf = std::make_unique<IfNode>(
-                        std::move(otherNotNull),
-                        std::make_unique<BlockNode>(std::move(innerThenStmts)));
-
-                    std::vector<std::unique_ptr<ASTNode>> thenStmts;
-                    thenStmts.push_back(std::move(thenIf));
-
-                    auto eqCall = makeMethodCall1Arg(
-                        makeThisField(field->getName()), "equals",
-                        makeOtherField(castedLocal, field->getName()));
-                    auto notEq = std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(eqCall));
-                    std::vector<std::unique_ptr<ASTNode>> innerElseThenStmts;
-                    innerElseThenStmts.push_back(std::make_unique<ReturnNode>(
-                        std::make_unique<BoolNode>(false)));
-                    auto elseIf = std::make_unique<IfNode>(
-                        std::move(notEq),
-                        std::make_unique<BlockNode>(std::move(innerElseThenStmts)));
-
-                    std::vector<std::unique_ptr<ASTNode>> elseStmts;
-                    elseStmts.push_back(std::move(elseIf));
-
-                    return std::make_unique<IfNode>(
-                        std::move(thisIsNull),
-                        std::make_unique<BlockNode>(std::move(thenStmts)),
-                        std::make_unique<BlockNode>(std::move(elseStmts)));
-                }
-                // Non-nullable object: !this.f.equals(o.f)
-                auto eqCall = makeMethodCall1Arg(
-                    makeThisField(field->getName()), "equals",
-                    makeOtherField(castedLocal, field->getName()));
-                condition = std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(eqCall));
+                guardArgs.push_back(std::make_unique<VariableNode>("this", at));
+                guardArgs.push_back(std::make_unique<VariableNode>("other", at));
+                guard = std::make_unique<FunctionCallNode>(constants::call::SAME_CLASS_NATIVE, std::move(guardArgs), at);
             }
-
-            std::vector<std::unique_ptr<ASTNode>> thenStmts;
-            thenStmts.push_back(std::make_unique<ReturnNode>(
-                std::make_unique<BoolNode>(false)));
-            return std::make_unique<IfNode>(
-                std::move(condition),
-                std::make_unique<BlockNode>(std::move(thenStmts)));
+            return makeReturnFalseIf(
+                std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(guard), UnaryPosition::PREFIX, at), at);
         }
     } // anonymous namespace
 
     std::unique_ptr<MethodNode> StructuralEqualityCodegen::buildHashCodeMethod(
-        const ClassNode* /*owner*/,
+        const ClassNode* owner,
         const std::vector<const FieldNode*>& fields,
-        bool composeWithSuper)
+        bool composeWithSuper,
+        const SourceLocation& at)
     {
         const std::string accVar = "__h";
         std::vector<std::unique_ptr<ASTNode>> stmts;
@@ -333,36 +343,36 @@ namespace optimizer::passes::structural_equality
         if (composeWithSuper)
         {
             std::vector<std::unique_ptr<ASTNode>> noArgs;
-            initValue = std::make_unique<SuperMethodCallNode>("hashCode", std::move(noArgs));
+            initValue = std::make_unique<SuperMethodCallNode>("hashCode", std::move(noArgs), at);
         }
         else
         {
-            initValue = makeIntLiteral(1);
+            initValue = makeIntLiteral(1, at);
         }
         stmts.push_back(std::make_unique<AssignmentNode>(
             accVar, std::move(initValue),
             ValueType::INT, /*className*/ "",
-            /*isFinal*/ false, /*isStatic*/ false));
+            /*isFinal*/ false, /*isStatic*/ false, at));
 
         for (const auto* field : fields)
         {
             FieldKind kind = classifyField(field);
-            const bool nullable = (kind == FieldKind::OBJECT) && isFieldNullable(field);
+            const bool nullable = (kind == FieldKind::OBJECT) && isFieldNullable(field, owner);
             if (nullable)
             {
-                stmts.push_back(makeNullableHashStmt(field, accVar));
+                stmts.push_back(makeNullableHashStmt(field, accVar, at));
             }
             else
             {
-                stmts.push_back(makeHashAccumulatorStmt(field, accVar));
+                stmts.push_back(makeHashAccumulatorStmt(field, accVar, at));
             }
         }
 
         // return __h;
         stmts.push_back(std::make_unique<ReturnNode>(
-            std::make_unique<VariableNode>(accVar)));
+            std::make_unique<VariableNode>(accVar, at), at));
 
-        auto body = std::make_shared<BlockNode>(std::move(stmts));
+        auto body = std::make_shared<BlockNode>(std::move(stmts), at);
 
         auto retType = std::make_shared<GenericType>(ValueType::INT);
         std::vector<std::pair<std::string, std::shared_ptr<GenericType>>> params;
@@ -372,7 +382,7 @@ namespace optimizer::passes::structural_equality
             std::static_pointer_cast<ASTNode>(body),
             /*isStatic*/ false,
             std::vector<GenericTypeParameter>{},
-            AccessModifier::PUBLIC, /*async*/ false);
+            AccessModifier::PUBLIC, /*async*/ false, at);
         method->setSynthetic(true);
         return method;
     }
@@ -380,64 +390,34 @@ namespace optimizer::passes::structural_equality
     std::unique_ptr<MethodNode> StructuralEqualityCodegen::buildEqualsMethod(
         const ClassNode* owner,
         const std::vector<const FieldNode*>& fields,
-        bool composeWithSuper)
+        bool composeWithSuper,
+        const SourceLocation& at)
     {
         const std::string castedLocal = "__o";
         std::vector<std::unique_ptr<ASTNode>> stmts;
 
-        // if (!(other isClassOf <Owner>)) return false;
-        auto ownerType = std::make_shared<GenericType>(owner->getClassName());
-        auto instanceCheck = std::make_unique<InstanceOfExpression>(
-            std::make_unique<VariableNode>("other"), ownerType);
-        auto notInstance = std::make_unique<UnaryExpNode>(
-            TokenType::NOT, std::move(instanceCheck));
+        stmts.push_back(makeClassGuard(composeWithSuper, at));
 
-        std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
-        earlyFalseStmts.push_back(std::make_unique<ReturnNode>(
-            std::make_unique<BoolNode>(false)));
-        stmts.push_back(std::make_unique<IfNode>(
-            std::move(notInstance),
-            std::make_unique<BlockNode>(std::move(earlyFalseStmts))));
-
-        // if (composeWithSuper) { if (!super.equals(other)) return false; }
-        // The parent's synthesized equals already checks `other isClassOf
-        // Parent` (which any Owner instance satisfies, since Owner extends
-        // Parent), then compares the parent's own fields. This composes
-        // child checks on top.
-        if (composeWithSuper)
-        {
-            std::vector<std::unique_ptr<ASTNode>> superArgs;
-            superArgs.push_back(std::make_unique<VariableNode>("other"));
-            auto superCall = std::make_unique<SuperMethodCallNode>("equals", std::move(superArgs));
-            auto notSuper = std::make_unique<UnaryExpNode>(
-                TokenType::NOT, std::move(superCall));
-            std::vector<std::unique_ptr<ASTNode>> superFalseStmts;
-            superFalseStmts.push_back(std::make_unique<ReturnNode>(
-                std::make_unique<BoolNode>(false)));
-            stmts.push_back(std::make_unique<IfNode>(
-                std::move(notSuper),
-                std::make_unique<BlockNode>(std::move(superFalseStmts))));
-        }
-
-        // <Owner> __o = (<Owner>)other;
-        auto castType = std::make_shared<GenericType>(owner->getClassName());
+        // Owner<T> __o = (Owner)other;  raw: type arguments do not count, and
+        // the guard above compared the classes.
         auto castExpr = std::make_unique<CastExpression>(
-            std::make_unique<VariableNode>("other"), castType);
+            std::make_unique<VariableNode>("other", at),
+            std::make_shared<GenericType>(owner->getClassName()), at);
         stmts.push_back(std::make_unique<AssignmentNode>(
             castedLocal, std::move(castExpr),
-            ValueType::OBJECT, owner->getClassName(),
-            /*isFinal*/ false, /*isStatic*/ false));
+            ValueType::OBJECT, selfType(owner)->toString(),
+            /*isFinal*/ false, /*isStatic*/ false, at));
 
         // For each field: if (this.f != __o.f) return false;
         for (const auto* field : fields)
         {
-            stmts.push_back(makeFieldInequalityEarlyOut(field, castedLocal));
+            stmts.push_back(makeFieldInequalityEarlyOut(field, owner, castedLocal, at));
         }
 
         // return true;
-        stmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(true)));
+        stmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(true, at), at));
 
-        auto body = std::make_shared<BlockNode>(std::move(stmts));
+        auto body = std::make_shared<BlockNode>(std::move(stmts), at);
 
         auto retType = std::make_shared<GenericType>(ValueType::BOOL);
         // Parameter: Object other — MUST match the inherited Object.equals
@@ -455,7 +435,7 @@ namespace optimizer::passes::structural_equality
             std::static_pointer_cast<ASTNode>(body),
             /*isStatic*/ false,
             std::vector<GenericTypeParameter>{},
-            AccessModifier::PUBLIC, /*async*/ false);
+            AccessModifier::PUBLIC, /*async*/ false, at);
         method->setSynthetic(true);
         return method;
     }

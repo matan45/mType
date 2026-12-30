@@ -2,7 +2,7 @@
 class MyClass {}
 
 MyClass? obj = null;
-MyClass casted = (MyClass)obj;
+MyClass? casted = (MyClass)obj;
 print(casted == null);
 
 // Expected output:

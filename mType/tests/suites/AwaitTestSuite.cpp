@@ -204,6 +204,11 @@ namespace tests::testSuite
         addTestFromFile("Await In Sync Lambda",
                         errorPath + "awaitInSyncLambda.mt",
                         TestType::ERROR_EXPECTED);
+        // MYT-651: an async interface method is checked as an async class method is.
+        addTestFromFile("MYT-651 Async Interface Method Without Promise",
+                        errorPath + "asyncInterfaceMethodWithoutPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Async functions must return Promise<T> type. Found: int");
 
         // Edge Context Tests (2 more pass tests)
         addOutputVerificationTest("Async Main Function",
@@ -239,17 +244,19 @@ namespace tests::testSuite
                         passPath + "asyncPendingAwaitInLoop.mt");
 
         // MYT-265: JIT-warmed variants. Each calls a hot async function 200x
-        // (> JIT threshold = 100), so jit_await observes a pending promise,
-        // throws OSRDeoptException, and the interpreter resumes through
-        // executeAwait's suspend branch. Pins the JIT-AWAIT deopt route
-        // explicitly rather than relying on incidental coverage from the
-        // suite's default JIT-on pass.
+        // (> JIT threshold = 100), so jit_await observes a pending promise and
+        // waits in place, below the compiled code's native frames
+        // (VirtualMachine::awaitFromJit).
         addOutputVerificationTest("Async Pending Await Suspend (JIT-warmed)",
                         passPath + "asyncPendingAwaitSuspendJitWarmed.mt");
         addOutputVerificationTest("Async Pending Await Rejection (JIT-warmed)",
                         passPath + "asyncPendingAwaitRejectionJitWarmed.mt");
         addOutputVerificationTest("Async Pending Await In Loop (JIT-warmed)",
                         passPath + "asyncPendingAwaitInLoopJitWarmed.mt");
+        // MYT-647: compiled code calls an async lambda through invokeLambda;
+        // one await on its result must give the value, as with --no-jit.
+        addOutputVerificationTest("MYT-647 Async Lambda From JIT Caller Gives Value",
+                        passPath + "myt647AsyncLambdaFromJitCaller.mt");
 
         // === CROSS-FEATURE EDGE CASES ===
         addOutputVerificationTest("Async Final Capture Lambda",
@@ -272,8 +279,8 @@ namespace tests::testSuite
 
         // === EXPANDED ASYNC COVERAGE: PENDING-PROMISE TIMING ===
         // Tests forcing executeAwait's suspend branch and (for the
-        // JIT-warmed twins) the OSRDeoptException -> interpreter
-        // recovery path beyond the MYT-265 trinity.
+        // JIT-warmed twins) the wait in place below compiled code, beyond
+        // the MYT-265 trinity.
         addOutputVerificationTest("Async Pending Two Delays Summed",
                         passPath + "asyncPendingTwoDelaysSummed.mt");
         addOutputVerificationTest("Async Pending Two Delays Summed (JIT-warmed)",
@@ -323,11 +330,136 @@ namespace tests::testSuite
                         passPath + "asyncSuperChainThreeLevelsJitWarmed.mt");
         addOutputVerificationTest("Async Generic Identity Promise",
                         passPath + "asyncGenericIdentityPromise.mt");
+        addOutputVerificationTest("Async Lambda In A Plain Function",
+                        passPath + "asyncLambdaInPlainFunction.mt");
         addOutputVerificationTest("Async Lambda Passed To Hof",
                         passPath + "asyncLambdaPassedToHof.mt");
         addOutputVerificationTest("Async Method On Parameterized Class",
                         passPath + "asyncMethodOnParameterizedClass.mt");
         addOutputVerificationTest("Async Override Returns More Specific",
                         passPath + "asyncOverrideReturnsMoreSpecific.mt");
+
+        // === MYT-719: what a suspended call puts aside ===
+        for (const char* fixture : {"myt719BodyResumesElsewhere", "myt719RejectionCaughtInBody", "myt719ObjectAcrossTopLevelAwait"})
+        {
+            addOutputVerificationTest(std::string("MYT-719 ") + fixture, passPath + fixture + ".mt");
+        }
+
+        // === MYT-724: a promise is an Object ===
+        for (const char* fixture : {"myt724PromiseIsObject", "myt724PromiseObjectMethods", "myt724PromiseInContainers"})
+        {
+            addOutputVerificationTest(std::string("MYT-724 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-724 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addOutputVerificationTest("MYT-724 Promise Object Methods In Hot Code", passPath + "myt724PromiseHot.mt");
+        addOutputVerificationTest("MYT-724 A Forgotten Await Prints The Promise", passPath + "myt724ForgottenAwait.mt");
+        addTestFromFile("MYT-724 A Promise Has Only Object's Methods",
+                        errorPath + "myt724PromiseUnknownMember.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'then' not found in class 'Promise'");
+        addOutputVerificationTest("Async Pending Await In Hot Loops",
+                        passPath + "asyncPendingAwaitInHotLoops.mt");
+        addOutputVerificationTest("Async Exception Becomes A Rejected Promise",
+                        passPath + "asyncExceptionBecomesRejection.mt");
+
+        // === A WAIT BELOW NATIVE FRAMES ===
+        // The first pending promise turns up after the callers were compiled,
+        // or below a native that called back into the script: the wait must
+        // give its value there, and no effect may happen twice.
+        addOutputVerificationTest("Wait Starts Late: Direct Calls",
+                        passPath + "lateWaitDirectCalls.mt");
+        addOutputVerificationTest("Wait Starts Late: Methods Interfaces Lambdas Constructors",
+                        passPath + "lateWaitReceivers.mt");
+        addOutputVerificationTest("Wait Starts Late: Rejections And Exceptions",
+                        passPath + "lateWaitRejections.mt");
+        addOutputVerificationTest("Wait Starts Late: Hot Loops",
+                        passPath + "lateWaitHotLoops.mt");
+        addOutputVerificationTest("Wait Below A Native Callback",
+                        passPath + "waitBelowNativeCallback.mt");
+        addOutputVerificationTest("Wait In Finally Below A Native Callback",
+                        passPath + "waitInFinallyBelowNative.mt");
+        addOutputVerificationTest("Reflective Wait Resumed At Another Depth",
+                        passPath + "reflectiveWaitOtherDepth.mt");
+        addOutputVerificationTest("Reflective Waits Nested",
+                        passPath + "reflectiveWaitsNested.mt");
+        addOutputVerificationTest("Wait Keeps Top Level Objects",
+                        passPath + "waitKeepsTopLevelObjects.mt");
+        addOutputVerificationTest("Compound Assignment Across An Await",
+                        passPath + "compoundTargetAcrossAwait.mt");
+        addOutputVerificationTest("Value Field Store Across Await", passPath + "valueFieldAcrossAwait.mt");
+        addTestFromFile("Wait That Would Never End",
+                        errorPath + "waitWouldNeverEnd.mt",
+                        TestType::ERROR_EXPECTED,
+                        "await would never end: nothing is left to run that could settle the promise");
+
+        // === MYT-744: only an async body makes a Promise of its value ===
+        addTestFromFile("MYT-744 Promise Variable From A Value",
+                        errorPath + "promiseVariableFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Return From A Value",
+                        errorPath + "promiseReturnFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int. Return a Promise<Int>, or make the function async.");
+        addTestFromFile("MYT-744 Promise Method Return From A Value",
+                        errorPath + "promiseMethodReturnFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expected Promise<Int> but got Int. Return a Promise<Int>, or make the function async.");
+        addTestFromFile("MYT-744 Promise Argument From A Value",
+                        errorPath + "promiseArgumentFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expects Promise<Int> but got Int");
+        addTestFromFile("MYT-744 Promise Field From A Value",
+                        errorPath + "promiseFieldFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Array Element From A Value",
+                        errorPath + "promiseElementFromValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Int to Promise<Int>");
+        addTestFromFile("MYT-744 Promise Of A Promise From A Promise",
+                        errorPath + "promiseOfPromiseFromPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Int> to Promise<Promise<Int>>");
+        addTestFromFile("MYT-744 Plain Function That Returns No Promise",
+                        errorPath + "plainFunctionWithoutPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "must return a value of type 'Promise<void>'");
+        addTestFromFile("MYT-744 Async Void Function Returns A Value",
+                        errorPath + "asyncVoidReturnsValue.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'Promise<void>'");
+
+        // === MYT-743: an error of the run time in an async body ===
+        addTestFromFile("MYT-743 Error In An Async Body Keeps Its Place",
+                        errorPath + "myt743AsyncErrorPlace.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743AsyncErrorPlace.mt:6:24: Runtime error: Modulo by zero");
+
+        // === MYT-738: awaits in try, catch and finally blocks ===
+        addOutputVerificationTest("MYT-738 Await In Try, Catch And Finally",
+                        passPath + "myt738AwaitInTryCatchFinally.mt");
+        addMtcRoundTripTest("MYT-738 Await In Try, Catch And Finally (.mtc)",
+                        passPath + "myt738AwaitInTryCatchFinally.mt");
+
+        // === MYT-747: an await among the arguments of a call on a value object ===
+        addOutputVerificationTest("MYT-747 Await In Arguments", passPath + "myt747AwaitInArguments.mt");
+        addMtcRoundTripTest("MYT-747 Await In Arguments (.mtc)", passPath + "myt747AwaitInArguments.mt");
+
+        // === MYT-753: 'async' of a function comes after 'function' ===
+        addTestFromFile("MYT-753 Async Before Function", errorPath + "myt753AsyncBeforeFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "'async' of a function comes after 'function': 'function async f()'");
+
+        // === MYT-753: 'async' of a member comes after 'function' ===
+        const std::pair<std::string, std::string> asyncFirst[] = {{"asyncBeforeFunctionInClass", "3:12"},
+                                                                  {"asyncBeforeAbstractFunction", "3:21"},
+                                                                  {"asyncBeforeFunctionInInterface", "2:5"}};
+        for (const auto& [file, place] : asyncFirst)
+        {
+            addTestFromFile("MYT-753 " + file, errorPath + file + ".mt", TestType::ERROR_EXPECTED,
+                            file + ".mt:" + place +
+                                ": 'async' of a function comes after 'function': 'function async f()'");
+        }
     }
 }

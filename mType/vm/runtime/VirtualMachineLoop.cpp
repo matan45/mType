@@ -17,14 +17,12 @@
 #include "executors/PrimitiveMethodExecutor.hpp"
 #include "executors/InlineCacheExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
-#include "../../errors/SourceLocation.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
-#include "../../debugger/DebugContext.hpp"
-#include "../../debugger/DebugHookHelper.hpp"
 #include "../profiler/ProfilerHookHelper.hpp"
 #include "../profiler/ProfilerContext.hpp"
 #include "../../gc/GC.hpp"
@@ -60,6 +58,7 @@ namespace vm::runtime
         typeExecutor = std::make_unique<TypeExecutor>(*executionCtx, environment);
         arrayExecutor = std::make_unique<ArrayExecutor>(*executionCtx, environment);
         objectExecutor = std::make_unique<ObjectExecutor>(*executionCtx, environment, this);
+        arrayExecutor->setObjectExecutor(objectExecutor.get());
         lambdaExecutor = std::make_unique<LambdaExecutor>(*executionCtx);
         exceptionExecutor = std::make_unique<ExceptionExecutor>(*executionCtx, this);
         primitiveMethodExecutor = std::make_unique<PrimitiveMethodExecutor>(*executionCtx, environment);
@@ -79,32 +78,6 @@ namespace vm::runtime
         // tracks cross-library program switches during exception handling
         exceptionHandler = std::make_unique<utils::ExceptionHandler>(
             executionCtx->program, stackManager, callStack, &loadedPrograms);
-    }
-
-    // VK-1378: Shared debug gate. interpretLoop caches the result of
-    // isDebugActive() and refreshes it on the GC interval; the interop invoke
-    // loops compute it once per call. Both then call debugPauseIfNeeded()
-    // before each executeInstruction so breakpoints honour every interpreter
-    // execution path, not just interpretLoop. (The JIT mini-interpreter is
-    // deliberately excluded.)
-    bool VirtualMachine::isDebugActive() const
-    {
-        return debuggingEnabled && debugger::DebugHookHelper::isDebuggingEnabled();
-    }
-
-    void VirtualMachine::debugPauseIfNeeded()
-    {
-        auto* loc = program->getSourceLocation(instructionPointer);
-        if (loc && loc->line > 0 && !loc->filename.empty())
-        {
-            errors::SourceLocation location(loc->filename,
-                                            static_cast<int>(loc->line),
-                                            static_cast<int>(loc->column));
-            if (debugger::DebugHookHelper::shouldPause(location))
-            {
-                debugger::DebugHookHelper::waitForResume();
-            }
-        }
     }
 
     value::Value VirtualMachine::interpretLoop()
@@ -127,8 +100,20 @@ namespace vm::runtime
             }
         }
 
-        // Initialize executors (creates or refreshes the execution context)
-        ensureExecutors();
+        // Initialize executors (creates or refreshes the execution context).
+        // Below a wait in place the loops of the waiting execution still hold
+        // the current ones.
+        if (parkedStacks.empty())
+        {
+            ensureExecutors();
+        }
+        executionCtx->program = program;
+        // A task that awaited inside a library's function resumes in the
+        // library's program.
+        if (!callStack.empty() && callStack.back().programIndex != 0)
+        {
+            syncProgramToTopFrame();
+        }
 
         // GC: Counter for periodic collection checks
         size_t instructionsSinceGC = 0;
@@ -151,8 +136,8 @@ namespace vm::runtime
         // loop. MSVC SEH has measurable per-try setup cost; on exception-free
         // code paths (the common case) we used to pay that cost per opcode.
         // Outer while re-enters the inner fast loop after a caught exception;
-        // control-flow semantics (async rejected promises, finally suppression
-        // of pending exceptions, debugger hooks) are preserved bit-identically.
+        // control-flow semantics (async rejected promises, debugger hooks) are
+        // preserved bit-identically.
         bool interpretDone = false;
         while (!interpretDone)
         {
@@ -185,21 +170,6 @@ namespace vm::runtime
                     }
 
                     const auto& instr = currentProgram->getInstruction(instructionPointer);
-
-                    // Pending-exception suppression on RETURN inside a finally
-                    // block (Java/C# semantics: a return inside finally
-                    // suppresses the pending exception). Only a RETURN of the
-                    // frame that owns the finally: a method the finally block
-                    // calls returns normally. Comparing offsets alone let such
-                    // a method's RETURN swallow the exception whenever its code
-                    // sat above the finally block (MYT-572).
-                    if (pendingException != nullptr &&
-                        (instr.opcode == bytecode::OpCode::RETURN || instr.opcode == bytecode::OpCode::RETURN_VALUE) &&
-                        ownsPendingException() &&
-                        instructionPointer > pendingFinallyOffset)
-                    {
-                        clearPendingException();
-                    }
 
                     // Debug hook: breakpoints / stepping. debugActive is
                     // cached + refreshed inside the GC block above.
@@ -241,112 +211,39 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
+                debugStopAtException(e);
                 // Delegate exception handling to ExceptionHandler.
-                auto result = exceptionHandler->handleUserException(e, instructionPointer, currentFinallyOffset);
-
-                // Debug hook: break on thrown exception.
-                if (debugActive)
-                {
-                    bool isUncaught = !result.handled;
-                    auto* exLoc = program->getSourceLocation(instructionPointer);
-                    errors::SourceLocation exLocation = exLoc
-                        ? errors::SourceLocation(exLoc->filename, static_cast<int>(exLoc->line), static_cast<int>(exLoc->column))
-                        : errors::SourceLocation(currentSourceFile, currentSourceLine, 0);
-                    debugger::DebugHookHelper::handleException(
-                        e.getExceptionTypeName(),
-                        e.what(),
-                        exLocation,
-                        isUncaught);
-                }
+                auto result = exceptionHandler->handleUserException(e, instructionPointer);
 
                 if (!result.handled)
                 {
                     // No matching catch. Check for async-function rejected-
                     // promise propagation — the async body swallows the
                     // exception and returns a rejected promise.
-                    bool asyncRejected = false;
-                    if (!callStack.empty())
-                    {
-                        const CallFrame& currentFrame = callStack.back();
-                        auto funcMetadata = program->getFunctionMeta(currentFrame.functionName);
-
-                        if (funcMetadata && funcMetadata->isAsync)
-                        {
-                            std::string errorMsg = e.getExceptionTypeName();
-                            if (value::isObject(e.getExceptionValue()))
-                            {
-                                auto objInstance = value::asObject(e.getExceptionValue());
-                                if (objInstance)
-                                {
-                                    try
-                                    {
-                                        value::Value msgValue = objInstance->getFieldValue("msg");
-                                        // MYT-317: SSO-aware error-message extraction.
-                                        if (value::isAnyString(msgValue))
-                                        {
-                                            errorMsg += ": ";
-                                            errorMsg += value::asStringView(msgValue);
-                                        }
-                                    }
-                                    catch (...)
-                                    {
-                                        try
-                                        {
-                                            value::Value messageValue = objInstance->getFieldValue("message");
-                                            if (value::isAnyString(messageValue))
-                                            {
-                                                errorMsg += ": ";
-                                                errorMsg += value::asStringView(messageValue);
-                                            }
-                                        }
-                                        catch (...)
-                                        {
-                                            // Neither field exists; keep the type name
-                                        }
-                                    }
-                                }
-                            }
-
-                            auto rejectedPromise = std::make_shared<value::PromiseValue>();
-                            rejectedPromise->rejectWithException(e.getExceptionValue(), e.getExceptionTypeName(), errorMsg);
-
-                            controlFlowExecutor->handleReturn();
-                            stackManager->push(std::static_pointer_cast<value::PromiseValue>(rejectedPromise));
-
-                            instructionPointer++;
-                            stats.instructionsExecuted++;
-                            asyncRejected = true;
-                        }
-                    }
-
-                    if (!asyncRejected)
+                    if (!rejectAsyncFrame(e))
                     {
                         // Not in an async function, or no call stack — escape.
+                        utils::FrameTrace::reportUncaught(e);
                         throw;
                     }
+                    stats.instructionsExecuted++;
                     // Async-rejection path: fall through, outer while re-enters.
                 }
                 else
                 {
-                    // Handled: jump to catch/finally; record pending exception
-                    // if we went to finally.
+                    // Handled: on to the catch or finally block.
                     instructionPointer = result.newInstructionPointer;
-                    if (result.jumpedToFinally)
-                    {
-                        enterFinallyWithPending(e, result.newInstructionPointer);
-                    }
-                    else if (pendingException == nullptr || callStack.size() <= pendingFinallyDepth)
-                    {
-                        // Caught in the frame that owns the pending exception
-                        // or above it: the new exception replaced it. A catch
-                        // inside a method called from the finally block leaves
-                        // the pending exception in place.
-                        clearPendingException();
-                    }
                     stats.instructionsExecuted++;
                 }
                 // Fall through: outer while re-enters the inner fast loop
-                // with updated instructionPointer / pending state.
+                // with the updated instructionPointer.
+            }
+            catch (errors::ScriptException& e)
+            {
+                // MYT-743: no script code catches it, so this is its report.
+                utils::FrameTrace(*this).describe(e);
+                throw;
             }
         }
 

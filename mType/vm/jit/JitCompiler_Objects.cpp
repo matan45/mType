@@ -20,6 +20,9 @@ namespace vm::jit
         switch (instr.opcode)
         {
             case OpCode::PUSH_STRING:    return emitPushStringOp(s, instr);
+            case OpCode::STRING_BUILD:   return emitStringBuildOp(s, instr);
+            case OpCode::GET_STATIC:     return emitGetStaticOp(s);
+            case OpCode::SET_STATIC:     return emitSetStaticOp(s);
             case OpCode::GET_FIELD:
             case OpCode::GET_FIELD_CACHED:
                 // CACHED routes through the same emit path as GET_FIELD.
@@ -121,6 +124,7 @@ namespace vm::jit
             case OpCode::INSTANCEOF_TYPEPARAM: return emitInstanceofTypeParamOp(s, instr);
             case OpCode::CAST:           return emitCastOp(s, instr);
             case OpCode::CAST_TYPEPARAM: return emitCastTypeParamOp(s, instr);
+            case OpCode::CHECK_TYPE:     return emitCheckTypeOp(s, instr);
             case OpCode::BIND_TYPE_ARGS: return emitBindTypeArgsOp(s, instr);
             case OpCode::NEW_OBJECT:
             case OpCode::NEW_VALUE_OBJECT: return emitNewObjectOp(s, instr);
@@ -131,19 +135,32 @@ namespace vm::jit
                 return emitCreatePromiseOp(s);
             case OpCode::THROW:
                 return emitThrowOp(s);
+            case OpCode::RETHROW:
+                return emitRethrowOp(s);
+            case OpCode::LAMBDA:
+                return emitLambdaOp(s);
+            // The exception table holds what they mean; jit_enter_handler did
+            // the work of CATCH and FINALLY.
+            case OpCode::TRY_BEGIN:
+            case OpCode::TRY_END:
+            case OpCode::CATCH:
+            case OpCode::FINALLY:
+                return true;
             case OpCode::OBJECT_TO_VALUE_CREATE_PROMISE:
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:
             {
-                if (!emitCreatePromiseOp(s))
+                // A compiled loop leaves the value to the interpreter, which
+                // resumes at this instruction and makes the promise.
+                if (!s.isOSRCompilation && !emitCreatePromiseOp(s))
                     return false;
                 bytecode::BytecodeProgram::Instruction ret(OpCode::RETURN_VALUE);
-                return emitControlFlowOps(s, ret, nullptr);
+                return emitControlFlowOps(s, ret, s.isOSRCompilation && s.osrExit ? *s.osrExit : ExitHandler{});
             }
             case OpCode::AWAIT:
                 return emitAwaitOp(s);
 
-            case OpCode::GET_ITERATOR:       return emitGetIteratorOp(s);
+            case OpCode::GET_ITERATOR:       return emitGetIteratorOp(s, instr);
             case OpCode::ITERATOR_HAS_NEXT:  return emitIteratorHasNextOp(s);
             case OpCode::ITERATOR_NEXT:      return emitIteratorNextOp(s);
             case OpCode::ITERATOR_CLOSE:     return emitIteratorCloseOp(s);

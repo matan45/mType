@@ -27,7 +27,6 @@
 #include "visitors/FunctionCompiler.hpp"
 #include "visitors/ClassCompiler.hpp"
 #include "ImportHelper.hpp"
-#include "../../circularDependency/CircularDependencyDetector.hpp"
 #include "../../diagnostics/Diagnostic.hpp"
 #include "../../services/BytecodeOptimizationService.hpp"
 #include <memory>
@@ -170,12 +169,12 @@ namespace vm::compiler
         ::types::TypeSubstitutionService typeSubstitutionService;
         types::TypeInferenceEngine typeInference;
         types::TypeValidator typeValidator;
+        registration::TypeDeclarations typeDeclarations;
         registration::InterfaceRegistrar interfaceRegistrar;
         registration::ClassRegistrar classRegistrar;
         registration::FunctionRegistrar functionRegistrar;
         std::unique_ptr<validation::CompileTimeValidator> compileTimeValidator;
         std::unique_ptr<validation::FieldInitializationValidator> fieldInitValidator;
-        std::shared_ptr<circularDependency::CircularDependencyDetector> staticFieldInitDetector;
 
         // Shared context for visitor compilers
         visitors::CompilerContext context;
@@ -208,12 +207,16 @@ namespace vm::compiler
         // bypasses this sink and pushes directly to Document::diagnostics.
         std::vector<diagnostics::Diagnostic> warnings_;
 
+        // An imported file being compiled, after the files it imports.
+        struct ImportedFile;
+        void enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open);
+        void compileImportedFile(const ImportedFile& file);
+
         // Helper methods for coordination
         void registerClassesForBytecode(ast::ASTNode* node);
         void preRegisterAnnotationDeclarations(ast::ASTNode* node);
         void linkParentClasses(ast::ASTNode* node);
         void extractInterfaceMetadata(ast::ASTNode* node);
-        void applyImportAliases(ast::ASTNode* node);
     };
 }
 

@@ -1,6 +1,7 @@
 #include "BytecodeCompiler.hpp"
 #include "../../ast/nodes/statements/ImportNode.hpp"
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 #include "../../services/ImportManager.hpp"
 #include "../../environment/registry/ExportRegistry.hpp"
 #include "../../environment/registry/AnnotationDefinition.hpp"
@@ -8,141 +9,120 @@
 #include "../../environment/registry/AnnotationParamSchema.hpp"
 #include "../../environment/registry/AnnotationRegistry.hpp"
 #include "../../errors/TypeException.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace vm::compiler
 {
-    value::Value BytecodeCompiler::visitImportNode(ast::ImportNode* node)
+    namespace
     {
-        // Library imports are resolved by LibraryLinker at project build time, not here
-        if (node->isLibraryImport()) {
-            return std::monostate{};
+        // Annotations have no visibility and are not in the export registry.
+        bool declaresAnnotation(ast::ASTNode* importedAST, const std::string& name)
+        {
+            const auto* imported = dynamic_cast<const ast::ProgramNode*>(importedAST);
+            if (!imported) return false;
+            const auto& statements = imported->getStatements();
+            return std::any_of(statements.begin(), statements.end(), [&name](const auto& statement) {
+                const auto* declaration = dynamic_cast<const ast::AnnotationDeclarationNode*>(statement.get());
+                return declaration && declaration->getName() == name;
+            });
         }
 
-        // Handle imports at compile time
-        std::string filePath = node->getFilePath();
+        // Every name a selective import lists must be a public symbol of the file.
+        void requireExportedSymbols(const ast::ImportNode& node, ast::ASTNode* importedAST,
+                                    const std::string& resolvedPath, ImportHelper& importHelper,
+                                    const std::shared_ptr<environment::registry::ExportRegistry>& exportRegistry)
+        {
+            if (!node.isSelective() || !exportRegistry) return;
 
+            importHelper.collectExportedSymbols(importedAST, resolvedPath, exportRegistry);
+            for (const auto& symbolName : node.getImportedSymbols()) {
+                if (declaresAnnotation(importedAST, symbolName)) continue;
+                const std::string prefix = "Cannot import '" + symbolName + "' from '" + node.getFilePath() + "': ";
+                if (!exportRegistry->symbolExists(resolvedPath, symbolName)) {
+                    throw errors::TypeException(prefix + "Symbol not found", node.getLocation());
+                }
+                if (!exportRegistry->isSymbolExported(resolvedPath, symbolName)) {
+                    throw errors::TypeException(
+                        prefix + "Symbol is private and not exported. Only public symbols can be imported.",
+                        node.getLocation());
+                }
+            }
+        }
+    }
+
+    struct BytecodeCompiler::ImportedFile
+    {
+        ast::ImportNode* import;
+        ast::ASTNode* ast;
+        std::string path;
+        std::vector<ast::ImportNode*> imports;
+        size_t next = 0;
+    };
+
+    value::Value BytecodeCompiler::visitImportNode(ast::ImportNode* node)
+    {
         // Get ImportManager from environment
         auto importManager = environment->getImportManager();
         if (!importManager) {
             throw std::runtime_error("Import manager not available for compilation");
         }
 
-        // Save current file path for proper restoration
-        std::string savedCurrentFile = importManager->getCurrentFilePath();
-
-        // Resolve the import path (relative to current file)
-        std::string resolvedPath = importManager->resolvePath(filePath);
-
-        // Skip re-compilation if already compiled
-        if (compiledImports.find(resolvedPath) != compiledImports.end()) {
-            return std::monostate{};
+        // IMPORTANT: nested imports come FIRST, so all dependencies are loaded
+        // before the file that needs them. A loop: compiling files inside one
+        // another would take native stack for each file of an import chain.
+        const services::ImportManager::CurrentFileScope currentFile(*importManager);
+        std::vector<ImportedFile> open;  // each imported by the one before
+        enterImportedFile(node, open);
+        while (!open.empty()) {
+            ImportedFile& file = open.back();
+            // Its imports resolve relative to its directory.
+            importManager->setCurrentFilePath(file.path);
+            if (file.next < file.imports.size()) {
+                enterImportedFile(file.imports[file.next++], open);
+                continue;
+            }
+            compileImportedFile(file);
+            open.pop_back();
         }
-
-        compiledImports.insert(resolvedPath);
-
-        try {
-            // Parse and get the AST for the imported file BEFORE setting current file
-            // so parseAndCacheAST uses the correct context.
-            auto* importedAST = importManager->parseAndCacheAST(filePath);
-            if (!importedAST) {
-                throw std::runtime_error("Failed to parse import: " + filePath);
-            }
-
-            // Set current file to the resolved path AFTER parsing so nested
-            // imports in the imported file resolve relative to its directory.
-            importManager->setCurrentFilePath(resolvedPath);
-
-            // IMPORTANT: Process nested imports FIRST so all dependencies are
-            // loaded before class registration.
-            importHelper.processNestedImports(importedAST, [this](ast::ImportNode* node) {
-                visitImportNode(node);
-            });
-
-            // Validate selective imports - check that imported symbols are public
-            if (node->isSelective()) {
-                auto exportRegistry = environment->getExportRegistry();
-                if (exportRegistry) {
-                    // Collect exported symbols from the imported file
-                    importHelper.collectExportedSymbols(importedAST, resolvedPath, exportRegistry);
-
-                    // Validate each requested symbol
-                    const auto& requestedSymbols = node->getImportedSymbols();
-                    for (const auto& symbolName : requestedSymbols) {
-                        if (!exportRegistry->symbolExists(resolvedPath, symbolName)) {
-                            throw errors::TypeException(
-                                "Cannot import '" + symbolName + "' from '" + filePath + "': " +
-                                "Symbol not found",
-                                node->getLocation()
-                            );
-                        }
-
-                        if (!exportRegistry->isSymbolExported(resolvedPath, symbolName)) {
-                            throw errors::TypeException(
-                                "Cannot import '" + symbolName + "' from '" + filePath + "': " +
-                                "Symbol is private and not exported. Only public symbols can be imported.",
-                                node->getLocation()
-                            );
-                        }
-                    }
-                }
-            }
-
-            // IMPORTANT: Register classes and interfaces AFTER nested imports
-            // so parent classes from nested imports are available.
-            registerClassesForBytecode(importedAST);
-            linkParentClasses(importedAST);
-
-            // Validate @Throw annotations now that all classes are registered
-            functionRegistrar.validateThrowAnnotations(importedAST);
-
-            // Compile the imported file to generate bytecode for functions and methods.
-            // While compiling, top-level decls must stay globals (other modules may import
-            // their PUBLIC names); the guard flag gates the promotion path.
-            {
-                visitors::ImportedFileContextGuard guard(context, true);
-                // MYT-611: the imported file's top-level lambdas are analysed against it.
-                visitors::EnclosingBodyScope importedBody(context, importedAST, /*programLevel=*/true);
-                importedAST->accept(*this);
-            }
-
-            // Register bytecode function aliases for constructors/methods.
-            // Must happen AFTER compilation (importedAST->accept) so constructors exist.
-            if ((node->isSelective() || node->isLibrarySelective())
-                && !node->getSymbolAliases().empty())
-            {
-                for (const auto& [original, alias] : node->getSymbolAliases()) {
-                    std::string origPrefix = original + "::";
-                    std::string aliasPrefix = alias + "::";
-                    // Collect names first to avoid modifying map during iteration
-                    std::vector<std::pair<std::string, bytecode::BytecodeProgram::FunctionMetadata>> toAdd;
-                    for (const auto& [funcName, funcMeta] : program.getFunctions()) {
-                        if (funcName.size() > origPrefix.size() &&
-                            funcName.substr(0, origPrefix.size()) == origPrefix) {
-                            std::string aliasedName = aliasPrefix + funcName.substr(origPrefix.size());
-                            if (!program.getFunction(aliasedName)) {
-                                toAdd.emplace_back(aliasedName, funcMeta);
-                            }
-                        }
-                    }
-                    for (auto& [name, meta] : toAdd) {
-                        program.registerFunction(name, meta);
-                    }
-                }
-            }
-
-            // Global variables from imported files are registered in globalRegistry
-            // during compilation and persist across file boundaries
-            // (see GlobalVariableRegistry::removeVariablesOutOfScope).
-
-            importManager->setCurrentFilePath(savedCurrentFile);
-        }
-        catch (...) {
-            importManager->setCurrentFilePath(savedCurrentFile);
-            throw;
-        }
-
         return std::monostate{};
+    }
+
+    void BytecodeCompiler::enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open)
+    {
+        // Resolved by LibraryLinker at project build time.
+        if (import->isLibraryImport()) return;
+
+        auto importManager = environment->getImportManager();
+        const std::string resolvedPath = importManager->resolveImportPath(*import);
+        auto* importedAST = importManager->parseAndCacheAST(resolvedPath);
+
+        // Skip re-compilation if already compiled. Its symbol list is checked
+        // all the same: `import { Nope }` used to pass when another import had
+        // compiled the file (MYT-718).
+        if (!compiledImports.insert(resolvedPath).second) {
+            requireExportedSymbols(*import, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
+            return;
+        }
+        open.push_back({import, importedAST, resolvedPath, ast::utils::importsIn(importedAST)});
+    }
+
+    void BytecodeCompiler::compileImportedFile(const ImportedFile& file)
+    {
+        requireExportedSymbols(*file.import, file.ast, file.path, importHelper, environment->getExportRegistry());
+
+        // Compile the imported file to generate bytecode for functions and methods.
+        // compile() has declared its classes and functions.
+        // While compiling, top-level decls must stay globals (other modules may import
+        // their PUBLIC names); the guard flag gates the promotion path.
+        visitors::ImportedFileContextGuard guard(context, true);
+        // MYT-611: the imported file's top-level lambdas are analysed against it.
+        visitors::EnclosingBodyScope importedBody(context, file.ast, /*programLevel=*/true);
+        file.ast->accept(*this);
+
+        // Global variables from imported files are registered in globalRegistry
+        // during compilation and persist across file boundaries
+        // (see GlobalVariableRegistry::removeVariablesOutOfScope).
     }
 
     value::Value BytecodeCompiler::visitAnnotationDeclarationNode(ast::AnnotationDeclarationNode* node)

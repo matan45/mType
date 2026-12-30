@@ -1,5 +1,6 @@
 #include "GenericPatternAnalyzer.hpp"
 #include <cstddef>
+#include "TypeParameterRename.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include <algorithm>
@@ -15,60 +16,23 @@ namespace vm::compiler::types
         return declaredTypeParams.find(typeName) != declaredTypeParams.end();
     }
 
-    static std::unordered_set<std::string> extractUsedTypeParametersImpl(
-        const std::string& typeExpression,
-        const std::unordered_set<std::string>& declaredTypeParams,
-        int depth)
-    {
-        std::unordered_set<std::string> usedParams;
-
-        // Guard against pathological nesting depth
-        if (depth >= GenericPatternAnalyzer::MAX_EXTRACT_DEPTH)
-        {
-            return usedParams;
-        }
-
-        // PHASE 2 FIX: Only return type parameters that are NESTED inside generic types
-        // Direct type parameters (e.g., "T" in function<T> foo(T x)) should return empty set
-        // Nested type parameters (e.g., "T" in function<T> foo(Box<T> x)) should return {"T"}
-
-        // Check if the whole expression is a direct type parameter
-        if (GenericPatternAnalyzer::isTypeParameter(typeExpression, declaredTypeParams))
-        {
-            // Direct type parameter - return empty set (not nested)
-            return usedParams;
-        }
-
-        // Extract type arguments if this is a generic type
-        ::types::TypeSubstitutionService service;
-        std::vector<std::string> typeArgs = service.extractTypeArguments(typeExpression);
-
-        // Recursively check each type argument for nested type parameters
-        for (const auto& arg : typeArgs)
-        {
-            // Check if this arg is a type parameter or contains one
-            if (GenericPatternAnalyzer::isTypeParameter(arg, declaredTypeParams))
-            {
-                // Found a nested type parameter!
-                usedParams.insert(arg);
-            }
-            else
-            {
-                // Recursively search deeper
-                auto nestedParams = extractUsedTypeParametersImpl(arg, declaredTypeParams, depth + 1);
-                usedParams.insert(nestedParams.begin(), nestedParams.end());
-            }
-        }
-
-        return usedParams;
-    }
-
-    std::unordered_set<std::string> GenericPatternAnalyzer::extractUsedTypeParameters(
+    std::unordered_set<std::string> GenericPatternAnalyzer::nestedTypeParameters(
         const std::string& typeExpression,
         const std::unordered_set<std::string>& declaredTypeParams
     )
     {
-        return extractUsedTypeParametersImpl(typeExpression, declaredTypeParams, 0);
+        std::unordered_set<std::string> nested;
+        if (!isTypeParameter(::types::TypeConversionUtils::stripNullable(typeExpression), declaredTypeParams))
+        {
+            for (const auto& name : ::types::TypeConversionUtils::typeIdentifiers(typeExpression))
+            {
+                if (isTypeParameter(name, declaredTypeParams))
+                {
+                    nested.insert(name);
+                }
+            }
+        }
+        return nested;
     }
 
     std::vector<TypeBinding> GenericPatternAnalyzer::matchPattern(
@@ -109,6 +73,13 @@ namespace vm::compiler::types
         };
         trim(patternTrimmed);
         trim(concreteTrimmed);
+
+        // The `T?` of a `T?[]` or a `Box<T?>` takes an `Int?`: T is Int.
+        if (::types::TypeConversionUtils::isNullableType(patternTrimmed))
+        {
+            patternTrimmed = ::types::TypeConversionUtils::stripNullable(patternTrimmed);
+            concreteTrimmed = ::types::TypeConversionUtils::stripNullable(concreteTrimmed);
+        }
 
         // Base case 1: Pattern is a type parameter (e.g., "T")
         if (isTypeParameter(patternTrimmed, declaredTypeParams))
@@ -208,7 +179,8 @@ namespace vm::compiler::types
     void GenericPatternAnalyzer::mergeBindings(
         std::unordered_map<std::string, std::string>& existingBindings,
         const std::vector<TypeBinding>& newBindings,
-        const std::string& contextInfo
+        const std::string& contextInfo,
+        const errors::SourceLocation& location
     ) const
     {
         for (const auto& binding : newBindings)
@@ -224,9 +196,10 @@ namespace vm::compiler::types
             {
                 // Conflicting binding detected
                 throw errors::TypeException(
-                    "Type inference conflict for parameter '" + binding.parameterName + "': " +
+                    "Type inference conflict for parameter '" + TypeParameterRename::undo(binding.parameterName) + "': " +
                     "previously inferred as '" + it->second + "', " +
-                    "but " + contextInfo + " suggests '" + binding.concreteType + "'"
+                    "but " + contextInfo + " suggests '" + binding.concreteType + "'",
+                    location
                 );
             }
             // else: same binding, no conflict
@@ -236,7 +209,8 @@ namespace vm::compiler::types
     std::unordered_map<std::string, std::string> GenericPatternAnalyzer::inferTypeBindings(
         const std::vector<std::string>& parameterPatterns,
         const std::vector<std::string>& argumentTypes,
-        const std::unordered_set<std::string>& declaredTypeParams
+        const std::unordered_set<std::string>& declaredTypeParams,
+        const errors::SourceLocation& location
     ) const
     {
         std::unordered_map<std::string, std::string> bindings;
@@ -255,7 +229,7 @@ namespace vm::compiler::types
             // Merge bindings, checking for conflicts
             std::string contextInfo = "argument " + std::to_string(i + 1) +
                                      " (pattern: " + pattern + ", actual: " + concrete + ")";
-            mergeBindings(bindings, paramBindings, contextInfo);
+            mergeBindings(bindings, paramBindings, contextInfo, location);
         }
 
         return bindings;

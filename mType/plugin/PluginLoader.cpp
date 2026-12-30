@@ -301,9 +301,11 @@ namespace plugin
     void PluginLoader::invalidateNativeCaches(const std::shared_ptr<::vm::runtime::VirtualMachine>& vm)
     {
         if (!vm) return;
-        for (const auto* prog : vm->getLoadedPrograms())
+        // MYT-754: the main program too, whose calls jumped into the closed
+        // library when it was run directly.
+        for (const auto* prog : vm->getPrograms())
         {
-            if (prog) prog->clearNativeCacheSlots();
+            prog->clearNativeCacheSlots();
         }
         // MYT-629: the arena is process-wide, so this also drops other
         // interpreters' free slots. It holds only free memory, so they lose
@@ -326,13 +328,12 @@ namespace plugin
         // VM-level JIT cache — invalidatedInlineCallersOf returns empty for
         // handles that were never registered, so unused programs are
         // effectively no-ops.
-        for (const auto* prog : vm->getLoadedPrograms())
+        for (const auto* prog : vm->getPrograms())
         {
-            if (!prog) continue;
             for (const auto& name : names)
             {
                 const auto h = prog->internFrameName(name);
-                vm->invalidateInlinedFunctionCallers(h);
+                vm->invalidateInlinedFunctionCallers(*prog, h);
             }
         }
     }

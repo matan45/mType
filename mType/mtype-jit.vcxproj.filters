@@ -34,9 +34,6 @@
     <Filter Include="vm\jit\codegen">
       <UniqueIdentifier>{A26C54FC-8E3A-4802-77CE-B828633B2467}</UniqueIdentifier>
     </Filter>
-    <Filter Include="vm\jit\guards">
-      <UniqueIdentifier>{137D5DF2-7F3D-D928-4878-22A6B4F71D05}</UniqueIdentifier>
-    </Filter>
     <Filter Include="vm\jit\ic">
       <UniqueIdentifier>{B9BD605C-2528-15D3-6E66-C678DA0FF327}</UniqueIdentifier>
     </Filter>
@@ -360,6 +357,18 @@
     <ClInclude Include="..\vendor\asmjit\asmjit\x86\x86rapass_p.h">
       <Filter>vendor\asmjit\asmjit\x86</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\JitActivation.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitCallArguments.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitCallSites.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitCallerClass.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\JitCodeCache.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
@@ -375,19 +384,31 @@
     <ClInclude Include="vm\jit\JitCompiler_EmitHelpers_Internal.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\JitCompiler_Joins.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\JitCompiler_OSR_Internal.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\JitCompiler_Objects.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
-    <ClInclude Include="vm\jit\JitCompiler_Shapes.hpp">
-      <Filter>vm\jit</Filter>
-    </ClInclude>
     <ClInclude Include="vm\jit\JitContext.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\JitEmissionState.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitEntry.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitFieldAccess.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitFrameExtent.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitHandlerPads.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\JitHelpers.hpp">
@@ -399,7 +420,25 @@
     <ClInclude Include="vm\jit\JitIteratorSlotCache.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\JitJoinState.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitMethodAccess.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitOperandDepth.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitPlaceNotes.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\JitProfiler.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\JitSupportedOpcodes.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\LoopLocals.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\LoopProfiler.hpp">
@@ -414,14 +453,14 @@
     <ClInclude Include="vm\jit\OSRState.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\ProgramFunctionKey.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\SlotType.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\codegen\OSREntryCodegen.hpp">
       <Filter>vm\jit\codegen</Filter>
-    </ClInclude>
-    <ClInclude Include="vm\jit\guards\DeoptimizationHandler.hpp">
-      <Filter>vm\jit\guards</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\ic\InlineCacheTable.hpp">
       <Filter>vm\jit\ic</Filter>
@@ -620,6 +659,12 @@
     <ClCompile Include="..\vendor\asmjit\asmjit\x86\x86rapass.cpp">
       <Filter>vendor\asmjit\asmjit\x86</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCallSites.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCallerClass.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCodeCache.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
@@ -662,7 +707,13 @@
     <ClCompile Include="vm\jit\JitCompiler_Binop.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_BoxedScan.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Boxing.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_CallArguments.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Calls.cpp">
@@ -683,10 +734,22 @@
     <ClCompile Include="vm\jit\JitCompiler_EmitHelpers_Calls.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_ExceptionExits.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_Finalize.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Frame.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_GuardedUnbox.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_Joins.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_Lambdas.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Locals.cpp">
@@ -728,13 +791,28 @@
     <ClCompile Include="vm\jit\JitCompiler_Returns.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
-    <ClCompile Include="vm\jit\JitCompiler_Shapes.cpp">
-      <Filter>vm\jit</Filter>
-    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_StackModel.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_StackOps.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_StaticFields.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_StringBuild.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitEntry.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitFieldAccess.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitFrameExtent.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitHandlerPads.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Arithmetic.cpp">
@@ -755,7 +833,13 @@
     <ClCompile Include="vm\jit\JitHelpers_Core.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_Handlers.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Iterators.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_Lambdas.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_OSR.cpp">
@@ -785,10 +869,25 @@
     <ClCompile Include="vm\jit\JitHelpers_ObjectTypes.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_StaticFields.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Variables.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitMethodAccess.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitPlaceNotes.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitProfiler.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitSupportedOpcodes.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\LoopLocals.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\LoopProfiler.cpp">
@@ -806,10 +905,10 @@
     <ClCompile Include="vm\jit\codegen\OSREntryCodegen.cpp">
       <Filter>vm\jit\codegen</Filter>
     </ClCompile>
-    <ClCompile Include="vm\jit\guards\DeoptimizationHandler.cpp">
-      <Filter>vm\jit\guards</Filter>
-    </ClCompile>
     <ClCompile Include="vm\jit\ic\InlineCacheTable.cpp">
+      <Filter>vm\jit\ic</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\ic\InlineCacheTypes.cpp">
       <Filter>vm\jit\ic</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\ic\TypeFeedbackCollector.cpp">

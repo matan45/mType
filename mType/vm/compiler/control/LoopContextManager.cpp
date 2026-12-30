@@ -29,6 +29,16 @@ namespace vm::compiler::control
         return loopStack.back();
     }
 
+    LoopContextManager::LoopContext* LoopContextManager::innermostReturnEntry()
+    {
+        for (auto loop = loopStack.rbegin(); loop != loopStack.rend(); ++loop) {
+            if (loop->returnEntry) {
+                return &*loop;
+            }
+        }
+        return nullptr;
+    }
+
     bool LoopContextManager::isInLoop() const
     {
         return !loopStack.empty();
@@ -82,10 +92,11 @@ namespace vm::compiler::control
         return loopStack.back().continueJumps;
     }
 
-    uint32_t LoopContextManager::getOpenStackScopeDepthInLoop() const
+    uint32_t LoopContextManager::getLoopStackScopeDepth() const
     {
-        if (loopStack.empty()) return 0;
-        const uint32_t entry = loopStack.back().stackScopeDepthAtEntry;
-        return currentStackScopeDepth > entry ? (currentStackScopeDepth - entry) : 0;
+        if (loopStack.empty()) {
+            throw errors::RuntimeException("Not in a loop context");
+        }
+        return loopStack.back().stackScopeDepthAtEntry;
     }
 }

@@ -197,6 +197,13 @@ std::optional<double> SafeArithmetic::safeDivide(double dividend, double divisor
     return result;
 }
 
+std::optional<double> SafeArithmetic::safeModulo(double dividend, double divisor) {
+    if (!isFiniteFloat(dividend) || !isFiniteFloat(divisor) || divisor == 0.0) {
+        return std::nullopt;
+    }
+    return std::fmod(dividend, divisor);
+}
+
 std::optional<double> SafeArithmetic::safeNegate(double value) {
     if (!isFiniteFloat(value)) {
         return std::nullopt;

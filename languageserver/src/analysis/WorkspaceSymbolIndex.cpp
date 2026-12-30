@@ -2,16 +2,16 @@
 
 #include "WorkspaceFileParser.hpp"
 #include "ImportProximity.hpp"
+#include "../utils/FileText.hpp"
 #include "../utils/MtFileWalker.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/StringUtils.hpp"
 #include "../utils/UriUtils.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -90,18 +90,6 @@ namespace mtype::lsp::analysis
             }
             return sorted;
         }
-
-        // Reads a file from disk into a string. Returns false on failure
-        // (caller decides whether to silently skip or report).
-        bool readFileFromDisk(const std::string& filePath, std::string& outContent)
-        {
-            std::ifstream stream(filePath);
-            if (!stream.is_open()) return false;
-            outContent.assign(
-                (std::istreambuf_iterator<char>(stream)),
-                std::istreambuf_iterator<char>());
-            return true;
-        }
     } // namespace
 
     void WorkspaceSymbolIndex::setReadyFuture(std::shared_future<void> future)
@@ -121,6 +109,11 @@ namespace mtype::lsp::analysis
         return readyFuture_.wait_for(timeout) == std::future_status::ready;
     }
 
+    void WorkspaceSymbolIndex::waitUntilReady(const CancellationToken& cancellation) const
+    {
+        while (!waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
+    }
+
     void WorkspaceSymbolIndex::buildFromWorkspace(const std::string& workspaceRoot)
     {
         const auto files = utils::MtFileWalker::findMtFiles(workspaceRoot);
@@ -129,7 +122,10 @@ namespace mtype::lsp::analysis
             // A (re)scan starts from scratch, except for files open in the
             // editor: their buffers take precedence over disk (MYT-432).
             std::lock_guard<std::mutex> lock(mutex_);
+            if (!root_.empty() && root_ != workspaceRoot) workspaceFiles_.clear();
             root_ = workspaceRoot;
+            for (const auto& path : files) workspaceFiles_.insert(UriUtils::filePathToUri(path));
+            filesListed_ = true;
             std::vector<std::string> stale;
             for (const auto& key : indexedFiles_)
             {
@@ -142,22 +138,26 @@ namespace mtype::lsp::analysis
         // for one file, not the whole workspace.
         for (const auto& path : files)
         {
+            if (buildCancelled_) return;
             std::string content;
-            if (!readFileFromDisk(path, content)) continue;
+            if (!utils::readFileText(path, content)) continue;
 
             const std::string key = UriUtils::filePathToUri(path);
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (bufferOwned_.count(key)) continue;
-            indexContentLocked(key, content);
+            const auto version = diskVersion(key);
+            if (version) indexContent(key, content, *version);
         }
     }
 
     void WorkspaceSymbolIndex::openFile(const std::string& fileUri, const std::string& content)
     {
         const std::string key = UriUtils::canonicalFileUri(fileUri);
-        std::lock_guard<std::mutex> lock(mutex_);
-        bufferOwned_.insert(key);
-        indexContentLocked(key, content);
+        std::uint64_t version = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            bufferOwned_.insert(key);
+            version = ++lastVersion_;
+        }
+        indexContent(key, content, version);
     }
 
     void WorkspaceSymbolIndex::reindexFile(const std::string& fileUri)
@@ -165,12 +165,23 @@ namespace mtype::lsp::analysis
         // Disk path: a file-system event for a document the editor doesn't
         // own. The read happens outside the lock.
         const std::string key = UriUtils::canonicalFileUri(fileUri);
-        std::string content;
-        if (!readFileFromDisk(UriUtils::uriToFilePath(key), content)) return;
+        std::string root;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            root = root_;
+        }
 
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (bufferOwned_.count(key)) return; // the open buffer wins over disk
-        indexContentLocked(key, content);
+        // The client also reports files in the folders that the scan skips.
+        const std::string path = UriUtils::uriToFilePath(key);
+        std::string content;
+        if (!utils::MtFileWalker::isWorkspaceFile(root, path) || !utils::readFileText(path, content)) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            workspaceFiles_.insert(key);
+        }
+
+        const auto version = diskVersion(key);
+        if (version) indexContent(key, content, *version);
     }
 
     void WorkspaceSymbolIndex::reindexFile(const std::string& fileUri,
@@ -180,14 +191,19 @@ namespace mtype::lsp::analysis
         // — without this, the auto-import quick fix would not see symbols
         // declared in unsaved files until they were saved.
         const std::string key = UriUtils::canonicalFileUri(fileUri);
-        std::lock_guard<std::mutex> lock(mutex_);
-        indexContentLocked(key, content);
+        std::uint64_t version = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            version = ++lastVersion_;
+        }
+        indexContent(key, content, version);
     }
 
     void WorkspaceSymbolIndex::invalidateFile(const std::string& fileUri)
     {
         const std::string key = UriUtils::canonicalFileUri(fileUri);
         std::lock_guard<std::mutex> lock(mutex_);
+        workspaceFiles_.erase(key);
         // An open buffer outlives its file on disk; closing it drops it.
         if (bufferOwned_.count(key)) return;
         dropFileLocked(key);
@@ -208,37 +224,54 @@ namespace mtype::lsp::analysis
         const std::string path = UriUtils::uriToFilePath(key);
         std::string content;
         const bool keep = utils::MtFileWalker::isWorkspaceFile(root, path)
-                       && readFileFromDisk(path, content);
+                       && utils::readFileText(path, content);
 
-        std::lock_guard<std::mutex> lock(mutex_);
-        bufferOwned_.erase(key);
-        if (keep)
+        std::uint64_t version = 0;
         {
-            indexContentLocked(key, content); // a disk parse error keeps the last good entries
+            std::lock_guard<std::mutex> lock(mutex_);
+            bufferOwned_.erase(key);
+            version = ++lastVersion_;
+            if (keep) workspaceFiles_.insert(key);
+            else {
+                workspaceFiles_.erase(key);
+                dropFileLocked(key);
+            }
         }
-        else
-        {
-            dropFileLocked(key);
-        }
+        if (keep) indexContent(key, content, version); // a disk parse error keeps the last good entries
     }
 
-    std::vector<std::string> WorkspaceSymbolIndex::getAllIndexedFiles() const
+    std::vector<std::string> WorkspaceSymbolIndex::workspaceFiles(const CancellationToken& cancellation) const
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        // Ready without a list: no scan was scheduled, or it was cancelled.
+        while (!filesListed_ && !waitForReady(std::chrono::milliseconds(10))) cancellation.throwIfCancelled();
+
         std::vector<std::string> files;
-        files.reserve(byFile_.size());
-        for (const auto& [uri, _] : byFile_) {
-            files.push_back(uri);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            files.assign(workspaceFiles_.begin(), workspaceFiles_.end());
         }
+        std::sort(files.begin(), files.end());
         return files;
     }
 
-    void WorkspaceSymbolIndex::indexContentLocked(const std::string& key,
-                                                  const std::string& content)
+    std::optional<std::uint64_t> WorkspaceSymbolIndex::diskVersion(const std::string& key)
     {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (bufferOwned_.count(key)) return std::nullopt; // the open buffer wins over disk
+        return ++lastVersion_;
+    }
+
+    void WorkspaceSymbolIndex::indexContent(const std::string& key, const std::string& content,
+                                            std::uint64_t version)
+    {
+        // Outside the lock: a request does not wait for a large file.
         auto parsed = WorkspaceFileParser::parse(key, content);
         if (!parsed) return; // parse error: keep the file's last good entries
 
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::uint64_t& indexed = versionOf_[key];
+        if (indexed > version) return; // newer content was indexed meanwhile, or the file dropped
+        indexed = version;
         dropSymbolsLocked(key);
         addSymbolsLocked(key, std::move(parsed->symbols));
         typeGraph_.replaceFile(key, std::move(parsed->types));
@@ -250,6 +283,7 @@ namespace mtype::lsp::analysis
         dropSymbolsLocked(key);
         typeGraph_.removeFile(key);
         indexedFiles_.erase(key);
+        versionOf_[key] = ++lastVersion_;
     }
 
     void WorkspaceSymbolIndex::addSymbolsLocked(const std::string& key,
@@ -370,8 +404,8 @@ namespace mtype::lsp::analysis
     {
         try
         {
-            fs::path target(symbolFilePath);
-            fs::path source(referencingFilePath);
+            const fs::path target = PathText::toPath(symbolFilePath);
+            const fs::path source = PathText::toPath(referencingFilePath);
             fs::path sourceDir = source.parent_path();
 
             // Compute relative path from the source file's directory.
@@ -386,7 +420,7 @@ namespace mtype::lsp::analysis
             // (the parser rejects extensionless imports — see test
             // suites under tests/testFiles/import/error/). If somehow
             // the symbol path didn't carry it, append.
-            std::string spelling = rel.generic_string();
+            std::string spelling = PathText::toGenericUtf8(rel);
             if (spelling.size() < 3
                 || spelling.compare(spelling.size() - 3, 3, ".mt") != 0)
             {

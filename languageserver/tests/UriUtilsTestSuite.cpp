@@ -1,4 +1,5 @@
 #include "UriUtilsTestSuite.hpp"
+#include "../src/utils/PathText.hpp"
 #include "../src/utils/UriUtils.hpp"
 
 namespace mtype::lsp::test {
@@ -61,6 +62,21 @@ void UriUtilsTestSuite::registerTests(LspTestHarness& harness) {
         std::string result = UriUtils::filePathToUri("C:/my project/test#1.mt");
         require(result.find("%20") != std::string::npos, "space should be encoded");
         require(result.find("%23") != std::string::npos, "# should be encoded");
+    });
+
+    harness.addTest("filePathToUri: encodes non-ASCII characters as their UTF-8 bytes", []() {
+        const std::string path = "C:/caf\xC3\xA9/\xE6\x97\xA5.mt";
+        const std::string uri = UriUtils::filePathToUri(path);
+        require(uri == "file:///C:/caf%C3%A9/%E6%97%A5.mt", "got '" + uri + "'");
+        require(UriUtils::uriToFilePath(uri) == path, "roundtrip, got '" + UriUtils::uriToFilePath(uri) + "'");
+    });
+
+    harness.addTest("PathText: UTF-8 text survives the filesystem path", []() {
+        const std::string text = "caf\xC3\xA9/\xE6\x97\xA5\xF0\x9F\x98\x80.mt";
+        require(PathText::toGenericUtf8(PathText::toPath(text)) == text, "roundtrip");
+        // Latin-1 bytes: no such file, and no exception.
+        std::error_code ec;
+        require(!std::filesystem::exists(PathText::toPath("caf\xE9.mt"), ec), "names no file");
     });
 
     harness.addTest("filePathToUri: normalizes backslashes", []() {

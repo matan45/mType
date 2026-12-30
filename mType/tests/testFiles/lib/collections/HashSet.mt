@@ -11,7 +11,7 @@
 //
 // NULL ELEMENTS (MYT-571): add/contains/remove with a null element throw
 // IllegalArgumentException. The native store declines a null element
-// (SpecializedCollectionStorage::acceptsArguments), so the body below throws on
+// (SpecializedCollectionStorage::CallOutcome::NULL_KEY), so the body below throws on
 // store-backed sets too.
 //
 // STORE-BACKED SETS (MYT-570). A set whose T is Int, Float, Bool or String, or a plain
@@ -19,6 +19,8 @@
 // store, and the fields above stay empty. The store intercepts these methods by name and
 // arity (StdlibContract.hpp hashSet::NATIVE_STORE_METHODS):
 //     add/1, contains/1, remove/1, size/0, clear/0, toArray/0  (empty/0 was removed by MYT-583)
+// An element the store cannot hold (an instance of a subclass of T) moves the elements
+// into the fields above, and the set stays script-backed (NativeStoreCall::release).
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only add() calls.
 // Every other method (iterator, and hashCode, equals, toString, the set algebra and
@@ -65,6 +67,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         this.count = 0;
     }
 
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.add: element cannot be null");
@@ -91,6 +94,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return true;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.contains: element cannot be null");
@@ -109,6 +113,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return false;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.remove: element cannot be null");
@@ -152,10 +157,12 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.capacity; i++) {
             this.elements[i] = null;
@@ -163,6 +170,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         this.count = 0;
     }
 
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         int index = 0;
@@ -175,11 +183,13 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new HashSetIterator<T>(this.toArray());
     }
 
     // For the set algebra in AbstractSet (union, intersection, difference).
+    @Override
     protected function newEmptySet(): Set<T> {
         return new HashSet<T>();
     }

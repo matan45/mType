@@ -1,14 +1,16 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
-#include <cstdint>
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/FieldNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/ScriptException.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "../../reflection/core/FieldAccessor.hpp"
+#include "utils/FinalFieldStore.hpp"
+#include "utils/FrameTrace.hpp"
 
 namespace vm::runtime
 {
@@ -28,14 +30,19 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            return fieldDef->getValue();
+            // A map's or set's own fields are empty while a native store
+            // holds its entries.
+            value::NativeStoreCall::release(*instance, environment.get());
+            // MYT-658: the instance's slot (the definition holds the class
+            // default), or a static field's one value.
+            return instance->getFieldValue(fieldName);
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: attribute the failure to the innermost script call
             // frame, if any. Pure-C++ callers (empty stack) get header-only
             // diagnostics, which is correct.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -57,44 +64,22 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            // Static finals share FieldDefinition's isInitialized bit; instance
-            // finals track state per-instance via the fieldValues map. MYT-189:
-            // match ObjectExecutor's SET_FIELD check so repeated construction
-            // of instances with final fields doesn't trip the check.
-            if (fieldDef->isFinal())
+            value::NativeStoreCall::release(*instance, environment.get());
+            // MYT-632: one rule for every store route.
+            if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
             {
-                if (fieldDef->isStatic())
-                {
-                    if (fieldDef->isInitialized())
-                    {
-                        throw errors::RuntimeException("Cannot assign to final field '" + fieldName + "'");
-                    }
-                }
-                else
-                {
-                    size_t idx = instance->getClassDefinition()->getFieldIndex(fieldName);
-                    if (idx != SIZE_MAX)
-                    {
-                        if (!value::isVoid(instance->getFieldByIndex(idx)))
-                        {
-                            throw errors::RuntimeException("Cannot assign to final field '" + fieldName + "'");
-                        }
-                    }
-                }
+                throw errors::RuntimeException(utils::finalField::message(fieldName));
             }
 
-            if (fieldDef->isStatic())
-            {
-                fieldDef->setValue(value);
-            }
-            else
-            {
-                instance->setField(fieldName, value);
-            }
+            // MYT-658: the compiler checks a script's store; a host's is
+            // checked here, as Field.set checks one. ObjectInstance::setField
+            // routes a static field to its definition.
+            instance->setField(fieldName, reflection::FieldAccessor::convertForStore(
+                environment, value::Value(instance), fieldName, value));
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -119,7 +104,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }
@@ -147,11 +132,14 @@ namespace vm::runtime
                 throw errors::RuntimeException("Cannot assign to final static field '" + fieldName + "'");
             }
 
-            fieldDef->setValue(value);
+            // MYT-730: checked as setField's value is; compiled code reads the
+            // slot by its declared type.
+            fieldDef->setValue(
+                reflection::FieldAccessor::convertForStaticStore(environment, classDef, fieldName, value));
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::FrameTrace(*this).describe(e);
             throw;
         }
     }

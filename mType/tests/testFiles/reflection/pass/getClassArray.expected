@@ -1,0 +1,7 @@
+int[]: int[] isArray=true same=true
+component: int
+Animal[]: Animal[] same=true
+Animal[20]: Animal[] same as small=true
+int[][]: int[][] isArray=true
+Object[]: Object[]
+typed Object: int[] same=true

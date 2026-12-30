@@ -29,11 +29,6 @@ namespace value
     class ValueObject;
 }
 
-namespace mType::value::arrays
-{
-    class FlatMultiObjectArray;
-}
-
 
 namespace value
 {
@@ -156,8 +151,6 @@ namespace value
         Value(std::shared_ptr<FlatMultiArray>&& p);
         Value(const std::shared_ptr<SparseMultiArray>& p);
         Value(std::shared_ptr<SparseMultiArray>&& p);
-        Value(const std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>& p);
-        Value(std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>&& p);
         Value(const std::shared_ptr<vm::runtime::BytecodeLambda>& p);
         Value(std::shared_ptr<vm::runtime::BytecodeLambda>&& p);
         Value(const std::shared_ptr<PromiseValue>& p);
@@ -312,18 +305,14 @@ namespace value
 
         bool isHeapTag() const noexcept
         {
-            switch (tag_)
-            {
-            case ValueType::STRING:
-            case ValueType::OBJECT:
-            case ValueType::VALUE_OBJECT:
-            case ValueType::ARRAY:
-            case ValueType::LAMBDA:
-            case ValueType::PROMISE:
-                return true;
-            default:
-                return false;
-            }
+            // One bit per tag: a switch here compiles to an indirect jump, in
+            // every copy and destruction of a Value.
+            static_assert(static_cast<uint32_t>(ValueType::STRING_INLINE) < 32, "every tag needs a bit in the mask");
+            constexpr auto bit = [](ValueType tag) { return 1u << static_cast<uint32_t>(tag); };
+            constexpr uint32_t heapTags = bit(ValueType::STRING) | bit(ValueType::OBJECT) |
+                bit(ValueType::VALUE_OBJECT) | bit(ValueType::ARRAY) |
+                bit(ValueType::LAMBDA) | bit(ValueType::PROMISE);
+            return (heapTags >> static_cast<uint32_t>(tag_)) & 1u;
         }
 
         // The reference this Value owns, or nullptr.
@@ -445,10 +434,6 @@ namespace value
     inline bool isSparseMultiArray(const Value& v) noexcept
     {
         return v.tag() == ValueType::ARRAY && v.rawBridge()->kind() == BridgeKind::SPARSE_MULTI_ARRAY;
-    }
-    inline bool isFlatMultiObjectArray(const Value& v) noexcept
-    {
-        return v.tag() == ValueType::ARRAY && v.rawBridge()->kind() == BridgeKind::FLAT_MULTI_OBJECT_ARRAY;
     }
     inline int64_t asInt(const Value& v) noexcept { return v.rawInt(); }
     inline double asFloat(const Value& v) noexcept { return v.rawFloat(); }

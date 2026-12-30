@@ -1,6 +1,11 @@
 #include "ProjectBuilder.hpp"
+#include "../analysis/LibraryCodeDifferences.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include "EntryFiles.hpp"
+#include "OutputFolder.hpp"
+#include "../services/ParsedFiles.hpp"
 
 namespace project
 {
@@ -38,48 +43,58 @@ namespace project
         }
 
         ensureOutputDirectories(config, sourceFiles);
+        parsedFiles = std::make_shared<services::ParsedFiles>();
 
         for (size_t i = 0; i < total; ++i)
         {
-            const auto& sourceFile = sourceFiles[i];
-            std::string outputPath = getOutputPath(sourceFile, config);
-
-            reportProgress(i + 1, total, sourceFile);
-
-            try
-            {
-                if (compileFile(sourceFile, outputPath, config))
-                {
-                    ++result.filesCompiled;
-                }
-                else
-                {
-                    ++result.filesFailed;
-                    result.success = false;
-                }
-            }
-            catch (const std::exception& e)
-            {
-                ++result.filesFailed;
-                result.success = false;
-                result.errors.push_back(sourceFile + ": " + e.what());
-            }
+            reportProgress(i + 1, total, sourceFiles[i]);
+            buildFile(sourceFiles[i], config, result);
         }
 
+        // The files of a failed build stay: what imports what is not known.
+        if (result.success) removeRepeated(config, result);
+        parsedFiles.reset();
+        analysis::LibraryCodeDifferences::joinWarnings(result.warnings);
         auto endTime = std::chrono::steady_clock::now();
         result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 
         return result;
     }
 
+    void ProjectBuilder::buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result)
+    {
+        const std::string outputPath = getOutputPath(sourceFile, config);
+        try
+        {
+            if (const auto compiled = compileFile(sourceFile, outputPath, config, result.warnings))
+            {
+                ++result.filesCompiled;
+                result.files.push_back({sourceFile, outputPath, *compiled});
+                return;
+            }
+        }
+        catch (const std::exception& e)
+        {
+            result.errors.push_back(sourceFile + ": " + e.what());
+        }
+        ++result.filesFailed;
+        result.success = false;
+    }
+
+    void ProjectBuilder::removeRepeated(const ProjectConfig& config, BuildResult& result)
+    {
+        const auto others = EntryFiles::others(config, workspaceAliases, workspaceAdditionalRoots, *parsedFiles);
+        for (auto& file : result.files)
+        {
+            if (std::find(others.begin(), others.end(), file.source) == others.end()) continue;
+            std::filesystem::remove(file.output);
+            file.output.clear();
+        }
+    }
+
     void ProjectBuilder::clean(const ProjectConfig& config)
     {
-        std::filesystem::path outputDir = std::filesystem::path(config.projectRoot) / config.output.directory;
-
-        if (std::filesystem::exists(outputDir))
-        {
-            std::filesystem::remove_all(outputDir);
-        }
+        if (const auto folder = OutputFolder::toRemove(config)) std::filesystem::remove_all(*folder);
     }
 
     void ProjectBuilder::reportProgress(size_t current, size_t total, const std::string& file)

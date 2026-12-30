@@ -1,0 +1,6 @@
+Animal: ...
+Dog: woof
+Puppy: yip
+Puppy greets: dog greets Rex
+generic base: holder
+generic override: int holder 7

@@ -1,6 +1,6 @@
 // Constructor.getAnnotations() (array form) is untested elsewhere.
 // annotation_on_ctor_reflection_pass.mt only drives hasAnnotation +
-// getAnnotation(name). Pins __reflect_getConstructorAnnotations.
+// getAnnotation(name). Pins __reflect_getConstructorAnnotationsMirror.
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Constructor.mt";

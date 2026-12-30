@@ -4,6 +4,7 @@
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/ImportUtils.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/TokenOffsets.hpp"
 #include "../utils/UriUtils.hpp"
@@ -34,13 +35,13 @@ namespace mtype::lsp::imports
             return spelling.size() >= 3 && spelling.compare(spelling.size() - 3, 3, ".mt") == 0;
         }
 
-        std::vector<AliasDirectory> canonicalAliasDirectories(const ProjectConfigProvider& config)
+        std::vector<AliasDirectory> canonicalAliasDirectories(const ProjectImports& rules)
         {
             std::vector<AliasDirectory> out;
-            for (const auto& [alias, dirText] : config.getAliases()) {
+            for (const auto& [alias, dirText] : rules.getAliases()) {
                 std::error_code ec;
-                const fs::path dir = fs::weakly_canonical(fs::path(dirText), ec);
-                if (!ec) out.push_back(AliasDirectory{alias, dir.string()});
+                const fs::path dir = fs::weakly_canonical(PathText::toPath(dirText), ec);
+                if (!ec) out.push_back(AliasDirectory{alias, PathText::toUtf8(dir)});
             }
             return out;
         }
@@ -49,13 +50,13 @@ namespace mtype::lsp::imports
         std::string aliasSpelling(const std::vector<AliasDirectory>& dirs, const std::string& symbolFilePath)
         {
             std::error_code ec;
-            const fs::path symbol = fs::weakly_canonical(fs::path(symbolFilePath), ec);
+            const fs::path symbol = fs::weakly_canonical(PathText::toPath(symbolFilePath), ec);
             if (ec) return "";
             std::string best;
             std::string bestAlias;
             std::size_t bestLength = 0;
             for (const auto& [alias, directory] : dirs) {
-                const std::string relText = symbol.lexically_relative(fs::path(directory)).generic_string();
+                const std::string relText = PathText::toGenericUtf8(symbol.lexically_relative(PathText::toPath(directory)));
                 if (relText.empty() || relText == "." || relText.rfind("..", 0) == 0) continue;
                 if (directory.size() > bestLength || (directory.size() == bestLength && alias < bestAlias)) {
                     best = alias + "/" + relText;
@@ -68,15 +69,15 @@ namespace mtype::lsp::imports
         }
     }
 
-    std::string aliasImportSpelling(const ProjectConfigProvider& config, const std::string& symbolFilePath)
+    std::string aliasImportSpelling(const ProjectImports& rules, const std::string& symbolFilePath)
     {
-        return aliasSpelling(canonicalAliasDirectories(config), symbolFilePath);
+        return aliasSpelling(canonicalAliasDirectories(rules), symbolFilePath);
     }
 
-    ImportEditBuilder::ImportEditBuilder(const Document& doc, std::shared_ptr<ProjectConfigProvider> config)
+    ImportEditBuilder::ImportEditBuilder(const Document& doc, const std::shared_ptr<ProjectConfigProvider>& config)
         : doc_(doc),
-          config_(std::move(config)),
           docPath_(UriUtils::uriToFilePath(doc.uri)),
+          rules_(config ? config->configFor(docPath_) : std::make_shared<const ProjectImports>()),
           statements_(scanImports(doc.tokens, doc.content)) {}
 
     const std::vector<std::string>& ImportEditBuilder::resolvedFiles() const
@@ -86,7 +87,7 @@ namespace mtype::lsp::imports
             files.reserve(statements_.size());
             for (const auto& st : statements_) {
                 files.push_back(st.isLibrary() ? std::string{}
-                                               : utils::resolveImportFile(config_.get(), docPath_, st.path));
+                                               : utils::resolveImportFile(*rules_, docPath_, st.path));
             }
             resolvedFiles_ = std::move(files);
         }
@@ -96,8 +97,7 @@ namespace mtype::lsp::imports
     const std::vector<AliasDirectory>& ImportEditBuilder::aliasDirectories() const
     {
         if (!aliasDirectories_) {
-            aliasDirectories_ = config_ && config_->isLoaded() ? canonicalAliasDirectories(*config_)
-                                                               : std::vector<AliasDirectory>{};
+            aliasDirectories_ = canonicalAliasDirectories(*rules_);
         }
         return *aliasDirectories_;
     }

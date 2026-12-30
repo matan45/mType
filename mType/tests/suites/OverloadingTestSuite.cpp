@@ -89,10 +89,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED,
                     "ambiguous call to");
 
-        // Duplicate-signature errors (registration phase, MT-E0004).
-        // DuplicateSignatureException::formatMessage produces:
-        //   "Duplicate <type> signature: '<name>(<sig>)' has already been declared at <loc>"
-        // so the per-test substring is the type-specific phrase.
+        // Duplicate signatures: those of a class are found by the parser
+        // (MT-E0005), those of functions at registration (MT-E0004).
         addTestFromFile("Duplicate Method Signature",
                     errorPath + "duplicateMethodSignature.mt",
                     TestType::ERROR_EXPECTED,
@@ -101,6 +99,14 @@ namespace tests::testSuite
                     errorPath + "duplicateStaticMethodSignature.mt",
                     TestType::ERROR_EXPECTED,
                     "Duplicate static method declaration");
+        addTestFromFile("Function Declared Twice",
+                    errorPath + "functionDeclaredTwice.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Duplicate function signature: 'size(int)'");
+        addTestFromFile("Function With Another Number Of Type Parameters",
+                    errorPath + "functionTypeParameterCount.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Duplicate function signature: 'show(A)'");
         addTestFromFile("Return Type Only Overload",
                     errorPath + "returnTypeOnlyOverload.mt",
                     TestType::ERROR_EXPECTED,
@@ -166,5 +172,195 @@ namespace tests::testSuite
                         errorPath + "myt608LongClassArgMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "Function 'f' parameter 1 expects Boxy<Num> but got Boxy<Tag>");
+
+        // === MYT-724: every object converts to an Object parameter, last ===
+        addOutputVerificationTest("MYT-724 Object Overload Takes What No Other Does",
+                        passPath + "myt724ObjectOverload.mt");
+        // === MYT-721: one constructor rule for new, super(...) and this(...) ===
+        addOutputVerificationTest("MYT-721 Most Specific Constructor Runs",
+                        passPath + "myt721ConstructorChoice.mt");
+        addOutputVerificationTest("MYT-721 Most Specific Constructor Runs In A Hot Loop",
+                        passPath + "myt721ConstructorChoiceHot.mt");
+        addOutputVerificationTest("MYT-721 super(...), this(...) And super.m(...) Pick The Overload",
+                        passPath + "myt721SuperAndThis.mt");
+        addOutputVerificationTest("MYT-721 Overloaded Free Function Called Inside A Class",
+                        passPath + "myt721FreeFunctionInClass.mt");
+        addOutputVerificationTest("MYT-721 Box Argument Unboxed For An Overload",
+                        passPath + "myt721BoxArgumentToOverload.mt");
+        addTestFromFile("MYT-721 Ambiguous Constructor Call",
+                        errorPath + "myt721AmbiguousConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'Pick'");
+        addTestFromFile("A Primitive Argument Is No Object For An Overload",
+                        errorPath + "primitiveIsNoObjectArgument.mt",
+                        TestType::ERROR_EXPECTED, "no matching overload for call to 'f'");
+        addTestFromFile("MYT-721 No Constructor Accepts The Argument",
+                        errorPath + "myt721NoMatchingConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Pick'");
+        addTestFromFile("MYT-721 super(...) Argument Checked",
+                        errorPath + "myt721SuperConstructorWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 super(...) Argument Count Checked",
+                        errorPath + "myt721SuperConstructorWrongCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "constructor of class 'Base' with 2 argument(s)");
+        addTestFromFile("MYT-721 this(...) Argument Checked",
+                        errorPath + "myt721ThisConstructorWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 super.m(...) Argument Checked",
+                        errorPath + "myt721SuperMethodWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'twice' parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 Own Method Argument Checked Without this",
+                        errorPath + "myt721OwnMethodWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'twice' parameter 1 expects int but got string");
+
+        // The chosen constructor and overload survive the .mtc form.
+        addMtcRoundTripTest("MYT-721 Most Specific Constructor Runs (.mtc)", passPath + "myt721ConstructorChoice.mt");
+        addMtcRoundTripTest("MYT-721 super(...), this(...) And super.m(...) (.mtc)", passPath + "myt721SuperAndThis.mt");
+
+        addOutputVerificationTest("MYT-721 Free Overloads With Different Return Types",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
+        addMtcRoundTripTest("MYT-721 Free Overloads With Different Return Types (.mtc)",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
+
+        // An argument reaches a parameter through parent classes and interfaces.
+        addOutputVerificationTest("Argument Through Parent Interfaces",
+                        passPath + "argumentThroughParentInterfaces.mt");
+        addMtcRoundTripTest("Argument Through Parent Interfaces MTC",
+                        passPath + "argumentThroughParentInterfaces.mt");
+        addTestFromFile("Argument With Other Type Arguments",
+                        errorPath + "argumentOtherTypeArguments.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'take'");
+
+        addOutputVerificationTest("JIT Call Of Another Overload",
+                        passPath + "jitCallOfOtherOverload.mt");
+
+        addOutputVerificationTest("Primitive Argument For A Nullable Box",
+                        passPath + "primitiveForNullableBox.mt");
+
+        // === MYT-744: lambdas and generic functions choose their overload ===
+        addOutputVerificationTest("MYT-744 Lambda Chooses An Overload",
+                        passPath + "lambdaOverloads.mt");
+        addMtcRoundTripTest("MYT-744 Lambda Chooses An Overload (.mtc)",
+                        passPath + "lambdaOverloads.mt");
+        addOutputVerificationTest("MYT-744 Choice Among Generic Functions",
+                        passPath + "genericFunctionChoice.mt");
+        addMtcRoundTripTest("MYT-744 Choice Among Generic Functions (.mtc)",
+                        passPath + "genericFunctionChoice.mt");
+        addTestFromFile("MYT-744 Lambda Fits Two Overloads",
+                        errorPath + "lambdaOverloadAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'go'");
+        addTestFromFile("MYT-744 Lambda Fits Two Constructors",
+                        errorPath + "lambdaConstructorAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'Runner'");
+        addTestFromFile("MYT-744 Lambda Fits No Constructor",
+                        errorPath + "lambdaOverloadNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Runner'");
+        addTestFromFile("MYT-744 Explicit Type Argument Of An Overload",
+                        errorPath + "genericOverloadTypeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'show' parameter 1 expects Box<Box<Int>> but got Box<Int>");
+
+        addOutputVerificationTest("Overloaded Method Result Types",
+                        passPath + "overloadResultTypes.mt");
+        addMtcRoundTripTest("Overloaded Method Result Types (.mtc)",
+                        passPath + "overloadResultTypes.mt");
+        addTestFromFile("Overloaded Method Nullable Result",
+                        errorPath + "overloadResultNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable");
+
+        // === ARRAY ARGUMENTS ===
+        // A literal is built as the array type it is passed to; a variable has its type.
+        for (const std::string fixture : {
+                 "arrayLiteralOverloads", "arrayVariableOverloads", "genericElementArrayOverloads"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("Array Literal Fits No Overload",
+                        errorPath + "arrayLiteralFitsNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Canvas::draw'");
+        addTestFromFile("Empty Array Literal Fits Two Overloads",
+                        errorPath + "emptyArrayLiteralAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'count'");
+        addTestFromFile("Array Variable Fits No Overload",
+                        errorPath + "arrayVariableFitsNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'kind'");
+
+        // === NULLABLE TYPE PARAMETERS ===
+        addOutputVerificationTest("Overloads With A Nullable Type Parameter",
+                        passPath + "nullableTypeParameterOverloads.mt");
+        addMtcRoundTripTest("Overloads With A Nullable Type Parameter (.mtc)",
+                        passPath + "nullableTypeParameterOverloads.mt");
+
+        // === MYT-750: THE METHOD A CALL IS COMPILED FOR ===
+        for (const std::string fixture : {"ownTypeParameterBesideParents", "nullableArgumentChoosesOverload",
+                                          "boxArgumentPrefersTypeParameter", "isClassOfArgument",
+                                          "boundedArgumentFitsOverload", "ownEqualsBesideParents",
+                                          "typeParameterOfCaller", "accessibleOverloads",
+                                          "equalsObjectBesideOwnType", "staticOverloadOfTheCall",
+                                          "privateOverloadOfGenericParent", "classNamedLikeTypeParameter",
+                                          "overloadsTakingTheOwnClass", "nestedNullableOverloads",
+                                          "typeParameterForNullableOne", "staticHidesNullableTwin",
+                                          "staticOverloadsAlongChain", "boundsChooseOverload",
+                                          "boundsChooseConstructor", "diamondChoosesConstructor",
+                                          "targetChoosesOverload", "diamondNullOverloads"})
+        {
+            addOutputVerificationTest("MYT-750 " + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest("MYT-750 " + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-750 nullableDuplicateMethod", errorPath + "nullableDuplicateMethod.mt",
+                        TestType::ERROR_EXPECTED, "'f(A)' has already been declared in class 'K'");
+        addTestFromFile("MYT-749 nullableElementDuplicateMethod", errorPath + "nullableElementDuplicateMethod.mt",
+                        TestType::ERROR_EXPECTED, "'f(A[])' has already been declared in class 'K'");
+        addTestFromFile("MYT-749 nullableElementDuplicateFunction", errorPath + "nullableElementDuplicateFunction.mt",
+                        TestType::ERROR_EXPECTED, "'f(A[][])' has already been declared");
+        addTestFromFile("MYT-749 nullableDuplicateConstructor", errorPath + "nullableDuplicateConstructor.mt",
+                        TestType::ERROR_EXPECTED, "'constructor(A)' has already been declared in class 'K'");
+        addOutputVerificationTest("MYT-749 nullableTypeArgumentOverloads",
+                        passPath + "nullableTypeArgumentOverloads.mt");
+        addMtcRoundTripTest("MYT-749 nullableTypeArgumentOverloads (.mtc)",
+                        passPath + "nullableTypeArgumentOverloads.mt");
+        for (const auto& [fixture, message] : {
+                 std::pair<std::string, std::string>{"nullableArgumentFitsNoOverload",
+                     "argument 1 may be null, and no overload takes null there"},
+                 {"nullableConstructorArgument", "argument 2 may be null, and no overload takes null there"},
+                 {"privateOverloadOnly", "Cannot access private method 'open' of class 'Safe'"},
+                 {"privateConstructorOverloadOnly", "Cannot access private constructor"},
+                 {"ambiguousWithNarrowerThird", "2. put(Object,Apple,Apple)"},
+                 {"ambiguousWithNarrowerFirst", "2. Bag::put(Apple,Object,Object)"},
+                 {"ambiguousConstructorWithNarrowerThird", "ambiguous call to 'Bag'"},
+                 {"unqualifiedStaticWrongCount", "Method 'Counter::next' expects 1 parameter(s) but got 0"},
+                 {"staticHidesNullableTwin", "Cannot pass nullable value to non-nullable parameter 1 of 'Child::two'"},
+                 {"staticTypeParameterTwins", "ambiguous call to 'Pair::f'"},
+                 {"boundsLeaveNoFunction", "with arguments (int, int): Type argument 'Int' of 'f(T,int)' "
+                     "does not satisfy 'T extends Animal'; Type argument 'Int' of 'f(T,float)' does not satisfy "
+                     "'T extends Named'"},
+                 {"boundsLeaveNoMethod", "no matching overload for call to 'K::m' with arguments (int, int): "
+                     "Type argument 'Int' of 'm(T,int)' does not satisfy 'T extends Animal'"},
+                 {"boundsLeaveNoConstructor", "no matching overload for call to 'Pair' with arguments (Rock, int): "
+                     "Type argument 'Rock' of 'Pair(T,int)' does not satisfy 'T extends Animal'"},
+                 {"diamondFitsNoConstructor", "no matching overload for call to 'K' with arguments (Rock, int): "
+                     "Type parameter 'T' inferred as 'Rock' from arguments but expected type suggests 'Dog'."},
+                 {"boundOfOnlyOverload", "Type argument 'Int' of method 'm' does not satisfy 'T extends Animal'"},
+                 {"boundOfStaticTypeArgument",
+                     "Type argument 'Rock' of function 'K::s' does not satisfy 'T extends Animal'"},
+                 {"halfOfNullablePair", "must implement all abstract methods: read(Crate<Part>)"}})
+        {
+            addTestFromFile("MYT-750 " + fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
     }
 }

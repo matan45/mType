@@ -61,6 +61,14 @@ namespace mtype::lsp
             const analysis::CompletionReceiver& receiver,
             const CompletionContext& context);
 
+        // MYT-718 — the members of the enclosing class that need no `this.` at
+        // the caret: own, inherited and Object's in an instance method or
+        // constructor, statics anywhere in the class. Empty outside a class.
+        std::vector<CompletionItem> getBareMemberCompletions(
+            const std::string& uri,
+            const Position& position,
+            const CompletionContext& context);
+
         // The line-text fallback, used only when no CompletionParse placed the
         // caret (MYT-428): members of a bare identifier receiver, resolved
         // against the last good parse by line.
@@ -93,6 +101,16 @@ namespace mtype::lsp
             const std::string& uri,
             const analysis::TypeHierarchy& hierarchy,
             const std::string& varType,
+            const std::string& enclosingClass,
+            bool isStaticAccess,
+            std::uint64_t overlayId = 0);
+        // MYT-740 — the members of several types (the bounds of a type
+        // parameter); a name several of them have is listed for the first.
+        std::vector<CompletionItem> completeMembersOfAll(
+            const Document& doc,
+            const std::string& uri,
+            const analysis::TypeHierarchy& hierarchy,
+            const std::vector<std::string>& varTypes,
             const std::string& enclosingClass,
             bool isStaticAccess,
             std::uint64_t overlayId = 0);

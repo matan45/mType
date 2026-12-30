@@ -33,6 +33,15 @@ namespace vm::runtime
             if (targetTypeName == "bool") return value::isBool(payload);
             return value::isAnyString(payload);
         }
+
+        // The box class of a raw int, float, bool or string: what it is in a T.
+        const char* boxClassOfRaw(const value::Value& val)
+        {
+            if (value::isInt(val)) return "Int";
+            if (value::isFloat(val)) return "Float";
+            if (value::isBool(val)) return "Bool";
+            return value::isAnyString(val) ? "String" : nullptr;
+        }
     }
 
     // `(int) o` where `o` holds an Int box returned the box itself: the cast's
@@ -46,13 +55,8 @@ namespace vm::runtime
         {
             return std::nullopt;
         }
-        const bool toString = targetTypeName == "string";
         if (utils::isNullValue(val))
         {
-            if (toString)
-            {
-                return std::nullopt;  // "null", as before
-            }
             throwCastError("Cannot cast null to " + targetTypeName);
         }
 
@@ -86,10 +90,28 @@ namespace vm::runtime
         {
             return payload;
         }
-        if (toString)
-        {
-            return std::nullopt;  // any other object: its text, as before
-        }
         throwCastError("Cannot cast " + className + " to " + targetTypeName);
+    }
+
+    // `int i = service.convert(one, x -> x)` has an `R` that is not known here:
+    // the value is an int, an Int, or no number. The conversions of a cast
+    // ("12" is 12) are not meant.
+    value::Value TypeExecutor::toPrimitive(const value::Value& val, const std::string& typeName)
+    {
+        const bool takesNull = typeName.back() == '?';
+        const std::string target = takesNull ? typeName.substr(0, typeName.size() - 1) : typeName;
+        if (holdsTarget(val, target) || (takesNull && utils::isNullValue(val)))
+        {
+            return val;
+        }
+        if (target == "float" && value::isInt(val))
+        {
+            return static_cast<double>(value::asInt(val));
+        }
+        if (const char* raw = boxClassOfRaw(val))
+        {
+            throwCastError("Cannot cast " + std::string(raw) + " to " + target);
+        }
+        return castValueToTypeName(val, target);
     }
 }

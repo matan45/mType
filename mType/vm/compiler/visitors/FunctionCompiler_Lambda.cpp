@@ -1,14 +1,28 @@
 #include "FunctionCompiler.hpp"
+#include "BoxUnboxing.hpp"
+#include "ExitIsolation.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "LambdaTarget.hpp"
+#include "LambdaTargetCheck.hpp"
+#include "VoidValueCheck.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "../types/NullableSpelling.hpp"
+#include "../validation/ReturnPathValidator.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
 #include "../../../constants/SecurityConstants.hpp"
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -17,32 +31,49 @@ namespace vm::compiler::visitors
 {
     namespace
     {
-        // MYT-612: `break` and `continue` in a lambda body bind to the loops
-        // and switches of that body only. The enclosing function's loops
-        // stayed open while the body compiled, so a `break` in a lambda
-        // written inside a loop jumped out of that loop.
-        class BreakTargetIsolation
+        // Declares a parameter of the type that the expected type of the lambda
+        // says, "auto" for none. Returns the name its type has at run time.
+        std::string declareLambdaParameter(CompilerContext& ctx, const std::string& name, const std::string& type)
         {
-        public:
-            explicit BreakTargetIsolation(CompilerContext& context)
-                : ctx(context), loops(std::move(context.loopManager)), switches(std::move(context.switchManager))
+            const bool isOpen = LambdaTarget::isOpen(type);
+            if (types::NullableSpelling::isPrimitive(type))
             {
-                ctx.loopManager = control::LoopContextManager{};
-                ctx.switchManager = control::SwitchContextManager{};
+                ctx.variableTracker.declareLocal(name, ::types::TypeConversionUtils::stringToValueType(type));
             }
-            ~BreakTargetIsolation()
+            else if (isOpen || type == "void" || type == "auto")
             {
-                ctx.loopManager = std::move(loops);
-                ctx.switchManager = std::move(switches);
+                ctx.variableTracker.declareLocal(name, value::ValueType::VOID);
             }
-            BreakTargetIsolation(const BreakTargetIsolation&) = delete;
-            BreakTargetIsolation& operator=(const BreakTargetIsolation&) = delete;
+            else
+            {
+                ctx.variableTracker.declareLocal(name, value::ValueType::OBJECT, type);
+            }
+            if (isOpen)
+            {
+                ctx.variableTracker.setLastLocalOpenType(::types::TypeConversionUtils::stripNullable(type));
+            }
+            return isOpen ? "void" : type;
+        }
 
-        private:
-            CompilerContext& ctx;
-            control::LoopContextManager loops;
-            control::SwitchContextManager switches;
-        };
+        // C# semantics: lambda parameters cannot shadow outer-scope variables
+        // (any in scope, captured or not).
+        void rejectShadowing(const ast::LambdaNode& node,
+                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars)
+        {
+            for (const auto& param : node.getParameters())
+            {
+                for (const auto& visible : visibleVars)
+                {
+                    if (param.name == visible.name)
+                    {
+                        throw errors::TypeException(
+                            "Lambda parameter '" + param.name + "' shadows outer scope variable. "
+                            "Variable shadowing is not allowed in lambdas (C# semantics).",
+                            node.getLocation());
+                    }
+                }
+            }
+        }
     }
 
     std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::visibleScopeVariables() const
@@ -107,32 +138,17 @@ namespace vm::compiler::visitors
         return capturedVars;
     }
 
-    std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node,
+    std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node, const LambdaTarget* target,
                                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                                             const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                                             const std::string& lambdaFuncName)
     {
         const auto& params = node->getParameters();
         std::vector<std::string> parameterTypeNames;
-
-        // C# semantics: lambda parameters cannot shadow outer-scope variables
-        // (any in scope, captured or not).
-        for (const auto& param : params)
-        {
-            for (const auto& captured : visibleVars)
-            {
-                if (param.name == captured.name)
-                {
-                    throw errors::TypeException(
-                        "Lambda parameter '" + param.name + "' shadows outer scope variable. "
-                        "Variable shadowing is not allowed in lambdas (C# semantics).",
-                        node->getLocation());
-                }
-            }
-        }
+        rejectShadowing(*node, visibleVars);
 
         ctx.functionFrameManager.enterFunctionFrame(lambdaFuncName,
-                                                    "auto",
+                                                    target ? target->returnType(ctx, *node) : "auto",
                                                     0,
                                                     ctx.variableTracker.getCurrentScopeDepth(),
                                                     true,
@@ -140,6 +156,7 @@ namespace vm::compiler::visitors
 
         // Store captured names in the frame for shadowing validation.
         auto& currentFrame = ctx.functionFrameManager.currentFrame();
+        currentFrame.uncheckedReturnType = target && currentFrame.returnType == "auto" ? target->uncheckedReturnType() : "";
         for (const auto& captured : capturedVars)
         {
             currentFrame.capturedVariableNames.push_back(captured.name);
@@ -147,105 +164,18 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.beginScope();
 
-        // Resolve lambda parameter types from the expected-type context.
-        std::vector<std::pair<value::ValueType, std::string>> resolvedParamTypes;
-
-        if (ctx.hasExpectedTypeContext())
-        {
-            auto expectedCtx = ctx.getCurrentExpectedTypeContext();
-
-            if (expectedCtx.expectedType == value::ValueType::OBJECT)
-            {
-                std::string baseClassName = expectedCtx.getBaseClassName();
-
-                auto interfaceDef = ctx.env->findInterface(baseClassName);
-
-                if (interfaceDef && interfaceDef->isFunctionalInterface())
-                {
-                    auto* samMethod = interfaceDef->getFunctionalMethod();
-
-                    if (samMethod && samMethod->parameters.size() == params.size())
-                    {
-                        std::unordered_map<std::string, std::string> bindings;
-
-                        if (expectedCtx.hasGenericArguments())
-                        {
-                            auto genericArgs = expectedCtx.extractGenericArguments();
-                            const auto& interfaceGenericParams = interfaceDef->getGenericParameters();
-
-                            for (size_t i = 0; i < interfaceGenericParams.size() && i < genericArgs.size(); ++i)
-                            {
-                                bindings[interfaceGenericParams[i].name] = genericArgs[i];
-                            }
-                        }
-
-                        for (size_t i = 0; i < samMethod->parameters.size(); ++i)
-                        {
-                            std::string paramTypeName = samMethod->parameters[i].second->toString();
-
-                            if (!bindings.empty())
-                            {
-                                auto it = bindings.find(paramTypeName);
-                                if (it != bindings.end())
-                                {
-                                    paramTypeName = it->second;
-                                }
-                            }
-
-                            value::ValueType paramType;
-                            std::string paramClassName = "";
-
-                            if (paramTypeName == "int") paramType = value::ValueType::INT;
-                            else if (paramTypeName == "float") paramType = value::ValueType::FLOAT;
-                            else if (paramTypeName == "bool") paramType = value::ValueType::BOOL;
-                            else if (paramTypeName == "string") paramType = value::ValueType::STRING;
-                            else if (paramTypeName == "void") paramType = value::ValueType::VOID;
-                            else
-                            {
-                                paramType = value::ValueType::OBJECT;
-                                paramClassName = paramTypeName;
-                            }
-
-                            resolvedParamTypes.push_back({paramType, paramClassName});
-                        }
-                    }
-                }
-            }
-        }
-
         // Lambda parameters occupy slots 0, 1, 2, …
         for (size_t i = 0; i < params.size(); ++i)
         {
-            if (i < resolvedParamTypes.size())
-            {
-                ctx.variableTracker.declareLocal(params[i].name, resolvedParamTypes[i].first, resolvedParamTypes[i].second);
-
-                if (!resolvedParamTypes[i].second.empty()) {
-                    parameterTypeNames.push_back(resolvedParamTypes[i].second);
-                } else {
-                    std::string typeName;
-                    switch (resolvedParamTypes[i].first) {
-                        case value::ValueType::INT: typeName = "int"; break;
-                        case value::ValueType::FLOAT: typeName = "float"; break;
-                        case value::ValueType::BOOL: typeName = "bool"; break;
-                        case value::ValueType::STRING: typeName = "string"; break;
-                        case value::ValueType::VOID: typeName = "void"; break;
-                        default: typeName = "object"; break;
-                    }
-                    parameterTypeNames.push_back(typeName);
-                }
-            }
-            else
-            {
-                ctx.variableTracker.declareLocal(params[i].name, value::ValueType::VOID, "");
-                parameterTypeNames.push_back("auto");
-            }
+            const bool isTyped = target && i < target->method().parameters.size();
+            parameterTypeNames.push_back(declareLambdaParameter(
+                ctx, params[i].name, isTyped ? target->resolve(target->method().parameters[i].second) : "auto"));
         }
 
         // Captured variables occupy slots after parameters.
         for (const auto& capture : capturedVars)
         {
-            ctx.variableTracker.declareLocal(capture.name, capture.type, capture.className, capture.isNullable);
+            ctx.variableTracker.declareCapture(capture);
         }
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -262,19 +192,17 @@ namespace vm::compiler::visitors
     {
         const auto& params = node->getParameters();
 
-        // Operands layout: [lambdaStart, paramCount, captureCount, parentLocalCount, functionNameIdx,
+        // Operands layout: [lambdaStart, paramCount, captureCount, interface, functionNameIdx,
         //                   captureSlot1..N, paramNameIdx1..N, capturedNameIdx1..N,
         //                   captureModeWord1..M]
-        // MYT-612: the parent name/slot pairs that followed the names were
-        // never read; they are no longer emitted (parentLocalCount is 0).
-        // After the names comes one capture-mode bit per capture (set: by
-        // value), 64 per word. A program compiled before has no words, so
-        // every capture is by reference there.
+        // MYT-744: `interface` is a position in the program's
+        // LambdaInterfaceTable. MYT-612: after the names comes one
+        // capture-mode bit per capture (set: by value), 64 per word.
         std::vector<uint64_t> operands;
         operands.push_back(static_cast<uint64_t>(lambdaStart));
         operands.push_back(static_cast<uint64_t>(params.size()));
         operands.push_back(static_cast<uint64_t>(capturedVars.size()));
-        operands.push_back(0u);
+        operands.push_back(ctx.program.lambdaInterfaces().add(LambdaTarget::runtimeType(ctx)));
 
         size_t funcNameIdx = ctx.program.getConstantPool().addString(lambdaFuncName);
         operands.push_back(static_cast<uint64_t>(funcNameIdx));
@@ -312,6 +240,8 @@ namespace vm::compiler::visitors
 
     value::Value FunctionCompiler::compileLambda(ast::LambdaNode* node)
     {
+        LambdaTargetCheck::require(ctx, *node);
+
         // MYT-629: numbered per program, not per process.
         std::string lambdaFuncName = ctx.program.nextLambdaName();
 
@@ -331,13 +261,16 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.resetLocalSlot();
         preRegisterLambda(node, lambdaFuncName, lambdaStart);
-        std::vector<std::string> parameterTypes = setupLambdaFrame(node, visibleVars, capturedVars, lambdaFuncName);
+        const auto known = LambdaTarget::of(ctx, *node);
+        const LambdaTarget* target = known ? &*known : nullptr;
+        std::vector<std::string> parameterTypes = setupLambdaFrame(node, target, visibleVars, capturedVars,
+                                                                   lambdaFuncName);
 
         size_t localCount = 0;
         std::vector<std::string> localVarNames;
         {
-            BreakTargetIsolation isolation(ctx);
-            compileLambdaBody(node, std::move(stability));
+            ExitIsolation isolation(ctx);
+            compileLambdaBody(node, target, std::move(stability));
             localVarNames = lambdaLocalNames(localCount);
         }
         ctx.variableTracker.endScope();
@@ -373,23 +306,43 @@ namespace vm::compiler::visitors
 
     // Lambda body compiles in the enclosing class context — ctx.currentClassNode
     // is already set from the enclosing class/method compilation.
-    void FunctionCompiler::compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability)
+    void FunctionCompiler::compileLambdaBody(ast::LambdaNode* node, const LambdaTarget* target,
+                                             analysis::CaptureStability stability)
     {
         auto* body = node->getBody();
+        // What the lambda is expected to be is not what its body is.
+        const ExpectedTypeScope bodyScope(ctx, types::ExpectedTypeContext::unknown());
         // MYT-608: a lambda may run after a field changed, so only variable
         // facts from outside hold in its body.
         types::NullNarrowingBarrier outerFieldFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::Paths);
         // MYT-611: nor does a fact about a variable that can be assigned
         // before the lambda runs (`if (b != null) { r = () -> b.value; }
         // b = null;` used to compile and fail at run time).
-        ctx.nullNarrowing.hideOuterFacts(std::move(stability.unstableNames), stability.allUnstable);
+        ctx.nullNarrowing.hideOuterFacts(stability.unstableNames, stability.allUnstable);
 
-        if (node->isExpressionLambda())
+        if (node->isExpressionLambda() && effectiveReturnType() == "void")
         {
+            // Its value, if it has one, is dropped. A void call is the
+            // statement of the body; `i++` still leaves a value here.
+            const VoidValueCheck::StatementCall statement(ctx, body);
             body->accept(ctx.visitor);
+        }
+        else if (node->isExpressionLambda())
+        {
+            // MYT-748: whether the target method returns void may not be known.
+            std::optional<VoidValueCheck::StatementCall> statement;
+            if (effectiveReturnType().empty())
+            {
+                statement.emplace(ctx, body);
+            }
+            compileLambdaResult(body, body);
         }
         else
         {
+            if (target)
+            {
+                requireLambdaResult(node, *target);
+            }
             // New scope for the body so it can shadow captured variables.
             ctx.variableTracker.beginScope();
             body->accept(ctx.visitor);
@@ -402,6 +355,52 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+    }
+
+    // MYT-735: a block that can end without a `return` gives null.
+    void FunctionCompiler::requireLambdaResult(const ast::LambdaNode* node, const LambdaTarget& target) const
+    {
+        const std::string returnType = effectiveReturnType();
+        if (!returnType.empty() && returnType != "void" &&
+            !::types::TypeConversionUtils::isNullableType(ctx.functionFrameManager.currentFrame().returnType) &&
+            !::types::TypeConversionUtils::isNullableType(returnType))
+        {
+            validation::ReturnPathValidator::validateMethodReturns(
+                node->getBody(), value::ValueType::OBJECT, returnType, target.method().name, node->getLocation(),
+                "Lambda for");
+        }
+    }
+
+    void FunctionCompiler::compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result)
+    {
+        const ExpectedTypeScope scope(ctx, LambdaTarget::resultContext(effectiveReturnType(), result));
+        validateReturnType(node, result);
+        compileReturnValue(result);
+        if (effectiveReturnType().empty() && isComputed(result))
+        {
+            const std::string box = ctx.typeInference.inferExpressionClassName(result);
+            if (::types::TypeConversionUtils::isBoxClass(box) && BoxUnboxing::isLoaded(ctx, box))
+            {
+                BoxUnboxing::emitGetValue(ctx, result);
+            }
+        }
+    }
+
+    // The caller does not know what `x -> x + 1` gives when the `R` is open, and
+    // reads `numbers[service.convert(1, x -> x + 1)]` as it reads an int.
+    bool FunctionCompiler::isComputed(ast::ASTNode* result) const
+    {
+        using namespace ast::nodes::expressions;
+        if (const auto* variable = dynamic_cast<const VariableNode*>(result))
+        {
+            // Of the body: a parameter or a captured one is passed on as it is.
+            const auto* local = ctx.variableTracker.findLocalByName(variable->getName());
+            return local && !local->isCaptured &&
+                local->scopeDepth > ctx.functionFrameManager.currentFrame().scopeDepthStart + 1 &&
+                !ctx.typeInference.inferExpressionNullable(result);
+        }
+        return dynamic_cast<const BinaryExpNode*>(result) || dynamic_cast<const UnaryExpNode*>(result) ||
+            dynamic_cast<const TernaryExpNode*>(result);
     }
 
     // Local variable names for debugging, collected before the frame exits.

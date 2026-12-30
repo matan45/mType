@@ -1,12 +1,14 @@
 #include "AnnotationValidator.hpp"
 #include <cstddef>
 #include "AnnotationUsageValidator.hpp"
+#include "../analysis/OverrideClaimCheck.hpp"
 #include "../errors/InheritanceException.hpp"
 #include "../errors/TypeException.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
 #include <sstream>
 #include <unordered_set>
+#include <vector>
 
 namespace validation
 {
@@ -93,14 +95,7 @@ namespace validation
         // Parameter-level annotations: the usage validator checks @Target against HostKind::PARAMETER.
         auto validateParamAnnotations = [&](const auto& perParam)
         {
-            checkNoDuplicateAnnotations(perParam, "parameter");
-            for (const auto& ann : perParam)
-            {
-                if (!ann) continue;
-                AnnotationUsageValidator::validate(
-                    ann, environment, ann->getLocation(),
-                    AnnotationHostKind::PARAMETER);
-            }
+            validateParameterAnnotations(perParam, environment);
         };
         for (const auto& [methodName, methodOverloads] : classDefinition->getInstanceMethods())
         {
@@ -143,6 +138,11 @@ namespace validation
         {
             SourceLocation location = entryPointAnnotation->getLocation();
             validateEntryPointAnnotation(classDefinition, location);
+        }
+
+        if (auto builderAnnotation = classDefinition->getAnnotation("Builder"))
+        {
+            validateBuilderAnnotation(*classDefinition, builderAnnotation->getLocation());
         }
 
         std::shared_ptr<ClassDefinition> parentClass = nullptr;
@@ -207,178 +207,85 @@ namespace validation
             return;
         }
 
-        bool foundMatchingMethod = false;
-
-        if (containingClass->hasParentClass())
+        if (const auto error = ::analysis::OverrideClaimCheck::ofMethod(
+                *environment, ::analysis::AbstractMethodCheck::linkedChain(containingClass), *method, location))
         {
-            std::string fullParentName = containingClass->getParentClassName();
-
-            // Strip generic type parameters: "Container<DataItem>" -> "Container"
-            std::string baseParentName = fullParentName;
-            size_t genericStart = fullParentName.find('<');
-            if (genericStart != std::string::npos)
-            {
-                baseParentName = fullParentName.substr(0, genericStart);
-            }
-
-            auto classRegistry = environment->getClassRegistry();
-            if (classRegistry)
-            {
-                auto parentClass = classRegistry->findClass(baseParentName);
-                if (parentClass)
-                {
-                    auto parentMethod = findMatchingMethodInParent(method, parentClass);
-                    if (parentMethod)
-                    {
-                        foundMatchingMethod = true;
-                    }
-                }
-            }
-        }
-
-        if (!foundMatchingMethod)
-        {
-            foundMatchingMethod = findMatchingMethodInInterfaces(
-                method,
-                containingClass,
-                environment
-            );
-        }
-
-        if (!foundMatchingMethod)
-        {
-            std::string errorMsg = generateOverrideErrorMessage(
-                method->getName(),
-                containingClass->getName()
-            );
-            throw InheritanceException(errorMsg, location);
+            throw *error;
         }
     }
 
-    std::shared_ptr<MethodDefinition> AnnotationValidator::findMatchingMethodInParent(
-        const MethodDefinition* method,
-        std::shared_ptr<ClassDefinition> parentClass)
-    {
-        if (!method || !parentClass)
-        {
-            return nullptr;
-        }
-
-        while (parentClass)
-        {
-            const auto& instanceMethods = parentClass->getInstanceMethods();
-
-            auto it = instanceMethods.find(method->getName());
-            if (it != instanceMethods.end())
-            {
-                for (const auto& parentMethod : it->second)
-                {
-                    if (methodSignaturesMatch(method, parentMethod.get()))
-                    {
-                        return parentMethod;
-                    }
-                }
-            }
-
-            parentClass = parentClass->getParentClass();
-        }
-
-        return nullptr;
-    }
-
-    bool AnnotationValidator::findMatchingMethodInInterfaces(
-        const MethodDefinition* method,
-        std::shared_ptr<ClassDefinition> containingClass,
+    void AnnotationValidator::validateInterfaceAnnotations(
+        const InterfaceDefinition& interfaceDefinition,
         std::shared_ptr<Environment> environment)
     {
-        if (!method || !containingClass || !environment)
+        if (!environment) return;
+        checkNoDuplicateAnnotations(interfaceDefinition.getAnnotations(), "interface");
+        for (const auto& annotation : interfaceDefinition.getAnnotations())
         {
-            return false;
-        }
-
-        auto interfaceRegistry = environment->getInterfaceRegistry();
-        if (!interfaceRegistry)
-        {
-            return false;
-        }
-
-        // For instance methods, exclude implicit 'this' before comparing with interface methods.
-        size_t methodParamCount = method->getParameters().size();
-        if (!method->isStatic() && methodParamCount > 0)
-        {
-            methodParamCount--;
-        }
-
-        for (const std::string& interfaceName : containingClass->getImplementedInterfaces())
-        {
-            auto interfaceDef = interfaceRegistry->findInterface(interfaceName);
-            if (interfaceDef)
+            if (!annotation) continue;
+            const std::string& name = annotation->getName();
+            if (name == "Script" || name == "EntryPoint")
             {
-                auto interfaceMethod = interfaceDef->findMethod(method->getName(), methodParamCount);
-                if (interfaceMethod)
+                throw TypeException("@" + name + " cannot be applied to interface '" +
+                                    interfaceDefinition.getName() + "': it needs a class",
+                                    annotation->getLocation());
+            }
+            AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                               AnnotationHostKind::CLASS);
+        }
+
+        // MYT-651: each method's annotations as METHOD uses and its
+        // parameters' as PARAMETER uses, as a class method's are. @Throw
+        // needs the classes, which register after interfaces: it is checked
+        // later (InterfaceRegistrar::validateThrowAnnotations).
+        for (const auto& signature : interfaceDefinition.getMethodSignatures())
+        {
+            checkNoDuplicateAnnotations(signature.annotations, "method");
+            for (const auto& annotation : signature.annotations)
+            {
+                if (!annotation) continue;
+                AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                                   AnnotationHostKind::METHOD);
+                if (annotation->getName() == "Override")
                 {
-                    return true;
+                    validateInterfaceOverride(signature, interfaceDefinition, environment,
+                                              annotation->getLocation());
                 }
             }
-        }
-
-        return false;
-    }
-
-    bool AnnotationValidator::methodSignaturesMatch(
-        const MethodDefinition* method1,
-        const MethodDefinition* method2)
-    {
-        if (!method1 || !method2)
-        {
-            return false;
-        }
-
-        if (method1->getName() != method2->getName())
-        {
-            return false;
-        }
-
-        const auto& params1 = method1->getParameters();
-        const auto& params2 = method2->getParameters();
-
-        if (params1.size() != params2.size())
-        {
-            return false;
-        }
-
-        // Skip index 0 ('this') for instance methods — it differs between parent and child.
-        size_t startIndex = (!method1->isStatic() && !params1.empty()) ? 1 : 0;
-        for (size_t i = startIndex; i < params1.size(); ++i)
-        {
-            if (!(params1[i].second == params2[i].second))
+            for (const auto& perParam : signature.parameterAnnotations)
             {
-                return false;
+                validateParameterAnnotations(perParam, environment);
             }
         }
-
-        if (method1->getReturnType() != method2->getReturnType())
-        {
-            return false;
-        }
-
-        return true;
     }
 
-    std::string AnnotationValidator::generateOverrideErrorMessage(
-        const std::string& methodName,
-        const std::string& className)
+    void AnnotationValidator::validateParameterAnnotations(
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+        const std::shared_ptr<Environment>& environment)
     {
-        std::ostringstream oss;
-        oss << "Method '" << methodName << "' in class '" << className
-            << "' is marked with @Override but does not override any method from a parent class or interface.\n\n"
-            << "Possible causes:\n"
-            << "  - The method name may be misspelled\n"
-            << "  - The parameter types may not match the parent method\n"
-            << "  - The parent class does not have this method\n"
-            << "  - The class does not implement an interface with this method\n\n"
-            << "Please verify the method signature matches exactly with the parent method or interface.";
-        return oss.str();
+        checkNoDuplicateAnnotations(annotations, "parameter");
+        for (const auto& annotation : annotations)
+        {
+            if (!annotation) continue;
+            AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                               AnnotationHostKind::PARAMETER);
+        }
+    }
+
+    // MYT-651: an interface method marked @Override redeclares a method of an
+    // interface it extends, directly or not: the same name and parameter
+    // types. The parents are registered before the interface (InterfaceRegistrar).
+    void AnnotationValidator::validateInterfaceOverride(
+        const MethodSignature& signature,
+        const InterfaceDefinition& interfaceDefinition,
+        const std::shared_ptr<Environment>& environment,
+        const SourceLocation& location)
+    {
+        if (const auto error =
+                ::analysis::OverrideClaimCheck::ofSignature(*environment, interfaceDefinition, signature, location))
+        {
+            throw *error;
+        }
     }
 
     void AnnotationValidator::checkNoDuplicateAnnotations(

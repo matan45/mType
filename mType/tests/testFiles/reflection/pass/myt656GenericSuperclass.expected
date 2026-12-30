@@ -1,0 +1,9 @@
+Sub: Base<Item> closed=true raw=Base
+same as the field's declarer: true
+same as forName: true
+Mid<Item>: Base<Item[]>
+Mid: Base
+P2<Item>: Pair<Item,Item>
+P2: Pair
+Item: Object
+Item same as raw: true

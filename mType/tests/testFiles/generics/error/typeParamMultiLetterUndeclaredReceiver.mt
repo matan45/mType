@@ -33,4 +33,4 @@ function main(): void {
 
 main();
 
-// Expected error: Class or interface 'Widget' not found
+// Expected error: Undefined type 'Widget'

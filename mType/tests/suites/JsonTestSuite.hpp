@@ -12,5 +12,9 @@ namespace tests::testSuite
     public:
         explicit JsonTestSuite() : TestSuite("JSON Test Suite") {}
         void setupTests() override;
+
+    private:
+        void setupMyt661And662Tests();
+        void setupFieldTypeTests();
     };
 }

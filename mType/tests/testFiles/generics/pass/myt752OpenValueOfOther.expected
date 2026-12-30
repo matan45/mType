@@ -1,0 +1,33 @@
+declaration: Cannot cast Dog to int
+null: Cannot cast null to int
+text: Cannot cast String to int
+String: Cannot cast String to int
+float: Cannot cast Float to int
+Int as float: Cannot cast Int to float
+int as bool: Cannot cast Int to bool
+int as string: Cannot cast Int to string
+array: cannot cast array to int
+return: Cannot cast Dog to int
+argument: Cannot cast Dog to int
+field: Cannot cast Dog to int
+string field: Cannot cast Dog to string
+element: Cannot cast Dog to int
+literal: Cannot cast Dog to int
+index: Cannot cast Dog to int
+size: Cannot cast Dog to int
+condition: Cannot cast Dog to bool
+null condition: Cannot cast null to bool
+not: Cannot cast Dog to bool
+and: Cannot cast Dog to bool
+==: Cannot cast Dog to int
+!=: Cannot cast Int to string
+<: Cannot cast Dog to int
+-: Cannot cast String to int
+sum: Cannot cast String to int
++=: Cannot cast String to int
+float sum: Cannot cast String to float
+float +=: Cannot cast String to float
+switch: Cannot cast Dog to int
+string switch: Cannot cast Int to string
+stream: Cannot cast Dog to int
+predicate: Cannot cast Int to bool

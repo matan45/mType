@@ -50,6 +50,8 @@ int main(int argc, char* argv[])
 
     using namespace runMain::commands;
 
+    applyJitThresholdFlags(argc, argv);
+
     // Test dispatch first: `--test`/`--tests` may appear anywhere in argv
     // (combined with `--no-jit`), so it must run before strict argv[1]==X
     // handlers.
@@ -67,7 +69,6 @@ int main(int argc, char* argv[])
     if (auto r = handleInitCommand(argc, argv);               r) return *r;
     if (auto r = handleAddCommand(argc, argv);                r) return *r;
     if (auto r = handleRemoveCommand(argc, argv);             r) return *r;
-    if (auto r = handleRunCachedCommand(argc, argv);          r) return *r;
     if (auto r = handleTestScriptObjectsCommand(argc, argv);  r) return *r;
     if (auto r = handleFindScriptClassesCommand(argc, argv);  r) return *r;
 

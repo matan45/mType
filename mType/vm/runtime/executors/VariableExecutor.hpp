@@ -185,7 +185,7 @@ namespace vm::runtime
             // read back its argument.
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             // Push value back for assignment expressions
@@ -299,7 +299,7 @@ namespace vm::runtime
                     (*context.stackManager)[stackPos] = tosRef;
                     if (!context.callStack.empty() && context.callStack.back().sharedFrame)
                     {
-                        context.callStack.back().sharedFrame->setLocal(slot, tosRef);
+                        context.callStack.back().sharedFrame->mirrorLocal(slot, tosRef);
                     }
                     value::ValueType tag = tosRef.tag();
                     tryPromoteStoreLocal(tag);
@@ -347,7 +347,7 @@ namespace vm::runtime
             // Mirror into an existing SharedStackFrame (a lambda frame's too, MYT-612).
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             context.stackManager->push(val);
@@ -399,6 +399,8 @@ namespace vm::runtime
         // Helper methods for handleLoadVar/StoreVar — out-of-line (need
         // ObjectInstance/ClassDefinition).
         bool tryLoadFromInstanceField(const std::string& varName);
+        // The class whose code the frame runs: a bare name means its field.
+        const std::string* frameClass() const;
         bool tryLoadFromStaticField(const std::string& varName);
         bool tryStoreToInstanceField(const std::string& varName, const value::Value& val);
         bool tryStoreToStaticField(const std::string& varName, const value::Value& val);
@@ -625,7 +627,7 @@ namespace vm::runtime
             // incorrectly capture ordinary stack-promoted locals.
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                context.callStack.back().sharedFrame->setLocal(slot, val);
+                context.callStack.back().sharedFrame->mirrorLocal(slot, val);
             }
 
             context.stackManager->push(val);

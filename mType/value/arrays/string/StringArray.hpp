@@ -415,28 +415,10 @@ namespace mType
                     // Intern returns an InternedString with refCount+1
                     // We extract the poolId, then the InternedString destructor decrements
                     // So we need to increment again to keep our reference
-                    auto internedStr = ::value::StringPool::getInstance().intern(str);
+                    auto internedStr = ::value::StringPool::getInstance().internAnyLength(str);
                     size_t poolId = internedStr.getPoolId();
                     // The internedStr will be destroyed here, decrementing refCount
                     // So we increment it to maintain our reference
-                    if (poolId != 0)
-                    {
-                        ::value::StringPool::getInstance().incrementRef(poolId);
-                    }
-                    return poolId;
-                }
-
-                /**
-                 * @brief Intern a string (move version) and ADD a reference
-                 */
-                size_t internStringAndAddRef(std::string&& str)
-                {
-                    if (str.empty())
-                    {
-                        return 0;
-                    }
-                    auto internedStr = ::value::StringPool::getInstance().intern(std::move(str));
-                    size_t poolId = internedStr.getPoolId();
                     if (poolId != 0)
                     {
                         ::value::StringPool::getInstance().incrementRef(poolId);

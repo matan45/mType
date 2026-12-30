@@ -12,7 +12,7 @@ print("isGeneric: " + boxOpen.isGeneric());
 print("isOpen: " + boxOpen.isOpen());
 print("isClosed: " + boxOpen.isClosed());
 
-string[] params = boxOpen.getTypeParameters();
+string[] params = boxOpen.getTypeParameterNames();
 print("Type param count: " + params.length);
 print("Type param 0: " + params[0]);
 

@@ -1,0 +1,5 @@
+Sub2: base Item by Base<Item>, echo Item by Base<Item>
+Sub2<Item>: base Item by Base<Item>, echo Item by Base<Item>
+Sub3: base B by Base, echo B by Base
+Sub3<Item>: base Item by Base<Item>, echo Item by Base<Item>
+same as getGenericSuperclass: true

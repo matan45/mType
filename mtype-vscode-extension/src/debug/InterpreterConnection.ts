@@ -51,6 +51,10 @@ export class InterpreterConnection extends ProtocolConnection {
                     this.emit('exit', code, signal);
                 });
 
+                // The program ends with its script; a command written after
+                // that has nobody to read it.
+                this.process.stdin?.on('error', () => undefined);
+
                 // Read protocol messages from stdout
                 if (this.process.stdout) {
                     this.stdoutReader = readline.createInterface({ input: this.process.stdout });

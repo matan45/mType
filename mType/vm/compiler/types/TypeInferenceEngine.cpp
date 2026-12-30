@@ -1,6 +1,9 @@
 #include "TypeInferenceEngine.hpp"
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
+#include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -10,6 +13,7 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
+#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
@@ -20,6 +24,8 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
@@ -42,7 +48,17 @@ namespace vm::compiler::types
     {
         while (auto* cast = dynamic_cast<ast::CastExpression*>(node))
         {
+            // `(int) null` is not a null: the cast itself fails.
+            if (cast->getTargetType() && NullableSpelling::isPrimitive(cast->getTargetType()->toString()))
+            {
+                return false;
+            }
             node = cast->getExpression();
+        }
+        if (auto* conditional = dynamic_cast<ast::TernaryOpNode*>(node))
+        {
+            return isEffectivelyNullLiteral(conditional->getTrueExpression()) &&
+                   isEffectivelyNullLiteral(conditional->getFalseExpression());
         }
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
     }
@@ -67,7 +83,7 @@ namespace vm::compiler::types
     std::shared_ptr<runtimeTypes::klass::FieldDefinition>
     TypeInferenceEngine::resolveQualifiedStaticField(const std::string& varName) const
     {
-        size_t pos = varName.find("::");
+        size_t pos = varName.rfind("::");
         if (pos == std::string::npos || !environment) {
             return nullptr;
         }
@@ -80,7 +96,20 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        return classDef->getField(fieldName);
+        // `Sub::COUNT` is the field of the class that declares it.
+        const auto owner = overload::StaticMemberOwner::fieldOwner(classDef, fieldName);
+        return (owner ? owner : classDef)->getField(fieldName);
+    }
+
+    std::shared_ptr<runtimeTypes::klass::FieldDefinition>
+    TypeInferenceEngine::resolveBareStaticField(const std::string& name) const
+    {
+        if (!currentClassNode || !environment) {
+            return nullptr;
+        }
+        const auto owner = overload::StaticMemberOwner::fieldOwner(
+            environment->findClass(currentClassNode->getClassName()), name);
+        return owner ? owner->getField(name) : nullptr;
     }
 
     value::ValueType TypeInferenceEngine::normalizeFieldValueType(
@@ -153,7 +182,7 @@ namespace vm::compiler::types
             }
 
             if (environment && currentClassNode->hasParentClass()) {
-                auto parentDef = environment->getClassRegistry()->findClass(currentClassNode->getParentClassName());
+                auto parentDef = declaredParentClass(*environment, *currentClassNode);  // MYT-498
                 while (parentDef) {
                     auto field = parentDef->getField(varName);
                     if (field && !field->isStatic() &&
@@ -167,6 +196,11 @@ namespace vm::compiler::types
                     parentDef = parentDef->getParentClass();
                 }
             }
+        }
+
+        if (auto field = resolveBareStaticField(varName)) {
+            auto unifiedType = field->getUnifiedType();
+            return normalizeFieldValueType(field->getType(), unifiedType ? unifiedType->toString() : "");
         }
 
         return value::ValueType::VOID;
@@ -187,6 +221,16 @@ namespace vm::compiler::types
             return value::ValueType::BOOL;
         }
 
+        // `-boxed` is the number; `boxed++` stays the box that is stored.
+        if (operandType == value::ValueType::OBJECT &&
+            op != token::TokenType::INCREMENT && op != token::TokenType::DECREMENT) {
+            const std::string box = ::types::TypeConversionUtils::stripNullable(
+                inferExpressionClassName(unaryOp->getOperand()));
+            for (const auto number : {value::ValueType::INT, value::ValueType::FLOAT}) {
+                if (::types::TypeConversionUtils::isBoxClassFor(number, box)) return number;
+            }
+        }
+
         return operandType;
     }
 
@@ -199,6 +243,10 @@ namespace vm::compiler::types
             if (targetTypeName == "float") return value::ValueType::FLOAT;
             if (targetTypeName == "string") return value::ValueType::STRING;
             if (targetTypeName == "bool") return value::ValueType::BOOL;
+            // MYT-741: `return (T[]) o;` did not fit the return type T[].
+            if (::types::TypeConversionUtils::hasArraySuffix(targetTypeName) || targetTypeName.starts_with("Array<")) {
+                return value::ValueType::ARRAY;
+            }
             return value::ValueType::OBJECT;
         }
         return value::ValueType::VOID;
@@ -218,14 +266,8 @@ namespace vm::compiler::types
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
             // (`b.value` on a Bx<Num[]> is an array; it was unknown).
-            value::ValueType fieldType = value::ValueType::VOID;
-            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), &fieldType)) {
-                if (fieldType == value::ValueType::ARRAY ||
-                    ::types::TypeConversionUtils::hasArraySuffix(*fieldTypeName) ||
-                    fieldTypeName->find("Array<") == 0) {
-                    return value::ValueType::ARRAY;
-                }
-                return fieldType;
+            if (auto fieldType = receiverFieldType(className, memberAccess->getMemberName())) {
+                return *fieldType;
             }
             auto classDef = environment->findClass(className);
             if (classDef) {
@@ -295,25 +337,6 @@ namespace vm::compiler::types
         return value::ValueType::VOID;
     }
 
-    value::ValueType TypeInferenceEngine::inferTernaryType(
-        ast::nodes::expressions::TernaryExpNode* ternary) const
-    {
-        value::ValueType trueType = inferExpressionType(ternary->getTrueExpression());
-        value::ValueType falseType = inferExpressionType(ternary->getFalseExpression());
-
-        if (trueType == falseType) {
-            return trueType;
-        }
-        // MYT-609: numeric promotion, as in Java and C#: `c ? 1 : 2.5` is a
-        // float, its int branch widened (ExpressionCompiler::compileTernaryOp).
-        if ((trueType == value::ValueType::INT && falseType == value::ValueType::FLOAT) ||
-            (trueType == value::ValueType::FLOAT && falseType == value::ValueType::INT)) {
-            return value::ValueType::FLOAT;
-        }
-
-        return value::ValueType::VOID;
-    }
-
     value::ValueType TypeInferenceEngine::inferExpressionType(ast::ASTNode* node) const
     {
         if (!node) return value::ValueType::VOID;
@@ -327,6 +350,19 @@ namespace vm::compiler::types
             return inferVariableType(varNode);
         }
 
+        // Each operation once per outermost inference: finding the overload of
+        // a call asks for its arguments' types once per candidate.
+        InferenceScope scope(*this);
+        if (auto known = typeMemo.find(node); known != typeMemo.end()) {
+            return known->second;
+        }
+        const value::ValueType inferred = inferOperationType(node);
+        typeMemo.emplace(node, inferred);
+        return inferred;
+    }
+
+    value::ValueType TypeInferenceEngine::inferOperationType(ast::ASTNode* node) const
+    {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
             return inferFunctionCallType(funcCall);
         }
@@ -339,23 +375,24 @@ namespace vm::compiler::types
             return inferCastType(castExpr);
         }
 
+        if (dynamic_cast<ast::nodes::expressions::InstanceOfExpression*>(node)) {
+            return value::ValueType::BOOL;
+        }
+
         if (auto* memberAccess = dynamic_cast<ast::MemberAccessNode*>(node)) {
             return inferMemberAccessType(memberAccess);
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node)) {
+            return inferSuperFieldType(superField->getMemberName());
+        }
+
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return inferMethodCallType(methodCall);
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            // Each operation of a chain once per outermost inference.
-            BinaryInferenceScope scope(*this);
-            if (auto known = binaryTypeMemo.find(binOp); known != binaryTypeMemo.end()) {
-                return known->second;
-            }
-            const value::ValueType inferred = inferBinaryOperationType(binOp);
-            binaryTypeMemo.emplace(binOp, inferred);
-            return inferred;
+            return inferBinaryOperationType(binOp);
         }
 
         if (auto* indexAccess = dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node)) {
@@ -366,32 +403,19 @@ namespace vm::compiler::types
             return inferTernaryType(ternary);
         }
 
-        // await: async fns return Promise<T> where T is a wrapper class, so the
-        // unwrapped value is still OBJECT. Return inner type for non-OBJECT (rare).
+        // The promise is an object and so is its value: T in Promise<T> is a class.
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {
-            auto* innerExpr = awaitExpr->getExpressionPtr();
-            if (innerExpr) {
-                auto innerType = inferExpressionType(innerExpr);
-                if (innerType == value::ValueType::OBJECT) {
-                    return value::ValueType::OBJECT;
-                }
-                return innerType;
+            if (auto* innerExpr = awaitExpr->getExpressionPtr()) {
+                return inferExpressionType(innerExpr);
             }
         }
 
-        return value::ValueType::VOID;
+        return inferAssignmentType(node);
     }
 
-    void TypeInferenceEngine::setGenericTypeBindingsStack(
-        const std::vector<std::unordered_map<std::string, std::string>>* stack)
+    void TypeInferenceEngine::setResolvedTypes(const std::unordered_map<const ast::ASTNode*, std::string>* types)
     {
-        genericTypeBindingsStack = stack;
-    }
-
-    void TypeInferenceEngine::setResolvedFunctionCallTypes(
-        const std::unordered_map<const ast::ASTNode*, std::string>* cache)
-    {
-        resolvedFunctionCallTypes = cache;
+        resolvedTypes = types;
     }
 
     void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod,
@@ -402,27 +426,8 @@ namespace vm::compiler::types
         inStaticMethod = staticMethod;
     }
 
-    void TypeInferenceEngine::setNullNarrowingTracker(const NullNarrowingTracker* tracker)
+    void TypeInferenceEngine::setNullNarrowingTracker(NullNarrowingTracker* tracker)
     {
         nullNarrowingTracker = tracker;
-    }
-
-    std::string TypeInferenceEngine::resolveGenericType(const std::string& typeName) const
-    {
-        if (!genericTypeBindingsStack || genericTypeBindingsStack->empty())
-        {
-            return typeName;
-        }
-
-        for (auto it = genericTypeBindingsStack->rbegin(); it != genericTypeBindingsStack->rend(); ++it)
-        {
-            auto found = it->find(typeName);
-            if (found != it->end())
-            {
-                return found->second;
-            }
-        }
-
-        return typeName;
     }
 }

@@ -1,0 +1,27 @@
+caught step
+end of finally
+0: waiting
+step 1
+end of finally
+1: waiting
+inner try
+inner finally
+end of finally
+2: waiting
+inner finally
+3: new
+4: newer
+finally 0
+at 1 caught level 0
+finally 1
+at 2 caught level 1
+finally 2
+5: level 2
+finally
+6: second after first
+7: nothing
+next try
+rounds 1
+next try
+rounds 3
+returned

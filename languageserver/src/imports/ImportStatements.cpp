@@ -4,7 +4,9 @@
 
 #include "../../../mType/token/TokenType.hpp"
 
+#include <cctype>
 #include <optional>
+#include <string_view>
 
 namespace mtype::lsp::imports
 {
@@ -26,6 +28,8 @@ namespace mtype::lsp::imports
 
             // The statement whose `import` keyword is token `i`; nullopt when malformed.
             std::optional<ImportStatement> parseAt(std::size_t i) const;
+            // Everything between `import` and `;`; `j` ends on the `;`.
+            bool parseBody(std::size_t& j, ImportStatement& st) const;
 
         private:
             bool is(std::size_t i, TokenType type) const { return i < tokens_.size() && tokens_[i].type == type; }
@@ -33,7 +37,6 @@ namespace mtype::lsp::imports
             {
                 return is(i, TokenType::IDENTIFIER) && offsets_.text(tokens_[i]) == word;
             }
-            bool parseBody(std::size_t& j, ImportStatement& st) const;
             bool parseNameList(std::size_t& j, ImportStatement& st) const;
             bool parseFromPath(std::size_t& j, ImportStatement& st) const;
             bool parsePath(std::size_t& j, ImportStatement& st) const;
@@ -57,7 +60,6 @@ namespace mtype::lsp::imports
             return st;
         }
 
-        // Everything between `import` and `;`; `j` ends on the `;`.
         bool ImportParser::parseBody(std::size_t& j, ImportStatement& st) const
         {
             if (is(j, TokenType::MULTIPLY)) {
@@ -117,6 +119,7 @@ namespace mtype::lsp::imports
             const std::string raw = offsets_.text(tokens_[j]);
             if (raw.size() < 2 || raw.front() != '"' || raw.back() != '"') return false;
             st.path = raw.substr(1, raw.size() - 2);
+            st.pathToken = j;
             ++j;
             return true;
         }
@@ -158,6 +161,34 @@ namespace mtype::lsp::imports
                 i = st->lastToken;
                 out.push_back(std::move(*st));
             }
+        }
+        return out;
+    }
+
+    std::vector<ImportedPath> scanImportedPaths(const std::vector<token::Token>& tokens, const std::string& content)
+    {
+        std::vector<ImportedPath> out;
+        const ImportParser parser(tokens, content);
+        for (std::size_t i = 0; i < tokens.size(); ++i) {
+            ImportStatement st;
+            std::size_t next = i + 1;
+            if (tokens[i].type == TokenType::IMPORT && parser.parseBody(next, st) && !st.isLibrary()) {
+                out.push_back({st.path, st.pathToken});
+            }
+        }
+        return out;
+    }
+
+    std::vector<std::string> importedPathsIn(const std::string& content)
+    {
+        constexpr std::string_view keyword = "import";
+        std::vector<std::string> out;
+        for (std::size_t at = content.find(keyword); at != std::string::npos; at = content.find(keyword, at + 1)) {
+            if (at > 0 && (std::isalnum(static_cast<unsigned char>(content[at - 1])) || content[at - 1] == '_')) continue;
+            const std::size_t open = content.find_first_of("\";", at + keyword.size());
+            if (open == std::string::npos || content[open] != '"') continue;
+            const std::size_t close = content.find_first_of("\"\n", open + 1);
+            if (close != std::string::npos && content[close] == '"') out.push_back(content.substr(open + 1, close - open - 1));
         }
         return out;
     }

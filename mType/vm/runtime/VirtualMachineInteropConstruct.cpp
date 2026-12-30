@@ -1,5 +1,6 @@
 #include "VirtualMachine.hpp"
 #include "utils/TypeArgResolution.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -8,19 +9,15 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include "context/SharedStackFramePool.hpp"
-#include "executors/ControlFlowExecutor.hpp"
-#include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/InteropCallShell.hpp"
 #include "utils/NativeStoreAttacher.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/ConstructorNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../errors/ScriptException.hpp"
-#include "../../errors/UserException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
+#include "../../value/SmallArgsBuffer.hpp"
 #include "../../value/ValueShim.hpp"  // MYT-208: makeStackObjectValue
 
 namespace vm::runtime
@@ -108,19 +105,83 @@ namespace vm::runtime
         }
     }
 
-    value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args)
+    value::Value VirtualMachine::constructNew(const NestedEntry& entry,
+                                              const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                              const std::string& className,
+                                              const std::unordered_map<std::string, std::string>& typeBindings,
+                                              const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                              std::span<value::Value> args,
+                                              std::optional<std::exception_ptr>& escaped)
+    {
+        auto instance = typeBindings.empty()
+            ? value::ObjectInstancePool::getInstance().acquire(classDef)
+            : value::ObjectInstancePool::getInstance().acquire(classDef, typeBindings);
+        instance->initializeFields();
+
+        // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
+        // (non-trivial constructors, so never the JIT construction cache)
+        // and ScriptAPI::createObject land here. Attach the native store the
+        // interpreter's NEW_OBJECT attaches, before the constructor runs.
+        utils::NativeStoreAttacher::attachIfEligible(
+            instance.get(), className, typeBindings, args, environment->getClassRegistry());
+
+        if (!constructor)
+        {
+            return value::Value(instance);  // the class declares no constructor
+        }
+
+        // Phase 3 (allocation perf): trivial ctor — `this.F_k = param_k`
+        // only, no super-initialiser, all fields own-class. Copy args
+        // directly into instance fields and skip the CallFrame + bytecode
+        // interpret loop entirely. Compiler flags this at class-compile
+        // time in ClassCompiler::markTrivialConstructors.
+        //
+        // Phase 4: use pre-resolved field indices + setFieldByIndex to
+        // bypass string-hashed fieldValues::insert on every write.
+        if (constructor->isTrivialConstructor())
+        {
+            const auto& indexed = constructor->getTrivialFieldIndexAssignments();
+            for (const auto& [fieldIdx, paramIdx] : indexed)
+            {
+                if (paramIdx < args.size())
+                {
+                    instance->setFieldByIndex(fieldIdx, args[paramIdx]);
+                }
+            }
+            return value::Value(instance);
+        }
+
+        // MYT-642: from here the constructor body runs in a nested loop
+        // (the paths above return without one and stay check-free).
+        requireNativeStackForInterop();
+
+        // Phase 2b (allocation perf) / MYT-549: the body is resolved once
+        // per program set and cached on the ConstructorDefinition — hot
+        // for jit_new_object → createObjectFromJit. It is looked up in every
+        // loaded program (a library class's non-trivial constructor used
+        // to say "has no bytecode").
+        const auto target = resolveConstructorTarget(*constructor, className);
+        value::Value receiver(std::move(instance));  // moved: no refcount round trip
+        runResolvedConstructor(entry, target, receiver, args, escaped);
+        return receiver;
+    }
+
+    value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args,
+                                              const std::string* constructorSignature)
+    {
+        value::SmallArgsBuffer owned(args.size());
+        std::copy(args.begin(), args.end(), owned.begin());
+        return createObjectFromJit(className, owned.span(), constructorSignature);
+    }
+
+    value::Value VirtualMachine::createObjectFromJit(const std::string& className, std::span<value::Value> args,
+                                                     const std::string* constructorSignature)
     {
         // MYT-643: what to put back when the constructor ends (see
         // NestedEntry). This used to copy the whole call stack, also for
         // the trivial constructors below that push no frame: the JIT's
         // NEW_OBJECT reaches here for every allocation it does not inline.
-        const NestedEntry entry = captureNestedEntry();
-
-        // MYT-642: an exception leaves through `escaped`, rethrown after the
-        // catch blocks (never inside one: see utils/NativeStack.hpp). An
-        // optional, so a call that throws nothing constructs nothing.
-        std::optional<std::exception_ptr> escaped;
-        try
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
         {
             if (!program)
             {
@@ -136,154 +197,56 @@ namespace vm::runtime
             auto classDef = environment->findClass(baseClassName);
             if (!classDef)
             {
-                throw errors::ClassNotFoundException(className);
+                throw errors::ClassNotFoundException(baseClassName);
             }
 
-            auto instance = genericTypeBindings.empty()
-                ? value::ObjectInstancePool::getInstance().acquire(classDef)
-                : value::ObjectInstancePool::getInstance().acquire(classDef, genericTypeBindings);
-
-            // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
-            // (non-trivial constructors, so never the JIT construction cache)
-            // and ScriptAPI::createObject land here. Attach the native store the
-            // interpreter's NEW_OBJECT attaches, before the constructor runs.
-            utils::NativeStoreAttacher::attachIfEligible(
-                instance.get(), baseClassName, genericTypeBindings, args, environment->getClassRegistry());
-
-            auto constructor = classDef->findConstructorByTypes(args);
-            if (!constructor)
+            // Default ctor: no params + no explicit constructor declared.
+            auto constructor = classDef->selectConstructor(args, constructorSignature);
+            if (!constructor && !(args.empty() && classDef->getConstructors().empty()))
             {
-                // Default ctor: no params + no explicit constructor declared.
-                bool hasAnyConstructor = !classDef->getConstructors().empty();
-                if (args.empty() && !hasAnyConstructor)
-                {
-                    return value::Value(instance);
-                }
                 // MYT-46: typed throw → MT-E1009 NameConstructorNotFound.
-                throw errors::ConstructorNotFoundException(className, args.size());
+                throw errors::ConstructorNotFoundException(baseClassName, args.size());
             }
+            return constructNew(entry, classDef, baseClassName, genericTypeBindings, constructor, args, escaped);
+        });
+    }
 
-            // Phase 3 (allocation perf): trivial ctor — `this.F_k = param_k`
-            // only, no super-initialiser, all fields own-class. Copy args
-            // directly into instance fields and skip the CallFrame + bytecode
-            // interpret loop entirely. Compiler flags this at class-compile
-            // time in ClassCompiler::markTrivialConstructors.
-            //
-            // Phase 4: use pre-resolved field indices + setFieldByIndex to
-            // bypass string-hashed fieldValues::insert on every write.
-            if (constructor->isTrivialConstructor())
-            {
-                const auto& indexed = constructor->getTrivialFieldIndexAssignments();
-                instance->ensureFieldVector();
-                for (const auto& [fieldIdx, paramIdx] : indexed)
-                {
-                    if (paramIdx < args.size())
-                    {
-                        instance->setFieldByIndex(fieldIdx, args[paramIdx]);
-                    }
-                }
-                return value::Value(instance);
-            }
-
-            // MYT-642: from here the constructor body runs in a nested loop
-            // (the paths above return without one and stay check-free).
-            requireNativeStackForInterop();
-
-            // Phase 2b (allocation perf): resolve constructor bytecode + frame
-            // name once per (ctor, program) pair and cache on ConstructorDefinition.
-            // Eliminates a per-call string concat + getFunction hashmap hit +
-            // internFrameName hashmap hit — hot for jit_new_object → createObject.
-            auto& cache = constructor->getCallSiteCache();
-            const bytecode::BytecodeProgram::FunctionMetadata* ctorMetadata = nullptr;
-            bytecode::FunctionNameHandle frameNameHandle{cache.frameNameHandle};
-
-            if (cache.programTag == program && cache.funcMetadata != nullptr)
-            {
-                ctorMetadata = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(
-                    cache.funcMetadata);
-            }
-            else
-            {
-                std::string typeSignature = constructor->getTypeSignature();
-                std::string qualifiedName = typeSignature.empty()
-                    ? baseClassName + "::<init>"
-                    : baseClassName + "::<init>/" + typeSignature;
-                ctorMetadata = program->getFunction(qualifiedName);
-                if (!ctorMetadata)
-                {
-                    throw errors::RuntimeException("Constructor '" + qualifiedName +
-                        "' has no bytecode. Bytecode compilation is required for VM execution.");
-                }
-                frameNameHandle = program->internFrameName(qualifiedName);
-                cache.programTag = program;
-                cache.funcMetadata = ctorMetadata;
-                cache.frameNameHandle = frameNameHandle.id;
-            }
-
-            currentFinallyOffset = SIZE_MAX;
-
-            size_t frameBase = stackManager->size();
-            push(instance);
-            for (const auto& arg : args)
-            {
-                push(arg);
-            }
-
-            CallFrame frame;
-            // Return past end-of-program so interpretLoop exits after ctor returns.
-            frame.returnAddress = program->getInstructionCount();
-            frame.frameBase = frameBase;
-            frame.localBase = frameBase;
-            frame.functionName = frameNameHandle;
-            frame.thisInstance = instance;
-            frame.definingClassName = baseClassName;
-
-            pushCallFrame(std::move(frame));
-            stats.functionCalls++;
-
-            // Direct execution loop here (vs interpretLoop) avoids recreating
-            // executors, which would invalidate the outer ExecutionContext.
-            instructionPointer = ctorMetadata->startOffset;
-            if (controlFlowExecutor)
-            {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
-                {
-                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
-                }
-                while (stackManager->size() > frameBase)
-                    stackManager->pop();
-            }
-            else
-            {
-                interpretLoop();
-            }
-
-            restoreNestedEntry(entry);
-            return instance;
-        }
-        catch (errors::UserException&)
+    value::Value VirtualMachine::constructWith(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                               const std::unordered_map<std::string, std::string>& typeBindings,
+                                               const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                               std::span<const value::Value> args)
+    {
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
         {
-            // MYT-643: the handler stopped at the boundary, so the frames
-            // below it (the caller's) are still on the stack: decorating
-            // would replace the trace the throw recorded with theirs.
-            escaped.emplace(std::current_exception());
-        }
-        catch (errors::ScriptException& e)
-        {
-            // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
-            escaped.emplace(std::current_exception());
-        }
-        catch (...)
-        {
-            escaped.emplace(std::current_exception());
-        }
-        restoreNestedEntry(entry);
-        std::rethrow_exception(std::move(*escaped));
+            if (!program || !classDef)
+            {
+                throw errors::RuntimeException(
+                    "No program loaded - cannot create object in bytecode mode without compiled bytecode");
+            }
+            const auto& constructors = classDef->getConstructors();
+            if (!constructor && !constructors.empty())
+            {
+                throw errors::ConstructorNotFoundException(classDef->getName(), args.size());
+            }
+            if (constructor)
+            {
+                const bool owned = std::any_of(constructors.begin(), constructors.end(),
+                                               [&](const auto& own) { return own.get() == constructor; });
+                if (!owned || constructor->getParametersWithTypes().size() != args.size())
+                {
+                    throw errors::RuntimeException("Constructor does not take these arguments in class '" +
+                                                   classDef->getName() + "'");
+                }
+            }
+            value::SmallArgsBuffer owned(args.size());
+            std::copy(args.begin(), args.end(), owned.begin());
+            return constructNew(entry, classDef, classDef->getName(), typeBindings, constructor, owned.span(), escaped);
+        });
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,
-                                                   std::span<const value::Value> args)
+                                                   std::span<value::Value> args,
+                                                   const std::string* constructorSignature)
     {
         // MYT-208: trivial-ctor fast path is what JIT-emitted NEW_STACK
         // primarily targets (Point(int, int) etc.). Non-trivial ctors fall
@@ -302,7 +265,7 @@ namespace vm::runtime
         // MYT-208: per-frame stackObjects cap — see ObjectInstanceHelper::
         // handleNewStack for rationale. JIT-emitted NEW_STACK in a top-level
         // hot loop hits this fallback after 32 promoted allocations and reverts
-        // to createObject (heap + SlotDeleter recycling) for the rest of the
+        // to createObjectFromJit (heap + SlotDeleter recycling) for the rest of the
         // loop, matching pre-MYT-208 throughput on workloads where the owning
         // frame can never release its stackObjects mid-loop.
         // Cap check runs BEFORE findClass so the fallback path does only one
@@ -310,7 +273,7 @@ namespace vm::runtime
         if (callStack.empty() ||
             callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
-            return createObject(className, args);
+            return createObjectFromJit(className, args, constructorSignature);
         }
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
@@ -321,16 +284,16 @@ namespace vm::runtime
         auto classDef = environment->findClass(baseClassName);
         if (!classDef)
         {
-            throw errors::ClassNotFoundException(className);
+            throw errors::ClassNotFoundException(baseClassName);
         }
 
-        auto constructor = classDef->findConstructorByTypes(args);
+        auto constructor = classDef->selectConstructor(args, constructorSignature);
         if (constructor && constructor->isTrivialConstructor())
         {
             auto* raw = value::ObjectInstancePool::getInstance()
                             .acquireRaw(classDef, genericTypeBindings);
+            raw->initializeFields();
             const auto& indexed = constructor->getTrivialFieldIndexAssignments();
-            raw->ensureFieldVector();
             for (const auto& [fieldIdx, paramIdx] : indexed)
             {
                 if (paramIdx < args.size())
@@ -346,27 +309,28 @@ namespace vm::runtime
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args);
+                return createObjectFromJit(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
 
-        // Default-ctor (no params, no explicit ctor): instance with no
-        // initialisation — promote to STACK_OBJECT for the same workload class.
+        // Default-ctor (no params, no explicit ctor): promote to STACK_OBJECT
+        // for the same workload class.
         if (!constructor && args.empty() && classDef->getConstructors().empty())
         {
             auto* raw = value::ObjectInstancePool::getInstance()
                             .acquireRaw(classDef, genericTypeBindings);
+            raw->initializeFields();
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args);
+                return createObjectFromJit(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
 
         // Non-trivial ctor — heap fallback. Correct, but doesn't realise the
         // STACK_OBJECT perf win for this allocation.
-        return createObject(className, args);
+        return createObjectFromJit(className, args, constructorSignature);
     }
 }

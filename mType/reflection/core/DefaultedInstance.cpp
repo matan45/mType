@@ -1,0 +1,38 @@
+#include "DefaultedInstance.hpp"
+#include <cstddef>
+#include <string>
+#include <vector>
+#include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/FieldDefinition.hpp"
+#include "../../value/ObjectInstance.hpp"
+#include "../../value/ObjectInstancePool.hpp"
+
+namespace reflection
+{
+    std::shared_ptr<runtimeTypes::klass::ObjectInstance> DefaultedInstance::create(
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
+    {
+        std::vector<std::shared_ptr<runtimeTypes::klass::ClassDefinition>> hierarchy;
+        for (auto level = classDef; level && hierarchy.size() <= constants::security::MAX_INHERITANCE_DEPTH; level = level->getParentClass())
+        {
+            hierarchy.push_back(level);
+        }
+
+        auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
+        instance->ensureFieldVector();
+        for (auto it = hierarchy.rbegin(); it != hierarchy.rend(); ++it)
+        {
+            const auto& level = *it;
+            for (const auto& [name, field] : level->getInstanceFields())
+            {
+                const value::Value initial = field->getInitialValue();
+                // MYT-212: the declaring class's own slot, so a shadowing
+                // child field is not overwritten.
+                size_t slot = level->getOwnFieldIndex(name);
+                if (slot != SIZE_MAX) instance->setFieldByIndex(slot, initial);
+                else instance->setField(name, initial);
+            }
+        }
+        return instance;
+    }
+}

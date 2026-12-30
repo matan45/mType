@@ -107,7 +107,7 @@ print("=== Null Casting Test ===");
 Vehicle? nullVehicle = null;
 
 try {
-    Car nullCar = (Car)nullVehicle;
+    Car? nullCar = (Car)nullVehicle;
     if (nullCar == null) {
         print("Null cast to Car succeeded: true");
     } else {

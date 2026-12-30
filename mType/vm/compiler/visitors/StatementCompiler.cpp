@@ -5,9 +5,10 @@
 #include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../errors/UndefinedException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
+#include "../types/DeclaredParent.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -77,12 +78,10 @@ namespace vm::compiler::visitors
             }
         }
 
-        auto classRegistry = ctx.env->getClassRegistry();
-        if (!ctx.currentClassNode->hasParentClass() || !classRegistry)
-        {
-            return found;
-        }
-        auto parentClass = classRegistry->findClass(ctx.currentClassNode->getParentClassName());
+        // MYT-498: the extends clause keeps its type arguments
+        // ("CounterBase<T>"); the parent is registered as CounterBase. A miss
+        // here made the store declare a local instead.
+        auto parentClass = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
         while (parentClass)
         {
             if (auto field = parentClass->getField(name))
@@ -96,54 +95,21 @@ namespace vm::compiler::visitors
         return found;
     }
 
-    void StatementCompiler::validateClassOrInterfaceType(ast::AssignmentNode* node)
+    // TypeUseBoundsPass has found the names of the type already.
+    void StatementCompiler::validateNotRawGeneric(ast::AssignmentNode* node)
     {
-        value::ValueType varType = node->getVariableType();
-
-        if (varType == value::ValueType::OBJECT && !node->getClassName().empty())
+        const std::string& className = node->getClassName();
+        if (!ctx.compileTimeValidator || node->getVariableType() != value::ValueType::OBJECT || className.empty() ||
+            ::types::TypeConversionUtils::hasArraySuffix(className))
         {
-            std::string className = node->getClassName();
-            bool isArrayType = ::types::TypeConversionUtils::hasArraySuffix(className);
-            // MYT-534: a type parameter declared in scope (any spelling: Item,
-            // Elem, T1) is not a class to look up; the single-letter shape
-            // stays as the fallback for names that leak out of their scope.
-            bool isGenericParam = (className.length() == 1 && std::isupper(className[0])) ||
-                                  isTypeParamInScope(ctx, className);
-
-            if (!isArrayType && !isGenericParam)
-            {
-                std::string baseClassName = ctx.typeSubstitutionService.extractBaseTypeName(className);
-
-                if (ctx.compileTimeValidator)
-                {
-                    ctx.compileTimeValidator->validateTypeIsNotRawGeneric(className, node->getLocation());
-                }
-
-                // Promise is native async/await support — not a user-declarable class.
-                if (baseClassName != "Promise")
-                {
-                    if (!ctx.env->findClass(baseClassName))
-                    {
-                        const auto& classes = ctx.program.getClasses();
-                        bool found = false;
-                        for (const auto& classMeta : classes)
-                        {
-                            if (classMeta.name == baseClassName)
-                            {
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (!found && !ctx.env->findInterface(baseClassName))
-                        {
-                            throw errors::UndefinedException(
-                                "Undefined class or interface: '" + baseClassName + "'",
-                                node->getLocation()
-                            );
-                        }
-                    }
-                }
-            }
+            return;
+        }
+        // MYT-534: a type parameter declared in scope (any spelling: Item,
+        // Elem, T1) is not a class to look up; the single-letter shape
+        // stays as the fallback for names that leak out of their scope.
+        if (!isTypeParamInScope(ctx, className) && !types::TypeParameterSpelling::matches(*ctx.env, className))
+        {
+            ctx.compileTimeValidator->validateTypeIsNotRawGeneric(className, node->getLocation());
         }
     }
 
@@ -151,9 +117,9 @@ namespace vm::compiler::visitors
     {
         // Function body blocks must NOT create their own scope — the function
         // already created one, and a second beginScope here would clear all
-        // variables before FunctionCompiler can capture their names. Anonymous
-        // blocks SHOULD create their own scopes, even inside functions.
-        bool shouldManageScope = false;
+        // variables before FunctionCompiler can capture their names. A block
+        // that is a statement is a scope of its own, inside functions too.
+        bool shouldManageScope = ctx.currentStatement == node;
 
         if (!ctx.functionFrameManager.isInFunction())
         {
@@ -182,9 +148,8 @@ namespace vm::compiler::visitors
         // MYT-352 follow-up: also gate on the runtime cap
         // (kCompilerStackObjectScopeStackCap, mirroring
         // CallFrame::kStackObjectScopeStackCap). At depth >= cap the runtime
-        // ENTER is silently skipped while the matching LEAVE would still
-        // pop, desynchronising the scope stack and double-releasing pool
-        // slots. Opting out at compile time falls back to frame-teardown
+        // only counts the scope and releases nothing with it. Opting out at
+        // compile time falls back to frame-teardown
         // cleanup (the cap-then-heap fallback path documented in
         // ExecutionContext.hpp) — correct, just no per-scope reclamation
         // for the over-deep nest.
@@ -204,11 +169,7 @@ namespace vm::compiler::visitors
             ctx.loopManager.notifyStackScopeEnter();
         }
 
-        const auto& statements = node->getStatements();
-        for (auto& stmt : statements)
-        {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, node->getStatements());
 
         if (emitStackScope)
         {
@@ -235,11 +196,7 @@ namespace vm::compiler::visitors
             ctx.variableTracker.beginScope();
         }
 
-        const auto& statements = node->getStatements();
-        for (auto& stmt : statements)
-        {
-            statementCleanup::compileStatement(ctx, stmt.get());
-        }
+        statementCleanup::compileStatements(ctx, node->getStatements());
 
         if (shouldManageScope) {
             ctx.variableTracker.endScope();
@@ -275,6 +232,7 @@ namespace vm::compiler::visitors
             return false;
         }
 
+        ctx.typeInference.goDownTo(valueNode);
         valueNode->accept(ctx.visitor);
 
         size_t classNameIndex = ctx.program.getConstantPool().addString(targetClassName);

@@ -376,7 +376,21 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Error Throw Null",
                         errorPath + "errorThrowNull_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot throw null");
+        // MYT-754: refused by the compiler, with the place of the value.
+        const std::string thrownTypes = "Only Exception and classes that inherit from it can be thrown";
+        addTestFromFile("MYT-754 Throw A Text", errorPath + "throwText.mt", TestType::ERROR_EXPECTED,
+                        "Cannot throw a value of type 'string'. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw Another Object", errorPath + "throwOtherObject.mt", TestType::ERROR_EXPECTED,
+                        "Cannot throw a value of type 'Shape'. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw A Type Parameter Without A Bound", errorPath + "throwOpenTypeParameter.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw a value of type 'T' (T is a type parameter of 'fail'");
+        addTestFromFile("MYT-754 Throw A Conditional With A Null Branch", errorPath + "throwBranchOfConditional.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw null. " + thrownTypes);
+        addTestFromFile("MYT-754 Throw A Value That May Be Null", errorPath + "throwMaybeNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot throw a value that may be null");
+        addOutputVerificationTest("MYT-754 Throw Every Type Of Exception", passPath + "throwEveryExceptionType.mt");
         addTestFromFile("Error Throw Mismatch",
                         errorPath + "errorThrowMismatch_error.mt",
                         TestType::ERROR_EXPECTED);
@@ -612,11 +626,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 JIT Field Read Through Unset Field",
                         errorPath + "myt611JitFieldReadOnUnsetField.mt",
                         TestType::ERROR_EXPECTED,
-                        "GET_FIELD requires an object instance");
+                        "Cannot access field 'value' on null object");
         addTestFromFile("MYT-611 JIT Field Write Through Unset Field",
                         errorPath + "myt611JitFieldWriteOnUnsetField.mt",
                         TestType::ERROR_EXPECTED,
-                        "SET_FIELD requires an object instance");
+                        "Cannot set field 'value' on null object");
 
         // === MYT-612: a null receiver on an inline-cache path is a script exception ===
         addOutputVerificationTest("MYT-612 Null Receiver On Inline-Cache Path Is Catchable",
@@ -624,12 +638,11 @@ namespace tests::testSuite
 
         // === MYT-572: a finally block's pending exception belongs to its frame ===
         // Found by MYT-572 (stream terminals close their source in a finally).
-        // The VM keeps one pending exception while a finally block runs and
+        // The VM kept one pending exception while a finally block runs and
         // consumed it frame-blind: a method called from the finally block
         // swallowed it with its RETURN (when its code sat above the finally),
         // cleared it with its own catch, or rethrew it at its own TRY_BEGIN.
-        // VirtualMachine::ownsPendingException() now ties it to the call depth
-        // of the finally block.
+        // Now the exception waits in a local of the frame (MYT-738).
         addOutputVerificationTest("MYT-572 Finally Calling A Method Keeps The Exception",
                         passPath + "finallyCalleeReturnKeepsException.mt");
         addOutputVerificationTest("MYT-572 Finally Calling A Method With Its Own Catch Keeps The Exception",
@@ -648,5 +661,31 @@ namespace tests::testSuite
         // through the pending-exception exit (loop OSR still refuses THROW).
         addOutputVerificationTest("MYT-625 Throw From A JIT-Compiled Method Is Caught Like The Interpreter",
                         passPath + "jitThrowFromCompiledMethod.mt");
+
+        // === MYT-738: the ways out of a try statement ===
+        for (const auto& [name, file] : {
+                 std::pair<const char*, const char*>{"Finally On Every Way Out", "myt738FinallyOnTheWayOut.mt"},
+                 {"An Exception Waits For A Finally Block", "myt738ExceptionWaitsForFinally.mt"},
+                 {"A Caught Exception Drops The Operands", "myt738CatchDropsOperands.mt"},
+                 {"A Return In A Lambda Inside A Try", "myt738LambdaInsideTry.mt"},
+                 {"Block Objects Around A Try", "myt738ObjectsAroundTry.mt"},
+                 {"The First Fitting Catch Clause", "myt738CatchClauseOrder.mt"}})
+        {
+            addOutputVerificationTest(std::string("MYT-738 ") + name, passPath + file);
+            addMtcRoundTripTest(std::string("MYT-738 ") + name + " (.mtc)", passPath + file);
+        }
+
+        // === MYT-748 follow-up: errors of a running program are exceptions ===
+        for (const auto& [name, file] : {
+                 std::pair<const char*, const char*>{"Array Errors Are Caught", "arrayErrorsCaught.mt"},
+                 {"A Throw Of Null Is Caught", "throwNullCaught.mt"},
+                 {"Arguments A Native Refuses Are Caught", "nativeErrorsCaught.mt"}})
+        {
+            addOutputVerificationTest(std::string("MYT-748 ") + name, passPath + file);
+            addMtcRoundTripTest(std::string("MYT-748 ") + name + " (.mtc)", passPath + file);
+        }
+
+        setupTraceTests();
+        setupTraceParityTests();
     }
 }

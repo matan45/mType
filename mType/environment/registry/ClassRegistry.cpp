@@ -1,4 +1,5 @@
 ﻿#include "ClassRegistry.hpp"
+#include <atomic>
 
 namespace environment::registry
 {
@@ -12,8 +13,16 @@ namespace environment::registry
         });
     }
 
+    uint64_t ClassRegistry::nextRevision() noexcept
+    {
+        static std::atomic<uint64_t> last{0};
+        return ++last;
+    }
+
     void ClassRegistry::removeItem(const std::string& name)
     {
+        revision = nextRevision();
+
         // Call base class to remove from items map
         Registry<ClassDefinition>::removeItem(name);
 
@@ -28,6 +37,7 @@ namespace environment::registry
 
     void ClassRegistry::registerClass(const std::string& name, std::shared_ptr<ClassDefinition> classDefinition)
     {
+        revision = nextRevision();
         registerItem(name, classDefinition);
     }
 
@@ -56,11 +66,6 @@ namespace environment::registry
         }
     }
 
-    bool ClassRegistry::wouldCreateCycle(const std::string& childName, const std::string& parentName) const
-    {
-        return inheritanceTracker->wouldCreateCycle(childName, parentName);
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> ClassRegistry::getInheritanceChain(const std::string& className) const
     {
         return inheritanceTracker->getInheritanceChain(className);
@@ -87,8 +92,14 @@ namespace environment::registry
             if (it != items.end())
                 preserved.insert(*it);
         }
+        // MYT-745: the host may still hold objects of the others.
+        for (const auto& [name, classDefinition] : items)
+        {
+            if (classDefinition && !preserved.contains(name)) classDefinition->markUnloaded();
+        }
         items.clear();
         items.insert(preserved.begin(), preserved.end());
+        revision = nextRevision();
 
         inheritanceTracker->clear();
         reifiedTypeRegistry->clear();

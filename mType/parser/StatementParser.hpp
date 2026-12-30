@@ -41,6 +41,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseBlock();
 
     private:
+        std::unique_ptr<ASTNode> dispatchStatement();
         std::unique_ptr<ASTNode> delegateToSpecializedParser(StatementType type);
 
         // Control flow (absorbed from ControlFlowParser)
@@ -50,7 +51,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseBreakStatement();
         std::unique_ptr<ASTNode> parseContinueStatement();
         std::unique_ptr<ASTNode> parseReturnStatement();
-        bool isTypePatternStart() const;
+        std::string parsePatternType();
 
         // Loops (absorbed from LoopParser)
         std::unique_ptr<ASTNode> parseWhileStatement();
@@ -84,6 +85,17 @@ namespace parser
         std::unique_ptr<ASTNode> parseSelectiveImport(const errors::SourceLocation& loc);
         std::unique_ptr<ASTNode> parseWildcardImport(const errors::SourceLocation& loc);
         std::unique_ptr<ASTNode> parseLibraryImport(const errors::SourceLocation& loc);
+        // One entry of an import list; `alias` is empty without `as`.
+        struct ImportedName
+        {
+            std::string symbol;
+            std::string alias;
+        };
+        std::vector<ImportedName> parseImportedNames(const std::string& listName, const std::string& symbolKind);
+        // Records the names a selective import brings in, for the node and for
+        // the resolution of this file's aliases (ImportAliases).
+        void addImportedNames(ast::nodes::statements::ImportNode& node, const std::vector<ImportedName>& names,
+                              const std::string& library, const errors::SourceLocation& loc);
         void validateImportPath(const std::string& path);
 
         // Exception (absorbed from ExceptionParser)

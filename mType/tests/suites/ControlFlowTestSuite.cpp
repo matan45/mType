@@ -1,9 +1,48 @@
 #include "ControlFlowTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
     using namespace testFramework;
-    
+
+    // A condition is a bool or a Bool. Every other type used to compile, and to be true.
+    void ControlFlowTestSuite::registerConditionTests()
+    {
+        addOutputVerificationTest("Conditions Of Type Bool And bool", passPath + "boolConditions.mt");
+        addMtcRoundTripTest("Conditions Of Type Bool And bool (.mtc)", passPath + "boolConditions.mt");
+        const std::pair<const char*, const char*> refused[] = {
+            {"conditionObject", "conditionObject.mt:9:7: The condition of 'if' must be a bool, not Node. "
+                                "Use '!= null' to ask whether it is null."},
+            {"conditionPromise", "The condition of 'if' must be a bool, not Promise<Bool>. "
+                                 "Use 'await' to get its value."},
+            {"conditionInt", "The condition of 'while' must be a bool, not int."},
+            {"conditionString", "The condition of '?:' must be a bool, not string."},
+            {"conditionDoWhile", "The condition of 'do ... while' must be a bool, not Page."},
+            {"conditionFor", "The condition of 'for' must be a bool, not int."},
+            {"conditionTypeParameter", "The condition of 'if' must be a bool, not T."},
+            {"conditionNullableBool", "The condition of 'if' may be null. Add a null check, or compare it with 'true'."},
+            {"notPromise", "The operand of '!' must be a bool, not Promise<Bool>. Use 'await' to get its value."},
+            {"andOperandObject", "An operand of '&&' must be a bool, not Door."},
+            {"andOperandNullableBool", "Cannot apply '&&' to a nullable operand. Add a null check"},
+            {"orOperandNullableBool", "Cannot apply '||' to a nullable operand. Add a null check"},
+            {"notNullableBool", "Cannot apply '!' to a nullable operand. Add a null check"},
+            {"conditionNull", "The condition of 'if' must be a bool, not null."},
+            {"conditionWhileNull", "The condition of 'while' must be a bool, not null."},
+            {"conditionTernaryNull", "The condition of '?:' must be a bool, not null."},
+            {"notNull", "The operand of '!' must be a bool, not null."},
+            {"andOperandNull", "cannot apply '&&' to Bool and null"},
+            {"andOperandNullLeft", "cannot apply '&&' to null and Bool"},
+            {"orOperandNull", "cannot apply '||' to Bool and null"},
+        };
+        for (const auto& [fixture, message] : refused)
+        {
+            addTestFromFile(std::string("Condition That Is No bool: ") + fixture,
+                            errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
+    }
+
     void ControlFlowTestSuite::setupTests()
     {
         // Function-related tests
@@ -432,10 +471,12 @@ namespace tests::testSuite
         // === ERROR CASES (4 tests) ===
         addTestFromFile("Error Break Outside Loop",
                         errorPath + "errorBreakOutsideLoop_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "errorBreakOutsideLoop_error.mt:9:5: Break outside of loop or switch");
         addTestFromFile("Error Continue Outside Loop",
                         errorPath + "errorContinueOutsideLoop_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "errorContinueOutsideLoop_error.mt:9:5: Continue outside of loop");
         addTestFromFile("Error Return Outside Function",
                         errorPath + "errorReturnOutsideFunction_error.mt",
                         TestType::ERROR_EXPECTED);
@@ -475,9 +516,8 @@ namespace tests::testSuite
                         errorPath + "recursionDeepStack_error.mt",
                         TestType::ERROR_EXPECTED);
         // Removed - loopInfiniteDetection_error.mt (has a break, completes normally).
-        // Removed - errorInvalidSwitchType / switchDuplicateCases / switchFloatValues
-        // (mType currently accepts object-switch, duplicate cases, and float cases —
-        // they compile and run, so they are not ERROR_EXPECTED cases).
+        // Removed - errorInvalidSwitchType / switchFloatValues (mType accepts a
+        // switch on an object and float cases, so they are not ERROR_EXPECTED cases).
 
         // === EDGE CASE TESTS - finally semantics / nesting / masking ===
         addOutputVerificationTest("Final Return Overrides Try Return",
@@ -493,18 +533,46 @@ namespace tests::testSuite
         addTestFromFile("MYT-612 Int Case Labels On A Bool Switch",
                         errorPath + "myt612SwitchBoolCaseInt.mt",
                         TestType::ERROR_EXPECTED,
-                        "Switch case value of type int cannot match a switch on bool");
+                        "myt612SwitchBoolCaseInt.mt:6:10: Switch case value of type int cannot match a switch on bool");
         addTestFromFile("MYT-612 String Case Label On An Int Switch",
                         errorPath + "myt612SwitchIntCaseString.mt",
                         TestType::ERROR_EXPECTED,
-                        "Switch case value of type string cannot match a switch on int");
+                        "myt612SwitchIntCaseString.mt:7:10: Switch case value of type string cannot match a switch on int");
 
         // === MYT-572: JIT short-circuit merge with a boxed right operand ===
         // `count < max && this.flag` returned the stale boxed slot on the jump
-        // path after tier-up (JitCompiler_ControlFlow.cpp
-        // reconcileShortCircuitMerge). Found through LimitingIterator.hasNext.
+        // path after tier-up (JitCompiler_Joins.cpp). Found through
+        // LimitingIterator.hasNext.
         addOutputVerificationTest("MYT-572 Short-Circuit With Boxed Right Operand HotLoop",
                                   passPath + "shortCircuitBoxedOperandHot.mt");
+
+        // === Joins in compiled code (JitCompiler_Joins.cpp) ===
+        // After an unconditional jump the JIT went on with the operand stack
+        // of the other path, so `a + (c ? x : y)` read the wrong slot once
+        // the function was compiled.
+        addOutputVerificationTest("JIT Joins: Ternary In Every Operand Position",
+                                  passPath + "jitJoinTernaryPositions.mt");
+        addOutputVerificationTest("JIT Joins: Arms Of Different Representations",
+                                  passPath + "jitJoinMixedTypes.mt");
+        addOutputVerificationTest("JIT Joins: Before And Inside Hot Loops",
+                                  passPath + "jitJoinHotLoops.mt");
+        addOutputVerificationTest("JIT Joins: Inlined Callees, Calls And Exceptions In Arms",
+                                  passPath + "jitJoinInlinedCalleesAndExceptions.mt");
+        addOutputVerificationTest("JIT Joins: Match, Switch, Short-Circuit And Null Tests",
+                                  passPath + "jitJoinStatements.mt");
+        addOutputVerificationTest("JIT Joins: Async Functions And Lambdas",
+                                  passPath + "jitJoinAsyncAndLambdas.mt");
+
+        addOutputVerificationTest("Statements Leave No Value On The Stack",
+                                  passPath + "unusedValuesInHotLoops.mt");
+
+        // An exception from a function that an interpreted callee of compiled
+        // code calls skipped that callee's own catch.
+        addOutputVerificationTest("JIT Calls Keep The Inner Catch",
+                                  passPath + "jitCallsKeepInnerCatch.mt");
+
+        addCompiledCodeTests();
+        addUnreachableCodeTests();
 
         // === MYT-637: deep recursion under the JIT stays on the native stack ===
         // The JIT bounded its native recursion by a frame count (256), not by
@@ -518,5 +586,202 @@ namespace tests::testSuite
         // self-recursion with large frames below a deep boxed one.
         addOutputVerificationTest("MYT-637 Self-Recursion Below A Deep Recursion",
                                   passPath + "myt637BoxedThenSelfDirectRecursion.mt");
+
+        // === MYT-667: nesting past the parser's depth limit is an error ===
+        // It killed the process (and the language server) with 0xC00000FD.
+        const std::string depthError = "Parser recursion depth exceeded maximum of 1024";
+        addOutputVerificationTest("MYT-667 Deep Nesting Below The Parser Limit",
+                                  passPath + "parserDepthBelowLimit.mt");
+        addTestFromFile("MYT-667 Too Many Nested Parentheses",
+                        errorPath + "parserDepthNestedParentheses.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Nested Calls",
+                        errorPath + "parserDepthNestedCalls.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Nested Statements",
+                        errorPath + "parserDepthNestedStatements.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Else-Ifs",
+                        errorPath + "parserDepthElseIfChain.mt", TestType::ERROR_EXPECTED, depthError);
+
+        // === `a - -1` and `a + ++b` are two operators ===
+        addOutputVerificationTest("Sign After + And -",
+                        passPath + "signAfterAdditiveOperator.mt");
+
+        // === A function returns a value on every path, as a method does ===
+        addOutputVerificationTest("Return On All Paths",
+                        passPath + "returnOnAllPaths.mt");
+        addTestFromFile("Function Missing Return",
+                        errorPath + "functionMissingReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' must return a value of type 'int' on all code paths");
+        addTestFromFile("Function Missing Return On One Path",
+                        errorPath + "functionMissingReturnOnePath.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' must return a value of type 'string' on all code paths");
+
+        addMtcRoundTripTest("Return On All Paths (.mtc)",
+                        passPath + "returnOnAllPaths.mt");
+
+        // Long chains: 256 operators was the most the optimizer took, and
+        // longer ones killed the process where it did not look.
+        const std::string chainError = "Code is chained or nested too deeply";
+        addOutputVerificationTest("MYT-667 Chains Of 300 Operators And Calls", passPath + "longChains.mt");
+        addTestFromFile("MYT-667 Operator Chain Past The Limit",
+                        errorPath + "operatorChainTooLong.mt", TestType::ERROR_EXPECTED,
+                        "operatorChainTooLong.mt:804:5: " + chainError);
+        addTestFromFile("MYT-667 Call Chain Past The Limit",
+                        errorPath + "callChainTooLong.mt", TestType::ERROR_EXPECTED,
+                        "callChainTooLong.mt:407:6: " + chainError);
+        addTestFromFile("MYT-667 Statement Nesting Past The Limit",
+                        errorPath + "statementNestingTooDeep.mt", TestType::ERROR_EXPECTED,
+                        "statementNestingTooDeep.mt:37:1: " + chainError);
+        addTestFromFile("MYT-667 Type Nested Past The Limit",
+                        errorPath + "typeNestedTooDeeply.mt", TestType::ERROR_EXPECTED,
+                        "at most 255 array dimensions");
+        addTestFromFile("MYT-667 Error Location Inside A Long Chain",
+                        errorPath + "longChainErrorLocation.mt", TestType::ERROR_EXPECTED,
+                        "longChainErrorLocation.mt:155:");
+        addChainCompileTimeTests();
+
+        // === switch and match compare as `==` does ===
+        addOutputVerificationTest("Switch On A Box", passPath + "switchOnBox.mt");
+        addMtcRoundTripTest("Switch On A Box (.mtc)", passPath + "switchOnBox.mt");
+        addOutputVerificationTest("Match On A Box", passPath + "matchOnBox.mt");
+        addMtcRoundTripTest("Match On A Box (.mtc)", passPath + "matchOnBox.mt");
+        addOutputVerificationTest("Switch And Match On A Box In Hot Loops", passPath + "switchOnBoxHotLoops.mt");
+        addTestFromFile("Switch On An Int Object With A String Label",
+                        errorPath + "switchIntBoxCaseString.mt", TestType::ERROR_EXPECTED,
+                        "switchIntBoxCaseString.mt:7:10: Switch case value of type string cannot match a switch on Int");
+        addTestFromFile("Switch On A String Object With An Int Label",
+                        errorPath + "switchStringBoxCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on String");
+        addTestFromFile("Switch On An Object With An Int Label",
+                        errorPath + "switchObjectCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on Object");
+        addTestFromFile("Switch On A Type Parameter With A String Label",
+                        errorPath + "switchTypeParameterCaseString.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type string cannot match a switch on T");
+        addTestFromFile("Switch On A Class With A Label Of Another Class",
+                        errorPath + "switchUnrelatedClasses.mt", TestType::ERROR_EXPECTED,
+                        "Switch case value of type Cat cannot match a switch on Dog");
+        addTestFromFile("Match On An Int With A String Pattern",
+                        errorPath + "matchIntCaseString.mt", TestType::ERROR_EXPECTED,
+                        "matchIntCaseString.mt:5:10: Match case value of type string cannot match a match on int");
+        addTestFromFile("Match On A Bool Object With An Int Pattern",
+                        errorPath + "matchBoolBoxCaseInt.mt", TestType::ERROR_EXPECTED,
+                        "Match case value of type int cannot match a match on Bool");
+
+        // === The body of a switch is a scope of its own ===
+        addOutputVerificationTest("String Switch Scope", passPath + "stringSwitchScope.mt");
+        addMtcRoundTripTest("String Switch Scope (.mtc)", passPath + "stringSwitchScope.mt");
+        addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
+                        TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
+
+        // === MYT-753: a type pattern takes every type that isClassOf takes ===
+        for (const std::string fixture : {"matchPatternTypeArguments", "myt753TypePatterns"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-753 Nullable Type Pattern", errorPath + "myt753NullableTypePattern.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern cannot be nullable");
+        addTestFromFile("MYT-753 Type Pattern Without A Name", errorPath + "myt753TypePatternWithoutName.mt",
+                        TestType::ERROR_EXPECTED, "A type pattern names the value it finds");
+
+        // A case without a break runs into the next one, also for the check that every path returns.
+        addOutputVerificationTest("Switch Whose Every Path Returns",
+                        passPath + "switchEveryPathReturns.mt");
+        addMtcRoundTripTest("Switch Whose Every Path Returns (.mtc)",
+                        passPath + "switchEveryPathReturns.mt");
+        addTestFromFile("Switch That A Break Leaves Before The Return",
+                        errorPath + "switchBreakSkipsReturn.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+        addTestFromFile("Switch Whose Last Case Does Not Return",
+                        errorPath + "switchLastCaseFallsOut.mt", TestType::ERROR_EXPECTED,
+                        "must return a value of type 'string' on all code paths");
+
+        addDuplicateCaseTests();
+        addCaseVariableTests();
+        addFinalGlobalTests();
+        registerConditionTests();
+    }
+
+    void ControlFlowTestSuite::addCaseVariableTests()
+    {
+        addOutputVerificationTest("Variables Of The Cases", passPath + "caseVariables.mt");
+        addMtcRoundTripTest("Variables Of The Cases (.mtc)", passPath + "caseVariables.mt");
+        addOutputVerificationTest("Blocks Are Scopes", passPath + "blockScopes.mt");
+        addMtcRoundTripTest("Blocks Are Scopes (.mtc)", passPath + "blockScopes.mt");
+        addTestFromFile("Variable Of A Block After It", errorPath + "blockVariableAfter.mt",
+                        TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
+        const auto otherCase = [](const std::string& name, const std::string& type) {
+            return "Variable '" + name + "' of type '" + type +
+                   "' is read before it is assigned: another case of the switch declares it";
+        };
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"caseVariableUnassigned", otherCase("n", "int")},
+                 {"caseVariableFallThrough", otherCase("n", "int")},
+                 {"caseVariableStringSwitch", otherCase("s", "string")},
+                 {"caseVariableNullable", otherCase("a", "A")},
+                 {"caseVariableSomePaths", otherCase("n", "int")},
+                 {"caseVariableIncrement", otherCase("n", "int")},
+                 {"caseVariableInLambda", otherCase("n", "int")},
+                 {"caseVariableInferred", "Variable 'n' is not defined"},
+                 {"caseVariableMatch", "Variable 'n' is not defined"}})
+        {
+            addTestFromFile("Variable Of Another Case: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+    }
+
+    // Refused when it is compiled: none of the functions is called.
+    void ControlFlowTestSuite::addFinalGlobalTests()
+    {
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"finalGlobalReassignedUnreached", "Cannot assign to final variable 'limit'"},
+                 {"finalGlobalIncrementUnreached", "Cannot assign to final variable 'limit'"},
+                 {"finalGlobalValueField", "Cannot modify a field of final variable 'p'"},
+                 {"finalGlobalValueCall", "Cannot call 'bump' on final variable 'p'"}})
+        {
+            addTestFromFile("Final Global: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+    }
+
+    void ControlFlowTestSuite::addDuplicateCaseTests()
+    {
+        const std::string passPath = "mType/tests/testFiles/controlFlow/pass/";
+        const std::string errorPath = "mType/tests/testFiles/controlFlow/error/";
+
+        addOutputVerificationTest("Case Labels That Are No Duplicates", passPath + "caseLabelsNotDuplicates.mt");
+        const auto addDuplicate = [&](const std::string& name, const std::string& file, const std::string& error) {
+            addTestFromFile(name, errorPath + file, TestType::ERROR_EXPECTED, file + error);
+        };
+        const std::string label = "Duplicate case label: the case on ";
+        addDuplicate("Switch With A Duplicate Int Label", "switchDuplicateInt.mt",
+                     ":6:10: " + label + "line 4, column 10 has the same value");
+        addDuplicate("Switch With A Duplicate String Label", "switchDuplicateString.mt",
+                     ":5:14: " + label + "line 3, column 14 has the same value");
+        addDuplicate("Switch With A Duplicate Negative Label", "switchDuplicateNegative.mt",
+                     ":5:10: " + label + "line 3, column 10 has the same value");
+        addDuplicate("Switch With Equal Int And Float Labels", "switchDuplicateIntAndFloat.mt",
+                     ":5:10: " + label + "line 4, column 10 has the same value");
+        addDuplicate("Switch With A Duplicate Null Label", "switchDuplicateNull.mt",
+                     ":4:10: " + label + "line 3, column 10 has the same value");
+        addDuplicate("Switch With A Second Default", "switchDuplicateDefault.mt",
+                     ":4:5: Duplicate 'default': the first one is on line 2, column 5");
+        addDuplicate("Match With A Duplicate Int Pattern", "matchDuplicateInt.mt",
+                     ":3:10: " + label + "line 2, column 10 has the same value");
+        addDuplicate("Match With A Duplicate Null Pattern", "matchDuplicateNull.mt",
+                     ":5:5: " + label + "line 3, column 5 has the same value");
+        addDuplicate("Match With A Second Default", "matchDuplicateDefault.mt",
+                     ":6:13: Duplicate 'default': the first one is on line 5, column 13");
+
+        // === MYT-748: a type pattern names a type that exists ===
+        for (const std::string fixture : {"myt748UnknownTypePattern", "myt748UnknownElementTypePattern"})
+        {
+            addTestFromFile(fixture, errorPath + fixture + ".mt", TestType::ERROR_EXPECTED,
+                            "Undefined type 'Missing'. Did you forget to import it?");
+        }
+        addTestFromFile("A Type Pattern With Elements That May Be Null", errorPath + "caseNullableElements.mt",
+                        TestType::ERROR_EXPECTED, "Write 'case Int[]'");
     }
 }

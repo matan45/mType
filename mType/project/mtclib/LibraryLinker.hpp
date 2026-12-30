@@ -43,7 +43,11 @@ namespace project::mtclib
         // Recursively load a library and its transitive dependencies
         void loadLibraryRecursive(const std::string& libraryName, const std::string& versionConstraint);
 
+        // The first of the resolver's files that has the library in a version
+        // asked for. Throws when there is none.
+        MtcLibProgram findLibrary(const std::string& libraryName, const std::string& version) const;
+
         // Build the user-facing error message when a library can't be resolved.
-        [[noreturn]] void throwLibraryNotFound(const std::string& libraryName) const;
+        [[noreturn]] void throwLibraryNotFound(const std::string& libraryName, const std::string& version) const;
     };
 }

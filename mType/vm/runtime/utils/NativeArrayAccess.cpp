@@ -4,6 +4,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/ClassRegistry.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::runtime::utils
 {
@@ -30,10 +31,12 @@ namespace vm::runtime::utils
             {
                 return false;
             }
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
             for (auto current = actualClass; current && current->hasParentClass();
-                 current = classRegistry->findClass(current->getParentClassName()))
+                 current = classRegistry->findClass(
+                     ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName())))
             {
-                if (current->getParentClassName() == expected)
+                if (::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName()) == expected)
                 {
                     return true;
                 }
@@ -104,16 +107,15 @@ namespace vm::runtime::utils
             return false;
         }
 
-        // Strict only for a parameterized element type (`Box<Int>[]`). A
-        // type argument that is not known on either side (an object built in
-        // generic code where T was unbound, or an array created there as
-        // `new Box<T>[n]`) proves no mismatch, as for a cast (CastCompatibility).
-        if (expectedTypeName.find('<') != std::string::npos && value::isObject(value))
+        // Strict only for a parameterized element type (`Box<Int>[]`): it takes
+        // what a cast to it takes, a subclass or an implementing class too.
+        // Type arguments that are not known prove no mismatch.
+        if (expectedTypeName.find('<') != std::string::npos && value::isAnyObject(value))
         {
-            const std::string actualTypeName = value::asObject(value)->getFullTypeName();
+            const auto& object = *value::asObjectInstanceRaw(value);
+            const std::string actualTypeName = object.getFullTypeName();
             if (expectedTypeName != actualTypeName &&
-                !CastCompatibility::hasUnknownTypeArguments(actualTypeName, env) &&
-                !CastCompatibility::hasUnknownTypeArguments(expectedTypeName, env))
+                !CastCompatibility::canCast(*object.getClassDefinition(), actualTypeName, expectedTypeName, env))
             {
                 error = "Array element type mismatch: cannot assign " + actualTypeName +
                         " to array of type " + expectedTypeName + "[]";

@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <thread>
 #include <vector>
@@ -369,6 +370,76 @@ void WorkspaceSymbolIndexTestSuite::registerTests(LspTestHarness& harness) {
         for (auto& t : threads) t.join();
 
         require(!crashed.load(), "concurrent access should not crash");
+    });
+
+    harness.addTest("MYT-756 every file of the workspace is listed, whatever is in it", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", "class Dog {}\n");
+        dir.createFile("sub/script.mt", "print(1);\n");
+        dir.createFile("broken.mt", "class {\n");
+        const auto names = [](const analysis::WorkspaceSymbolIndex& index) {
+            std::string all;
+            for (const auto& uri : index.workspaceFiles()) all += uri.substr(uri.rfind('/') + 1) + " ";
+            return all;
+        };
+        analysis::WorkspaceSymbolIndex index;
+        require(names(index).empty(), "no scan: no files, and no wait for it");
+        index.buildFromWorkspace(dir.path());
+        require(names(index) == "Dog.mt broken.mt script.mt ", "after the scan: " + names(index));
+
+        dir.createFile("new.mt", "print(2);\n");
+        index.reindexFile(uriOf(dir, "new.mt"));
+        index.invalidateFile(uriOf(dir, "broken.mt"));
+        require(names(index) == "Dog.mt new.mt script.mt ", "after file events: " + names(index));
+        std::filesystem::remove(std::filesystem::path(dir.path()) / "Dog.mt");
+        index.openFile(uriOf(dir, "Dog.mt"), "class Dog {}\n");
+        index.revertToDisk(uriOf(dir, "Dog.mt"));
+        require(names(index) == "new.mt script.mt ", "after closing a deleted file: " + names(index));
+    });
+
+    harness.addTest("MYT-756 a file event does not bring in a file that the scan skips", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", "class Dog {}\n");
+        TempDir elsewhere;
+        elsewhere.createFile("Cat.mt", "class Cat {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(dir.path());
+        for (const std::string folder : {"build", "node_modules/pack", ".git"}) {
+            dir.createFile(folder + "/Cat.mt", "class Cat {}\n");
+            index.reindexFile(uriOf(dir, folder + "/Cat.mt"));
+        }
+        index.reindexFile(uriOf(elsewhere, "Cat.mt"));
+        require(index.findByName("Cat").empty(), "Cat is not a class of the workspace");
+        require(index.workspaceFiles() == std::vector<std::string>{uriOf(dir, "Dog.mt")}, "Dog.mt is its only file");
+    });
+
+    harness.addTest("MYT-742 a request does not wait for a large file", []() {
+        analysis::WorkspaceSymbolIndex index;
+        index.reindexFile("file:///small.mt", "class Small {}\n");
+        std::string large;
+        for (int i = 0; i < 20000; ++i) {
+            large += "class Large" + std::to_string(i) + " { public int a = " + std::to_string(i) + "; }\n";
+        }
+
+        std::atomic<bool> started{false};
+        std::atomic<bool> indexed{false};
+        std::thread indexing([&]() {
+            started = true;
+            index.reindexFile("file:///large.mt", large);
+            indexed = true;
+        });
+        while (!started) std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool found = index.findByName("Small").size() == 1;
+        // Time for `indexed`, had the lookup waited for the file.
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool answeredBefore = !indexed;
+        // Older than what comes next, although it is ready later.
+        index.reindexFile("file:///large.mt", "class Newest {}\n");
+        indexing.join();
+        require(found && answeredBefore, "the lookup waited for the large file");
+        require(index.findByName("Newest").size() == 1 && index.findByName("Large7").empty(),
+                "the entries are those of the newest content");
     });
 }
 

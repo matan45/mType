@@ -17,24 +17,24 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/ArrayBoundsChecker.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NativeArrayAccess.hpp"
-
-namespace environment::registry { class ClassRegistry; }
 
 namespace vm::runtime
 {
+    class ObjectExecutor;
+
     /**
      * Executes array-related opcodes
      * Handles NEW_ARRAY, NEW_ARRAY_MULTI, ARRAY_GET, ARRAY_SET, ARRAY_LENGTH
      * Manages single and multi-dimensional array creation, access, and manipulation
      *
      * MYT-319: hot dispatched handlers (GET / SET / LENGTH + their _LOCAL fused
-     * forms, plus SoA field GET/SET) are inlined in the header so MSVC v145
+     * forms, plus element field GET/SET) are inlined in the header so MSVC v145
      * (no /GL) can inline them through the dispatch switch. Array creation
      * (NEW_ARRAY / NEW_ARRAY_MULTI / buildMultiArray) and the heavy element
      * setter (setNativeArrayElement, with its full type-compat checking) stay
-     * in the .cpp — they pull in ArrayFactory + ClassRegistry + InterfaceRegistry
-     * and only fire once per array creation / object-array-write, not per
+     * in the .cpp — they only fire once per array creation / object-array-write, not per
      * loop iteration.
      */
     class ArrayExecutor
@@ -44,6 +44,9 @@ namespace vm::runtime
                       std::shared_ptr<environment::Environment> env)
             : context(ctx), environment(std::move(env)) {}
         ~ArrayExecutor() = default;
+
+        // Decides whether the running code may access an element's field.
+        void setObjectExecutor(ObjectExecutor* executor) { objectExecutor = executor; }
 
         // Out-of-line: creation paths.
         void handleNewArray(const bytecode::BytecodeProgram::Instruction& instr);
@@ -58,7 +61,7 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
 
             if (value::isNativeArray(arrayVal)) {
-                getNativeArrayElement(value::asNativeArray(arrayVal), index, /*alias=*/false);
+                getNativeArrayElement(value::asNativeArray(arrayVal), index);
                 return;
             }
             if (value::isFlatMultiArray(arrayVal)) {
@@ -70,36 +73,11 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_GET: Invalid array type");
+            throwNotAnArray(arrayVal);
         }
 
-        // MYT-303: arr[i] result is about to be stored into a local (aliased).
-        // Demotes SoA→heterogeneous so the local's reference identity is
-        // shared with the array slot. Emitted by the peephole pass when an
-        // ARRAY_GET is followed by STORE_LOCAL.
-        inline void handleArrayGetAlias() {
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-
-            value::Value arrayVal = context.stackManager->pop();
-
-            if (value::isNativeArray(arrayVal)) {
-                getNativeArrayElement(value::asNativeArray(arrayVal), index, /*alias=*/true);
-                return;
-            }
-            if (value::isFlatMultiArray(arrayVal)) {
-                getFlatMultiArrayElement(value::asFlatMultiArray(arrayVal), index);
-                return;
-            }
-            if (value::isSparseMultiArray(arrayVal)) {
-                getSparseMultiArrayElement(value::asSparseMultiArray(arrayVal), index);
-                return;
-            }
-
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_GET_ALIAS: Invalid array type");
-        }
+        // MYT-749: ARRAY_GET with an operand, the element type: the element must have been set.
+        void handleCheckedArrayGet(const bytecode::BytecodeProgram::Instruction& instr);
 
         inline void handleArraySet() {
             value::Value valueToSet = context.stackManager->pop();
@@ -120,8 +98,7 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_SET: Invalid array type");
+            throwNotAnArray(arrayVal);
         }
 
         inline void handleArrayLength() {
@@ -146,29 +123,18 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_LENGTH: Invalid array type");
+            throwNotAnArray(arrayVal);
         }
 
         // MYT-146: shared multi-dim factory usable from the interpreter executor
         // and from JIT runtime helpers. Takes pre-popped dimension sizes so it is
         // independent of any ExecutionContext.
-        // MYT-635: `plainStorage` (NEW_ARRAY_MULTI operand 3, set for a type
-        // parameter element) keeps the innermost level out of SoA storage.
         static value::Value buildMultiArray(
-            environment::registry::ClassRegistry* classRegistry,
             const std::string& elementTypeName,
             const std::vector<int64_t>& dimensions,
-            size_t totalDimensions,
-            bool plainStorage = false);
+            size_t totalDimensions);
 
-        // MYT-635: NEW_ARRAY_MULTI's operand 3.
-        static bool multiArrayPlainStorage(const bytecode::BytecodeProgram::Instruction& instr)
-        {
-            return instr.numOperands() > 3 && instr.operandAt(3) == 1;
-        }
-
-        // SoA Field Access Optimization (avoids object materialization)
+        // array[index].field in one instruction
         inline void handleArrayGetField(const bytecode::BytecodeProgram::Instruction& instr) {
             // Get field name from constant pool
             const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
@@ -179,18 +145,23 @@ namespace vm::runtime
 
             // Pop array from stack
             value::Value arrayVal = context.stackManager->pop();
-            auto array = value::asNativeArray(arrayVal);
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal);
+            const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            // MYT-611: SoA storage first, else the object or value object
-            // stored there; the rule the JIT shares.
+            // MYT-611: the rule the JIT shares.
             value::Value fieldValue;
-            if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
+            if (!utils::NativeArrayAccess::getElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field) {
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    fieldValue)) {
+                throwNoElementField(*array, index, fieldName, false);
             }
             context.stackManager->push(std::move(fieldValue));
         }
@@ -203,16 +174,25 @@ namespace vm::runtime
             value::Value indexVal = context.stackManager->pop();
             int64_t index = value::asInt(indexVal);
             value::Value arrayVal = context.stackManager->pop();
-            auto array = value::asNativeArray(arrayVal);
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal);
+            const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
             // MYT-611: the rule the JIT shares (a value object is written back).
-            if (!utils::NativeArrayAccess::setElementField(*array, arrayIndex, fieldName, valueToSet)) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
+            if (!utils::NativeArrayAccess::setElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field, bool reassignsFinal) {
+                        if (reassignsFinal) {
+                            utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
+                        }
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    valueToSet)) {
+                throwNoElementField(*array, index, fieldName, true);
             }
         }
 
@@ -238,24 +218,29 @@ namespace vm::runtime
                 context.stackManager->push(static_cast<int64_t>(array->size()));
                 return;
             }
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_LENGTH_LOCAL: Invalid array type");
+            throwNotAnArray(arrayVal);
         }
 
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
+        ObjectExecutor* objectExecutor = nullptr;
+
+        // Throws when the running code may not access a private or protected
+        // field, as for GET_FIELD on the element.
+        void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const;
+
+        // The errors of an instruction whose array, or whose element, is null
+        // (NullPointerException) or something else that has no such member (a
+        // ClassCastException for the array).
+        [[noreturn]] void throwNotAnArray(const value::Value& receiver) const;
+        [[noreturn]] void throwNoElementField(const value::NativeArray& array, int64_t index,
+                                              const std::string& fieldName, bool isSet) const;
+        [[noreturn]] void throwRowStore() const;
 
         // Inlined helpers for the hot GET/SET dispatch paths.
-        inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, bool alias) {
+        inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index) {
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
-
-            // MYT-303: a full object element load only escapes into a named local
-            // when the consumer stores it. For transient consumers we keep SoA
-            // storage and let materializeInstance hand out a snapshot.
-            if (alias && array->getObjectArrayData()) {
-                array->materializeObjectStorageForAlias();
-            }
 
             // Bounds already verified. MYT-611: a value object element is
             // copied on the way out (utils::NativeArrayAccess, shared with the JIT).
@@ -294,9 +279,7 @@ namespace vm::runtime
             if (flatArray->getRank() == 1) {
                 flatArray->set(static_cast<size_t>(index), valueToSet);
             } else {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set element in multi-dimensional FlatMultiArray with single index");
+                throwRowStore();
             }
         }
 
@@ -307,9 +290,7 @@ namespace vm::runtime
                 std::vector<size_t> indices = {static_cast<size_t>(index)};
                 sparseArray->set(indices, valueToSet);
             } else {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set element in multi-dimensional SparseMultiArray with single index");
+                throwRowStore();
             }
         }
     };

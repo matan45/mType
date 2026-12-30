@@ -1,0 +1,4 @@
+constructor ran: 1 built
+field initializer: 5
+implicit constructor: 3
+closed: Holder<Int>

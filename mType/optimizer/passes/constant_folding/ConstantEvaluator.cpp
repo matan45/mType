@@ -1,4 +1,5 @@
 #include "ConstantEvaluator.hpp"
+#include "../../../value/StringValue.hpp"
 #include <cstdint>
 #include <sstream>
 #include <iomanip>
@@ -122,8 +123,12 @@ std::optional<Value> ConstantEvaluator::evaluateFloatArithmetic(
             auto result = SafeArithmetic::safeDivide(left, right);
             return result.has_value() ? std::optional<Value>(*result) : std::nullopt;
         }
+        case TokenType::MODULO: {
+            auto result = SafeArithmetic::safeModulo(left, right);
+            return result.has_value() ? std::optional<Value>(*result) : std::nullopt;
+        }
         default:
-            return std::nullopt; // Modulo not supported for floats
+            return std::nullopt;
     }
 }
 
@@ -205,11 +210,7 @@ std::optional<Value> ConstantEvaluator::compareStrings(
     switch (op) {
         case TokenType::EQUALS: return left == right;
         case TokenType::NOT_EQUALS: return left != right;
-        case TokenType::LESS: return left < right; // Lexicographic
-        case TokenType::LESS_EQUALS: return left <= right;
-        case TokenType::GREATER: return left > right;
-        case TokenType::GREATER_EQUALS: return left >= right;
-        default: return std::nullopt;
+        default: return std::nullopt; // No <, >, <=, >= for strings
     }
 }
 
@@ -342,8 +343,7 @@ std::optional<Value> ConstantEvaluator::evaluateStringConcat(
 ) {
     std::string result = valueToString(left) + valueToString(right);
 
-    // Use StringPool for memory efficiency
-    return Value(value::StringPool::getInstance().intern(result));
+    return value::stringValue(std::move(result));
 }
 
 // ==================== Binary Operations ====================
@@ -468,7 +468,7 @@ std::optional<Value> ConstantEvaluator::convertToBool(const Value& value) {
 
 std::optional<Value> ConstantEvaluator::convertToString(const Value& value) {
     std::string result = valueToString(value);
-    return Value(value::StringPool::getInstance().intern(result));
+    return value::stringValue(std::move(result));
 }
 
 std::optional<Value> ConstantEvaluator::evaluateTypeCast(

@@ -1,7 +1,10 @@
 #include "TypeValidator.hpp"
+#include "TypeParameterSpelling.hpp"
 #include <algorithm>
 #include <cstddef>
+#include "NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include <vector>
@@ -73,11 +76,17 @@ namespace vm::compiler::types
             return true;
         }
 
+        // MYT-724: a promise is an Object (it has no class to walk up from).
+        if (baseBaseName == "Object" && ::types::BuiltinPromise::isNamedBy(derivedBaseName, environment.get())) {
+            return true;
+        }
+
         auto classDef = environment->findClass(derivedBaseName);
         if (classDef) {
             // Walk parent chain, checking implemented interfaces at each level.
             auto currentClass = classDef;
-            while (currentClass) {
+            std::unordered_set<std::string> seen;
+            while (currentClass && seen.insert(currentClass->getName()).second) {
                 const auto& interfaces = currentClass->getImplementedInterfaces();
                 for (const auto& interfaceName : interfaces) {
                     std::string interfaceBaseName = interfaceName;
@@ -93,6 +102,11 @@ namespace vm::compiler::types
                 }
 
                 auto parentClass = currentClass->getParentClass();
+                if (!parentClass && currentClass->hasParentClass()) {
+                    // The language server registers classes without linking them.
+                    parentClass = environment->findClass(
+                        ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
+                }
                 if (parentClass) {
                     std::string parentName = parentClass->getName();
                     std::string parentBaseName = parentName;
@@ -147,39 +161,6 @@ namespace vm::compiler::types
         return normalized;
     }
 
-    bool TypeValidator::validatePromiseTypeAssignment(const std::string& varClassName, const std::string& valueClassName) const
-    {
-        // Promise<T> accepts T (async functions auto-wrap).
-        if (varClassName.find("Promise<") != 0) {
-            return false;
-        }
-
-        size_t start = varClassName.find('<') + 1;
-        size_t end = varClassName.rfind('>');
-        if (start == std::string::npos || end == std::string::npos || end <= start) {
-            return false;
-        }
-
-        std::string innerType = varClassName.substr(start, end - start);
-        innerType.erase(0, innerType.find_first_not_of(" \t"));
-        innerType.erase(innerType.find_last_not_of(" \t") + 1);
-
-        if (valueClassName == innerType) {
-            return true;
-        }
-
-        // MYT-600: the same class with other type arguments is not the inner type.
-        if (stripGenericParameters(valueClassName) == stripGenericParameters(innerType)) {
-            return !typeArgumentsConflict(innerType, valueClassName, nullptr);
-        }
-
-        std::string normalizedInnerType = normalizeArrayType(innerType);
-        std::string normalizedValueClass = normalizeArrayType(valueClassName);
-
-        return (normalizedValueClass == normalizedInnerType ||
-                stripGenericParameters(normalizedValueClass) == stripGenericParameters(normalizedInnerType));
-    }
-
     void TypeValidator::validateObjectTypeAssignment(const std::string& varClassName, const std::string& valueClassName,
                                                      const ast::SourceLocation& location) const
     {
@@ -201,12 +182,20 @@ namespace vm::compiler::types
             // Dog-typed. Array literals like `Shape[] s = [new A(), new B()]`
             // stay valid: they are retyped to the declared array type first
             // (retypeArrayLiteralForTarget, MYT-137 target-type-guided inference).
+            if (NullableSpelling::addsNullElements(varClassName, valueClassName))
+            {
+                throw errors::TypeException("Cannot assign '" +
+                                                ::types::TypeConversionUtils::stripNullable(valueClassName) + "' to '" +
+                                                ::types::TypeConversionUtils::stripNullable(varClassName) +
+                                                "': its elements may be null.",
+                                            location);
+            }
             throw errors::TypeException(
                 "Array covariance violation: cannot assign " +
                 ::types::TypeConversionUtils::arrayElementTypeName(valueClassName) + "[] to " +
                 ::types::TypeConversionUtils::arrayElementTypeName(varClassName) +
                 "[] (array element types are invariant; covariance must be "
-                "explicit via array literal or runtime cast)",
+                "explicit via array literal or runtime cast)" + typeParameterNote(varClassName, valueClassName),
                 location
             );
         case ObjectAssignability::BaseMismatch:
@@ -214,7 +203,8 @@ namespace vm::compiler::types
             break;
         }
         throw errors::TypeException(
-            "Type mismatch: cannot assign " + valueClassName + " to " + varClassName,
+            "Type mismatch: cannot assign " + valueClassName + " to " + varClassName +
+                typeParameterNote(varClassName, valueClassName),
             location
         );
     }
@@ -244,15 +234,22 @@ namespace vm::compiler::types
 
         // Unresolved generic object slots (T, V, Box<T>, etc.) are validated
         // when concrete bindings are available. Do not reject primitive values
-        // here based only on the placeholder name.
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(varClassName)) {
+        // here based only on the placeholder name. MYT-734: a declared class or
+        // interface named with one letter is no placeholder.
+        // One of the code being compiled is known: it takes no primitive.
+        const auto names = ::types::TypeConversionUtils::typeIdentifiers(varClassName);
+        const bool isOpen = std::any_of(names.begin(), names.end(), [this](const std::string& name) {
+            return !isTypeParameterInScope(name) && TypeParameterSpelling::matches(*environment, name);
+        });
+        if (isOpen) {
             return;
         }
 
         if (!varClassName.empty()) {
             std::string valueTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(valueType);
             throw errors::TypeException(
-                "Type mismatch: cannot assign primitive " + valueTypeStr + " to object type " + varClassName,
+                "Type mismatch: cannot assign primitive " + valueTypeStr + " to object type " + varClassName +
+                    typeParameterNote(varClassName, valueTypeStr),
                 location
             );
         }
@@ -267,11 +264,6 @@ namespace vm::compiler::types
 
         // INT widens to FLOAT.
         if (valueType == value::ValueType::INT && varType == value::ValueType::FLOAT) {
-            return;
-        }
-
-        // String class object → string primitive.
-        if (valueType == value::ValueType::OBJECT && varType == value::ValueType::STRING) {
             return;
         }
 
@@ -303,6 +295,17 @@ namespace vm::compiler::types
                 location);
         }
 
+        // MYT-720: no primitive holds null, `string` included (its default is
+        // ""); null used to be let into a string, and was reported as an
+        // "object" for the others.
+        const std::string varTypeName = ::types::TypeConversionUtils::getTypeDisplayName(varType);
+        if (isNullValue && NullableSpelling::isPrimitive(varTypeName)) {
+            throw errors::TypeException(
+                "Cannot assign null to primitive type '" + varTypeName + "'. Use " +
+                NullableSpelling::of(varTypeName) + " to allow null.",
+                location);
+        }
+
         // Arrays may be tagged as ARRAY or OBJECT depending on context.
         bool varIsArray = (varType == value::ValueType::ARRAY) ||
                          (varType == value::ValueType::OBJECT && !varClassName.empty() &&
@@ -329,16 +332,12 @@ namespace vm::compiler::types
 
         validatePrimitiveToObjectAssignment(varType, varClassName, valueType, location);
 
-        // PHASE 4: Box object → primitive auto-unboxing.
-        if (varType != value::ValueType::OBJECT && valueType == value::ValueType::OBJECT)
+        // PHASE 4: Box object → primitive auto-unboxing (the store emits the
+        // unbox: BoxUnboxing). MYT-649: any other object is rejected below.
+        if (valueType == value::ValueType::OBJECT &&
+            ::types::TypeConversionUtils::isBoxClassFor(varType, valueClassName))
         {
-            if ((varType == value::ValueType::INT && valueClassName == "Int") ||
-                (varType == value::ValueType::FLOAT && valueClassName == "Float") ||
-                (varType == value::ValueType::BOOL && valueClassName == "Bool") ||
-                (varType == value::ValueType::STRING && valueClassName == "String"))
-            {
-                return;
-            }
+            return;
         }
 
         validatePrimitiveTypeAssignment(varType, valueType, location);

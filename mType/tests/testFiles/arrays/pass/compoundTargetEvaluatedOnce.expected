@@ -1,0 +1,23 @@
+a[i++] +=: -> 17 i=1
+a[++i] -=: -> 15 i=1
+a[i--] *=: -> 60 i=1
+a[f()] /=: index -> 15
+a[f()] %=: index -> 3
+f()[g()] += h(): array index value -> 18
+m[f()][g()] +=: row column -> 13
+m[i++][i++] *=: -> 18 i=2
+s[i++] +=: -> a!b1c i=2
+f[i++] +=: -> 2.5 5 i=2
+f().row[g()] +=: holder index -> 7
+cells[i++].v +=: -> 3s? i=2
+points[i++].x +=: -> 3 0 i=2
+a[b[i++] += 1] +=: -> 1 3 1 1 i=1
+a[i++] += (b[j--] += 1): -> 7 6 i=1 j=0
+a[f()] +=, f replaces a: -> 6 100
+a[f()]++, f replaces a: -> 7 100
+a[i] += (i = 2): -> 3 3 i=2
+a[i++]++: -> 17 19 i=2
+cells[i++].v--: -> 3 1 i=2
+points[i++].x++: -> 4 -1 i=2
+in a lambda: -> 19 20 2
+in a for update: -> 1 2 3 4 m=4

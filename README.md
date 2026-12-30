@@ -88,12 +88,12 @@ Source files compile through Lexer → Parser → AST → Optimizer → Bytecode
 ### `.mtc` Bytecode and `.mtcLib` Libraries
 
 - `mType --compile script.mt` produces `script.mtc`.
-- `mType --run-cached file.mtc` executes pre-compiled bytecode.
+- `mType file.mtc` runs compiled bytecode as it runs a script; `mType --run-cached file.mtc` does the same. The file names the libraries (`.mtcLib`) it was compiled with; the run looks for them in a `libs` folder beside it first.
 - `--build --lib` packages multiple `.mtc` units plus class metadata into a single `.mtcLib` for distribution.
 
 ### Native Executables
 
-`mType --build --exe [project.mtproj]` builds a standalone executable by embedding the compiled bytecode into a launcher binary (`mtype-launcher`). The result runs without a separate `mType` install on the same OS/arch.
+`mType --build --exe [project.mtproj]` builds a standalone executable by embedding the compiled bytecode into a launcher binary (`mtype-launcher`). The result runs without a separate `mType` install on the same OS/arch. It uses the JIT; set the environment variable `MTYPE_NO_JIT=1` to run it in the interpreter only (every command-line argument goes to the program).
 
 ### Package Manager (`mtpm`)
 

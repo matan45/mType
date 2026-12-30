@@ -1,10 +1,10 @@
 #include "OptimizationPassManager.hpp"
 #include <cstddef>
 #include "passes/ConstantFoldingPass.hpp"
-#include "passes/DeadCodeEliminationPass.hpp"
 #include "passes/EscapeAnalysisPass.hpp"
 #include "passes/StructuralEqualitySynthesisPass.hpp"
 #include "passes/LombokSynthesisPass.hpp"
+#include "passes/ProxySynthesisPass.hpp"
 
 namespace optimizer
 {
@@ -32,7 +32,7 @@ namespace optimizer
     void OptimizationPassManager::registerDefaultPasses()
     {
         // Register passes based on optimization config
-        // ORDER: LombokSynthesis -> StructuralEqualitySynthesis -> Constant Folding -> Dead Code Elimination
+        // ORDER: LombokSynthesis -> StructuralEqualitySynthesis -> Constant Folding -> Escape Analysis
         //
         // Rationale:
         // 0. LombokSynthesis runs FIRST so members it injects (getters/setters/
@@ -43,10 +43,10 @@ namespace optimizer
         //    fixed-point loop.
         // 1. StructuralEqualitySynthesis (MYT-274) runs FIRST so synthesized
         //    hashCode/equals bodies flow through downstream passes (constant
-        //    folding may simplify their internal arithmetic, dead-code may
-        //    drop unreachable branches in a synthesized null-guard).
-        // 2. Constant Folding exposes unreachable code (e.g., if(false) branches)
-        // 3. Dead Code Elimination removes unreachable code after control flow terminators
+        //    folding may simplify their internal arithmetic).
+        // 2. No pass removes code that never runs: its types are not checked
+        //    yet. The bytecode compiler checks it and leaves it out
+        //    (visitors::UnreachableCode).
         //
         // These will run in fixed-point iteration until no changes occur
 
@@ -60,20 +60,20 @@ namespace optimizer
             registerPass(std::make_unique<passes::StructuralEqualitySynthesisPass>());
         }
 
+        // MYT-561: proxy classes for @Proxyable interfaces. Their fields are
+        // not int-only, so StructuralEqualitySynthesis leaves them alone on
+        // the next iteration; their bodies then go through the passes below.
+        if (config.isProxySynthesisEnabled())
+        {
+            registerPass(std::make_unique<passes::ProxySynthesisPass>());
+        }
+
         if (config.isConstantFoldingEnabled())
         {
             registerPass(std::make_unique<passes::ConstantFoldingPass>());
         }
 
-        if (config.isDeadCodeEliminationEnabled())
-        {
-            registerPass(std::make_unique<passes::DeadCodeEliminationPass>());
-        }
-
-        // MYT-134: Escape analysis runs after constant folding + dead-code
-        // elimination. The earlier passes can remove branches that would
-        // otherwise have made locals appear to escape (e.g., unreachable
-        // `return local;` in a dead branch).
+        // MYT-134: Escape analysis runs last, on the members the passes above add.
         if (config.isEscapeAnalysisEnabled())
         {
             registerPass(std::make_unique<passes::EscapeAnalysisPass>());
@@ -148,7 +148,12 @@ namespace optimizer
                         "Pass '" + pass->getName() + "' failed: " + e.what()
                     );
                     lastResult.setSuccessful(false);
-                    return ast; // Exit on error
+                    // The pass owned the AST (it was moved into the call), so
+                    // there is nothing to return: rethrow, and the user sees
+                    // the pass's own error, e.g. StructuralEquality's
+                    // InheritanceException. It used to return the empty AST,
+                    // and compilation failed with "Cannot compile null AST root".
+                    throw;
                 }
             }
         }

@@ -48,6 +48,7 @@ namespace environment::registry
 
         // ---- Inheritance overrides (maintain subtype cache) ----
         void registerInheritance(const std::string& child, const std::string& parent) override;
+        void onParentsRelinked() override;
         void clearScriptDefinitions() override;
 
         // ---- Primitive / type-name metadata ----
@@ -108,8 +109,6 @@ namespace environment::registry
         size_t cleanupOrphanedRegistrations();
 
     private:
-        static constexpr int MAX_INHERITANCE_DEPTH = 20;
-
         // Type-system data (absorbed from former types::TypeRegistry)
         std::unordered_map<std::string, types::ExtendedTypeInfo> typeMap;
         std::unordered_map<std::string, value::ValueType> primitiveTypes;

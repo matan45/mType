@@ -39,7 +39,8 @@ namespace vm::compiler::overload
         typeNames.reserve(parameters.size());
         for (const auto& [paramName, unifiedType] : parameters)
         {
-            typeNames.push_back(unifiedType ? unifiedType->toString() : "void");
+            typeNames.push_back(runtimeTypes::klass::SignatureUtils::signatureType(
+                unifiedType ? unifiedType->toString() : "void"));
         }
 
         const std::string signature = runtimeTypes::klass::SignatureUtils::generateTypeSignatureFromNames(typeNames);

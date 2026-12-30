@@ -3,36 +3,19 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 #include "../registration/FunctionRegistrar.hpp"
+#include "../registration/TypeParameterFacts.hpp"
 #include "../validation/ReturnPathValidator.hpp"
-#include "../types/TypeNameValidator.hpp"
 
 namespace vm::compiler::visitors
 {
     MethodCompilerHelper::MethodParameters MethodCompilerHelper::collectMethodParameters(ast::MethodNode* node, bool isStatic)
     {
         MethodParameters result;
-
-        std::vector<std::string> validGenericParams;
-
-        if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
-        {
-            for (const auto& param : ctx.currentClassNode->getGenericParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
-
-        if (node->isGeneric())
-        {
-            for (const auto& param : node->getGenericTypeParameters())
-            {
-                validGenericParams.push_back(param.name);
-            }
-        }
 
         auto genericParams = node->getGenericParameters();
 
@@ -53,15 +36,6 @@ namespace vm::compiler::visitors
             paramTypeStr = ::types::TypeConversionUtils::stripNullable(paramTypeStr);
             result.paramTypes.push_back(paramTypeStr);
             result.paramNullable.push_back(paramIsNullable);
-
-            if (!vm::compiler::types::isValidTypeName(paramTypeStr, validGenericParams, *ctx.env))
-            {
-                throw errors::TypeException(
-                    "Undefined type '" + paramTypeStr + "' in parameter '" + param.first + "'. " +
-                    "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                    node->getLocation()
-                );
-            }
         }
 
         auto genericReturnType = node->getGenericReturnType();
@@ -69,15 +43,6 @@ namespace vm::compiler::visitors
             result.returnTypeStr = genericReturnType->toString();
         } else {
             result.returnTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(node->getReturnType());
-        }
-
-        if (!vm::compiler::types::isValidTypeName(result.returnTypeStr, validGenericParams, *ctx.env))
-        {
-            throw errors::TypeException(
-                "Undefined type '" + result.returnTypeStr + "' in return type. " +
-                "Type must be a primitive, declared generic parameter, or existing class/interface.",
-                node->getLocation()
-            );
         }
 
         return result;
@@ -125,8 +90,9 @@ namespace vm::compiler::visitors
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
 
+        const bool isAsyncVoidMethod = node->getIsAsync() && params.returnTypeStr == "Promise<void>";
         auto* body = node->getBodyPtr();
-        if (body)
+        if (body && !isAsyncVoidMethod)
         {
             std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() + "::" : "";
             std::string methodName = className + node->getName();
@@ -156,7 +122,6 @@ namespace vm::compiler::visitors
         }
 
         bool isVoidMethod = (node->getReturnType() == value::ValueType::VOID);
-        bool isAsyncVoidMethod = (node->getIsAsync() && params.returnTypeStr == "Promise<void>");
 
         if (isVoidMethod || isAsyncVoidMethod)
         {
@@ -165,6 +130,12 @@ namespace vm::compiler::visitors
             {
                 ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
             }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+        }
+        else if (validation::ReturnPathValidator::hasEndlessLoop(body))
+        {
+            // Never reached: the place the loop's exit jumps to.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
 
@@ -191,6 +162,39 @@ namespace vm::compiler::visitors
         return MethodBodyInfo{ localCount, localVarNames };
     }
 
+    bytecode::BytecodeProgram::FunctionMetadata MethodCompilerHelper::declaredMetadata(
+        const ast::MethodNode& node, const MethodParameters& params, bool isStatic,
+        const std::string& qualifiedMethodName, size_t methodStart)
+    {
+        bytecode::BytecodeProgram::FunctionMetadata metadata;
+        metadata.name = qualifiedMethodName;
+        metadata.startOffset = methodStart;
+        metadata.parameterCount = params.paramNames.size();
+        metadata.parameterNames = params.paramNames;
+        metadata.parameterTypes = params.paramTypes;
+        metadata.parameterNullable = params.paramNullable;
+        metadata.returnType = params.returnTypeStr;
+        metadata.isStatic = isStatic;
+        metadata.isNative = false;
+        metadata.isAsync = node.getIsAsync();
+        if (node.isGeneric())
+        {
+            const auto& genericParams = node.getGenericTypeParameters();
+            registration::recordTypeParameters(genericParams, metadata.genericTypeParameters,
+                                               metadata.genericTypeParameterBounds);
+            // MYT-602: same as the ClassRegistrar pre-registration this
+            // overwrites. Statics only: an instance method's parameterTypes
+            // start with `this`, and only FunctionCallNode calls (free and
+            // static) consult the usage.
+            if (isStatic)
+            {
+                metadata.parameterTypeParameterUsage =
+                    registration::computeParameterTypeParameterUsage(node.getGenericParameters(), genericParams);
+            }
+        }
+        return metadata;
+    }
+
     void MethodCompilerHelper::finalizeMethodCompilation(ast::MethodNode* node, const MethodParameters& params,
                                                           size_t methodStart, size_t skipJump, const MethodBodyInfo& bodyInfo, bool isStatic)
     {
@@ -214,39 +218,10 @@ namespace vm::compiler::visitors
             ctx.program.getFunction(qualifiedMethodName)
         );
 
-        bytecode::BytecodeProgram::FunctionMetadata metadata;
-        metadata.name = qualifiedMethodName;
-        metadata.startOffset = methodStart;
+        auto metadata = declaredMetadata(*node, params, isStatic, qualifiedMethodName, methodStart);
         metadata.instructionCount = ctx.program.getCurrentOffset() - methodStart;
         metadata.localCount = bodyInfo.localCount;
-        metadata.parameterCount = params.paramNames.size();
-        metadata.parameterNames = params.paramNames;
-        metadata.parameterTypes = params.paramTypes;
-        metadata.parameterNullable = params.paramNullable;
-        metadata.returnType = params.returnTypeStr;
-        metadata.isStatic = isStatic;
-        metadata.isNative = false;
-        metadata.isAsync = node->getIsAsync();
         metadata.localVariableNames = bodyInfo.localVarNames;
-
-        if (node->isGeneric())
-        {
-            const auto& genericParams = node->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
-            // MYT-602: same as the ClassRegistrar pre-registration this
-            // overwrites. Statics only: an instance method's parameterTypes
-            // start with `this`, and only FunctionCallNode calls (free and
-            // static) consult the usage.
-            if (isStatic)
-            {
-                metadata.parameterTypeParameterUsage =
-                    registration::computeParameterTypeParameterUsage(node->getGenericParameters(), genericParams);
-            }
-        }
-
         if (existingMetadata) {
             metadata.exceptionTable = existingMetadata->exceptionTable;
         }
@@ -303,7 +278,8 @@ namespace vm::compiler::visitors
             slotIndices.push_back(slotCounter);
             ++slotCounter;
         }
-        if (slotIndices.empty()) return false;
+        // The slots are operands, after the class name and the count.
+        if (slotIndices.empty() || slotIndices.size() + 2 > constants::security::MAX_OPERANDS_PER_INSTR) return false;
 
         // Phase 2 v2: fused opcodes have a JIT helper-call emit path
         // (jit_struct_hash_int / jit_struct_eq_int) plus an interpreter

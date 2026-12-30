@@ -1,0 +1,5 @@
+Sink<Apple>
+true
+true
+true
+Sink<Holder<Apple[]>>

@@ -1,10 +1,9 @@
 #include "FunctionRegistrar.hpp"
 #include <cstddef>
 #include "AnnotationRetention.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
+#include "TypeParameterFacts.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
 #include "../../../validation/AnnotationUsageValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -13,8 +12,26 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../types/GenericPatternAnalyzer.hpp"
 #include <stdexcept>
+#include <unordered_map>
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        // This program's functions, by name and parameter types.
+        using DeclaredFunctions = std::unordered_map<std::string, const ast::FunctionNode*>;
+
+        // Two functions of one signature are an error, as two classes of one name
+        // are: a call would run the one that was compiled last.
+        void requireOneDeclaration(const ast::FunctionNode& function, DeclaredFunctions& declared)
+        {
+            const auto signature = runtimeTypes::klass::SignatureUtils::generateTypeSignature(function.getParameterTypes());
+            const auto [first, added] = declared.emplace(function.getName() + "/" + signature, &function);
+            if (added) return;
+            throw errors::DuplicateSignatureException("function", function.getName(), signature,
+                                                      first->second->getLocation(), function.getLocation());
+        }
+    }
+
     // PHASE 2: Helper function to recursively extract type parameters from GenericType
     static void extractTypeParametersFromGenericType(
         const std::shared_ptr<ast::GenericType>& type,
@@ -89,44 +106,14 @@ namespace vm::compiler::registration
 
     void FunctionRegistrar::registerFunctionSignatures(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is a FunctionNode
-        if (auto functionNode = dynamic_cast<ast::FunctionNode*>(node))
-        {
+        // Methods are the ClassRegistrar's.
+        DeclaredFunctions declared;
+        ast::utils::forEachStatementInClosure(node, [this, &declared](ast::ASTNode* statement) {
+            auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement);
+            if (!functionNode) return;
+            requireOneDeclaration(*functionNode, declared);
             registerSingleFunction(functionNode);
-            return; // Don't traverse into function body
-        }
-
-        // Check if this node is a ClassNode - skip it (methods handled by ClassRegistrar)
-        if (dynamic_cast<ast::ClassNode*>(node))
-        {
-            return; // ClassRegistrar handles methods
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                registerFunctionSignatures(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                registerFunctionSignatures(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            // Process functions from imported AST
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                registerFunctionSignatures(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void FunctionRegistrar::registerSingleFunction(ast::FunctionNode* functionNode)
@@ -142,14 +129,16 @@ namespace vm::compiler::registration
         }
 
         // Check in environment's function registry for existing functions with same name.
-        // If the exact signature is already registered, this is an idempotent re-import
-        // (the same AST traversed via two import chains) — silently skip, matching the
-        // behavior of ClassRegistrar::registerSingleClass.
+        // If the exact signature is already registered, it is a function of an earlier
+        // program of this environment — silently skip.
         auto funcRegistry = environment->getFunctionRegistry();
         if (funcRegistry) {
             auto existingFunc = funcRegistry->findFunctionBySignature(funcName, params);
-            if (existingFunc) {
+            if (existingFunc && !existingFunc->isFromLibrary()) {
                 return;
+            }
+            if (existingFunc) {
+                funcRegistry->removeOverload(funcName, *existingFunc);
             }
         }
 
@@ -254,10 +243,7 @@ namespace vm::compiler::registration
         if (functionNode->isGeneric())
         {
             const auto& genericParams = functionNode->getGenericTypeParameters();
-            for (const auto& param : genericParams)
-            {
-                metadata.genericTypeParameters.push_back(param.name);
-            }
+            recordTypeParameters(genericParams, metadata.genericTypeParameters, metadata.genericTypeParameterBounds);
 
             // PHASE 2: Analyze parameter types for nested generic inference
             metadata.parameterTypeParameterUsage =
@@ -268,13 +254,7 @@ namespace vm::compiler::registration
         // See validateThrowAnnotations() method
 
         // Generate mangled name for overload resolution
-        std::string typeSignature = runtimeTypes::klass::SignatureUtils::generateTypeSignature(params);
-        std::string mangledName;
-        if (typeSignature.empty()) {
-            mangledName = funcName;  // No parameters - use plain name
-        } else {
-            mangledName = funcName + "/" + typeSignature;  // With parameters - add signature
-        }
+        const std::string mangledName = runtimeTypes::klass::SignatureUtils::buildFunctionName(funcName, params);
 
         // Create FunctionDefinition for FunctionRegistry
         // For return class name, use returnTypeStr only if return type is OBJECT
@@ -327,50 +307,15 @@ namespace vm::compiler::registration
 
         // Register the function signature with BOTH original name and mangled name
         metadata.mangledName = mangledName;
-        program.registerFunction(funcName, metadata);          // Original name for tracking
-        program.registerFunction(mangledName, metadata);       // Mangled name for VM lookup
+        program.registerTopLevelFunction(funcName, metadata);
     }
 
     void FunctionRegistrar::validateThrowAnnotations(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is a FunctionNode
-        if (auto functionNode = dynamic_cast<ast::FunctionNode*>(node))
-        {
-            validateSingleFunctionThrow(functionNode);
-            return; // Don't traverse into function body
-        }
-
-        // Check if this node is a ClassNode - skip it (methods handled by ClassRegistrar)
-        if (dynamic_cast<ast::ClassNode*>(node))
-        {
-            return; // ClassRegistrar handles methods
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            // Process functions from imported AST
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateThrowAnnotations(importNode->getImportedAST());
-            }
-        }
+        // Methods are the ClassRegistrar's.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement)) validateSingleFunctionThrow(functionNode);
+        });
     }
 
     void FunctionRegistrar::validateSingleFunctionThrow(ast::FunctionNode* functionNode)

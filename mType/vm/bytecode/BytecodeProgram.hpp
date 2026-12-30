@@ -4,17 +4,23 @@
 #include <cstdint>
 #include <deque>
 #include <list>
+#include <map>
 #include <memory>
 #include <vector>
 #include <optional>
 #include <utility>
 #include <string>
 #include <string_view>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <iosfwd>
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
+#include "LambdaInterfaceTable.hpp"
+#include "LambdaSites.hpp"
+#include "LibraryReference.hpp"
+#include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
 #include "../../value/ValueType.hpp"
 #include "../../environment/registry/NativeDelegate.hpp"
@@ -22,6 +28,8 @@
 namespace runtimeTypes::klass { class ClassDefinition; }
 namespace runtimeTypes::global { class VariableDefinition; }
 namespace value { enum class PrimitiveTypeTag : uint8_t; }
+namespace vm::runtime::utils { class StaticFieldBindings; }
+namespace vm::bytecode { class BytecodeReader; }
 
 namespace vm::bytecode
 {
@@ -40,6 +48,8 @@ namespace vm::bytecode
         struct FunctionMetadata;
 
         static constexpr uint8_t INSTR_FLAG_NONNULL_RECEIVER = 0x01;
+        // The receiver is the source of a for-each: a null is reported as that.
+        static constexpr uint8_t INSTR_FLAG_LOOP_SOURCE = 0x02;
 
         struct CachedInstructionState
         {
@@ -172,6 +182,15 @@ namespace vm::bytecode
                 overflow.reset();
             }
 
+            // Take another instruction's operands; opcode and flags stay.
+            void copyOperandsFrom(const Instruction& other) {
+                const OpCode ownOpcode = opcode;
+                const uint8_t ownFlags = flags;
+                *this = other;
+                opcode = ownOpcode;
+                flags = ownFlags;
+            }
+
             // Mutate operand[0] in place. Used by jump patching (target rewrite)
             // and peephole jump-threading. Operand 0 is always inline.
             void setOperand0(uint64_t v) noexcept {
@@ -204,6 +223,23 @@ namespace vm::bytecode
             int64_t getInteger(size_t index) const;
             double getFloat(size_t index) const;
             const std::string& getString(size_t index) const;
+
+            // The string as a script value. The pool drops a text with its last
+            // copy, so a literal that a loop passes to a call would be pooled
+            // anew in every round if the program did not hold it.
+            const value::Value& getLiteral(size_t index) const
+            {
+                const bool known = index < literals.size() && literals[index].tag() == value::ValueType::STRING;
+                return known ? literals[index] : makeLiteral(index);
+            }
+
+            // Drops the strings from `count` on.
+            void shrinkStrings(size_t count);
+
+        private:
+            // Indexed like `strings`; filled by the first push of each one.
+            mutable std::vector<value::Value> literals;
+            const value::Value& makeLiteral(size_t index) const;
         };
 
         struct GlobalVariableMetadata
@@ -259,6 +295,9 @@ namespace vm::bytecode
             bool isNative = false;
             bool isAsync = false;
             std::vector<std::string> genericTypeParameters;
+            // MYT-752 (.mtc v23): bound strings of each type parameter, parallel
+            // to genericTypeParameters.
+            std::vector<std::vector<std::string>> genericTypeParameterBounds;
             std::vector<std::string> localVariableNames;
             ExceptionTable exceptionTable;
             std::vector<AnnotationData> annotations;
@@ -351,6 +390,15 @@ namespace vm::bytecode
             // MYT-631 (.mtc v18): an instance method of a value class that
             // assigns a field of `this`.
             bool mutatesThis = false;
+            // MYT-545 (.mtc v19): the reflective facts of source. The type
+            // parameters the method declares (`<U extends Base>`), each with
+            // its bound strings (parallel to typeParameters), and the key the
+            // compiled function is registered under (MemberLinkName).
+            bool isAsync = false;
+            bool isSynthetic = false;
+            std::vector<std::string> typeParameters;
+            std::vector<std::vector<std::string>> typeParameterBounds;
+            std::string linkName;
         };
 
         struct ConstructorMetadata
@@ -368,6 +416,9 @@ namespace vm::bytecode
             uint8_t access = 1;
             bool trivial = false;
             std::vector<std::pair<std::string, size_t>> trivialAssignments;
+            // MYT-545 (.mtc v19): the key the compiled constructor is
+            // registered under (MemberLinkName).
+            std::string linkName;
         };
 
         struct ClassMetadata
@@ -385,6 +436,14 @@ namespace vm::bytecode
             std::vector<MethodMetadata> instanceMethods;
             std::vector<MethodMetadata> staticMethods;
             std::vector<ConstructorMetadata> constructors;
+            // MYT-545 (.mtc v19): the top-level visibility
+            // (ast::VisibilityModifier's value: 0 public, 1 private) and the
+            // bound strings of each generic parameter (parallel to
+            // genericParameters).
+            uint8_t visibility = 0;
+            std::vector<std::vector<std::string>> genericParameterBounds;
+            // MYT-737 (.mtc v22): ClassNode::getCodeFingerprint.
+            uint64_t codeFingerprint = 0;
         };
 
         struct InterfaceMethodSignature
@@ -398,6 +457,14 @@ namespace vm::bytecode
             // MYT-615 (.mtc v17): each parameter's declared `?`, parallel to
             // parameterTypes.
             std::vector<bool> parameterNullable;
+            // MYT-545 (.mtc v19): bound strings of each method type parameter,
+            // parallel to genericTypeParameters.
+            std::vector<std::vector<std::string>> genericTypeParameterBounds;
+            // MYT-651 (.mtc v20): `function async m()`, the method's retained
+            // annotations, and each parameter's (parallel to parameterNames).
+            bool isAsync = false;
+            std::vector<AnnotationData> annotations;
+            std::vector<std::vector<AnnotationData>> parameterAnnotations;
         };
 
         struct InterfaceMetadata
@@ -407,6 +474,13 @@ namespace vm::bytecode
             std::vector<InterfaceMethodSignature> methods;
             std::vector<std::string> extendsInterfaces;
             bool isFinal = false;
+            // MYT-545 (.mtc v19): the interface's annotations and the bound
+            // strings of each generic parameter (parallel to genericParameters).
+            std::vector<AnnotationData> annotations;
+            std::vector<std::vector<std::string>> genericParameterBounds;
+            // MYT-757 (.mtc v23): the file that declares it, which no code of
+            // its own tells, as a class's does.
+            std::string sourceFile;
         };
 
     private:
@@ -417,6 +491,8 @@ namespace vm::bytecode
         size_t nextLambdaIndex = 0;
         std::vector<std::string> functionIndexToName;
         std::unordered_map<std::string, size_t> functionNameToIndex;
+        // The same indices by the name up to its signature ("f/int" -> "f").
+        std::unordered_map<std::string, std::vector<size_t>> functionIndicesByCallName;
 
         // A lookup table derived from this program's own containers: it holds
         // pointers or views into them. A copy of the program (clone()) must
@@ -475,12 +551,14 @@ namespace vm::bytecode
         std::vector<InterfaceMetadata> interfaces;
         std::vector<AnnotationDeclData> annotationDeclarations;
         std::vector<std::string> staticInitializerFunctions;
+        LambdaInterfaceTable lambdaInterfaceTable;
         std::vector<GlobalVariableMetadata> globalVariables;
         ExceptionTable globalExceptionTable;
         size_t entryPoint;
         size_t topLevelLocalCount = 0;
         std::vector<std::string> topLevelLocalNames;
         std::string sourceFilePath;
+        std::vector<LibraryReference> libraries;
 
         // One byte per instruction offset (plus one past the end), nonzero
         // where a fused superinstruction must not start or continue.
@@ -496,6 +574,8 @@ namespace vm::bytecode
             if (offset < fusionUnsafeTargets.size()) fusionUnsafeTargets[offset] = 1;
         }
         void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; }
+
+        mutable std::set<size_t> suspensionSites;
 
         mutable std::unordered_map<size_t, CachedInstructionState> cachedStates;
 
@@ -514,6 +594,30 @@ namespace vm::bytecode
         };
         mutable VmClaim vmClaim;
 
+        // MYT-719: this program's id, unique in the process and never reused,
+        // so what a VM keeps for a program cannot be found by another one at
+        // the same address or in the same program slot. A copy gets its own;
+        // a move carries it along and leaves the source with a new one.
+        struct Identity
+        {
+            uint32_t id = next();
+            Identity() = default;
+            Identity(const Identity&) noexcept {}
+            Identity& operator=(const Identity&) noexcept { id = next(); return *this; }
+            Identity(Identity&& other) noexcept : id(other.id) { other.id = next(); }
+            Identity& operator=(Identity&& other) noexcept
+            {
+                if (this != &other)
+                {
+                    id = other.id;
+                    other.id = next();
+                }
+                return *this;
+            }
+            static uint32_t next() noexcept;  // starts at 1
+        };
+        Identity identity;
+
     public:
         // MYT-TBD (box/unbox perf): per-classIndex cache for the primitive-
         // wrapper allocation fast path used by jit_new_value_object. First
@@ -525,7 +629,7 @@ namespace vm::bytecode
         //
         // `tag == PrimitiveTypeTag::NONE` after resolution means the class
         // is NOT a primitive wrapper (Int/Float/Bool/String with
-        // "value" at field 0); the helper falls through to createObject.
+        // "value" at field 0); the helper falls through to createObjectFromJit.
         struct PrimitiveWrapperResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -533,6 +637,10 @@ namespace vm::bytecode
             bool resolved = false;
         };
         mutable std::vector<PrimitiveWrapperResolution> primitiveWrapperCache;
+
+        // MYT-738: what this program's static field names are bound to; null
+        // until the first access (StaticFieldBindings::at).
+        mutable std::shared_ptr<runtime::utils::StaticFieldBindings> staticFieldBindings;
 
         // MYT-TBD (box/unbox perf): per-(className constant index, argCount)
         // cache for JIT NEW_OBJECT allocation sites. A hot generic allocation
@@ -542,10 +650,9 @@ namespace vm::bytecode
         // helper now resolves that once and reuses it when the constructor
         // choice is unambiguous for the arity.
         //
-        // `resolved && !trivialConstructorFastPath && !defaultNoCtorFastPath`
-        // means "known unsafe for the direct path"; callers must fall back to
-        // VirtualMachine::createObject to preserve overload/access/error
-        // behavior.
+        // `resolved` without a `classDef` means "known unsafe for the direct
+        // path"; callers must fall back to VirtualMachine::createObjectFromJit to
+        // preserve overload/access/error behavior.
         struct ObjectConstructionResolution
         {
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef;
@@ -553,8 +660,6 @@ namespace vm::bytecode
             std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
             size_t argCount = 0;
             bool resolved = false;
-            bool trivialConstructorFastPath = false;
-            bool defaultNoCtorFastPath = false;
         };
         mutable std::unordered_map<uint64_t, ObjectConstructionResolution> objectConstructionCache;
 
@@ -590,6 +695,10 @@ namespace vm::bytecode
         void markTakenByVm() const noexcept { vmClaim.taken = true; }
         bool isTakenByVm() const noexcept { return vmClaim.taken; }
 
+        // MYT-719: the keys of a VM's per-function and per-instruction tables.
+        uint32_t id() const noexcept { return identity.id; }
+        SiteKey siteKey(size_t offset) const noexcept { return SiteKey(identity.id, offset); }
+
     private:
         // Only clone() copies.
         BytecodeProgram(const BytecodeProgram&) = default;
@@ -604,10 +713,10 @@ namespace vm::bytecode
 
         // MYT-318: One-shot bytecode validator. Verifies that every
         // instruction in the stream carries at least the minimum number of
-        // operands its opcode requires. Runs at program load (deserialize
-        // tail / explicit caller) so executors on the hot path can drop their
-        // defensive `if (numOperands() == 0) throw...` checks for any opcode
-        // covered by the validator's operand-count table. Throws
+        // operands its opcode requires (OpCodeOperands). Runs on what the
+        // compiler made, so executors on the hot path can drop their
+        // defensive `if (numOperands() == 0) throw...` checks; a program read
+        // from a file passes the whole BytecodeVerifier. Throws
         // std::runtime_error on violation; otherwise returns.
         void validateInstructionOperands() const;
 
@@ -670,7 +779,23 @@ namespace vm::bytecode
             }
         }
 
+        // MYT-719: forgets every class, function and compiled code a site has
+        // cached; each site resolves again on its next run. For when a loaded
+        // program goes away: any of them may be that program's. What describes
+        // this program alone (fused operands, deopt counts, natives) stays.
+        void clearCachedTargets() const;
+
         bool isFusionUnsafeTarget(size_t offset) const;
+
+        // Offsets where a run had to wait for a pending promise: the AWAIT,
+        // and the calls that led to it. Compiled code cannot be suspended, so
+        // the JIT leaves a function or loop with such an offset alone.
+        void noteSuspension(size_t offset) const { suspensionSites.insert(offset); }
+        bool suspendsWithin(size_t first, size_t last) const
+        {
+            const auto it = suspensionSites.lower_bound(first);
+            return it != suspensionSites.end() && *it <= last;
+        }
 
         void replaceInstructions(size_t offset, size_t count, const std::vector<Instruction>& newInstructions);
         void removeInstructions(size_t offset, size_t count);
@@ -700,6 +825,10 @@ namespace vm::bytecode
         const std::vector<std::string>& getTopLevelLocalNames() const { return topLevelLocalNames; }
 
         void registerFunction(const std::string& name, const FunctionMetadata& metadata);
+        // A top-level function, under its bare name and `metadata.mangledName`
+        // ("f/int"). MYT-721: an overload without parameters has no signature,
+        // so the bare name is its only one and no other overload takes it.
+        void registerTopLevelFunction(const std::string& name, const FunctionMetadata& metadata);
 
         // MYT-629: the name of the next lambda compiled into this program,
         // `__lambda_<N>` with N counted per program (skipping names already
@@ -715,8 +844,24 @@ namespace vm::bytecode
         // starts, in case function metadata was changed from outside this
         // class's own edit operations.
         void invalidateFunctionRanges() const;
+        // The innermost function whose code holds `offset`; null for the script's.
+        const FunctionMetadata* functionAround(size_t offset) const;
+        // The code, start and end, of the functions in [start, end) other than
+        // one that is all of it, by their start.
+        std::vector<std::pair<size_t, size_t>> functionsWithin(size_t start, size_t end) const;
+        // MYT-754: the lambdas that a function, or the script, with the code
+        // [start, end) creates. Found once: the JIT asks at every compile, and
+        // for every loop.
+        const CodeLambdas& lambdasOf(size_t start, size_t end) const;
         const FunctionMetadata* getFunction(const std::string& name) const;
+        // The function a call by `name` means when the program has none of that
+        // very name: "f/Box<A?>" for "f/Box<A>", as a library may have changed
+        // the `?` since the call was compiled. Frames of either name are its.
+        const FunctionMetadata* findFunctionIgnoringNullability(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
+        // The functions a call by `callName` can mean, in the order they were
+        // registered: those named "callName" or "callName/<signature>".
+        std::vector<const FunctionMetadata*> findFunctionsCalled(const std::string& callName) const;
         size_t getFunctionIndex(const std::string& name) const;
         const FunctionMetadata* getFunctionByIndex(size_t index) const;
         size_t getFunctionCount() const;
@@ -730,6 +875,32 @@ namespace vm::bytecode
 
         ExceptionTable& getGlobalExceptionTable();
         const ExceptionTable& getGlobalExceptionTable() const;
+        // The handlers of the function `name`, those of top-level code for an
+        // empty name. Null when there is no such function.
+        ExceptionTable* exceptionTableOf(const std::string& name);
+
+        // How much the program holds at one point of its compilation
+        // (BytecodeProgram_Checkpoint.cpp).
+        struct Checkpoint
+        {
+            size_t instructions;
+            size_t integers;
+            size_t floats;
+            size_t strings;
+            size_t functions;
+            size_t frameNames;
+            size_t nextLambdaIndex;
+            size_t lambdaInterfaces;
+            size_t globalVariables;
+            size_t topLevelLocalCount;
+            std::vector<std::string> topLevelLocalNames;
+            std::string body;         // the function being compiled, empty for top-level code
+            ExceptionTable handlers;  // of `body`
+        };
+        Checkpoint checkpoint(const std::string& body) const;
+        // Takes back what was compiled since then, for code that is checked
+        // and never runs. Nothing that stays may refer to it.
+        void takeBack(Checkpoint since);
 
         void addSourceLocation(size_t instructionOffset, uint32_t line, uint32_t column, const std::string& filename);
         const SourceLocation* getSourceLocation(size_t instructionOffset) const;
@@ -739,6 +910,10 @@ namespace vm::bytecode
 
         void setSourceFilePath(const std::string& path);
         const std::string& getSourceFilePath() const;
+
+        // The libraries it was compiled with, dependencies first (MYT-757).
+        void setLibraries(std::vector<LibraryReference> references) { libraries = std::move(references); }
+        const std::vector<LibraryReference>& getLibraries() const { return libraries; }
 
         void registerClass(const ClassMetadata& classMeta);
         const std::vector<ClassMetadata>& getClasses() const;
@@ -757,6 +932,9 @@ namespace vm::bytecode
         void addStaticInitializerFunction(const std::string& functionName);
         const std::vector<std::string>& getStaticInitializerFunctions() const;
 
+        LambdaInterfaceTable& lambdaInterfaces() { return lambdaInterfaceTable; }
+        const LambdaInterfaceTable& lambdaInterfaces() const { return lambdaInterfaceTable; }
+
         bool hasAsyncFunctions() const;
         bool hasAwaitInstructions() const;
 
@@ -765,24 +943,28 @@ namespace vm::bytecode
         static BytecodeProgram deserialize(std::istream& in);
 
     private:
+        void writeBody(std::ostream& out) const;
+        void readBody(BytecodeReader& in);
         void writeConstantPool(std::ostream& out) const;
-        void readConstantPool(std::istream& in);
+        void readConstantPool(BytecodeReader& in);
         void writeInstructions(std::ostream& out) const;
-        void readInstructions(std::istream& in);
+        void readInstructions(BytecodeReader& in);
         void writeFunctions(std::ostream& out) const;
-        void readFunctions(std::istream& in);
+        void readFunctions(BytecodeReader& in);
         void writeSourceLocations(std::ostream& out) const;
-        void readSourceLocations(std::istream& in);
+        void readSourceLocations(BytecodeReader& in);
         void writeClasses(std::ostream& out) const;
-        void readClasses(std::istream& in);
+        void readClasses(BytecodeReader& in);
         void writeInterfaces(std::ostream& out) const;
-        void readInterfaces(std::istream& in);
+        void readInterfaces(BytecodeReader& in);
         void writeGlobalExceptionTable(std::ostream& out) const;
-        void readGlobalExceptionTable(std::istream& in);
+        static void readExceptionTable(BytecodeReader& in, ExceptionTable& table);
         void writeAnnotationDeclarations(std::ostream& out) const;
-        void readAnnotationDeclarations(std::istream& in);
+        void readAnnotationDeclarations(BytecodeReader& in);
         static void writeAnnotationList(std::ostream& out, const std::vector<AnnotationData>& list);
-        static void readAnnotationList(std::istream& in, std::vector<AnnotationData>& list);
+
+        void takeBackConstants(const Checkpoint& since);
+        void takeBackFunctions(const Checkpoint& since);
 
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
         // Drops the recorded locations of [offset, offset + count).
@@ -794,7 +976,10 @@ namespace vm::bytecode
         mutable std::vector<size_t> functionRangeReach;
         mutable const BytecodeProgram* functionRangeOwner = nullptr;
         mutable bool functionRangesStale = true;
+        // lambdasOf(), by the code; forgotten with the ranges.
+        mutable std::map<std::pair<size_t, size_t>, CodeLambdas> lambdasByCode;
         void refreshFunctionRanges() const;
+        void requireFunctionRanges() const;
         long long containingFunctionRange(size_t offset) const;
 
         // MYT-368: maintain the FunctionMetadata.instructionCount invariant
@@ -812,15 +997,8 @@ namespace vm::bytecode
         void writeConstructorMetadata(std::ostream& out, const ConstructorMetadata& ctor) const;
         void writeClassMetadata(std::ostream& out, const ClassMetadata& classMeta) const;
 
-        void readFieldMetadata(std::istream& in, FieldMetadata& field);
-        void readMethodMetadata(std::istream& in, MethodMetadata& method);
-        void readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor);
-        void readClassMetadata(std::istream& in, ClassMetadata& classMeta);
-
         void writeInterfaceMethodSignature(std::ostream& out, const InterfaceMethodSignature& sig) const;
-        void readInterfaceMethodSignature(std::istream& in, InterfaceMethodSignature& sig);
         void writeInterfaceMetadata(std::ostream& out, const InterfaceMetadata& meta) const;
-        void readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta);
     };
 }
 

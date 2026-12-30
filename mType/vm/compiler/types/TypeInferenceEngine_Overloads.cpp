@@ -1,12 +1,25 @@
 #include "TypeInferenceEngine.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include "NullFlowPreview.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
+#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/AwaitExpression.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../environment/registry/FunctionRegistry.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
+#include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../overload/AccessibleOverloads.hpp"
 #include "../overload/OverloadResolver.hpp"
+#include "../overload/OwnFunctionOverloads.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "UnqualifiedCallTarget.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 
@@ -41,16 +54,7 @@ namespace vm::compiler::types
             return exact;
         }
 
-        const auto& allFunctions = program.getFunctions();
-        std::string prefix = callName + "/";
-
-        std::vector<const bytecode::BytecodeProgram::FunctionMetadata*> matchingOverloads;
-        for (const auto& [name, metadata] : allFunctions) {
-            if (name.find(prefix) == 0 || name == callName) {
-                matchingOverloads.push_back(&metadata);
-            }
-        }
-
+        const auto matchingOverloads = program.findFunctionsCalled(callName);
         if (matchingOverloads.empty()) {
             return nullptr;
         }
@@ -75,32 +79,90 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::callNameInContext(ast::FunctionCallNode* funcCall) const
     {
         const std::string& name = funcCall->getFunctionName();
-        if (environment)
+        if (!environment)
         {
-            if (auto qualified = UnqualifiedCallTarget::staticCall(currentClassNode, inInstanceMethod, inStaticMethod,
-                                                                   *environment, name, funcCall->getArgumentCount()))
-            {
-                return *qualified;
-            }
+            return funcCall->getImportedName();
         }
-        return name;
+        const std::string target = UnqualifiedCallTarget::nameOf(*funcCall, currentClassNode, inInstanceMethod,
+                                                                 inStaticMethod, *environment);
+        // A static method, or the class's own instance method: not a free function.
+        const bool method = target.find("::") != std::string::npos ||
+                            UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, name,
+                                                                  funcCall->getArgumentCount());
+        return method ? target : freeFunctionOverloadName(funcCall);
+    }
+
+    std::string TypeInferenceEngine::freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const
+    {
+        return answerOnce(funcCall, &Answers::function, [&] { return resolveFreeFunction(funcCall); });
+    }
+
+    std::string TypeInferenceEngine::resolveFreeFunction(ast::FunctionCallNode* funcCall) const
+    {
+        using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
+        const std::string& name = funcCall->getImportedName();
+        const auto registry = environment->getFunctionRegistry();
+        const Overloads declared = registry ? registry->getAllFunctionOverloads(name) : Overloads{};
+        if (declared.size() < 2)
+        {
+            return name;
+        }
+        const auto argumentTypes = inferArgumentParameterTypes(funcCall->getArguments());
+        const auto resolve = [&](const Overloads& among) {
+            return overload::OverloadResolver::resolveFunctionOverload(
+                among, argumentTypes, funcCall->getGenericTypeArguments(), *environment,
+                {typeParameterMayBeNull, typeValidator});
+        };
+        const auto chosen = resolve(overload::OwnFunctionOverloads::forCall(declared, resolve)).selectedOverload;
+        if (!chosen)
+        {
+            return name;  // the call itself is reported when it compiles
+        }
+        const std::string signature = rk::SignatureUtils::generateTypeSignature(chosen->getParameters());
+        const std::string mangled = signature.empty() ? name : name + "/" + signature;
+        // A library's function has no metadata here: the bare name would
+        // give the type of the program's own (MYT-718).
+        return chosen->isFromLibrary() || program.getFunction(mangled) ? mangled : name;
+    }
+
+    const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::calledFunction(
+        const std::string& resolvedName, size_t argCount) const
+    {
+        if (const auto* own = program.getFunction(resolvedName)) {
+            return own;
+        }
+        if (resolvedName.find("::") != std::string::npos) {
+            return classMethodSignature(resolvedName, argCount);
+        }
+        const auto functions = environment ? environment->getFunctionRegistry() : nullptr;
+        return functions ? librarySignatures.find(*functions, resolvedName) : nullptr;
     }
 
     const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::findCallMetadata(
-        const std::string& callName,
-        size_t argCount,
-        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const
+        ast::FunctionCallNode* funcCall) const
     {
-        if (const auto* metadata = findOverloadMetadata(callName, argCount, arguments)) {
-            return metadata;
-        }
+        const std::string callName = callNameInContext(funcCall);
+        const size_t argCount = funcCall->getArgumentCount();
+        const auto& arguments = funcCall->getArguments();
         const size_t scope = callName.rfind("::");
         if (scope == std::string::npos || !environment) {
-            return nullptr;
+            const auto* own = findOverloadMetadata(callName, argCount, arguments);
+            return own ? own : calledFunction(callName, argCount);
         }
         const std::string methodName = callName.substr(scope + 2);
         auto classDef = environment->findClass(
             ::types::TypeConversionUtils::extractBaseTypeName(callName.substr(0, scope)));
+        if (isOverloadedMethod(classDef, methodName)) {
+            const auto chosen = resolveMethodCall(
+                classDef, "", classDef->getAllStaticMethodOverloadsInHierarchy(methodName),
+                inferArgumentParameterTypes(arguments), funcCall->getGenericTypeArguments()).result.selectedOverload;
+            return chosen ? classMethodSignature(overload::StaticMemberOwner::mangledName(
+                                classDef, classDef->getName(), methodName, chosen), argCount)
+                          : nullptr;
+        }
+        if (const auto* metadata = findOverloadMetadata(callName, argCount, arguments)) {
+            return metadata;
+        }
         for (auto current = classDef; current; current = current->getParentClass()) {
             if (!current->getAllStaticMethodOverloads(methodName).empty()) {
                 // The receiver's own static hides its parents'. Without
@@ -116,6 +178,33 @@ namespace vm::compiler::types
             }
         }
         return nullptr;
+    }
+
+    // Ranks as OverloadResolver does, so the inferred overload is the one the
+    // call compiles to (MYT-721: every class but the exact one scored 10).
+    int TypeInferenceEngine::objectArgumentScore(const std::string& argClassName, const std::string& paramType) const
+    {
+        constexpr int UNKNOWN = 10;
+        if (argClassName.empty() || !environment)
+        {
+            return UNKNOWN;
+        }
+        if (argClassName == paramType)
+        {
+            return 100;
+        }
+        const auto conversion = overload::OverloadResolver::analyzeParameterConversion(argClassName, paramType, *environment);
+        switch (conversion.conversionType)
+        {
+        case overload::ConversionType::EXACT_MATCH:
+            return 100;
+        case overload::ConversionType::INHERITANCE:
+            return std::max(20, 40 - conversion.inheritanceDistance);
+        case overload::ConversionType::UNBOXING:
+            return 15;
+        default:
+            return UNKNOWN;
+        }
     }
 
     std::optional<int> TypeInferenceEngine::scoreOverloadCandidate(
@@ -154,9 +243,11 @@ namespace vm::compiler::types
             else if (argType == value::ValueType::INT && paramType == "float") {
                 score += 50;
             }
+            else if (::types::TypeConversionUtils::isBoxClassFor(argType, paramType)) {
+                score += 40;
+            }
             else if (argType == value::ValueType::OBJECT) {
-                std::string argClassName = inferExpressionClassName(arguments[i].get());
-                score += (!argClassName.empty() && argClassName == paramType) ? 100 : 10;
+                score += objectArgumentScore(inferExpressionClassName(arguments[i].get()), paramType);
             }
             else {
                 return std::nullopt;
@@ -172,6 +263,11 @@ namespace vm::compiler::types
         const std::string& className,
         ast::MethodCallNode* methodCall) const
     {
+        if (environment && isOverloadedMethod(environment->findClass(stripGenericArguments(className)),
+                                              methodCall->getMethodName()))
+        {
+            return nullptr;  // resolveEnvironmentMethodCall chooses by the arguments
+        }
         return findOverloadMetadata(
             className + "::" + methodCall->getMethodName(),
             methodCall->getArgumentCount(),
@@ -184,65 +280,77 @@ namespace vm::compiler::types
     {
         std::vector<value::ParameterType> argTypes;
         argTypes.reserve(arguments.size());
-
-        for (const auto& arg : arguments)
+        NullFlowPreview flow(nullNarrowingTracker, *this);
+        for (const auto& argument : arguments)
         {
-            if (dynamic_cast<ast::NullNode*>(arg.get()))
-            {
-                argTypes.emplace_back(value::ValueType::NULL_TYPE);
-                continue;
-            }
+            argTypes.push_back(argumentParameterType(argument.get()));
+            flow.evaluate(argument.get());
+        }
+        return argTypes;
+    }
 
-            value::ValueType basicType = inferExpressionType(arg.get());
-            if (basicType == value::ValueType::OBJECT)
-            {
-                std::string className = inferExpressionClassName(arg.get());
-                if (!className.empty())
-                {
-                    if (environment && environment->findInterface(className))
-                    {
-                        argTypes.emplace_back(value::ParameterType::forInterface(className));
-                    }
-                    else
-                    {
-                        argTypes.emplace_back(value::ParameterType::forClass(className));
-                    }
-                }
-                else
-                {
-                    argTypes.emplace_back(basicType);
-                }
-            }
-            else if (basicType == value::ValueType::ARRAY)
-            {
-                std::string arrayTypeName = inferExpressionClassName(arg.get());
-                if (!arrayTypeName.empty())
-                {
-                    argTypes.emplace_back(value::ParameterType::forArray(arrayTypeName));
-                }
-                else
-                {
-                    argTypes.emplace_back(basicType);
-                }
-            }
-            else
-            {
-                argTypes.emplace_back(basicType);
-            }
+    bool TypeInferenceEngine::mayHaveTypeOfTarget(ast::ASTNode* argument, const value::ParameterType& own) const
+    {
+        const bool isConditional = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(argument) != nullptr;
+        const bool isCall = isConditional || diamondClass(argument) || dynamic_cast<ast::FunctionCallNode*>(argument) ||
+            ast::nodes::classes::methodCallOf(argument) || dynamic_cast<ast::nodes::expressions::AwaitExpression*>(argument);
+        const std::string type = isCall ? own.toString() : "";
+        // `boxOf(null)`: an object, and not known of which class.
+        const bool isUnknown = own.basicType == value::ValueType::VOID ||
+            (own.basicType == value::ValueType::OBJECT && !own.className && !own.interfaceName);
+        return isCall && (isConditional || isUnknown || type.find_first_of("<[") != std::string::npos);
+    }
+
+    value::ParameterType TypeInferenceEngine::argumentParameterType(ast::ASTNode* argument) const
+    {
+        if (dynamic_cast<ast::NullNode*>(argument))
+        {
+            return value::ParameterType(value::ValueType::NULL_TYPE);
+        }
+        if (const auto* lambda = dynamic_cast<ast::LambdaNode*>(argument))
+        {
+            return value::ParameterType::forLambda(lambda->getParameters().size());
+        }
+        if (const auto* literal = dynamic_cast<ast::ArrayLiteralNode*>(argument))
+        {
+            return value::ParameterType::forArrayLiteral(inferExpressionClassName(argument),
+                                                         inferArgumentParameterTypes(literal->getElements()));
         }
 
-        return argTypes;
+        const value::ValueType basicType = inferExpressionType(argument);
+        const bool reference = basicType == value::ValueType::OBJECT || basicType == value::ValueType::ARRAY;
+        const std::string typeName = reference ? inferExpressionClassName(argument) : "";
+        auto type = typeName.empty() ? value::ParameterType(basicType)
+            : basicType == value::ValueType::ARRAY ? value::ParameterType::forArray(typeName)
+            : environment && environment->findInterface(typeName) ? value::ParameterType::forInterface(typeName)
+                                                                  : value::ParameterType::forClass(typeName);
+        type.nullable = inferExpressionNullable(argument);
+        if (const auto bounds = typeName.empty() || !typeParameterBounds ? std::nullopt : typeParameterBounds(typeName))
+        {
+            type.bounds = std::make_shared<const std::vector<std::string>>(*bounds);
+        }
+        if (mayHaveTypeOfTarget(argument, type))
+        {
+            type.typeForTarget = std::make_shared<const value::ParameterType::TypeForTarget>(
+                [this, argument](const std::string& target) { return typeForTarget(argument, target); });
+        }
+        return type;
     }
 
     std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::resolveEnvironmentMethodCall(
         ast::MethodCallNode* methodCall) const
     {
-        if (!methodCall || !environment)
-        {
-            return nullptr;
-        }
+        return !methodCall || !environment
+            ? nullptr
+            : answerOnce(methodCall, &Answers::method, [&] {
+                  return chooseMethod(methodCall, resolveMethodCallReceiverClassName(methodCall));
+              });
+    }
 
-        std::string className = stripGenericArguments(resolveMethodCallReceiverClassName(methodCall));
+    std::shared_ptr<rk::MethodDefinition> TypeInferenceEngine::chooseMethod(ast::MethodCallNode* methodCall,
+                                                                           const std::string& receiverType) const
+    {
+        std::string className = stripGenericArguments(receiverType);
         if (className.empty())
         {
             return nullptr;
@@ -254,56 +362,54 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        std::vector<std::shared_ptr<rk::MethodDefinition>> overloads =
+        const auto overloads =
             methodCall->getIsStaticCall()
                 ? classDef->getAllStaticMethodOverloadsInHierarchy(methodCall->getMethodName())
                 : classDef->getAllInstanceMethodOverloadsInHierarchy(methodCall->getMethodName());
 
-        if (overloads.empty())
+        return resolveMethodCall(classDef, methodCall->getIsStaticCall() ? "" : receiverType, overloads,
+                                 inferArgumentParameterTypes(methodCall->getArguments()),
+                                 methodCall->getGenericTypeArguments()).result.selectedOverload;
+    }
+
+    bool TypeInferenceEngine::isOverloadedMethod(const std::shared_ptr<rk::ClassDefinition>& classDef,
+                                                 const std::string& methodName) const
+    {
+        // Counted first: most names are declared once, and the lookups below
+        // spell the signatures of the whole chain, for every call.
+        size_t declared = 0;
+        for (auto current = classDef; current; current = current->getParentClass())
         {
-            return nullptr;
+            const auto& instance = current->getInstanceMethods();
+            const auto& statics = current->getStaticMethods();
+            const auto own = instance.find(methodName);
+            const auto ownStatic = statics.find(methodName);
+            declared += (own == instance.end() ? 0 : own->second.size()) +
+                        (ownStatic == statics.end() ? 0 : ownStatic->second.size());
         }
+        return declared > 1 && classDef->getAllStaticMethodOverloadsInHierarchy(methodName).size() +
+                                       classDef->getAllInstanceMethodOverloadsInHierarchy(methodName).size() > 1;
+    }
 
-        if (methodCall->hasGenericTypeArguments())
-        {
-            std::vector<std::shared_ptr<rk::MethodDefinition>> filtered;
-            for (const auto& overload : overloads)
-            {
-                if (overload &&
-                    overload->getGenericTypeParameters().size() == methodCall->getGenericTypeArguments().size())
-                {
-                    filtered.push_back(overload);
-                }
-            }
-            overloads = std::move(filtered);
-        }
-
-        if (overloads.empty())
-        {
-            return nullptr;
-        }
-
-        auto catalog = environment->getTypeCatalog();
-        if (!catalog)
-        {
-            return nullptr;
-        }
-
-        std::vector<value::ParameterType> argTypes = inferArgumentParameterTypes(methodCall->getArguments());
-        // MYT-608: the same type-parameter scope the compiler resolves with.
-        const auto typeParameters = overload::OverloadResolver::classTypeParameters(classDef);
-        auto result = overload::OverloadResolver::resolveMethodOverload(
-            overloads,
-            argTypes,
-            methodCall->getLocation(),
-            *catalog,
-            &typeParameters);
-
-        if (!result.isAmbiguous && result.selectedOverload)
-        {
-            return result.selectedOverload;
-        }
-
-        return nullptr;
+    overload::MethodChoice TypeInferenceEngine::resolveMethodCall(
+        const std::shared_ptr<rk::ClassDefinition>& classDef, const std::string& receiverType,
+        const std::vector<std::shared_ptr<rk::MethodDefinition>>& overloads,
+        const std::vector<value::ParameterType>& argumentTypes, const std::vector<std::string>& typeArguments) const
+    {
+        auto callSite = overload::OverloadResolver::callSite(
+            overloads, classDef, receiverType.empty() ? "" : withOwnTypeArguments(receiverType), *environment);
+        callSite.caller = {typeParameterMayBeNull, typeValidator};
+        const auto resolve = [&](const std::vector<std::shared_ptr<rk::MethodDefinition>>& among) {
+            return overload::OverloadResolver::resolveMethodOverload(among, argumentTypes, typeArguments, *environment,
+                                                                     callSite);
+        };
+        const std::string caller = currentClassNode ? currentClassNode->getClassName() : "";
+        auto candidates = overload::AccessibleOverloads(*environment, caller)
+                              .forCall(overloads, classDef, [&](const auto& accessible) {
+                                  const auto result = resolve(accessible);
+                                  return result.hasViableCandidates && !result.nullArgument;
+                              });
+        auto result = resolve(candidates);
+        return {std::move(candidates), std::move(result)};
     }
 }

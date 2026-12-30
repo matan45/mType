@@ -277,6 +277,36 @@ namespace tests::testSuite
                     std::to_string(cycles.size()));
         });
 
+        // The compiler rejects these programs; the graph shows where they
+        // import in a circle.
+        addCallbackTest("Cycle: three files that import each other", "",
+            [](services::ScriptAPI&)
+        {
+            auto graph = buildGraphFromDir("cycle");
+            if (graph.nodeCount() != 4 || graph.edgeCount() != 4)
+                throw std::runtime_error(
+                    "Expected 4 nodes and 4 edges, got " + std::to_string(graph.nodeCount()) +
+                    " and " + std::to_string(graph.edgeCount()));
+
+            auto cycles = graph.findCycles();
+            if (cycles.size() != 1 || cycles[0].size() != 3)
+                throw std::runtime_error("Expected one cycle of 3 files");
+
+            const std::string user = findNodeByName(graph, "user.mt");
+            if (std::find(cycles[0].begin(), cycles[0].end(), user) != cycles[0].end())
+                throw std::runtime_error("user.mt only imports the cycle");
+        });
+
+        addCallbackTest("Cycle: a file that imports itself", "",
+            [](services::ScriptAPI&)
+        {
+            auto graph = buildGraphFromDir("selfImport");
+            auto cycles = graph.findCycles();
+            if (cycles.size() != 1 || cycles[0].size() != 1)
+                throw std::runtime_error(
+                    "Expected one cycle of 1 file, got " + std::to_string(cycles.size()) + " cycles");
+        });
+
         addCallbackTest("Diamond: topological order is valid", "",
             [](services::ScriptAPI&)
         {
@@ -413,6 +443,42 @@ namespace tests::testSuite
             if (result.find("TestProject") == std::string::npos)
                 throw std::runtime_error(
                     "Tree output should contain project name");
+        });
+
+        // a.mt is a helper, b and c, y and z import each other, s imports itself.
+        addCallbackTest("Tree formatter shows files that are all in or below cycles", "",
+            [](services::ScriptAPI&)
+        {
+            std::ostringstream out;
+            project::DependencyGraphFormatter::renderTree(buildGraphFromDir("onlyCycles"), out, false);
+            const std::string expected =
+                "TestProject (6 files, 7 edges)\n"
+                "├── s.mt\n"
+                "│   └── s.mt  (*)\n"
+                "└── y.mt\n"
+                "    └── z.mt\n"
+                "        ├── a.mt\n"
+                "        ├── b.mt\n"
+                "        │   └── c.mt\n"
+                "        │       └── b.mt  (*)\n"
+                "        └── y.mt  (*)\n";
+            if (out.str() != expected)
+                throw std::runtime_error("Expected\n" + expected + "got\n" + out.str());
+        });
+
+        addCallbackTest("Why formatter finds the chain from a cycle", "",
+            [](services::ScriptAPI&)
+        {
+            std::ostringstream out;
+            project::DependencyGraphFormatter::renderWhy(buildGraphFromDir("onlyCycles"), "c.mt", out, false);
+            const std::string expected =
+                "Import chains to c.mt:\n\n"
+                "  y.mt\n"
+                "      ├── z.mt\n"
+                "          ├── b.mt\n"
+                "              └── c.mt\n\n";
+            if (out.str() != expected)
+                throw std::runtime_error("Expected\n" + expected + "got\n" + out.str());
         });
 
         addCallbackTest("DOT formatter produces valid output", "",

@@ -1,6 +1,7 @@
 #include "StatementParser.hpp"
+#include <algorithm>
 #include <cstddef>
-#include <unordered_map>
+#include <exception>
 #include <unordered_set>
 #include "ExpressionParser.hpp"
 #include "TypeParser.hpp"
@@ -25,11 +26,9 @@
 #include "../ast/nodes/statements/ForNode.hpp"
 #include "../ast/nodes/statements/IfNode.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
-#include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MatchCaseNode.hpp"
 #include "../ast/nodes/statements/MatchDefaultNode.hpp"
 #include "../ast/nodes/statements/MatchNode.hpp"
-#include "../ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../ast/nodes/statements/SwitchNode.hpp"
 #include "../ast/nodes/statements/WhileNode.hpp"
 #include "../ast/nodes/functions/FunctionCallNode.hpp"
@@ -39,14 +38,10 @@
 #include "../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../ast/nodes/expressions/BoolNode.hpp"
 #include "../ast/nodes/expressions/FloatNode.hpp"
-#include "../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../ast/nodes/expressions/IntegerNode.hpp"
 #include "../ast/nodes/expressions/StringNode.hpp"
 #include "../ast/nodes/expressions/VariableNode.hpp"
-#include "../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../ast/nodes/classes/NewNode.hpp"
-#include "../ast/nodes/classes/SuperMemberAccessNode.hpp"
-#include "../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../errors/DuplicateDeclarationException.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
@@ -110,6 +105,18 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseStatement()
     {
+        // Kept for the error: not every statement node has a location.
+        const SourceLocation location = tokenStream.current().location;
+        ParserContextState::RecursionDepthGuard depthGuard(
+            context.getContextState(), location, ParserContextState::STATEMENT_WEIGHT);
+
+        auto statement = dispatchStatement();
+        context.getContextState().growTree(ParserContextState::STATEMENT_WEIGHT, location);
+        return statement;
+    }
+
+    std::unique_ptr<ASTNode> StatementParser::dispatchStatement()
+    {
         StatementType type = StatementTypeDetector::detectStatementType(tokenStream);
 
         switch (type)
@@ -151,6 +158,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::delegateToSpecializedParser(StatementType type)
     {
+        // Thrown after the handler has ended, as in ExpressionParser::parseBinaryLevel.
+        std::exception_ptr failure;
         try
         {
             switch (type)
@@ -206,12 +215,14 @@ namespace parser
         }
         catch (const ParseException&)
         {
-            throw;
+            failure = std::current_exception();
         }
         catch (const std::exception&)
         {
-            throw ParseException("Parser error during statement processing", tokenStream.current().location);
+            failure = std::make_exception_ptr(
+                ParseException("Parser error during statement processing", tokenStream.current().location));
         }
+        std::rethrow_exception(failure);
     }
 
     // ============================================================
@@ -238,23 +249,25 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseSwitchStatement()
     {
+        const auto switchLocation = tokenStream.current().location;
         expectToken(TokenType::SWITCH);
         expectToken(TokenType::LPAREN);
         auto expression = context.parseExpression();
         expectToken(TokenType::RPAREN);
         expectToken(TokenType::LBRACE);
 
-        auto switchNode = std::make_unique<SwitchNode>(std::move(expression));
+        auto switchNode = std::make_unique<SwitchNode>(std::move(expression), switchLocation);
 
         while (!tokenStream.check(TokenType::RBRACE) && !isAtEnd())
         {
             if (tokenStream.check(TokenType::CASE))
             {
+                const auto caseLocation = tokenStream.current().location;
                 tokenStream.advance();
                 auto caseValue = context.parseExpression();
                 expectToken(TokenType::COLON);
 
-                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue));
+                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue), caseLocation);
                 while (!tokenStream.check(TokenType::CASE) &&
                     !tokenStream.check(TokenType::DEFAULT) &&
                     !tokenStream.check(TokenType::RBRACE) &&
@@ -354,11 +367,9 @@ namespace parser
                     matchNode->addCase(std::make_unique<MatchCaseNode>(
                         std::move(body), PatternKind::NULL_PATTERN, caseLoc));
                 }
-                else if (isTypePatternStart())
+                else if (expressionParser->isTypePatternStart())
                 {
-                    std::string typeName = std::string(tokenStream.current().stringValue);
-                    tokenStream.advance();
-
+                    const std::string typeName = parsePatternType();
                     std::string bindingName = std::string(tokenStream.current().stringValue);
                     expectToken(TokenType::IDENTIFIER);
                     expectToken(TokenType::ARROW);
@@ -378,7 +389,9 @@ namespace parser
                 }
                 else
                 {
-                    auto valueExpr = context.parseExpression();
+                    // Not a whole expression: `case limit -> { ... }` would
+                    // read as a lambda.
+                    auto valueExpr = expressionParser->parseTernary();
                     expectToken(TokenType::ARROW);
 
                     std::unique_ptr<ASTNode> body;
@@ -416,9 +429,10 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseContinueStatement()
     {
+        auto continueLocation = tokenStream.current().location;
         expectToken(TokenType::CONTINUE);
         expectToken(TokenType::SEMICOLON);
-        return std::make_unique<ContinueNode>(tokenStream.current().location);
+        return std::make_unique<ContinueNode>(continueLocation);
     }
 
     std::unique_ptr<ASTNode> StatementParser::parseReturnStatement()
@@ -436,23 +450,34 @@ namespace parser
         return std::make_unique<ReturnNode>(std::move(value), returnLocation);
     }
 
-    bool StatementParser::isTypePatternStart() const
+    // The type of a type pattern: any type that `isClassOf` can test.
+    std::string StatementParser::parsePatternType()
     {
-        auto currentType = tokenStream.current().type;
-
-        bool isTypeKeyword = (currentType == TokenType::INT ||
-                              currentType == TokenType::FLOAT ||
-                              currentType == TokenType::BOOL ||
-                              currentType == TokenType::STRING_TYPE);
-
-        bool isClassName = (currentType == TokenType::IDENTIFIER &&
-                            !tokenStream.current().stringValue.empty() &&
-                            std::isupper(tokenStream.current().stringValue[0]));
-
-        if (!isTypeKeyword && !isClassName) return false;
-
-        auto nextToken = tokenStream.peekAhead(1);
-        return nextToken.type == TokenType::IDENTIFIER;
+        std::string typeName = TypeParser::parseNonNullType(tokenStream)->toString();
+        if (tokenStream.check(TokenType::QUESTION))
+        {
+            const auto location = tokenStream.current().location;
+            const bool hasNullableElements = tokenStream.peek().type == TokenType::LBRACKET;
+            while (tokenStream.check(TokenType::QUESTION) || tokenStream.check(TokenType::LBRACKET))
+            {
+                typeName += tokenStream.check(TokenType::LBRACKET) ? "[]" : "";
+                tokenStream.advance();
+                if (tokenStream.check(TokenType::RBRACKET))
+                {
+                    tokenStream.advance();
+                }
+            }
+            throw ParseException(std::string(hasNullableElements
+                                     ? "A type pattern does not tell whether the elements of an array may be null. "
+                                     : "A type pattern cannot be nullable: only 'case null' matches null. ") +
+                                     "Write 'case " + typeName + "'", location);
+        }
+        if (!tokenStream.check(TokenType::IDENTIFIER))
+        {
+            throw ParseException("A type pattern names the value it finds: write 'case " + typeName + " name'",
+                                 tokenStream.current().location);
+        }
+        return typeName;
     }
 
     // ============================================================
@@ -497,7 +522,9 @@ namespace parser
                 tokenStream.check(TokenType::STRING_TYPE) ||
                 tokenStream.check(TokenType::IDENTIFIER))
             {
+                const SourceLocation typeLocation = tokenStream.current().location;
                 TypeInfo typeInfo = TypeParser::parseTypeInfo(tokenStream);
+                TypeParser::requireValueType(typeInfo.baseType, "A variable", typeLocation);
 
                 if (!tokenStream.check(TokenType::IDENTIFIER))
                 {
@@ -578,6 +605,7 @@ namespace parser
 
         TypeInfo typeInfo;
         typeInfo = TypeParser::parseTypeInfo(tokenStream);
+        TypeParser::requireValueType(typeInfo.baseType, "A variable", typeLocation);
         ValueType type = typeInfo.baseType;
         std::string className = typeInfo.className;
         bool isNullableType = typeInfo.isNullable;
@@ -815,87 +843,6 @@ namespace parser
         }
         auto expr = expressionParser->parseExpression();
 
-        if (auto memberAccess = dynamic_cast<MemberAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                auto object = memberAccess->getObjectShared();
-                std::string memberName = memberAccess->getMemberName();
-
-                return std::make_unique<MemberAssignmentNode>(object, memberName, std::move(value),
-                                                              opLocation, memberAccess->getIsSafe());
-            }
-        }
-
-        if (auto superMemberAccess = dynamic_cast<SuperMemberAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                std::string memberName = superMemberAccess->getMemberName();
-
-                return std::make_unique<SuperMemberAssignmentNode>(memberName, std::move(value), opLocation);
-            }
-        }
-
-        if (auto indexAccess = dynamic_cast<IndexAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                auto object = indexAccess->transferCollectionOwnership();
-                auto index = indexAccess->transferIndexOwnership();
-
-                return std::make_unique<IndexAssignmentNode>(std::move(object), std::move(index), std::move(value));
-            }
-        }
-
         expectToken(TokenType::SEMICOLON);
         return expr;
     }
@@ -988,6 +935,7 @@ namespace parser
         std::string funcName = std::string(tokenStream.current().stringValue);
         auto funcLocation = tokenStream.current().location;
         validateFunctionName(funcName);
+        tokenStream.importAliases().requireNotAlias(funcName, funcLocation);
         tokenStream.advance();
 
         auto paramDecls = ParameterParser::parseGenericParameterDeclList(tokenStream, true);
@@ -1040,6 +988,10 @@ namespace parser
     std::unique_ptr<ASTNode> StatementParser::parseImport()
     {
         SourceLocation loc = tokenStream.current().location;
+        if (!context.getContextState().isTopLevelStatement())
+        {
+            throw ParseException("import is only allowed at the top level of a file", loc);
+        }
         expectToken(TokenType::IMPORT);
 
         if (tokenStream.check(TokenType::MULTIPLY))
@@ -1070,53 +1022,8 @@ namespace parser
     {
         expectToken(TokenType::LBRACE);
 
-        std::vector<std::string> symbols;
-        std::unordered_map<std::string, std::string> aliases;
-
-        while (!tokenStream.check(TokenType::RBRACE))
-        {
-            if (!tokenStream.check(TokenType::IDENTIFIER))
-            {
-                throw ParseException("Expected identifier in import list", tokenStream.current().location);
-            }
-
-            std::string symbolName = std::string(tokenStream.current().stringValue);
-            SourceLocation symbolLocation = tokenStream.current().location;
-
-            NameValidator::validateIdentifierName(symbolName, "Import symbol", symbolLocation);
-
-            symbols.push_back(symbolName);
-            tokenStream.advance();
-
-            if (tokenStream.check(TokenType::IDENTIFIER) &&
-                tokenStream.current().stringValue == "as")
-            {
-                tokenStream.advance();
-
-                if (!tokenStream.check(TokenType::IDENTIFIER))
-                {
-                    throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
-                }
-
-                std::string aliasName = std::string(tokenStream.current().stringValue);
-                NameValidator::validateIdentifierName(aliasName, "Import alias", tokenStream.current().location);
-                aliases[symbolName] = aliasName;
-                tokenStream.advance();
-            }
-
-            if (tokenStream.check(TokenType::COMMA))
-            {
-                tokenStream.advance();
-            }
-            else if (!tokenStream.check(TokenType::RBRACE))
-            {
-                throw ParseException("Expected ',', 'as', or '}' in import list", tokenStream.current().location);
-            }
-        }
-
-        expectToken(TokenType::RBRACE);
-
-        if (symbols.empty())
+        const std::vector<ImportedName> names = parseImportedNames("import list", "Import symbol");
+        if (names.empty())
         {
             throw ParseException("Import list cannot be empty", loc);
         }
@@ -1135,11 +1042,71 @@ namespace parser
 
         expectToken(TokenType::SEMICOLON);
 
-        auto node = std::make_unique<ImportNode>(filePath, ImportType::SELECTIVE, symbols, loc);
-        for (const auto& [original, alias] : aliases) {
-            node->addSymbolAlias(original, alias);
-        }
+        auto node = std::make_unique<ImportNode>(filePath, ImportType::SELECTIVE, loc);
+        addImportedNames(*node, names, "", loc);
         return node;
+    }
+
+    // The names up to and including `}`: `A, B as C`. `listName` and
+    // `symbolKind` word the errors.
+    std::vector<StatementParser::ImportedName> StatementParser::parseImportedNames(const std::string& listName,
+                                                                                   const std::string& symbolKind)
+    {
+        std::vector<ImportedName> names;
+        while (!tokenStream.check(TokenType::RBRACE))
+        {
+            if (!tokenStream.check(TokenType::IDENTIFIER))
+            {
+                throw ParseException("Expected identifier in " + listName, tokenStream.current().location);
+            }
+
+            ImportedName imported{std::string(tokenStream.current().stringValue), ""};
+            NameValidator::validateIdentifierName(imported.symbol, symbolKind, tokenStream.current().location);
+            tokenStream.advance();
+
+            if (tokenStream.check(TokenType::IDENTIFIER) && tokenStream.current().stringValue == "as")
+            {
+                tokenStream.advance();
+                if (!tokenStream.check(TokenType::IDENTIFIER))
+                {
+                    throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
+                }
+                imported.alias = std::string(tokenStream.current().stringValue);
+                NameValidator::validateIdentifierName(imported.alias, "Import alias", tokenStream.current().location);
+                tokenStream.advance();
+            }
+            names.push_back(std::move(imported));
+
+            if (tokenStream.check(TokenType::COMMA))
+            {
+                tokenStream.advance();
+            }
+            else if (!tokenStream.check(TokenType::RBRACE))
+            {
+                throw ParseException("Expected ',', 'as', or '}' in " + listName, tokenStream.current().location);
+            }
+        }
+        expectToken(TokenType::RBRACE);
+        return names;
+    }
+
+    void StatementParser::addImportedNames(ImportNode& node, const std::vector<ImportedName>& names,
+                                           const std::string& library, const SourceLocation& loc)
+    {
+        for (const auto& [symbol, alias] : names)
+        {
+            tokenStream.importAliases().add(alias.empty() ? symbol : alias, symbol, library, loc);
+            // `{ A, A as B, A as C }` imports A once, under three names.
+            const auto& known = node.getImportedSymbols();
+            if (std::find(known.begin(), known.end(), symbol) == known.end())
+            {
+                node.addImportedSymbol(symbol);
+            }
+            if (!alias.empty())
+            {
+                node.addSymbolAlias(symbol, alias);
+            }
+        }
     }
 
     std::unique_ptr<ASTNode> StatementParser::parseWildcardImport(const SourceLocation& loc)
@@ -1167,51 +1134,8 @@ namespace parser
         {
             expectToken(TokenType::LBRACE);
 
-            std::vector<std::string> symbols;
-            std::unordered_map<std::string, std::string> aliases;
-
-            while (!tokenStream.check(TokenType::RBRACE))
-            {
-                if (!tokenStream.check(TokenType::IDENTIFIER))
-                {
-                    throw ParseException("Expected identifier in library import list", tokenStream.current().location);
-                }
-
-                std::string symbolName = std::string(tokenStream.current().stringValue);
-                SourceLocation symbolLocation = tokenStream.current().location;
-                NameValidator::validateIdentifierName(symbolName, "Library import symbol", symbolLocation);
-                symbols.push_back(symbolName);
-                tokenStream.advance();
-
-                if (tokenStream.check(TokenType::IDENTIFIER) &&
-                    tokenStream.current().stringValue == "as")
-                {
-                    tokenStream.advance();
-
-                    if (!tokenStream.check(TokenType::IDENTIFIER))
-                    {
-                        throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
-                    }
-
-                    std::string aliasName = std::string(tokenStream.current().stringValue);
-                    NameValidator::validateIdentifierName(aliasName, "Import alias", tokenStream.current().location);
-                    aliases[symbolName] = aliasName;
-                    tokenStream.advance();
-                }
-
-                if (tokenStream.check(TokenType::COMMA))
-                {
-                    tokenStream.advance();
-                }
-                else if (!tokenStream.check(TokenType::RBRACE))
-                {
-                    throw ParseException("Expected ',', 'as', or '}' in library import list", tokenStream.current().location);
-                }
-            }
-
-            expectToken(TokenType::RBRACE);
-
-            if (symbols.empty())
+            const std::vector<ImportedName> names = parseImportedNames("library import list", "Library import symbol");
+            if (names.empty())
             {
                 throw ParseException("Library import list cannot be empty", loc);
             }
@@ -1233,11 +1157,9 @@ namespace parser
 
             expectToken(TokenType::SEMICOLON);
 
-            auto node = std::make_unique<ImportNode>(libraryName, ImportType::LIBRARY_SELECTIVE, symbols, loc);
+            auto node = std::make_unique<ImportNode>(libraryName, ImportType::LIBRARY_SELECTIVE, loc);
             node->setLibraryName(libraryName);
-            for (const auto& [original, alias] : aliases) {
-                node->addSymbolAlias(original, alias);
-            }
+            addImportedNames(*node, names, libraryName, loc);
             return node;
         }
 

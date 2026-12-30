@@ -1,11 +1,14 @@
 #include "ClassCompiler.hpp"
-#include "ExpectedTypeScope.hpp"
-#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <set>
 #include "GenericScopeHelper.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include "ValueFieldWriteBack.hpp"
+#include "../types/BoxOperatorPlan.hpp"
+#include "../types/DeclaredMethods.hpp"
+#include "../types/ObjectEqualsFallback.hpp"
+#include "../types/ObjectMethodFallback.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -44,16 +47,6 @@ namespace vm::compiler::visitors
         {
             genericParamNames = methodMetadata->genericTypeParameters;
         }
-        else if (auto classDef = ctx.env->findClass(className))
-        {
-            if (auto methodDef = classDef->getMethod(methodName))
-            {
-                for (const auto& p : methodDef->getGenericTypeParameters())
-                {
-                    genericParamNames.push_back(p.name);
-                }
-            }
-        }
 
         const auto& typeArgs = node->getGenericTypeArguments();
         for (size_t i = 0; i < genericParamNames.size() && i < typeArgs.size(); ++i)
@@ -78,15 +71,90 @@ namespace vm::compiler::visitors
             ::types::TypeConversionUtils::stripNullable(objectClassName));
 
         // MYT-534: a type parameter declared in scope is not a registry class;
-        // the call resolves by name on the receiver's runtime class. The
-        // validator's own single-letter skip stays as the fallback for
+        // the call resolves by name on the receiver's runtime class. It may
+        // name what every such class has: a method of a bound or of Object.
+        // The validator's own single-letter skip stays as the fallback for
         // parameter names that leak out of their declaring scope.
         if (isTypeParamInScope(ctx, baseClassName))
         {
+            validateTypeParameterMethod(baseClassName, methodName, argCount, location);
             return;
         }
 
         ctx.compileTimeValidator->validateInstanceMethodExists(baseClassName, methodName, argCount, location);
+    }
+
+    std::string ClassCompiler::resolveInstanceCallName(ast::MethodCallNode* node, const std::string& receiverType)
+    {
+        const std::string& methodName = node->getMethodName();
+        const size_t argCount = node->getArguments().size();
+        const std::string receiverName = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const bool isTypeParameter = isTypeParamInScope(ctx, receiverName);
+        const std::vector<std::string> receiverTypes = isTypeParameter
+            ? typeParamBoundsInScope(ctx, receiverName) : std::vector<std::string>{receiverName};
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, receiverTypes, methodName, argCount,
+                                                          node->getLocation());
+        if (isTypeParameter)
+        {
+            // Not the overloads of a class that happens to have its name.
+            return types::ObjectMethodFallback::callNameOnTypeParameter(*ctx.env, receiverTypes, methodName, argCount);
+        }
+        return overloadResolver->resolveInstanceMethodOverload(
+            receiverType, methodName, node->getArguments(), node->getLocation(), node->getGenericTypeArguments());
+    }
+
+    void ClassCompiler::validateTypeParameterMethod(const std::string& typeParameter,
+                                                    const std::string& methodName,
+                                                    size_t argCount,
+                                                    const ast::SourceLocation& location)
+    {
+        using Declared = types::DeclaredMethods::Result;
+        const auto bounds = typeParamBoundsInScope(ctx, typeParameter);
+        const Declared declared = types::DeclaredMethods::byBounds(*ctx.env, bounds, methodName, argCount);
+        if (declared == Declared::Yes)
+        {
+            return;
+        }
+        std::string boundNames;
+        for (const auto& bound : bounds)
+        {
+            boundNames += (boundNames.empty() ? "" : " & ") + bound;
+        }
+        const std::string typeText = "type parameter '" + typeParameter + "' (bound: " +
+                                     (boundNames.empty() ? "Object" : boundNames) + ")";
+        throw errors::TypeException(
+            declared == Declared::No
+                ? "Method '" + methodName + "' not found on " + typeText
+                : "Method '" + methodName + "' on " + typeText + " does not take " +
+                      std::to_string(argCount) + " argument(s)",
+            location);
+    }
+
+    std::string ClassCompiler::primitiveCallName(ast::MethodCallNode* node)
+    {
+        const std::string& methodName = node->getMethodName();
+        const std::string boxClass =
+            types::boxOfPrimitive(ctx.typeInference.inferExpressionType(node->getObject()));
+        if (boxClass.empty() || !ctx.env->findClass(boxClass))
+        {
+            return methodName;  // no primitive, or its box is not imported: the call says so when it runs
+        }
+        const auto& arguments = node->getArguments();
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {boxClass}, methodName, arguments.size(),
+                                                          node->getLocation());
+        validateReceiverMethodExists(boxClass, methodName, arguments.size(), node->getLocation());
+        if (types::ObjectEqualsFallback::receiverTypeOf(*ctx.env, ctx.typeInference, boxClass, methodName,
+                                                        arguments) != boxClass)
+        {
+            return methodName;  // Object's equals, which takes any object
+        }
+        const std::string resolved = overloadResolver->resolveInstanceMethodOverload(
+            boxClass, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
+        if (resolved.find("::") != std::string::npos)
+        {
+            paramValidator->validateMethodParameters(methodName, resolved, arguments, node->getLocation());
+        }
+        return resolved;
     }
 
     void ClassCompiler::compileStaticMethodCall(ast::MethodCallNode* node)
@@ -114,32 +182,14 @@ namespace vm::compiler::visitors
             // type arguments (MYT-224) so the resolver can substitute them into
             // declared parameter types before the unification check.
             std::string resolvedMethodName = overloadResolver->resolveStaticMethodOverload(
-                className, methodName, arguments, node->getLocation(),
-                node->hasGenericTypeArguments(),
-                node->getGenericTypeArguments());
+                className, methodName, arguments, node->getLocation(), node->getGenericTypeArguments());
 
             // PHASE 4: Validate generic type arguments
             if (node->hasGenericTypeArguments())
             {
                 const auto& typeArgs = node->getGenericTypeArguments();
 
-                // Generic type arguments must be object types, not primitives
-                for (const auto& typeArg : typeArgs)
-                {
-                    if (typeArg == "int" || typeArg == "float" || typeArg == "string" ||
-                        typeArg == "bool" || typeArg == "void")
-                    {
-                        throw errors::TypeException(
-                            "Generic type argument '" + typeArg + "' is a primitive type. " +
-                            "Generics only support object types. Use wrapper classes instead:\n" +
-                            "  - Use 'Int' instead of 'int'\n" +
-                            "  - Use 'Float' instead of 'float'\n" +
-                            "  - Use 'Bool' instead of 'bool'\n" +
-                            "  - Use 'String' instead of 'string'",
-                            node->getLocation()
-                        );
-                    }
-                }
+                requireObjectTypeArguments(typeArgs, node->getLocation());
 
                 // MYT-284: Validate against the full overload set, not a single
                 // by-name registry lookup. The resolver filters by declared-type-arg
@@ -199,61 +249,45 @@ namespace vm::compiler::visitors
             // MYT-602: the resolved overload's metadata (the bare "Cls::m"
             // alias is the last overload registered), and the method's
             // bindings visible while its arguments are checked and boxed: an
-            // unbound T would reject `S::m<Int>(5)`.
-            const std::string metadataName =
-                ctx.program.getFunction(resolvedMethodName) ? resolvedMethodName : qualifiedName;
+            // unbound T would reject `S::m<Int>(5)`. Pushed when there are
+            // none too: those of a call around this one are not this method's.
+            // A library's method has no metadata and is read from its class.
+            std::string metadataName = resolvedMethodName;
             const auto* methodMetadata = ctx.program.getFunction(metadataName);
-            const auto bindings = staticCallTypeArgBindings(node, methodMetadata, className, methodName);
-            if (!bindings.empty())
+            if (!methodMetadata)
             {
-                ctx.pushGenericTypeBindings(bindings);
+                runtimeTypes::klass::SignatureUtils::ensureStaticSuffix(metadataName);
+                methodMetadata = ctx.typeInference.classMethodSignature(metadataName, arguments.size());
             }
+            if (!methodMetadata)
+            {
+                metadataName = qualifiedName;
+                methodMetadata = ctx.program.getFunction(metadataName);
+            }
+            const auto bindings = staticCallTypeArgBindings(node, methodMetadata, className, methodName);
+            ctx.pushGenericTypeBindings(bindings);
 
             // Validate parameter count and types
             paramValidator->validateMethodParameters(qualifiedName, metadataName, arguments, node->getLocation());
 
-            // Push all arguments onto stack (with auto-boxing if needed)
-            for (size_t i = 0; i < arguments.size(); ++i)
+            std::vector<types::ExpectedParameter> parameters;
+            if (methodMetadata && !methodMetadata->isNative)
             {
-                bool autoBoxed = false;
-
-                if (methodMetadata && !methodMetadata->isNative)
+                const auto typeParameters =
+                    calleeTypeParameters(ctx, methodMetadata->genericTypeParameters, true, className);
+                // An instance method's first one is `this`.
+                const size_t offset = methodMetadata->isStatic || methodMetadata->parameterTypes.empty() ? 0 : 1;
+                for (size_t i = offset; i < methodMetadata->parameterTypes.size(); ++i)
                 {
-                    // For instance methods, parameterTypes[0] is 'this', so offset by 1
-                    size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
-
-                    if (i + paramOffset < methodMetadata->parameterTypes.size())
-                    {
-                        std::string expectedType = methodMetadata->parameterTypes[i + paramOffset];
-                        expectedType = ctx.resolveGenericType(expectedType);
-                        autoBoxed = tryAutoBoxArgument(arguments[i].get(), expectedType);
-                    }
-                }
-
-                if (!autoBoxed)
-                {
-                    std::string expectedType;
-                    if (methodMetadata && !methodMetadata->isNative)
-                    {
-                        size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
-                        if (i + paramOffset < methodMetadata->parameterTypes.size())
-                        {
-                            expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
-                        }
-                    }
-                    {
-                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(arguments[i].get(), expectedType));
-                        arguments[i]->accept(ctx.visitor);
-                    }
-                    // MYT-606: an int argument to a float parameter is a float.
-                    NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
+                    parameters.push_back(
+                        expectedParameter(methodMetadata->parameterTypes[i], typeParameters, bindings));
+                    const auto& nullable = methodMetadata->parameterNullable;
+                    parameters.back().takesNull = i < nullable.size() && nullable[i];
                 }
             }
+            TypedArgumentCompiler::compile(ctx, arguments, parameters);
 
-            if (!bindings.empty())
-            {
-                ctx.popGenericTypeBindings();
-            }
+            ctx.popGenericTypeBindings();
 
             // MYT-228: stage method-level type-arg bindings into the next frame
             // so `obj isClassOf T` and `(T)cast` in the callee resolve correctly.
@@ -277,15 +311,20 @@ namespace vm::compiler::visitors
     void ClassCompiler::compileInstanceCallWithWriteBack(ast::MethodCallNode* node)
     {
         ValueFieldWriteBack writeBack(ctx);
-        if (!writeBack.appliesToCall(node))
+        const auto compileCall = [this, node] { compileInstanceMethodCall(node); };
+        if (writeBack.appliesToCall(node))
         {
-            compileInstanceMethodCall(node);
-            return;
+            ctx.typeInference.endChain();
+            writeBack.emitCall(node, compileCall);
         }
-        writeBack.emitCall(node, [this, node] {
-            // The receiver is on the stack: compile the arguments and the call.
-            ctx.receiverOnStackCall = node;
-            compileInstanceMethodCall(node);
-        });
+        else if (writeBack.readsReceiverLate(node))
+        {
+            ctx.typeInference.endChain();
+            writeBack.emitCallOnLateReceiver(node, compileCall);
+        }
+        else
+        {
+            compileCall();
+        }
     }
 }

@@ -1,2 +1,2 @@
-caught: kaboom
+caught: Exception: kaboom
 finally ran 1 time(s)

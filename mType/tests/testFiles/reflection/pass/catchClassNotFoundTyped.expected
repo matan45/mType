@@ -1,0 +1,4 @@
+Class not found: Missing
+Class not found: Missing
+Invalid type name: unbalanced angle brackets in 'Box<'
+as base: ClassNotFoundException: Class not found: AlsoMissing

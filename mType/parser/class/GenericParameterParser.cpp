@@ -1,5 +1,7 @@
 #include "GenericParameterParser.hpp"
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include "../utilities/ParserUtils.hpp"
 #include "../../errors/ParseException.hpp"
 
@@ -29,20 +31,50 @@ namespace parser
         std::vector<GenericTypeParameter> parameters;
 
         // Parse first parameter
-        parameters.push_back(parseGenericTypeParameter());
+        addParameter(parameters, parseGenericTypeParameter());
 
         // Parse additional parameters separated by commas. A pending '>' from a
         // split `>>` (malformed `<A extends C<A>>, B>`) ends the list (MYT-600).
         while (tokenStream.checkInGenericList(TokenType::COMMA))
         {
             tokenStream.advance(); // consume ','
-            parameters.push_back(parseGenericTypeParameter());
+            addParameter(parameters, parseGenericTypeParameter());
         }
 
         // Validate no circular dependencies in type bounds
         validateNoCircularDependencies(parameters);
 
         return parameters;
+    }
+
+    void GenericParameterParser::addParameter(std::vector<GenericTypeParameter>& parameters,
+                                              const GenericTypeParameter& parsed)
+    {
+        const auto declared = std::find(parameters.begin(), parameters.end(), parsed);
+        if (declared == parameters.end())
+        {
+            parameters.push_back(parsed);
+            return;
+        }
+
+        // MYT-740: `<T extends A, T extends B>` is one T with both bounds. Every
+        // other repetition declares the name twice.
+        auto& bounds = declared->constraints;
+        const bool addsBound = std::next(declared) == parameters.end() && !bounds.empty() && parsed.hasConstraints() &&
+            std::find(bounds.begin(), bounds.end(), parsed.constraints.front()) == bounds.end();
+        if (!addsBound)
+        {
+            throw ParseException(
+                "Type parameter '" + parsed.name + "' is declared twice. " + severalBoundsHint(parsed.name),
+                parsed.location);
+        }
+        bounds.push_back(parsed.constraints.front());
+    }
+
+    std::string GenericParameterParser::severalBoundsHint(const std::string& paramName)
+    {
+        return "Several bounds are written one after the other: <" + paramName + " extends A, " + paramName +
+               " extends B>.";
     }
 
     std::vector<GenericTypeParameter> GenericParameterParser::parseDelimitedTypeParameters()
@@ -64,6 +96,7 @@ namespace parser
         std::string paramName = std::string(tokenStream.current().stringValue);
         auto location = tokenStream.current().location;
         validateGenericParameterName(paramName);
+        tokenStream.importAliases().requireNotAlias(paramName, location);
         tokenStream.advance();
 
         // Parse optional constraints (extends/implements SomeInterface)
@@ -79,7 +112,7 @@ namespace parser
                                      tokenStream.current().location);
             }
 
-            std::string constraintName = std::string(tokenStream.current().stringValue);
+            std::string constraintName = tokenStream.typeName();
             tokenStream.advance();
 
             // Handle generic parameters in constraints (e.g., Comparable<T>)
@@ -90,18 +123,19 @@ namespace parser
 
             constraints.push_back(constraintName);
 
-            // VALIDATION: Each generic parameter can only extend ONE interface
-            // Check for additional extends/implements keywords
+            // VALIDATION: One bound per entry; a second one repeats the parameter.
+            // Check for additional extends/implements keywords, and for Java's `&`
             // IMPORTANT: If checkGreaterForGeneric() returns true, we're at the closing > of the
             // generic parameter list, so any 'extends' after that is for class inheritance, not
             // a second constraint. Only validate if we're NOT at the closing >.
             if (!tokenStream.checkGreaterForGeneric() &&
                 (tokenStream.current().type == TokenType::EXTENDS ||
-                 tokenStream.current().type == TokenType::IMPLEMENTS))
+                 tokenStream.current().type == TokenType::IMPLEMENTS ||
+                 tokenStream.current().type == TokenType::BITWISE_AND))
             {
                 throw ParseException(
-                    "Generic type parameter '" + paramName + "' can only extend one interface. "
-                    "Multiple interface constraints are not supported.",
+                    "Generic type parameter '" + paramName + "' can only extend one interface here. " +
+                    severalBoundsHint(paramName),
                     tokenStream.current().location);
             }
         }

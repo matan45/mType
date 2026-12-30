@@ -1,0 +1,3 @@
+as RuntimeException: Method not found: absent
+negative count: __reflect_getMethodByArity requires paramCount to be non-negative
+null name: __reflect_forName requires className to be a string

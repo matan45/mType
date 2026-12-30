@@ -1,5 +1,6 @@
 // Test: Missing super() - Constructor doesn't call super() when parent has constructor
 // Expected: Error - super() call is required when parent has constructor with parameters
+import * from "../../lib/primitives/String.mt";
 
 class Vehicle {
     String type;

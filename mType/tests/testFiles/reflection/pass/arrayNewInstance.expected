@@ -1,0 +1,18 @@
+int: int[] length=3 AC4=true component=true
+float: float[] length=3 AC4=true component=true
+bool: bool[] length=3 AC4=true component=true
+string: string[] length=3 AC4=true component=true
+Int: Int[] length=3 AC4=true component=true
+Animal: Animal[] length=3 AC4=true component=true
+Shape: Shape[] length=3 AC4=true component=true
+Vec: Vec[] length=3 AC4=true component=true
+Box<Int>: Box<Int>[] length=3 AC4=true component=true
+IntOp: IntOp[] length=3 AC4=true component=true
+defaults: 0 [] true
+size 4: last int=6 via get=6 animal=a3 isClassOf=true
+size 16: last int=30 via get=30 animal=a15 isClassOf=true
+size 40: last int=78 via get=78 animal=a39 isClassOf=true
+from getComponentType: int[]
+multi-dimensional: Array.newInstance: multi-dimensional arrays are not supported (component type int[])
+void: Array.newInstance: cannot create an array of void
+negative: Array size cannot be negative: -1

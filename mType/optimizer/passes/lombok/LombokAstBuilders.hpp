@@ -21,9 +21,11 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../../errors/SourceLocation.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ParameterType.hpp"
 #include "../../../value/ValueType.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../shared/AccessorNaming.hpp"
 
 #include <memory>
@@ -37,6 +39,7 @@ namespace optimizer::passes::lombok::detail
     using namespace ast::nodes::statements;
     using namespace ast::nodes::classes;
     using namespace ast::nodes::functions;
+    using errors::SourceLocation;
     using token::TokenType;
     using value::ValueType;
 
@@ -70,76 +73,79 @@ namespace optimizer::passes::lombok::detail
     }
 
     // ---- expression builders ---------------------------------------------
+    // `at` has no default on purpose: a node without a place gives a
+    // diagnostic and a stack trace without one (MYT-743).
 
-    inline std::unique_ptr<ASTNode> makeThis()
+    inline std::unique_ptr<ASTNode> makeThis(const SourceLocation& at)
     {
-        return std::make_unique<VariableNode>("this");
+        return std::make_unique<VariableNode>("this", at);
     }
 
-    inline std::unique_ptr<ASTNode> makeVar(const std::string& name)
+    inline std::unique_ptr<ASTNode> makeVar(const std::string& name, const SourceLocation& at)
     {
-        return std::make_unique<VariableNode>(name);
+        return std::make_unique<VariableNode>(name, at);
     }
 
-    inline std::unique_ptr<ASTNode> makeThisField(const std::string& fieldName)
+    inline std::unique_ptr<ASTNode> makeThisField(const std::string& fieldName, const SourceLocation& at)
     {
-        return std::make_unique<MemberAccessNode>(makeThis(), fieldName, /*isStatic*/ false);
+        return std::make_unique<MemberAccessNode>(makeThis(at), fieldName, /*isStatic*/ false, at);
     }
 
-    inline std::unique_ptr<ASTNode> makeStringLit(const std::string& value)
+    inline std::unique_ptr<ASTNode> makeStringLit(const std::string& value, const SourceLocation& at)
     {
-        return std::make_unique<StringNode>(value);
+        return std::make_unique<StringNode>(value, at);
     }
 
     inline std::unique_ptr<ASTNode> makeBinaryPlus(std::unique_ptr<ASTNode> lhs,
-                                                   std::unique_ptr<ASTNode> rhs)
+                                                   std::unique_ptr<ASTNode> rhs,
+                                                   const SourceLocation& at)
     {
-        return std::make_unique<BinaryExpNode>(std::move(lhs), TokenType::PLUS, std::move(rhs));
+        return std::make_unique<BinaryExpNode>(std::move(lhs), TokenType::PLUS, std::move(rhs), at);
     }
 
     inline std::unique_ptr<ASTNode> makeMethodCall0(std::unique_ptr<ASTNode> receiver,
-                                                    const std::string& methodName)
+                                                    const std::string& methodName,
+                                                    const SourceLocation& at)
     {
         std::vector<std::unique_ptr<ASTNode>> args;
         return std::make_unique<MethodCallNode>(
-            std::move(receiver), methodName, std::move(args), /*isStatic*/ false);
+            std::move(receiver), methodName, std::move(args), /*isStatic*/ false,
+            /*genericArgs*/ std::vector<std::string>{}, at);
     }
 
-    inline std::unique_ptr<ASTNode> makeReturn(std::unique_ptr<ASTNode> expr)
+    inline std::unique_ptr<ASTNode> makeReturn(std::unique_ptr<ASTNode> expr, const SourceLocation& at)
     {
-        return std::make_unique<ReturnNode>(std::move(expr));
-    }
-
-    inline std::unique_ptr<ASTNode> makeNull()
-    {
-        return std::make_unique<NullNode>();
+        return std::make_unique<ReturnNode>(std::move(expr), at);
     }
 
     // `<expr> == null`
-    inline std::unique_ptr<ASTNode> makeIsNull(std::unique_ptr<ASTNode> expr)
+    inline std::unique_ptr<ASTNode> makeIsNull(std::unique_ptr<ASTNode> expr, const SourceLocation& at)
     {
-        return std::make_unique<BinaryExpNode>(std::move(expr), TokenType::EQUALS, makeNull());
+        return std::make_unique<BinaryExpNode>(
+            std::move(expr), TokenType::EQUALS, std::make_unique<NullNode>(at), at);
     }
 
     // `<cond> ? <whenTrue> : <whenFalse>`
     inline std::unique_ptr<ASTNode> makeTernary(std::unique_ptr<ASTNode> cond,
                                                 std::unique_ptr<ASTNode> whenTrue,
-                                                std::unique_ptr<ASTNode> whenFalse)
+                                                std::unique_ptr<ASTNode> whenFalse,
+                                                const SourceLocation& at)
     {
         return std::make_unique<TernaryExpNode>(
-            std::move(cond), std::move(whenTrue), std::move(whenFalse));
+            std::move(cond), std::move(whenTrue), std::move(whenFalse), at);
     }
 
     // `this.<field> = <value>;`
     inline std::unique_ptr<ASTNode> makeThisFieldAssign(const std::string& fieldName,
-                                                        std::unique_ptr<ASTNode> value)
+                                                        std::unique_ptr<ASTNode> value,
+                                                        const SourceLocation& at)
     {
-        return std::make_unique<MemberAssignmentNode>(makeThis(), fieldName, std::move(value));
+        return std::make_unique<MemberAssignmentNode>(makeThis(at), fieldName, std::move(value), at);
     }
 
-    inline std::shared_ptr<ASTNode> makeBlock(std::vector<std::unique_ptr<ASTNode>> stmts)
+    inline std::shared_ptr<ASTNode> makeBlock(std::vector<std::unique_ptr<ASTNode>> stmts, const SourceLocation& at)
     {
-        auto block = std::make_shared<BlockNode>(std::move(stmts));
+        auto block = std::make_shared<BlockNode>(std::move(stmts), at);
         return std::static_pointer_cast<ASTNode>(block);
     }
 
@@ -170,17 +176,17 @@ namespace optimizer::passes::lombok::detail
         {
             // toString() preserves array brackets and generic args
             // (e.g. "int[]", "Holder<Int>").
-            std::string typeName = gt->toString();
-            if (typeName.size() >= 2 &&
-                typeName.compare(typeName.size() - 2, 2, "[]") == 0)
-            {
-                return value::ParameterType::forArray(typeName);
-            }
+            // MYT-728: the `?` is a flag of its own, as the parser sets it.
+            const std::string typeName = ::types::TypeConversionUtils::stripNullable(gt->toString());
             // Class or interface name. The optimizer can't consult the class/
             // interface registries (they aren't populated until compile), so
             // we default to forClass — correct for class-typed fields;
             // interface-typed fields are a known gap.
-            return value::ParameterType::forClass(typeName);
+            value::ParameterType type = ::types::TypeConversionUtils::hasArraySuffix(typeName)
+                                            ? value::ParameterType::forArray(typeName)
+                                            : value::ParameterType::forClass(typeName);
+            type.nullable = gt->isNullable();
+            return type;
         }
 
         ValueType vt = gt->getConcreteType();

@@ -15,26 +15,11 @@ namespace vm::jit
 
     namespace
     {
-        std::string resolveCallReturnType(JitEmissionState& s,
-                                           const bytecode::BytecodeProgram::Instruction& instr)
+        // Compares the full key: `f/int` shares its plain name with the
+        // overload `f()`, whose key is that name.
+        bool isSelfCall(const JitEmissionState& s, const bytecode::BytecodeProgram::FunctionMetadata& callee)
         {
-            uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-            if (nameIndex >= s.program.getConstantPool().strings.size())
-            {
-                s.compileFailed = true;
-                return "";
-            }
-            const std::string& funcName = s.program.getConstantPool().getString(nameIndex);
-            const auto* calleeMeta = s.program.getFunction(funcName);
-
-            if (calleeMeta)
-                return calleeMeta->returnType;
-
-            if (funcName == "print" || funcName == "println")
-                return "void";
-
-            s.compileFailed = true;
-            return "";
+            return s.currentCompilingFn == (callee.mangledName.empty() ? callee.name : callee.mangledName);
         }
 
         // Phase 1: lower a self-recursive tail call (CALL/CALL_FAST immediately
@@ -71,12 +56,7 @@ namespace vm::jit
             // end also requires memory-coherent state at the back-edge target.
             flushAllHints(s);
 
-            const std::string& calleeKey = calleeMeta->mangledName.empty()
-                ? calleeMeta->name : calleeMeta->mangledName;
-            if (calleeKey != s.currentCompilingFn &&
-                calleeMeta->name != s.currentCompilingFn &&
-                calleeMeta->mangledName != s.currentCompilingFn)
-                return false;
+            if (!isSelfCall(s, *calleeMeta)) return false;
 
             // The next IP must be inside the currently compiling function's
             // bytecode range — otherwise we'd be peeking at the following
@@ -105,13 +85,8 @@ namespace vm::jit
                 if (s.slotTypes[firstArgIdx + i] != expected) return false;
             }
 
-            // Return type must be primitive so the phantom slot-type we push
-            // below (for the dead-code RETURN_VALUE) stays consistent with
-            // the function's declared return shape.
-            SlotType retSlot = SlotType::INT;
-            if (calleeMeta->returnType == "float")      retSlot = SlotType::FLOAT;
-            else if (calleeMeta->returnType == "bool")  retSlot = SlotType::BOOL;
-            else if (calleeMeta->returnType != "int")   return false;
+            const std::string& returnType = calleeMeta->returnType;
+            if (returnType != "int" && returnType != "float" && returnType != "bool") return false;
 
             auto& cc = s.cc;
 
@@ -137,14 +112,11 @@ namespace vm::jit
                 }
             }
 
-            // Logical state after the tail call: argCount args consumed, 1
-            // return-typed value pushed. The following (dead) RETURN_VALUE
-            // will pop this phantom slot to stay consistent at the asmjit
-            // level — runtime never reaches it, the jmp below leaves the block.
+            // The RETURN_VALUE that follows is not emitted, so the model is the
+            // one after it: a label below that only later code jumps to is
+            // bound with it.
             for (size_t i = 0; i < argCount; ++i) popType(s);
             s.stackDepth -= static_cast<int>(argCount);
-            s.slotTypes.push_back(retSlot);
-            s.stackDepth++;
 
             // MYT-226: per-frame tail-call counter overflow check.
             Label tailOverflowLabel = cc.new_label();
@@ -179,6 +151,7 @@ namespace vm::jit
             // number of CALL sites lowered to a tail-loop, NOT the number of
             // dynamic iterations the loop runs.
             if (s.tailCallsOptimized) (*s.tailCallsOptimized)++;
+            s.unreachable = true;
             return true;
         }
 
@@ -187,23 +160,22 @@ namespace vm::jit
         // the jit_call_function dispatch overhead — concretely:
         //   - jitCodeCache lookupByIndex (we ARE the lookup target)
         //   - tryJitDispatchResolved's CallFrame push + std::vector grow
-        //   - JitContext nestedCtx{} zero-init (~256 bytes / 16 variant defaults)
+        //   - the JitContext of the callee
         //   - try/catch SEH frame setup
         // The dominant residual cost on recursive.mt's fib (~2.76M non-tail
         // recursive calls) is exactly that overhead, since fib's body is tiny.
         //
-        // Reuses the same JitContext: args are marshalled into ctx->callArgs
-        // by emitBoxCallArgs (mirrors the generic path), then ctx->args is
-        // pointed at &ctx->callArgs[0] for the duration of the nested invoke
-        // and restored afterwards. ctx->returnValue / ctx->hasReturnValue are
+        // Reuses the same JitContext: ctx->args is what emitCallArguments left
+        // in ctx->callArgs (as on the generic path) for the duration of the
+        // nested invoke and is restored afterwards. ctx->returnValue / ctx->hasReturnValue are
         // populated by the callee's RETURN_VALUE.
         //
         // Stack-overflow protection: inline cmp against
         // VirtualMachine::MAX_JIT_NATIVE_DEPTH; on overflow the emission
         // branches to a fallback path that calls the original generic
         // helper, which itself bails to the interpreter via
-        // callFunctionFromJit. Tail-optimized frames do NOT appear in stack
-        // traces — same accepted semantic as MYT-210's inliner.
+        // callFunctionFromJit. A stack trace has these calls (JitCallSites), but
+        // not those that became a loop in tryEmitSelfTailCall.
         bool tryEmitSelfDirectCall(JitEmissionState& s,
                                     size_t argCount,
                                     const bytecode::BytecodeProgram::FunctionMetadata* calleeMeta,
@@ -215,32 +187,22 @@ namespace vm::jit
             if (!calleeMeta) return false;
             if (argCount != calleeMeta->parameterCount) return false;
             if (s.currentCompilingFn.empty()) return false;
-            // MYT-211: cc.invoke and emitBoxCallArgs read stack memory.
+            // MYT-211: cc.invoke and emitCallArguments read stack memory.
             flushAllHints(s);
 
-            const std::string& calleeKey = calleeMeta->mangledName.empty()
-                ? calleeMeta->name : calleeMeta->mangledName;
-            if (calleeKey != s.currentCompilingFn &&
-                calleeMeta->name != s.currentCompilingFn &&
-                calleeMeta->mangledName != s.currentCompilingFn)
-                return false;
+            if (!isSelfCall(s, *calleeMeta)) return false;
 
             // Return must be a primitive in unboxed-frame mode (mirrors the
             // outer emit-path's check at emitCallOp / emitCallFastOp). Non-
             // primitive returns require boxed-frame plumbing which v1 defers.
             const std::string& returnType = calleeMeta->returnType;
-            const bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                                       returnType == "bool" || returnType == "void");
-            if (!isPrimReturn) return false;
+            if (!isUnboxedResult(returnType)) return false;
 
             auto& cc = s.cc;
 
-            // Marshal args from operand stack → ctx->callArgs[0..argCount-1]
-            // and pop the operand-stack slot types. Same helper the generic
-            // path uses; both the direct invoke and the fallback consume
-            // callArgs.
-            emitBoxCallArgs(s, argCount);
-            emitPopAndDestroyArgs(s, argCount);
+            // As on the generic path; both the direct invoke and the fallback
+            // consume ctx->callArgs.
+            emitCallArguments(s, argCount);
 
             // Load vmPtr once; both the depth-guard and the inc/dec touch it.
             Gp vmPtr = cc.new_gp64();
@@ -260,24 +222,23 @@ namespace vm::jit
             cc.jae(fallbackLabel);
             // MYT-637: and the native stack bytes. Frames differ in size (a
             // ~4 KB frame overflowed a 1 MB stack at depth 250, below the
-            // count's limit), so this frame's own address (its operand area)
-            // is compared with the thread's floor; below it, the fallback.
-            cc.cmp(s.stackBase, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
+            // count's limit), so the end of this frame is compared with the
+            // thread's floor; below it, the fallback.
+            cc.cmp(rsp, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
             cc.jb(fallbackLabel);
 
             // ---- Direct path ----
 
             // Save current ctx->args / argCount so the outer caller's view is
             // unchanged after the recursive call returns. The callee's
-            // prologue reads ctx->args once (emitArgumentUnboxing) and copies
-            // into its locals; we point at our own callArgs[] for that read.
+            // prologue reads ctx->args once (emitArgumentUnboxing).
             Gp savedArgs = cc.new_gp64();
             Gp savedArgCount = cc.new_gp64();
             cc.mov(savedArgs, Mem(s.ctxPtr, offsetof(JitContext, args)));
             cc.mov(savedArgCount, Mem(s.ctxPtr, offsetof(JitContext, argCount)));
 
             Gp callArgsPtr = cc.new_gp64();
-            cc.lea(callArgsPtr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
+            cc.mov(callArgsPtr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
             cc.mov(Mem(s.ctxPtr, offsetof(JitContext, args)), callArgsPtr);
             Gp argCountReg = cc.new_gp64();
             cc.mov(argCountReg, static_cast<int64_t>(argCount));
@@ -328,10 +289,15 @@ namespace vm::jit
             fbInv->set_arg(2, fbAcReg);
 
             cc.bind(afterCallLabel);
+            // MYT-754: a failed callee leaves no result here either.
+            emitPendingExceptionExit(s);
 
             // Push the return value back onto the operand stack — same path
-            // the generic emit takes.
-            if (returnType != "void")
+            // the generic emit takes. MYT-646: a void callee's result is a
+            // null (PUSH_NULL; RETURN_VALUE), which the statement's POP drops.
+            if (returnType == "void")
+                emitPushNull(s);
+            else
                 emitCallReturnValue(s, returnType, /*isPrimReturn=*/true);
 
             if (s.selfDirectCalls) (*s.selfDirectCalls)++;
@@ -346,12 +312,6 @@ namespace vm::jit
         uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
 
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
-
         // Phase 1: self-recursive tail-call optimization. Checked before
         // the inliner because self-recursion is rejected by the inliner
         // (InlineAnalysis.cpp:141-145 SELF_RECURSIVE), so TCO is the only
@@ -359,10 +319,11 @@ namespace vm::jit
         // MYT-207 Phase 2: non-tail self-recursive direct invoke against
         // the function's own FuncNode->label() — same rationale, targets
         // fib's residual ~2.76M non-tail recursive calls in recursive.mt.
+        const bytecode::BytecodeProgram::FunctionMetadata* calleeMeta = nullptr;
         if (nameIndex < s.program.getConstantPool().strings.size())
         {
             const std::string& funcName = s.program.getConstantPool().getString(nameIndex);
-            const auto* calleeMeta = s.program.getFunction(funcName);
+            calleeMeta = s.program.getFunction(funcName);
             if (tryEmitSelfTailCall(s, argCount, calleeMeta))
                 return true;
             if (tryEmitSelfDirectCall(s, argCount, calleeMeta,
@@ -382,21 +343,15 @@ namespace vm::jit
             }
         }
 
-        std::string returnType = resolveCallReturnType(s, instr);
-        if (s.compileFailed) return true;
-
-        bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                             returnType == "bool" || returnType == "void");
+        const std::string returnType = calledReturnType(s.program, instr);
+        const bool isPrimReturn = isUnboxedResult(returnType);
         if (!isPrimReturn && !s.usesBoxedTypes)
         {
             s.compileFailed = true;
             return true;
         }
 
-        // MYT-211: emitBoxCallArgs reads stackBase memory.
-        flushAllHints(s);
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
 
         Gp niReg = cc.new_gp64();
         cc.mov(niReg, static_cast<int64_t>(nameIndex));
@@ -404,15 +359,38 @@ namespace vm::jit
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
         InvokeNode* callInv;
-        cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function),
-                  FuncSignature::build<void, JitContext*, uint32_t, size_t>());
-        callInv->set_arg(0, s.ctxPtr);
-        callInv->set_arg(1, niReg);
-        callInv->set_arg(2, acReg);
+        if (!calleeMeta || calleeMeta->isNative)
+        {
+            // MYT-659: a native callee (Method.invoke and the other lib/reflect
+            // forwarders compile to one) is cached per call site, as
+            // CALL_STATIC does: jit_call_function looks the name up in the JIT
+            // code cache and twice in the native registry on every call.
+            // MYT-754: so is a callee this program does not know, a function
+            // of the embedding program or a plugin.
+            Gp ipReg = cc.new_gp64();
+            cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
+            cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function_ic),
+                      FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t>());
+            callInv->set_arg(0, s.ctxPtr);
+            callInv->set_arg(1, ipReg);
+            callInv->set_arg(2, niReg);
+            callInv->set_arg(3, acReg);
+        }
+        else
+        {
+            cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function),
+                      FuncSignature::build<void, JitContext*, uint32_t, size_t>());
+            callInv->set_arg(0, s.ctxPtr);
+            callInv->set_arg(1, niReg);
+            callInv->set_arg(2, acReg);
+        }
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
-        if (returnType != "void")
+        // MYT-646: a void callee leaves a null too (see tryEmitSelfDirectCall).
+        if (returnType == "void")
+            emitPushNull(s);
+        else
             emitCallReturnValue(s, returnType, isPrimReturn);
 
         return true;
@@ -424,12 +402,6 @@ namespace vm::jit
         auto& cc = s.cc;
         uint32_t funcIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-
-        if (argCount > JitContext::MAX_CALL_ARGS)
-        {
-            s.compileFailed = true;
-            return true;
-        }
 
         const auto* calleeMeta = s.program.getFunctionByIndex(funcIndex);
 
@@ -464,18 +436,14 @@ namespace vm::jit
 
         const std::string& returnType = calleeMeta->returnType;
 
-        bool isPrimReturn = (returnType == "int" || returnType == "float" ||
-                             returnType == "bool" || returnType == "void");
+        const bool isPrimReturn = isUnboxedResult(returnType);
         if (!isPrimReturn && !s.usesBoxedTypes)
         {
             s.compileFailed = true;
             return true;
         }
 
-        // MYT-211: emitBoxCallArgs reads stackBase memory.
-        flushAllHints(s);
-        emitBoxCallArgs(s, argCount);
-        emitPopAndDestroyArgs(s, argCount);
+        emitCallArguments(s, argCount);
 
         Gp fiReg = cc.new_gp64();
         cc.mov(fiReg, static_cast<int64_t>(funcIndex));
@@ -491,7 +459,10 @@ namespace vm::jit
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
-        if (returnType != "void")
+        // MYT-646: a void callee leaves a null too (see tryEmitSelfDirectCall).
+        if (returnType == "void")
+            emitPushNull(s);
+        else
             emitCallReturnValue(s, returnType, isPrimReturn);
 
         return true;

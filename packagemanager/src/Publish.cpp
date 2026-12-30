@@ -61,8 +61,7 @@ namespace packagemanager
             result.name = manifest.name;
             result.version = manifest.version;
 
-            // Validate version is a strict semver (pre-release suffixes rejected
-            // by SemVer::parse — matches the existing parser's contract).
+            // The registry finds a version by its number.
             SemVer::parse(manifest.version);
 
             // Defend the path components against injection — they become

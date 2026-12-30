@@ -1,5 +1,5 @@
 // Test: two Class.forName calls for the same canonical parameterized type
-// converge to the same handle (interning through ReifiedTypeRegistry).
+// converge to the same Class (MYT-543: one canonical mirror per interned type).
 // Spaces inside the type argument list don't break identity because both
 // paths funnel through the same canonical-string key.
 
@@ -11,8 +11,8 @@ Class a = Class::forName("Box<Int>");
 Class b = Class::forName("Box<Int>");
 Class c = Class::forName("Box< Int >");
 
-print("a == b handle: " + (a.getNativeHandle() == b.getNativeHandle()));
-print("a == c handle: " + (a.getNativeHandle() == c.getNativeHandle()));
+print("a == b: " + (a == b));
+print("a == c: " + (a == c));
 print("a getName: " + a.getName());
 print("c getName: " + c.getName());
 

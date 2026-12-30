@@ -1,18 +1,17 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
 #include "../../environment/registry/VariableDefinition.hpp"
-#include "../../value/ValueTypeUtils.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/context/ExecutionContext.hpp"
+#include "../runtime/utils/GlobalDeclaration.hpp"
 
 namespace vm::jit
 {
@@ -94,7 +93,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -213,33 +212,29 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
     // MYT-208: mirrors VariableExecutor::handleDeclareVar. Registers a new
-    // global variable in the environment with the given name, type inferred
-    // from the value, and final flag. Used by the JIT emitter for DECLARE_VAR
+    // global variable in the environment with the given name, declared type
+    // and final flag (utils::GlobalDeclaration). Used by the JIT emitter for DECLARE_VAR
     // (which only appears in JIT-compiled code as dead bytecode trailing a
     // function whose metadata range overcounts; the helper still has to be
     // semantically correct in case any reachable path ever invokes it).
-    void jit_declare_var(JitContext* ctx, uint32_t nameIndex,
+    void jit_declare_var(JitContext* ctx, uint32_t nameIndex, uint32_t typeIndex,
                          const value::Value* val, uint8_t isFinal)
     {
         if (ctx->pendingException) return;
 
         try
         {
-            const std::string& varName =
-                ctx->program->getConstantPool().getString(nameIndex);
-            value::ValueType type = value::ValueTypeUtils::getValueType(*val);
-            auto varDef = std::make_shared<runtimeTypes::global::VariableDefinition>(
-                varName, type, *val, isFinal != 0);
-            ctx->environment->declareVariable(varName, varDef);
+            runtime::utils::GlobalDeclaration::declare(*ctx->environment, *ctx->program, nameIndex, typeIndex,
+                                                       isFinal != 0, *val);
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 }

@@ -12,7 +12,8 @@
 // CollectionsTestSuite (stdlibContractNames, stdlibContractNativeStoreAttached)
 // fails with a named message when the loaded library no longer matches.
 //
-// This header is a list of names only. No behaviour belongs here.
+// This header is a list of names (and, MYT-555, the reflection ABI stamp)
+// only. No behaviour belongs here.
 //
 // Out of scope (separate contracts): exception class and field names
 // (constants/ExceptionConstants.hpp and the VM throw sites), the box class
@@ -65,7 +66,7 @@ namespace constants::stdlib {
 
     // lib/Iterable.mt
     namespace iterable {
-        // Read by: TypeValidator_Operations.cpp (for-each source must implement it).
+        // Read by: TypeValidator_Operations.cpp, LoopSource.cpp (for-each source must implement it).
         constexpr const char* NAME = "Iterable";
         // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR).
         constexpr const char* ITERATOR = "iterator";
@@ -87,6 +88,19 @@ namespace constants::stdlib {
         constexpr const char* CLOSE = "close";
 
         constexpr ContractMethod METHODS[] = { { HAS_NEXT, 0 }, { NEXT, 0 }, { CLOSE, 0 } };
+    }
+
+    // lib/net/AsyncConsumer.mt
+    namespace asyncConsumer {
+        // Listed for the contract test only.
+        constexpr const char* NAME = "AsyncConsumer";
+        constexpr const char* ACCEPT = "accept";
+        // Read by: NetNatives_Server.cpp. With its interface and parameter: the
+        // consumer's class may have other methods called accept.
+        constexpr const char* ACCEPT_CALL = "AsyncConsumer::accept/T";
+
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+        constexpr ContractMethod METHODS[] = { { ACCEPT, 1 } };
     }
 
     // lib/collections/ArrayList.mt
@@ -157,7 +171,8 @@ namespace constants::stdlib {
     // capacity, for interpreter and JIT creation alike), SpecializedCollectionsDispatch.cpp
     // (the intercept list and dispatch every interpreter, JIT and interop path
     // shares), NativeStoreCallGate.cpp and InlineAnalysis.cpp (MYT-570),
-    // JsonSerializer*.cpp, JsonDeserializer_Collections.cpp, HashMapMarshal.cpp.
+    // NativeStoreCall.cpp (moves the entries into the fields), JsonSerializer*.cpp,
+    // JsonDeserializer_HashCollections.cpp (class name, put / add), HashMapMarshal.cpp.
     namespace hashMap {
         constexpr const char* NAME = "HashMap";
 
@@ -237,9 +252,9 @@ namespace constants::stdlib {
     // lib/iterators/ArrayIteratorHelper.mt (moved out of lib/stream/StreamImpl.mt
     // by MYT-572; StreamImpl.mt imports it, so every collection and stream script
     // registers the class).
-    // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR
-    // on a runtime array; the compiler lowers source-level array loops to an
-    // index loop, so this is a fallback). Must keep a one-argument constructor.
+    // Read by: LoopSource.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR on a
+    // runtime array; the compiler lowers source-level array loops to an index
+    // loop, so this is for a source typed Object or by a type parameter).
     namespace arrayIteratorHelper {
         constexpr const char* NAME = "ArrayIteratorHelper";
         constexpr const char* ARRAY = "array";
@@ -249,6 +264,87 @@ namespace constants::stdlib {
     }
 
     // The tables the contract test walks.
+    // lib/reflect/*.mt: the mirror classes reflection builds natively, one
+    // canonical object per reflection id (MYT-543), and the fields it writes.
+    // Read by: reflection/core/MirrorFactory.cpp.
+    namespace reflect {
+        constexpr const char* CLASS = "Class";
+        // The built-in call that returns one (MYT-547, MYT-718).
+        constexpr const char* GET_CLASS = "getClass";
+        constexpr const char* FIELD = "Field";
+        constexpr const char* METHOD = "Method";
+        constexpr const char* CONSTRUCTOR = "Constructor";
+        constexpr const char* ANNOTATION = "Annotation";
+        constexpr const char* ACCESSIBLE_OBJECT = "AccessibleObject";
+        // MYT-556: one canonical Library object per library name (not an id).
+        constexpr const char* LIBRARY = "Library";
+        constexpr const char* LIBRARY_NAME = "_name";
+        // The pseudo-library of the main program (Library.MAIN).
+        constexpr const char* MAIN_LIBRARY = "<main>";
+        constexpr const char* LIBRARY_MAIN_FIELD = "MAIN";
+
+        constexpr const char* NATIVE_HANDLE = "_nativeHandle";
+        constexpr const char* CLASS_NAME = "_className";
+        constexpr const char* MEMBER_NAME = "_name";
+        constexpr const char* CLASS_HANDLE = "_classHandle";
+        constexpr const char* ACCESSIBLE = "_accessible";
+
+        constexpr const char* CLASS_FIELDS[] = { NATIVE_HANDLE, CLASS_NAME };
+        constexpr const char* NAMED_MEMBER_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE, MEMBER_NAME };
+        constexpr const char* CONSTRUCTOR_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE };
+        constexpr const char* ANNOTATION_FIELDS[] = { NATIVE_HANDLE };
+        constexpr const char* LIBRARY_FIELDS[] = { LIBRARY_NAME };
+        // Field, Method and Constructor inherit _accessible from AccessibleObject.
+        constexpr const char* ACCESSIBLE_OBJECT_FIELDS[] = { ACCESSIBLE };
+
+        // MYT-555: the reflection ABI: the __reflect_* natives lib/reflect
+        // calls, their arguments and the mirror layouts above. __reflect_abiVersion()
+        // returns it and Class.mt's static initializer requires it to equal
+        // its own REFLECT_ABI (CLASS_ABI_FIELD), so an engine and a lib/reflect
+        // from different releases fail before main with a message naming both.
+        // Bump both together on any breaking change of that contract. A change
+        // that only adds (new natives, a new class such as MYT-556's Library
+        // or MYT-557's Array) is not breaking: an older lib/reflect never
+        // calls the new natives, and a newer one fails to compile against an
+        // older engine (an undefined native) before the stamp is read.
+        constexpr int ABI_VERSION = 1;
+        constexpr const char* CLASS_ABI_FIELD = "REFLECT_ABI";
+
+        // MYT-659: the one-line wrappers the compiler bypasses. A call of one
+        // of them on a receiver whose static type is its class compiles to
+        // CALL <native> with the receiver as the first argument
+        // (vm/compiler/types/ReflectForwarderIntrinsic): the wrapper's frame
+        // is gone. Each wrapper is final and its body only forwards `this`
+        // and its parameters, in order, to the native; ReflectionTestSuite
+        // (myt659ForwarderContract) checks both. Compiled programs name these
+        // natives (as they name __reflect_getClassMirror, MYT-547), so their
+        // arguments are part of the reflection ABI above.
+        struct NativeForwarder {
+            const char* className;
+            const char* method;
+            std::size_t arity;  // parameter count, excluding `this`
+            const char* native;
+        };
+        // inline: one array for the program (its entries are returned by address).
+        inline constexpr NativeForwarder FORWARDERS[] = {
+            { METHOD, "invoke", 2, "__reflect_methodInvoke" },
+            { FIELD, "get", 1, "__reflect_fieldGet" },
+            { FIELD, "set", 2, "__reflect_fieldSet" },
+            { CONSTRUCTOR, "newInstance", 1, "__reflect_constructorNewInstance" },
+        };
+
+        // MYT-561 (experimental): what ProxySynthesisPass writes into the
+        // class it generates for a @Proxyable interface (reflect/Proxy.mt).
+        constexpr const char* PROXY = "Proxy";
+        constexpr const char* PROXY_CLASS_PREFIX = "$Proxy$";
+        constexpr const char* PROXY_METHODS_OF = "_methodsOf";
+        constexpr const char* PROXY_CHECK_RETURN = "_checkReturn";
+        constexpr const char* INVOCATION_HANDLER = "InvocationHandler";
+        constexpr const char* INVOCATION_HANDLER_INVOKE = "invoke";
+        constexpr ContractMethod PROXY_METHODS[] = { { PROXY_METHODS_OF, 3 }, { PROXY_CHECK_RETURN, 2 } };
+        constexpr ContractMethod INVOCATION_HANDLER_METHODS[] = { { INVOCATION_HANDLER_INVOKE, 3 } };
+    }
+
     constexpr ContractType CLASSES[] = {
         { arrayList::NAME, "collections/ArrayList.mt", arrayList::FIELDS, arrayList::TYPE_PARAMS },
         { stack::NAME, "collections/Stack.mt", stack::FIELDS, stack::TYPE_PARAMS },
@@ -263,11 +359,25 @@ namespace constants::stdlib {
           iterator::METHODS },
         { arrayIteratorHelper::NAME, "iterators/ArrayIteratorHelper.mt", arrayIteratorHelper::FIELDS, {},
           iterator::METHODS },
+        { reflect::CLASS, "reflect/Class.mt", reflect::CLASS_FIELDS },
+        // MYT-546: Field, Method and Constructor live in Class.mt.
+        { reflect::FIELD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::METHOD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::CONSTRUCTOR, "reflect/Class.mt", reflect::CONSTRUCTOR_FIELDS },
+        // MYT-554: Annotation lives in Class.mt too.
+        { reflect::ANNOTATION, "reflect/Class.mt", reflect::ANNOTATION_FIELDS },
+        // MYT-556: and Library (Class.getLibrary() names it).
+        { reflect::LIBRARY, "reflect/Class.mt", reflect::LIBRARY_FIELDS },
+        { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
+        // MYT-561: the helpers a generated proxy class calls.
+        { reflect::PROXY, "reflect/Proxy.mt", {}, {}, reflect::PROXY_METHODS },
     };
 
     constexpr ContractType INTERFACES[] = {
         { iterable::NAME, "Iterable.mt", {}, {}, iterable::METHODS },
         { iterator::NAME, "Iterator.mt", {}, {}, iterator::METHODS },
+        { asyncConsumer::NAME, "net/AsyncConsumer.mt", {}, asyncConsumer::TYPE_PARAMS, asyncConsumer::METHODS },
+        { reflect::INVOCATION_HANDLER, "reflect/Proxy.mt", {}, {}, reflect::INVOCATION_HANDLER_METHODS },
     };
 
     constexpr ContractType BOX_CLASSES[] = {

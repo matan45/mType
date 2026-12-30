@@ -51,34 +51,9 @@ namespace vm::jit::ic
             return nullptr;
         }
 
+        // False when the cache is full or the class is unloaded.
         bool addEntry(const runtimeTypes::klass::ClassDefinition* shape, size_t fieldIndex,
-                      bool isFinal = false)
-        {
-            // Check for duplicate — shape already cached
-            if (lookup(shape) != nullptr)
-            {
-                return true;  // Already present, no-op
-            }
-
-            if (entryCount >= IC_MAX_POLYMORPHIC_ENTRIES)
-            {
-                state = ICState::MEGAMORPHIC;
-                return false;
-            }
-
-            entries[entryCount] = {shape, fieldIndex, isFinal};
-            ++entryCount;
-
-            if (entryCount == 1)
-            {
-                state = ICState::MONOMORPHIC;
-            }
-            else
-            {
-                state = ICState::POLYMORPHIC;
-            }
-            return true;
-        }
+                      bool isFinal = false);
     };
 
     // ---- Method IC ----
@@ -141,6 +116,14 @@ namespace vm::jit::ic
         // JIT code MUST zero this slot (see BytecodeProgram::clearMethodICCachedJit
         // and InlineCacheExecutor::deoptAndReprocess / deoptPolyAndReprocess).
         const void* cachedJit = nullptr;
+        // jitFrameNameId of funcMetadata, filled in with the first direct call.
+        mutable uint32_t frameNameId = UINT32_MAX;
+        // The target is an `equals(Point other)` chosen for a call through
+        // Object or a type parameter (utils::EqualsOverload): only an argument
+        // of exactly `argumentClass` may take a fast path. Null sends every
+        // argument to the generic call.
+        bool checksArgument = false;
+        const runtimeTypes::klass::ClassDefinition* argumentClass = nullptr;
     };
 
     // Phase 2c wider mega-IC tier. Once the inline POLY cache overflows we
@@ -243,38 +226,12 @@ namespace vm::jit::ic
             return nullptr;
         }
 
-        bool addEntry(const MethodICEntry& entry)
-        {
-            // Check for duplicate — shape already cached
-            if (lookup(entry.shape) != nullptr)
-            {
-                return true;  // Already present, no-op
-            }
+        // False when both tiers are full or the class is unloaded.
+        bool addEntry(const MethodICEntry& entry);
 
-            if (entryCount >= IC_MAX_POLYMORPHIC_ENTRIES)
-            {
-                // Phase 2c: route to the wide tier instead of capitulating.
-                // State remains MEGAMORPHIC so the dispatcher knows to take
-                // the wide-probe path, but the entry is preserved and future
-                // calls of the same shape still hit a fast cached dispatch.
-                state = ICState::MEGAMORPHIC;
-                if (!wide) wide = std::make_unique<WideMethodICTable>();
-                return wide->addEntry(entry);
-            }
-
-            entries[entryCount] = entry;
-            ++entryCount;
-
-            if (entryCount == 1)
-            {
-                state = ICState::MONOMORPHIC;
-            }
-            else
-            {
-                state = ICState::POLYMORPHIC;
-            }
-            return true;
-        }
+        // Drops the entries whose class was unloaded: their methods have no
+        // code any more (vm::runtime::utils::UnloadedClass).
+        void forgetUnloaded();
     };
 
     // ---- Type Feedback for Arithmetic ----

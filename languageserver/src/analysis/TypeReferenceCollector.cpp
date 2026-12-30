@@ -12,7 +12,10 @@
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../mType/ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../mType/ast/nodes/expressions/CastExpression.hpp"
+#include "../../../mType/ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
@@ -20,6 +23,7 @@
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/CatchNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
+#include "../../../mType/ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../mType/value/ParameterType.hpp"
 
 #include <cctype>
@@ -46,15 +50,22 @@ void addGenericType(TypeReferences& out, const std::shared_ptr<ast::GenericType>
 }
 
 void addGenericParams(TypeReferences& out, const std::vector<ast::GenericTypeParameter>& params) {
-    for (const auto& param : params) out.genericParams.insert(param.name);
+    for (const auto& param : params) {
+        out.genericParams.insert(param.name);
+        for (const auto& bound : param.constraints) addTypeExpr(out, bound);
+    }
+}
+
+// The head of a static access. A lowercase one may be the namespace of a
+// native function, which is no type.
+void addStaticHeadName(TypeReferences& out, const std::string& head) {
+    if (!head.empty() && std::isupper(static_cast<unsigned char>(head.front()))) out.referenced.insert(head);
 }
 
 // `Foo::bar()` and `Foo::X` name the class `Foo`.
 void addStaticHead(TypeReferences& out, const std::string& qualified) {
     const auto scope = qualified.find("::");
-    if (scope != std::string::npos && scope > 0) {
-        out.referenced.insert(qualified.substr(0, scope));
-    }
+    if (scope != std::string::npos) addStaticHeadName(out, qualified.substr(0, scope));
 }
 
 void addSignature(TypeReferences& out, const GenericParams& params,
@@ -133,6 +144,13 @@ bool visitStatement(const ast::ASTNode* node, TypeReferences& out) {
         addTypeExpr(out, each->getVariableTypeInfo().className);
         return true;
     }
+    if (const auto* matchCase = dynamic_cast<const statements::MatchCaseNode*>(node)) {
+        if (matchCase->getPatternKind() == statements::PatternKind::TYPE) {
+            out.valueNames.insert(matchCase->getBindingName());
+            addTypeExpr(out, matchCase->getTypeName());
+        }
+        return true;
+    }
     return false;
 }
 
@@ -143,6 +161,14 @@ bool visitExpression(const ast::ASTNode* node, TypeReferences& out) {
     }
     if (const auto* array = dynamic_cast<const expressions::ArrayCreationNode*>(node)) {
         addTypeExpr(out, array->getElementTypeInfo().className);
+        return true;
+    }
+    if (const auto* cast = dynamic_cast<const expressions::CastExpression*>(node)) {
+        addGenericType(out, cast->getTargetTypeShared());
+        return true;
+    }
+    if (const auto* test = dynamic_cast<const expressions::InstanceOfExpression*>(node)) {
+        addGenericType(out, test->getTargetTypeShared());
         return true;
     }
     if (const auto* lambda = dynamic_cast<const expressions::LambdaNode*>(node)) {
@@ -160,7 +186,11 @@ bool visitExpression(const ast::ASTNode* node, TypeReferences& out) {
     if (const auto* call = dynamic_cast<const classes::MethodCallNode*>(node)) {
         // `Foo::m<T>()` parses as a static call on a VariableNode receiver.
         const auto* receiver = dynamic_cast<const expressions::VariableNode*>(call->getObject());
-        if (call->getIsStaticCall() && receiver) out.referenced.insert(receiver->getName());
+        if (call->getIsStaticCall() && receiver) addStaticHeadName(out, receiver->getName());
+        for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
+        return true;
+    }
+    if (const auto* call = dynamic_cast<const classes::SuperMethodCallNode*>(node)) {
         for (const auto& arg : call->getGenericTypeArguments()) addTypeExpr(out, arg);
         return true;
     }

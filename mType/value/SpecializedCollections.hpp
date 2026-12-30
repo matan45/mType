@@ -57,13 +57,10 @@ namespace value
             SHAPE
         };
 
+        // A key a call passes, read once.
         struct Key
         {
-            PrimitiveTypeTag tag = PrimitiveTypeTag::NONE;
-            int64_t intValue = 0;
-            double floatValue = 0.0;
-            bool boolValue = false;
-            std::string stringValue;
+            Value primitive;  // PRIMITIVE: the int, float, bool or string
             std::array<int64_t, kMaxShapeFields> shapeInts{};
             uint8_t shapeFieldCount = 0;
         };
@@ -77,18 +74,16 @@ namespace value
         const ShapeDescriptor& getShape() const noexcept { return shape_; }
         size_t size() const noexcept { return count_; }
         bool empty() const noexcept { return count_ == 0; }
+        size_t capacity() const noexcept { return entries_.size(); }
         void clear();
-
-        bool put(const Value& keyValue, const Value& value, Value& oldValue);
-        bool get(const Value& keyValue, Value& out) const;
-        bool containsKey(const Value& keyValue) const;
-        bool remove(const Value& keyValue);
-
-        bool add(const Value& item);
-        bool contains(const Value& item) const;
 
         std::shared_ptr<NativeArray> materializeKeys(environment::Environment* env) const;
         std::shared_ptr<NativeArray> materializeValues() const;
+
+        // The entries as HashMap.mt / HashSet.mt lay them out: the same slots
+        // of arrays of capacity() elements (`values` is null for a set).
+        void writeSlots(environment::Environment* env, NativeArray& keys, NativeArray* values,
+                        NativeArray& hashes) const;
 
         void visitReferences(const std::function<void(void*)>& callback) const;
         void visitReferenceValues(const std::function<void(const Value&)>& callback) const;
@@ -99,28 +94,22 @@ namespace value
         static bool isInterceptedMethod(Kind kind, std::string_view methodName, size_t argCount) noexcept;
         bool isSpecializedMethod(const std::string& methodName, size_t argCount) const;
 
-        // MYT-571: the store answers a call only when its key argument is not
-        // null. Every intercepted method with an argument takes the key or
-        // element first (put/get/containsKey/remove, add/contains/remove), so a
-        // null first argument is declined and the HashMap.mt / HashSet.mt body
-        // runs instead and throws IllegalArgumentException, as it does for a
-        // map or set without a store.
-        static bool acceptsArguments(const Value* firstArg) noexcept
+        enum class CallOutcome : uint8_t
         {
-            return firstArg == nullptr || firstArg->tag() != ValueType::NULL_TYPE;
-        }
+            HANDLED,
+            // A null key (MYT-571): the script's method runs and throws
+            // IllegalArgumentException, as it does without a store.
+            NULL_KEY,
+            // A key the store cannot hold, such as an object of a subclass of
+            // the key class: the script's method must run, on all entries.
+            FOREIGN_KEY
+        };
 
-        // MYT-570: run an intercepted call (`args` excludes the receiver).
-        // Shared by every dispatch path, so they cannot drift apart. Returns
-        // false, leaving `out` untouched, when the method is not intercepted
-        // or its key argument is null (MYT-571).
-        bool invoke(std::string_view methodName, std::span<const Value> args,
-                    environment::Environment* env, Value& out);
-
-        // invoke() without the intercept-list check, for a caller that has
-        // already made it (the interpreter checks before popping the args).
-        bool invokeIntercepted(std::string_view methodName, std::span<const Value> args,
-                               environment::Environment* env, Value& out);
+        // Runs an intercepted method (`args` excludes the receiver); only a
+        // HANDLED call writes `out`. Callers go through NativeStoreCall,
+        // which acts on the other outcomes.
+        CallOutcome invokeIntercepted(std::string_view methodName, std::span<const Value> args,
+                                      environment::Environment* env, Value& out);
 
         static bool isSpecializableKeyTag(PrimitiveTypeTag tag) noexcept;
 
@@ -135,9 +124,14 @@ namespace value
     private:
         struct Entry
         {
-            bool occupied = false;
-            Key key;
+            // PRIMITIVE: the int, float, bool or string. SHAPE: the key object
+            // itself, which the collection hands out again: a copy would lose
+            // the object's identity and later writes. Void in a free slot.
+            Value key;
+            int64_t hash = 0;  // key.hashCode() when it was inserted
             Value value;
+
+            bool occupied() const noexcept { return key.tag() != ValueType::VOID; }
         };
 
         Kind kind_;
@@ -150,21 +144,30 @@ namespace value
         bool extractKey(const Value& value, Key& out) const;
         bool extractPrimitiveKey(const Value& value, Key& out) const;
         bool extractShapeKey(const Value& value, Key& out) const;
-        bool findSlot(const Key& key, size_t& slot, bool& found) const;
+        // The first argument of every intercepted method is the key.
+        Value put(const Key& key, const Value& keyValue, const Value& value);
+        Value get(const Key& key) const;
+        bool contains(const Key& key) const;
+        bool add(const Key& key, const Value& item);
+        bool remove(const Key& key);
+
+        // The key's slot, or the free slot a new entry for it goes to.
+        size_t findSlot(const Key& key, int64_t hash, bool& found) const;
+        void occupy(size_t slot, const Key& key, int64_t hash, const Value& keyValue);
         void growAfterInsert();
-        void insertKnownNew(Key key, Value value);
+        void reinsert(Entry entry);
         void resize(size_t newCapacity);
         void eraseSlot(size_t slot);
         int64_t rawHash(const Key& key) const;
-        bool keysEqual(const Key& a, const Key& b) const;
-        Value boxKey(const Key& key, environment::Environment* env) const;
-        Value boxPrimitiveKey(const Key& key, environment::Environment* env) const;
+        bool holdsKey(const Entry& entry, const Key& key) const;
+        Value keyOf(const Entry& entry, environment::Environment* env) const;
+        Value boxPrimitiveKey(const Value& key, environment::Environment* env) const;
         Value boxShapeKey(const Key& key) const;
 
         bool invokeShared(std::string_view methodName, Value& out);
-        bool invokeMap(std::string_view methodName, std::span<const Value> args,
+        bool invokeMap(std::string_view methodName, Key& key, std::span<const Value> args,
                        environment::Environment* env, Value& out);
-        bool invokeSet(std::string_view methodName, std::span<const Value> args,
+        bool invokeSet(std::string_view methodName, Key& key, std::span<const Value> args,
                        environment::Environment* env, Value& out);
     };
 }

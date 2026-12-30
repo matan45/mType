@@ -1,9 +1,11 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
+#include "../runtime/utils/EqualsOverload.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "JitCodeCache.hpp"
-#include "guards/DeoptimizationHandler.hpp"
+#include "JitMethodAccess.hpp"
 #include "ic/InlineCacheTable.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/HashUtils.hpp"
@@ -166,10 +168,12 @@ namespace vm::jit
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
-                             size_t argCount)
+                             size_t argCount,
+                             ic::MethodInlineCache* siteCache)
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount + 1);
 
         // Without an IC table or VM, fall back to the resolution path.
         if (!ctx->icTable || !ctx->vm)
@@ -182,17 +186,12 @@ namespace vm::jit
         {
             value::Value& receiverValue = ctx->callArgs[0];
 
-            if (value::isLambda(receiverValue))
-            {
-                auto lambda = value::asLambda(receiverValue);
-                ctx->returnValue = ctx->vm->invokeLambda(
-                    lambda, &ctx->callArgs[1], argCount);
-                ctx->hasReturnValue = true;
-                return;
-            }
-
             const std::string& rawMethodName =
                 ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, rawMethodName, argCount))
+            {
+                return;
+            }
             // MYT-615: a null receiver is the script's NullPointerException at
             // the call's location, as the interpreter raises it.
             if (vm::runtime::utils::isNullValue(receiverValue))
@@ -239,11 +238,14 @@ namespace vm::jit
             }
             else
             {
+                // MYT-654: an ARRAY receiver lands here too; jit_call_method
+                // answers its Object methods.
                 jit_call_method(ctx, methodNameIndex, argCount);
                 return;
             }
 
-            ic::MethodInlineCache& cache = ctx->icTable->getMethodIC(bytecodeOffset);
+            ic::MethodInlineCache& cache = siteCache
+                ? *siteCache : ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
 
             // Fast path: monomorphic / polymorphic / wide-tier shape match.
             // MEGAMORPHIC also consults the cache; lookup() walks the wide tier
@@ -270,6 +272,13 @@ namespace vm::jit
                     jit_call_method(ctx, methodNameIndex, argCount);
                     return;
                 }
+                const bool argumentUnchecked = entry && entry->checksArgument &&
+                    !vm::runtime::utils::EqualsOverload::isExactly(ctx->callArgs[1], entry->argumentClass);
+                if (argumentUnchecked)
+                {
+                    jit_call_method(ctx, methodNameIndex, argCount);
+                    return;
+                }
                 if (entry && entry->funcMetadata)
                 {
                     // Pre-resolved funcMetadata skips the findInstanceMethodInHierarchy
@@ -286,7 +295,7 @@ namespace vm::jit
                         if (auto* codeCache = ctx->vm->getJitCodeCache())
                         {
                             directTarget = reinterpret_cast<const void*>(
-                                codeCache->lookup(entry->qualifiedName));
+                                codeCache->lookup(entry->program->id(), entry->qualifiedName));
                             if (directTarget)
                             {
                                 // Write back to the matching mutable entry so
@@ -310,19 +319,17 @@ namespace vm::jit
                         // callArgs[0] is already the receiver and [1..argCount]
                         // are the args — same layout jit_call_method_direct
                         // expects (argCount+1 params).
+                        if (entry->frameNameId == UINT32_MAX)
+                            entry->frameNameId = jitFrameNameId(*entry->program, entry->funcMetadata);
                         jit_call_method_direct(ctx, directTarget,
                                                 entry->program,
                                                 entry->funcMetadata,
-                                                argCount + 1);
+                                                argCount + 1,
+                                                entry->frameNameId);
                         return;
                     }
 
-                    std::vector<value::Value> args;
-                    args.reserve(argCount);
-                    for (size_t i = 1; i <= argCount; ++i)
-                    {
-                        args.push_back(ctx->callArgs[i]);
-                    }
+                    const std::span<value::Value> args(ctx->callArgs + 1, argCount);
                     ctx->returnValue = ctx->vm->callMethodFromJitDirect(
                         receiverValue, entry->qualifiedName, funcMeta, args,
                         entry->program);
@@ -331,7 +338,10 @@ namespace vm::jit
                 }
             }
 
-            // Miss — defer to the generic helper.
+            // Miss — check the access, then defer to the generic helper.
+            const auto lookupResult =
+                classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount, *ctx->environment);
+            JitMethodAccess::requireInstance(lookupResult, rawMethodName, argCount, ctx, bytecodeOffset);
             jit_call_method(ctx, methodNameIndex, argCount);
             if (ctx->pendingException)
                 return;
@@ -341,14 +351,10 @@ namespace vm::jit
             // tier; the next call of that shape will hit the cached dispatch
             // above instead of repeating the runtime resolution.
             {
-                const std::string& rawMethodName =
-                    ctx->program->getConstantPool().getString(methodNameIndex);
-                const std::string simpleMethodName =
-                    runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-                auto lookupResult =
-                    classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
                 if (lookupResult.method)
                 {
+                    const std::string simpleMethodName =
+                        runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
                     // Resolve across main + loaded library programs so the IC
                     // entry knows which program owns funcMetadata.
                     const std::vector<const vm::bytecode::BytecodeProgram*>* loadedPrograms =
@@ -360,8 +366,6 @@ namespace vm::jit
                     }
                     auto resolution = vm::runtime::utils::MethodResolver::resolve(
                         lookupResult.qualifiedName,
-                        lookupResult.definingClassName,
-                        simpleMethodName,
                         ctx->program,
                         loadedPrograms,
                         startIndex);
@@ -378,6 +382,13 @@ namespace vm::jit
                         // InlineAnalysis::scanCalleeOpcodes consumes this to
                         // apply the read-only restriction for value-class sites.
                         entry.receiverIsValueObject = receiverIsValueObject;
+                        entry.checksArgument = vm::runtime::utils::EqualsOverload::needsArgumentCheck(
+                            rawMethodName, *lookupResult.method);
+                        if (entry.checksArgument && ctx->vm)
+                        {
+                            entry.argumentClass = vm::runtime::utils::EqualsOverload::parameterClass(
+                                lookupResult, *ctx->vm->getEnvironment());
+                        }
                         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
                             classDef, simpleMethodName, argCount,
                             lookupResult.definingClassName);
@@ -386,15 +397,14 @@ namespace vm::jit
                         if (ctx->vm) {
                             if (auto* codeCache = ctx->vm->getJitCodeCache()) {
                                 entry.cachedJit = reinterpret_cast<const void*>(
-                                    codeCache->lookup(entry.qualifiedName));
+                                    codeCache->lookup(entry.program->id(), entry.qualifiedName));
                             }
                         }
-                        // Re-fetch the cache reference immediately before the
-                        // write. Nested CALL_METHODs in jit_call_method above
-                        // may have inserted new entries and rehashed methodCaches;
-                        // the captured reference is not pointer-stable across that.
+                        // Looked up again: the call above may have retired the
+                        // table `cache` is in, and the entry belongs to the
+                        // table of the programs loaded now.
                         ic::MethodInlineCache& freshCache =
-                            ctx->icTable->getMethodIC(bytecodeOffset);
+                            ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
                         freshCache.addEntry(entry);
                     }
                 }
@@ -402,7 +412,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 }

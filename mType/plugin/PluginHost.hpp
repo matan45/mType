@@ -9,6 +9,7 @@
  */
 
 #include <deque>
+#include <exception>
 #include <memory>
 #include <string>
 #include <span>
@@ -36,6 +37,9 @@ namespace plugin
 struct MTypeValue
 {
     ::value::Value v;
+    /* MYT-658: the call this value belongs to. objSet is not handed a context,
+     * so it finds the VM and the error slot through its receiver. */
+    ::MTypeContext* owner = nullptr;
 };
 
 namespace plugin
@@ -94,6 +98,10 @@ struct MTypeContext
     bool errorPending = false;
     std::string errorType;
     std::string errorMessage;
+    /* MYT-658: the exception behind a failed objGet / objSet. The trampoline
+     * rethrows it as it is, so the script catches the same type a script-side
+     * access raises. Null for an error raised by name. */
+    std::exception_ptr errorCause;
 
     /* Non-null only while a mtype_plugin_register call is in flight. The
      * registerFunction host op pushes a NativeDelegate into this plugin's

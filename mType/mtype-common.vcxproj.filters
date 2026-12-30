@@ -1,9 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="circularDependency">
-      <UniqueIdentifier>{B982208C-A566-E1E1-0EC7-DB34FAC9CB63}</UniqueIdentifier>
-    </Filter>
     <Filter Include="constants">
       <UniqueIdentifier>{6215F996-CE7F-AD0D-17BE-5EB383678B62}</UniqueIdentifier>
     </Filter>
@@ -18,33 +15,6 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="circularDependency\CircularDependencyConfig.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\CircularDependencyDetector.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\CircularDependencyException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyPatternAnalyzer.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyScope.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyType.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DependencyTypeUtils.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\DepthLimitException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
-    <ClInclude Include="circularDependency\TrueCyclicException.hpp">
-      <Filter>circularDependency</Filter>
-    </ClInclude>
     <ClInclude Include="constants\CallConstants.hpp">
       <Filter>constants</Filter>
     </ClInclude>
@@ -72,13 +42,34 @@
     <ClInclude Include="token\TokenType.hpp">
       <Filter>token</Filter>
     </ClInclude>
+    <ClInclude Include="util\CircularImport.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
     <ClInclude Include="util\DidYouMean.hpp">
       <Filter>util</Filter>
     </ClInclude>
     <ClInclude Include="util\EditDistance.hpp">
       <Filter>util</Filter>
     </ClInclude>
+    <ClInclude Include="util\ExecutablePath.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
     <ClInclude Include="util\ImportScan.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\LibraryImportMessage.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\ReflectionLibraryErrors.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StackSizedThread.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StandardLibraryLocations.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StandardLibraryRoots.hpp">
       <Filter>util</Filter>
     </ClInclude>
     <ClInclude Include="util\TokenExtraction.hpp">
@@ -86,22 +77,28 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="circularDependency\CircularDependencyDetector.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
-    <ClCompile Include="circularDependency\DependencyPatternAnalyzer.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
-    <ClCompile Include="circularDependency\DependencyTypeUtils.cpp">
-      <Filter>circularDependency</Filter>
-    </ClCompile>
     <ClCompile Include="util\DidYouMean.cpp">
       <Filter>util</Filter>
     </ClCompile>
     <ClCompile Include="util\EditDistance.cpp">
       <Filter>util</Filter>
     </ClCompile>
+    <ClCompile Include="util\ExecutablePath.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
     <ClCompile Include="util\ImportScan.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\ReflectionLibraryErrors.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StackSizedThread.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StandardLibraryLocations.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StandardLibraryRoots.cpp">
       <Filter>util</Filter>
     </ClCompile>
     <ClCompile Include="util\TokenExtraction.cpp">

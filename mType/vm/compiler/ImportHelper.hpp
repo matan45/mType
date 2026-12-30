@@ -9,7 +9,7 @@
 #include "../../environment/registry/ExportRegistry.hpp"
 #include <memory>
 #include <string>
-#include <functional>
+#include <vector>
 
 namespace vm::compiler
 {
@@ -23,14 +23,6 @@ namespace vm::compiler
     public:
         ImportHelper() = default;
         ~ImportHelper() = default;
-
-        /**
-         * Process nested imports recursively
-         * @param node Root node to scan for imports
-         * @param visitImportCallback Callback to handle each import node
-         */
-        void processNestedImports(ast::ASTNode* node,
-                                 std::function<void(ast::ImportNode*)> visitImportCallback);
 
         /**
          * Collect exported symbols from an AST

@@ -9,7 +9,7 @@ interface Function<T, R> {
 print("=== Null Parameter Test ===");
 
 // Lambda handling null string
-Function<String, Int> safeLength = s -> {
+Function<String?, Int> safeLength = s -> {
     if (s == null) {
         return 0;
     } else {
@@ -34,7 +34,7 @@ class Box {
     }
 }
 
-Function<Box, Int> safeExtractor = box -> {
+Function<Box?, Int> safeExtractor = box -> {
     if (box == null) {
         return -1;
     } else {
@@ -47,7 +47,7 @@ print("Extract from box: " + safeExtractor.apply(b1));
 print("Extract from null: " + safeExtractor.apply(null));
 
 // Lambda with null array
-Function<Int[], Int> arraySum = arr -> {
+Function<Int[]?, Int> arraySum = arr -> {
     if (arr == null) {
         return 0;
     }

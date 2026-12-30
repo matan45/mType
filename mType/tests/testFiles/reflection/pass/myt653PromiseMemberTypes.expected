@@ -1,0 +1,25 @@
+run returns: Promise<Done>
+raw: Promise simple: Promise
+closed: true generic: true
+args: 1 Done
+same as forName: true
+open: Promise closed: false args: 0
+type parameters: 1 T
+kind: interface=false primitive=false array=false
+super: Object modifiers: 17
+methods: 0 fields: 0
+param: Promise<Done>
+parameter: Promise<Done>
+field: Promise<Done>
+nullable field: Promise<Done>
+nested: Promise<Done>
+erased: Promise declared: Promise<T>
+Object accepts: true
+open accepts closed: true
+closed accepts open: false
+closed accepts another: false
+void argument: void
+getMethod exact: chain
+newInstance: Cannot instantiate promise type: Promise<Done>
+two arguments: Invalid type name: Promise takes one type argument in 'Promise<Done, Done>'
+int argument: Class not found: int

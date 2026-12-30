@@ -20,7 +20,7 @@ namespace mtype::lsp {
 
 namespace {
 
-constexpr int kMaxDepth = 32;  // as TypeHierarchy: a deep but valid chain stops here
+constexpr int kMaxDepth = analysis::TypeHierarchy::kMaxDepth;
 
 std::string declKey(const analysis::TypeDecl& decl) {
     return decl.fileUri + '\n' + decl.name;
@@ -64,8 +64,11 @@ std::vector<Location> ImplementationHandler::handleImplementation(const std::str
     const std::string word = documentManager_->getWordAtPosition(uri, position.line, position.character);
     if (word.empty()) return {};
 
-    if (auto decl = analysis::methodDeclarationAt(doc->tokens, doc->content, position.line, position.character)) {
-        return declarationImplementations(*decl, uri);
+    if (doc->tokenOffsets) {
+        if (auto decl = analysis::methodDeclarationAt(doc->tokens, *doc->tokenOffsets,
+                                                      position.line, position.character)) {
+            return declarationImplementations(*decl, uri);
+        }
     }
     bool handled = false;
     auto calls = callImplementations(*doc, position, word, handled);

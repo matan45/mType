@@ -2,9 +2,15 @@
 
 #include "../../../ast/NodeClassesDeclaration.hpp"
 #include "../../../value/ParameterType.hpp"
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace environment
+{
+    class Environment;
+}
 
 namespace optimizer::passes::lombok
 {
@@ -18,8 +24,7 @@ namespace optimizer::passes::lombok
     class LombokPolicy
     {
     public:
-        // Skip-by-class-shape: abstract / value / generic. Matches MYT-274;
-        // codegen for these shapes is out of Phase 1 scope.
+        // Skip-by-class-shape: value classes, out of Phase 1 scope.
         static bool isShapeSkippable(const ast::ClassNode* node);
 
         // True iff the class already declares ANY method named `name` with the
@@ -37,6 +42,13 @@ namespace optimizer::passes::lombok
         // True iff the class already declares any zero-argument constructor.
         static bool hasNoArgConstructor(const ast::ClassNode* node);
 
+        // True iff the parent must be called with `super(...)` and arguments:
+        // it has constructors, none without parameters. A parent in the
+        // registry must have its generated constructors; one that is not there
+        // can be a library's, in `environment`.
+        static bool parentNeedsArguments(const ast::ClassNode* node, const ClassRegistry& registry,
+                                         const environment::Environment& environment);
+
         // Own declared non-static fields, in declaration order.
         static std::vector<const ast::FieldNode*> collectOwnInstanceFields(
             const ast::ClassNode* node);
@@ -46,8 +58,14 @@ namespace optimizer::passes::lombok
         // ancestor down to the immediate parent (so they precede own fields in
         // an all-args constructor). Stops at Object or the first cross-module
         // (unresolved) parent.
+        // MYT-498: a generic parent ("Base<Engine>") is found by its base name,
+        // and a field typed with the parent's type parameters comes back as a
+        // copy seen through the extends clause (`T part` of Base<T> is
+        // `Engine part` in `Car extends Base<Engine>`). The copies live in
+        // `substituted`, which must outlive the returned pointers.
         static std::vector<const ast::FieldNode*> collectInheritedInstanceFields(
-            const ast::ClassNode* node, const ClassRegistry& registry);
+            const ast::ClassNode* node, const ClassRegistry& registry,
+            std::vector<std::unique_ptr<ast::FieldNode>>& substituted);
 
         // Maps a field list to constructor parameter types via the field's
         // declared GenericType.

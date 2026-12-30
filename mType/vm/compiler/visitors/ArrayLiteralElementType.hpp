@@ -26,10 +26,10 @@ namespace vm::compiler::visitors
      * Safety rules:
      *  - A primitive element type needs every element statically of that type
      *    (the GC only scans object-typed arrays).
-     *  - A generic element type (`Box<Int>`) needs every element to be a
-     *    `new` of exactly that type: the runtime compares generic element
-     *    names exactly on store.
-     *  - Type parameters and unknown names never become element types.
+     *  - An element type that names a type parameter (`T`, `Box<T>`) is looked
+     *    up when the literal is built. Rows of a `T[][]` must be written in
+     *    place: a `T[]` value may be an `Object[]`, which it does not take.
+     *  - Unknown names never become element types.
      */
     class ArrayLiteralElementType
     {
@@ -88,12 +88,16 @@ namespace vm::compiler::visitors
         std::string fromElements(ast::nodes::expressions::ArrayLiteralNode* literal) const;
         bool elementFits(const std::string& elementType, ast::ASTNode* element) const;
         bool objectElementFits(const std::string& elementType, ast::ASTNode* element) const;
+        // Whether every name in `typeName` is a known type, none a type parameter.
         bool isConcrete(const std::string& typeName) const;
-        bool genericElementsMatch(const std::string& elementType,
-                                  ast::nodes::expressions::ArrayLiteralNode* literal) const;
+        bool namesTypes(const std::string& typeName, bool allowTypeParameters) const;
+        bool typeParameterRowsMatch(const std::string& elementType,
+                                    ast::nodes::expressions::ArrayLiteralNode* literal) const;
         bool isUsable(const std::string& elementType,
                       ast::nodes::expressions::ArrayLiteralNode* literal) const;
         std::string staticClassName(ast::ASTNode* element) const;
+        // The same of an element of an `elementType` array (TypeInferenceEngine::classNameFor).
+        std::string classNameFor(const std::string& elementType, ast::ASTNode* element) const;
         bool nestedLiteralFits(const std::string& elementType,
                                ast::nodes::expressions::ArrayLiteralNode* nested) const;
         bool nestedLiteralsFit(const std::string& elementType,
