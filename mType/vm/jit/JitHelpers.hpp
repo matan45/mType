@@ -72,7 +72,9 @@ namespace vm::jit
         int64_t jit_unbox_int(const value::Value* val);
         void jit_set_return_int(JitContext* ctx, int64_t val);
         void jit_set_return_bool(JitContext* ctx, int64_t val);
-        void jit_gc_safepoint();
+        // MYT-683: also stops the run when RunInterrupt asks for it, through
+        // ctx->pendingException.
+        void jit_gc_safepoint(JitContext* ctx);
 
         double jit_unbox_float(const value::Value* val);
         // MYT-606: INT_TO_FLOAT on a boxed slot. Only an INT changes;

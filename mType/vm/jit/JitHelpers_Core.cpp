@@ -5,6 +5,7 @@
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../gc/GC.hpp"
+#include "../../runtime/RunInterrupt.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/StringValue.hpp"
@@ -105,13 +106,15 @@ namespace vm::jit
             ctx->hasReturnValue = true;
         }
 
-        void jit_gc_safepoint()
+        void jit_gc_safepoint(JitContext* ctx)
         {
             // Reached only when the inline polling counter emitted by JIT
             // JUMP_BACK / tail-call crosses gc::config::GC_CHECK_INTERVAL.
             // Reset the counter here, not on the hot emitted path.
             g_jit_gc_poll_counter = 0;
             gc::GC::maybeCollect();
+            if (::runtime::RunInterrupt::requested() && !ctx->pendingException)
+                ctx->pendingException = std::make_exception_ptr(::runtime::RunInterrupted());
         }
 
         double jit_unbox_float(const value::Value* val)

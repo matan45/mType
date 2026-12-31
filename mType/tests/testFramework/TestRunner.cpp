@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include "TestDeadline.hpp"
 #include "../../vm/jit/JitFrameExtent.hpp"
 #include "../../vm/jit/JitJoinState.hpp"
 
@@ -40,7 +41,11 @@ namespace tests::testFramework
         
         const uint64_t inconsistentJoins = vm::jit::inconsistentJoinCount();
         const uint64_t frameEscapes = vm::jit::frameEscapeCount();
-        testCase.execute();
+        {
+            TestDeadline deadline(testCase.getName(), testCase.getTimeLimit());
+            testCase.execute();
+            if (deadline.end()) testCase.failTimeLimit();
+        }
         if (vm::jit::inconsistentJoinCount() != inconsistentJoins)
         {
             testCase.failPassed("The JIT found paths that reach one instruction with different operand stacks, "

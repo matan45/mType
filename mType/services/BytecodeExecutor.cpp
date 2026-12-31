@@ -24,8 +24,10 @@ namespace services
             // Schedule main program as a task
             // Capture program by reference to avoid expensive copy
             // Safe because eventLoop->run() is synchronous and program stays in scope
+            // The VM owns the loop: a shared_ptr here would keep both alive
+            // when the run ends before the task does.
             size_t mainTaskId = eventLoop->scheduleTask(
-                [vm, &program]() -> value::Value {
+                [vm = vm.get(), &program]() -> value::Value {
                     return vm->execute(program);
                 }
             );

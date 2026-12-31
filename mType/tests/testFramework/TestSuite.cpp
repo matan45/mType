@@ -97,6 +97,11 @@ namespace tests::testFramework
         testCases.push_back(TestCase::skipped(name, reason));
     }
 
+    void TestSuite::limitLastTest(std::chrono::milliseconds limit)
+    {
+        testCases.back().setTimeLimit(limit);
+    }
+
     void TestSuite::addInteropTest(const std::string& name, const std::string& filePath)
     {
         testCases.emplace_back(name, filePath, TestType::SCRIPT_INTEROP);

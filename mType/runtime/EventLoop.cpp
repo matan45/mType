@@ -1,4 +1,5 @@
 #include "EventLoop.hpp"
+#include "RunInterrupt.hpp"
 #include <cstddef>
 #include "../value/PromiseValue.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
@@ -193,6 +194,7 @@ namespace runtime
 
     bool EventLoop::tick()
     {
+        if (RunInterrupt::requested()) throw RunInterrupted();
         // Process callbacks and completions from background threads.
         drainInbox();
 

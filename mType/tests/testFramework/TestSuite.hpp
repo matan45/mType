@@ -85,6 +85,10 @@ namespace tests::testFramework
         // silently dropping the coverage.
         void addSkippedTest(const std::string& name, const std::string& reason);
 
+        // Another time limit than TestDeadline::limitOf(type) for the test
+        // added last.
+        void limitLastTest(std::chrono::milliseconds limit);
+
         void setExecutionModeForAll(constants::ExecutionMode mode);
 
         // MYT-259: flip JIT on/off for every test in the suite. Lets the

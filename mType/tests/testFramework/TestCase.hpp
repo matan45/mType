@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include "TestTypeEnum.hpp"
+#include "TestDeadline.hpp"
 #include "../../constants/ExecutionMode.hpp"
 
 namespace services { class ScriptAPI; class ScriptInterpreter; }
@@ -54,6 +55,7 @@ namespace tests::testFramework
         // tests with both JIT on (default) and `--no-jit` to catch JIT vs
         // interpreter divergence in CI.
         bool jitEnabled = true;
+        std::chrono::milliseconds timeLimit = TestDeadline::limitOf(type);
 
         // MYT-38 — optional substring required to appear inside the thrown
         // exception's `what()` for an ERROR_EXPECTED test to pass. Empty
@@ -127,6 +129,11 @@ namespace tests::testFramework
         void execute();
         // A check made around the test failed: a passed test becomes FAILED.
         void failPassed(const std::string& reason);
+        // The test ran into its time limit: it failed, whatever it reported
+        // (an ERROR_EXPECTED test would take the interruption for its error).
+        void failTimeLimit();
+        void setTimeLimit(std::chrono::milliseconds limit) { timeLimit = limit; }
+        std::chrono::milliseconds getTimeLimit() const { return timeLimit; }
 
         // Getters
         const std::string& getName() const { return name; }

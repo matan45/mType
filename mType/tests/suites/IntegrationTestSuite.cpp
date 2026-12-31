@@ -784,6 +784,10 @@ namespace tests::testSuite
                                   benchmarkPath + "map_hashmap_int_hot.mt");
         addOutputVerificationTest("Benchmark: map_linkedhashmap_int_hot",
                                   benchmarkPath + "map_linkedhashmap_int_hot.mt");
+        for (auto& test : testCases)  // up to 13 s with --no-jit
+        {
+            if (test.getName().starts_with("Benchmark: ")) test.setTimeLimit(TestDeadline::kLongLimit);
+        }
 
         // ====================================
         // COMMENTED OUT - Test files were not created

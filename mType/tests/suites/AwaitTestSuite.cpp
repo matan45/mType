@@ -8,6 +8,8 @@ namespace tests::testSuite
 
     void AwaitTestSuite::setupTests()
     {
+        setupDeadlineTests();
+
         // Async/await functionality tests (using bytecode VM mode)
         // Basic async/await functionality tests
         addOutputVerificationTest("Basic Async Function",

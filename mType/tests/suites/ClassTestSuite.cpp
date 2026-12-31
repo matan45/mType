@@ -641,6 +641,7 @@ namespace tests::testSuite
                         passPath + "jitFloatArithmetic.mt");
         addOutputVerificationTest("JIT Array Operations",
                         passPath + "jitArrayOps.mt");
+        limitLastTest(TestDeadline::kLongLimit);  // 18 s with --no-jit
         addOutputVerificationTest("JIT Object Operations",
                         passPath + "jitObjectOps.mt");
         addOutputVerificationTest("JIT Type Feedback Arithmetic",

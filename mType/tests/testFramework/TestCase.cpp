@@ -75,6 +75,12 @@ namespace tests::testFramework
         errorMessage = reason;
     }
 
+    void TestCase::failTimeLimit()
+    {
+        status = TestStatus::FAILED;
+        errorMessage = "did not end within " + std::to_string(timeLimit.count()) + " ms";
+    }
+
     void TestCase::execute()
     {
         if (status == TestStatus::SKIPPED)

@@ -33,7 +33,10 @@ namespace vm::jit
         cc.jb(skipLabel);
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_gc_safepoint),
-                  FuncSignature::build<void>());
+                  FuncSignature::build<void, JitContext*>());
+        inv->set_arg(0, s.ctxPtr);
+        // No handler of the function takes a stop request: straight out.
+        emitJumpIfPendingException(s, exceptionLeaveLabel(s));
         cc.bind(skipLabel);
     }
 

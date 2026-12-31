@@ -873,6 +873,7 @@ namespace tests::testSuite
 
         addOutputVerificationTest("HashMap 5000 Colliding Puts With Removes",
                                   passPath + "hashMapManyAddsAfterCollisions.mt");
+        limitLastTest(TestDeadline::kLongLimit);  // 30 s with --no-jit
 
         addOutputVerificationTest("ArrayQueue Multi-Cycle Churn",
                                   passPath + "arrayQueueMultiCycleChurn.mt");

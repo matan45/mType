@@ -1,4 +1,5 @@
 #include "VirtualMachine.hpp"
+#include "../../runtime/RunInterrupt.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "executors/StackOperationsExecutor.hpp"
@@ -164,6 +165,7 @@ namespace vm::runtime
                     {
                         instructionsSinceGC = 0;
                         gc::GC::maybeCollect();
+                        if (::runtime::RunInterrupt::requested()) throw ::runtime::RunInterrupted();
                         debugActive = isDebugActive();
                         profilerFull = vm::profiler::ProfilerHookHelper::isProfilingEnabled()
                                        && vm::profiler::ProfilerContext::getInstance().isFullMode();
