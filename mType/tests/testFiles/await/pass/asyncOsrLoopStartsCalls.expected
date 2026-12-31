@@ -1,0 +1,4 @@
+loop: started 3000, ended 2994, most waiting 6, last 2999
+ended 3000
+top level: started 3000, ended 2994, most waiting 6
+ended 3000

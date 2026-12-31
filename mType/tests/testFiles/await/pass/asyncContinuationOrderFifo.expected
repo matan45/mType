@@ -1,0 +1,7 @@
+all wait
+a
+b
+c
+d waited for a
+e waited for d
+end

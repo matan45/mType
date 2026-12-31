@@ -1,0 +1,9 @@
+a finally
+while a waits: 1111
+b finally
+while both wait: 1111
+a finally ends
+a caught of a
+b finally ends
+b caught of b
+after: 1111

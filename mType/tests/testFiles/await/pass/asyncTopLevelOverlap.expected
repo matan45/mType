@@ -1,0 +1,12 @@
+top level: 1 5
+changed to 11
+changed to 111
+then: 111 1 1111 56
+changed to 111
+round 0 got 111
+changed to 112
+round 1 got 112
+changed to 114
+round 2 got 114
+caught top
+finally 11

@@ -1,0 +1,10 @@
+all wait
+a caught one
+a cleaned 1
+b caught two
+b got the same object: false
+b cleaned 1
+c caught two
+c got the same object: true
+c cleaned 1
+-3

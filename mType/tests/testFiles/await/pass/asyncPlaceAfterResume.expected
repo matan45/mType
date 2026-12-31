@@ -1,0 +1,3 @@
+both wait
+one: bad 1, check true, load true, line 8 true, line 12 true, startThem false
+two: bad 1, check true, load true, line 8 true, line 12 true, startThem false

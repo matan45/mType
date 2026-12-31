@@ -1,4 +1,5 @@
 #include "AwaitTestSuite.hpp"
+#include "AsyncCanaries.hpp"
 #include "../../constants/ExecutionMode.hpp"
 
 namespace tests::testSuite
@@ -8,6 +9,7 @@ namespace tests::testSuite
 
     void AwaitTestSuite::setupTests()
     {
+        setupSchedulingTests();
         setupDeadlineTests();
 
         // Async/await functionality tests (using bytecode VM mode)
@@ -374,10 +376,15 @@ namespace tests::testSuite
         addOutputVerificationTest("Compound Assignment Across An Await",
                         passPath + "compoundTargetAcrossAwait.mt");
         addOutputVerificationTest("Value Field Store Across Await", passPath + "valueFieldAcrossAwait.mt");
-        addTestFromFile("Wait That Would Never End",
-                        errorPath + "waitWouldNeverEnd.mt",
-                        TestType::ERROR_EXPECTED,
-                        "await would never end: nothing is left to run that could settle the promise");
+        // MYT-681: a caller that waits in place for its callee. Goes with its
+        // fixture once a pending await detaches (MYT-693).
+        if (!asyncCanaries::kDetach)
+        {
+            addTestFromFile("Wait That Would Never End",
+                            errorPath + "waitWouldNeverEnd.mt",
+                            TestType::ERROR_EXPECTED,
+                            "await would never end: nothing is left to run that could settle the promise");
+        }
 
         // === MYT-744: only an async body makes a Promise of its value ===
         addTestFromFile("MYT-744 Promise Variable From A Value",

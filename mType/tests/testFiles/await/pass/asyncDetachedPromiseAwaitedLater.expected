@@ -1,0 +1,5 @@
+before the wait: []
+after the wait: [w1 w2 ]
+20 10 20
+true
+10
