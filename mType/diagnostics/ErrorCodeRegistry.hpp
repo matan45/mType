@@ -34,6 +34,7 @@
     X(ParseInvalidSyntax,           "MT-E0005", ::diagnostics::Severity::Error, "invalid syntax") \
     X(ParseInvalidAssignmentTarget, "MT-E0006", ::diagnostics::Severity::Error, "invalid assignment target") \
     X(ParsePrimitiveInGeneric,      "MT-E0007", ::diagnostics::Severity::Error, "primitive type in generic argument") \
+    X(ParseMisplacedAwait,          "MT-E0008", ::diagnostics::Severity::Error, "await in code that is not async") \
     /* ----- name resolution ----- */ \
     X(NameUndefinedVariable,        "MT-E1001", ::diagnostics::Severity::Error, "use of undeclared identifier") \
     X(NameUndefinedFunction,        "MT-E1002", ::diagnostics::Severity::Error, "call to undefined function") \

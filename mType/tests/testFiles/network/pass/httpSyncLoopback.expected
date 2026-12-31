@@ -1,0 +1,6 @@
+200 you sent GET /a HTTP/1.1
+you sent POST /b HTTP/1.1
+you sent PUT /c HTTP/1.1
+you sent DELETE /d HTTP/1.1
+you sent GET /e HTTP/1.1
+true

@@ -206,6 +206,10 @@ namespace diagnostics::detail
             return plainFromScript(e, codes::ParsePrimitiveInGeneric,
                                    "PrimitiveInGenericException");
         }
+        if (dynamic_cast<const errors::MisplacedAwaitException*>(&e))
+        {
+            return plainFromScript(e, codes::ParseMisplacedAwait, "MisplacedAwaitException");
+        }
         return plainFromScript(e, codes::ParseInvalidSyntax, "ParseException");
     }
 

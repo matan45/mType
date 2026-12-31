@@ -244,10 +244,9 @@ print(text);
             return data;
         }
 
-        // A program of eight instructions, the last four in the function "f"
-        // with two slots, wrong in one place.
-        void requireRejected(const std::string& what, const char* expected,
-                             const std::function<void(BytecodeProgram&)>& damage)
+        // What loading a program of eight instructions ends in, the last four
+        // in the function "f" with two slots, that `damage` changed.
+        std::string errorWith(const std::function<void(BytecodeProgram&)>& damage)
         {
             BytecodeProgram program;
             auto& constants = program.getConstantPool();
@@ -258,7 +257,13 @@ print(text);
             damage(program);
             std::ostringstream bytes;
             program.serialize(bytes);
-            const std::string error = loadError(bytes.str(), false);
+            return loadError(bytes.str(), false);
+        }
+
+        void requireRejected(const std::string& what, const char* expected,
+                             const std::function<void(BytecodeProgram&)>& damage)
+        {
+            const std::string error = errorWith(damage);
             require(has(error, "is damaged or incomplete") && has(error, expected),
                     what + ": expected '" + expected + "', got '" + error + "'");
         }
@@ -320,6 +325,22 @@ print(text);
                                 [](BytecodeProgram& p) { put(p, 2, OpCode::LAMBDA, {5, 0, 0, 0, 0}); });
                 requireRejected("a lambda's interface", "is for an interface that is not listed",
                                 [](BytecodeProgram& p) { put(p, 2, OpCode::LAMBDA, {4, 0, 0, 1, 0}); });
+            });
+
+        // MYT-699: compilers before it let every method await.
+        addCallbackTest("MYT-699 an await in a function that is not async is reported", "",
+            [](ScriptAPI&) {
+                requireRejected("a plain function", "instruction 5 (AWAIT) is in a function that is not async",
+                                [](BytecodeProgram& p) { put(p, 5, OpCode::AWAIT, {}); });
+                const std::string topLevel = errorWith([](BytecodeProgram& p) { put(p, 1, OpCode::AWAIT, {}); });
+                require(topLevel.empty(), "the top level may await: '" + topLevel + "'");
+                const std::string async = errorWith([](BytecodeProgram& p) {
+                    put(p, 5, OpCode::AWAIT, {});
+                    auto data = function("f", 4, 4, 2);
+                    data.isAsync = true;
+                    p.registerFunction("f", data);
+                });
+                require(async.empty(), "an async function may await: '" + async + "'");
             });
 
         addCallbackTest("MYT-739 a table that does not fit is reported", "",

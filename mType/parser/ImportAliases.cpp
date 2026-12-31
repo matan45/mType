@@ -6,7 +6,7 @@ namespace parser
     void ImportAliases::add(const std::string& name, const std::string& symbol, const std::string& library,
                             const errors::SourceLocation& location)
     {
-        if (mode == ImportAliasMode::AsWritten)
+        if (purpose == ParseFor::Editor)
         {
             return;
         }

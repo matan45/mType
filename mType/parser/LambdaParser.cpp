@@ -10,7 +10,7 @@ namespace parser
     {
     }
 
-    std::unique_ptr<LambdaNode> LambdaParser::parseLambda()
+    std::unique_ptr<LambdaNode> LambdaParser::parseLambda(bool isAsync)
     {
         if (!isLambdaStart())
         {
@@ -41,10 +41,14 @@ namespace parser
         }
         tokenStream.advance(); // consume '->'
 
-        // Parse body with lambda context guard
+        // Whatever is around it, an `await` in the body is the lambda's own.
+        const ParseContext::AwaitPlaceGuard awaitGuard(context.getContextState(),
+                                                       isAsync ? AwaitPlace::AsyncBody : AwaitPlace::Lambda);
         auto [body, bodyType] = parseLambdaBody();
 
-        return std::make_unique<LambdaNode>(parameters, std::move(body), location, bodyType);
+        auto lambda = std::make_unique<LambdaNode>(parameters, std::move(body), location, bodyType);
+        lambda->setIsAsync(isAsync);
+        return lambda;
     }
 
     bool LambdaParser::isLambdaStart() const

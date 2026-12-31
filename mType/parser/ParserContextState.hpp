@@ -2,6 +2,7 @@
 
 #include "../constants/SecurityConstants.hpp"
 #include "../errors/SourceLocation.hpp"
+#include "AwaitPlace.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <utility>
@@ -15,7 +16,7 @@ namespace parser
     {
     private:
         // Context flags
-        bool insideAsyncFunction = false;
+        AwaitPlace awaitPlace = AwaitPlace::TopLevel;
         bool insideFunctionBody = false;
         bool insideClassBody = false;
         bool insideStaticMember = false;
@@ -102,31 +103,25 @@ namespace parser
             RecursionDepthGuard& operator=(RecursionDepthGuard&&) = delete;
         };
 
-        // Async context management
-        [[nodiscard]] bool isInsideAsyncFunction() const noexcept { return insideAsyncFunction; }
-        void setAsyncContext(bool async) noexcept { insideAsyncFunction = async; }
+        [[nodiscard]] AwaitPlace getAwaitPlace() const noexcept { return awaitPlace; }
 
-        /// @brief RAII helper for async context management
-        class AsyncContextGuard
+        /// @brief The code parsed while it lives is `place`: a body nested in
+        /// another one (a lambda) is its own.
+        class AwaitPlaceGuard
         {
         private:
             ParserContextState& context;
-            bool previousState;
+            const AwaitPlace enclosing;
         public:
-            explicit AsyncContextGuard(ParserContextState& ctx, bool async)
-                : context(ctx), previousState(ctx.insideAsyncFunction)
+            AwaitPlaceGuard(ParserContextState& ctx, AwaitPlace place)
+                : context(ctx), enclosing(std::exchange(ctx.awaitPlace, place))
             {
-                context.insideAsyncFunction = async;
             }
-            ~AsyncContextGuard()
-            {
-                context.insideAsyncFunction = previousState;
-            }
-            // Prevent copying and moving (RAII guard should not be transferred)
-            AsyncContextGuard(const AsyncContextGuard&) = delete;
-            AsyncContextGuard& operator=(const AsyncContextGuard&) = delete;
-            AsyncContextGuard(AsyncContextGuard&&) = delete;
-            AsyncContextGuard& operator=(AsyncContextGuard&&) = delete;
+            ~AwaitPlaceGuard() { context.awaitPlace = enclosing; }
+            AwaitPlaceGuard(const AwaitPlaceGuard&) = delete;
+            AwaitPlaceGuard& operator=(const AwaitPlaceGuard&) = delete;
+            AwaitPlaceGuard(AwaitPlaceGuard&&) = delete;
+            AwaitPlaceGuard& operator=(AwaitPlaceGuard&&) = delete;
         };
 
         // Function context management

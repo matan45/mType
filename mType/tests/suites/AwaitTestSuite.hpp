@@ -14,6 +14,7 @@ namespace tests::testSuite
         void setupTests() override;
 
     private:
-        void setupBlockOnTests();  // MYT-699 (AwaitTestSuite_Myt699.cpp)
+        void setupMisplacedAwaitTests();  // MYT-699 (AwaitTestSuite_Myt699.cpp)
+        void setupBlockOnTests();
     };
 }

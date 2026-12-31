@@ -2,6 +2,7 @@
 
 #include "../../ast/GenericType.hpp"
 #include "../../errors/SourceLocation.hpp"
+#include "../ParseContext.hpp"
 #include "../TokenStream.hpp"
 #include <memory>
 
@@ -34,6 +35,9 @@ namespace parser::utilities
         static void validateAsyncReturnType(
             const std::shared_ptr<GenericType>& returnType,
             const SourceLocation& location);
+
+        // `await` at `location`, in the code that is being parsed (MYT-699).
+        static void requireAwaitAllowed(ParseContext& context, const SourceLocation& location);
 
         // A member that starts with `async function` (or `abstract async
         // function`) is an error that says where the `async` goes.

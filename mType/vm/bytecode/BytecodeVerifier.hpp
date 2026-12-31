@@ -28,6 +28,7 @@ namespace vm::bytecode
             size_t start;
             size_t end;
             size_t locals;
+            bool mayAwait;  // async, or the code outside of all functions
         };
 
         const BytecodeProgram& program;

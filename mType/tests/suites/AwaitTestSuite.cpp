@@ -168,9 +168,6 @@ namespace tests::testSuite
         addTestFromFile("Async With Primitive Return",
                         errorPath + "asyncWithPrimitiveReturn.mt",
                         TestType::ERROR_EXPECTED);
-        addTestFromFile("Await Outside Async",
-                        errorPath + "awaitOutsideAsync.mt",
-                        TestType::ERROR_EXPECTED);
         addTestFromFile("Async Method Without Promise",
                         errorPath + "asyncMethodWithoutPromise.mt",
                         TestType::ERROR_EXPECTED);
@@ -192,17 +189,8 @@ namespace tests::testSuite
         addTestFromFile("Async Final Method Error",
                         errorPath + "asyncFinalMethodError.mt",
                         TestType::ERROR_EXPECTED);
-        addTestFromFile("Await In Constructor Error",
-                        errorPath + "awaitInConstructorError.mt",
-                        TestType::ERROR_EXPECTED);
-        addTestFromFile("Await In Static Initializer",
-                        errorPath + "awaitInStaticInitializer.mt",
-                        TestType::ERROR_EXPECTED);
         addTestFromFile("Await On Non-Promise",
                         errorPath + "awaitOnNonPromise.mt",
-                        TestType::ERROR_EXPECTED);
-        addTestFromFile("Await In Sync Lambda",
-                        errorPath + "awaitInSyncLambda.mt",
                         TestType::ERROR_EXPECTED);
         // MYT-651: an async interface method is checked as an async class method is.
         addTestFromFile("MYT-651 Async Interface Method Without Promise",
@@ -462,6 +450,7 @@ namespace tests::testSuite
                                 ": 'async' of a function comes after 'function': 'function async f()'");
         }
 
+        setupMisplacedAwaitTests();
         setupBlockOnTests();
     }
 }

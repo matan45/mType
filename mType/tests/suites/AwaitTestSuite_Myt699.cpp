@@ -2,10 +2,39 @@
 #include <string>
 #include <utility>
 
-// MYT-699: blockOn(promise) waits in code that is not async.
+// MYT-699: `await` belongs in async code and at the top level, and
+// blockOn(promise) waits everywhere else.
 namespace tests::testSuite
 {
     using namespace testFramework;
+
+    void AwaitTestSuite::setupMisplacedAwaitTests()
+    {
+        const std::string rule = "'await' can only be used inside async functions or at the top level: ";
+        const std::string function = "this function is not async. Write 'function async', or wait with blockOn(promise)";
+        const std::string method = "this method is not async. Write 'function async', or wait with blockOn(promise)";
+        const std::string lambda = "this lambda is not async. Write 'async' in front of it, or wait with blockOn(promise)";
+        const std::string constructor =
+            "a constructor cannot be async. Await before you create the object, or wait with blockOn(promise)";
+        const std::string field = "a field initializer cannot be async. Wait with blockOn(promise)";
+        const std::pair<const char*, const std::string&> refused[] = {
+            {"awaitOutsideAsync.mt", function},
+            {"awaitInSyncMethod.mt", method},
+            {"awaitInSyncStaticMethod.mt", method},
+            {"awaitInConstructorError.mt", constructor},
+            {"awaitInSuperArguments.mt", constructor},
+            {"awaitInFieldInitializer.mt", field},
+            {"awaitInStaticInitializer.mt", field},
+            {"awaitInSyncLambda.mt", lambda},
+            {"awaitInSyncLambdaTopLevel.mt", lambda},
+            {"awaitInSyncLambdaInAsyncFunction.mt", lambda},
+        };
+        for (const auto& [fixture, reason] : refused)
+        {
+            addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture,
+                            TestType::ERROR_EXPECTED, rule + reason);
+        }
+    }
 
     void AwaitTestSuite::setupBlockOnTests()
     {

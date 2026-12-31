@@ -285,11 +285,14 @@ void DocumentManager::parseDocument(const std::string& uri) {
             // construction, so a lexer error there is a failed parse too.
             // It takes ownership of a per-document ImportManager.
             doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>(),
-                                                   parser::ImportAliasMode::AsWritten);
+                                                   parser::ParseFor::Editor);
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));
                 parseSucceeded = true;
+            }
+            for (const auto& refused : doc->parser->getMisplacedAwaits()) {
+                doc->diagnostics.push_back(diagnostics::fromException(refused));
             }
         } catch (const std::exception& e) {
             doc->diagnostics.push_back(diagnostics::fromException(e));

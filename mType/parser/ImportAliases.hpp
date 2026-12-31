@@ -3,24 +3,17 @@
 #include <string_view>
 #include <unordered_map>
 #include "../errors/SourceLocation.hpp"
+#include "ParseFor.hpp"
 
 namespace parser
 {
-    /// How a parser reads the names a file imports under an alias
-    /// (`import { Int as Number } from ...`).
-    enum class ImportAliasMode
-    {
-        Resolve,  ///< The AST names the imported symbol (the engine).
-        AsWritten ///< The AST keeps the alias (the language server).
-    };
-
     /// The aliases of one source file. An alias is a name of its file only:
     /// it is replaced while parsing, so no type name in the AST, and so in
     /// the bytecode, is an alias.
     class ImportAliases
     {
     public:
-        explicit ImportAliases(ImportAliasMode mode) : mode(mode) {}
+        explicit ImportAliases(ParseFor purpose) : purpose(purpose) {}
 
         /// An import of `symbol` under `name` (the symbol's own name when it
         /// has no alias); `library` is empty for an import from a file. Throws
@@ -39,7 +32,7 @@ namespace parser
         void requireNotAlias(const std::string& declaredName, const errors::SourceLocation& location) const;
 
     private:
-        ImportAliasMode mode;
+        ParseFor purpose;
         std::unordered_map<std::string, std::string> symbolOf;  // imported name -> symbol
         std::unordered_map<std::string, std::string> libraryOf; // symbol -> library
     };

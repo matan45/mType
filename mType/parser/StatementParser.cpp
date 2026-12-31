@@ -958,7 +958,8 @@ namespace parser
         }
 
         ParseContext::FunctionContextGuard functionGuard(context.getContextState());
-        ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), isAsync);
+        const ParseContext::AwaitPlaceGuard awaitGuard(context.getContextState(),
+                                                       isAsync ? AwaitPlace::AsyncBody : AwaitPlace::Function);
         std::unique_ptr<ASTNode> body = context.parseStatement();
 
         auto funcNode = std::make_unique<FunctionNode>(funcName, genericReturnType,

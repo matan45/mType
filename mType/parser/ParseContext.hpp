@@ -2,9 +2,12 @@
 #include "../ast/ASTNode.hpp"
 #include "TypeRegistry.hpp"
 #include "ParserContextState.hpp"
+#include "ParseFor.hpp"
+#include "../errors/MisplacedAwaitException.hpp"
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace parser
@@ -21,9 +24,11 @@ namespace parser
         TypeRegistry typeRegistry;
         ParserContextState contextState;
         std::optional<errors::SourceLocation> firstGetClassCall;
+        const ParseFor purpose;
+        std::vector<errors::MisplacedAwaitException> misplacedAwaits;
 
     public:
-        explicit ParseContext(Parser* p) : parser(p) {}
+        ParseContext(Parser* p, ParseFor purpose) : parser(p), purpose(purpose) {}
 
         ~ParseContext() = default;
 
@@ -42,10 +47,16 @@ namespace parser
         }
         [[nodiscard]] const std::optional<errors::SourceLocation>& getFirstGetClassCall() const { return firstGetClassCall; }
 
-        // Context state delegation (delegates to ParserContextState)
-        [[nodiscard]] bool isInsideAsyncFunction() const { return contextState.isInsideAsyncFunction(); }
-        void setAsyncContext(bool async) { contextState.setAsyncContext(async); }
+        // MYT-699: `await` in code that is not async. An error, except that an
+        // editor gets all of them and the tree.
+        void refuseAwait(errors::MisplacedAwaitException refused)
+        {
+            if (purpose == ParseFor::Engine) throw refused;
+            misplacedAwaits.push_back(std::move(refused));
+        }
+        [[nodiscard]] const std::vector<errors::MisplacedAwaitException>& getMisplacedAwaits() const { return misplacedAwaits; }
 
+        // Context state delegation (delegates to ParserContextState)
         [[nodiscard]] bool isInsideFunctionBody() const { return contextState.isInsideFunctionBody(); }
         void setFunctionContext(bool inFunction) { contextState.setFunctionContext(inFunction); }
 
@@ -59,7 +70,7 @@ namespace parser
         void setConstructorContext(bool inConstructor) { contextState.setConstructorContext(inConstructor); }
 
         // RAII Guards (delegates to ParserContextState)
-        using AsyncContextGuard = ParserContextState::AsyncContextGuard;
+        using AwaitPlaceGuard = ParserContextState::AwaitPlaceGuard;
         using FunctionContextGuard = ParserContextState::FunctionContextGuard;
         using ClassContextGuard = ParserContextState::ClassContextGuard;
         using InterfaceContextGuard = ParserContextState::InterfaceContextGuard;

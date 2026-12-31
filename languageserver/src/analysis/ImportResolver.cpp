@@ -313,7 +313,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
         fileReader->setContent(path, content);
         lexer::Lexer lexer(path, std::move(fileReader));
         parser::Parser parser(lexer, std::make_unique<services::ImportManager>(),
-                              parser::ImportAliasMode::AsWritten);
+                              parser::ParseFor::Editor);
         auto program = parser.parseProgram();
         if (!program) {
             return std::nullopt;

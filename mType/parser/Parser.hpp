@@ -38,12 +38,14 @@ namespace parser
 
     public:
         explicit Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager,
-                        ImportAliasMode aliasMode = ImportAliasMode::Resolve);
+                        ParseFor purpose = ParseFor::Engine);
         ~Parser() = default;
 
         std::unique_ptr<services::ImportManager> getImportManager();
 
         std::unique_ptr<ASTNode> parseProgram();
+        // ParseFor::Editor: what the engine would have refused.
+        const std::vector<errors::MisplacedAwaitException>& getMisplacedAwaits() const;
         std::unique_ptr<ASTNode> parseStatement();
         std::unique_ptr<ASTNode> parseExpression();
         std::unique_ptr<ASTNode> parseClass();

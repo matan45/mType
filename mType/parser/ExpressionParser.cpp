@@ -181,7 +181,7 @@ namespace parser
         }
         if (isLambdaStart())
         {
-            return LambdaParser(tokenStream, context).parseLambda();
+            return LambdaParser(tokenStream, context).parseLambda(/*isAsync*/ false);
         }
         return parseConditional(/*lambdaBranches*/ true);
     }
@@ -192,28 +192,25 @@ namespace parser
         const SourceLocation location = tokenStream.current().location;
         expectToken(TokenType::ASYNC);
 
-        // An async lambda may await wherever it is written.
-        ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), true);
-        std::unique_ptr<ASTNode> operand;
-        if (isLambdaStart())
+        size_t parentheses = 0;
+        while (!isLambdaStart() && tryConsumeToken(TokenType::LPAREN))
         {
-            operand = LambdaParser(tokenStream, context).parseLambda();
+            ++parentheses;
         }
-        else if (tokenStream.check(TokenType::LPAREN))
-        {
-            operand = parseParenthesizedExpression();
-        }
-        auto* lambda = dynamic_cast<LambdaNode*>(operand.get());
-        if (!lambda && tokenStream.check(TokenType::FUNCTION))
+        if (tokenStream.check(TokenType::FUNCTION))
         {
             utilities::AsyncValidator::raiseAsyncBeforeFunction(location);
         }
-        if (!lambda)
+        if (!isLambdaStart())
         {
             throw ParseException("'async' belongs in front of a lambda: 'async n -> ...'", location);
         }
-        lambda->setIsAsync(true);
-        return operand;
+        auto lambda = LambdaParser(tokenStream, context).parseLambda(/*isAsync*/ true);
+        for (; parentheses > 0; --parentheses)
+        {
+            expectToken(TokenType::RPAREN);
+        }
+        return lambda;
     }
 
     // ============================================================
@@ -385,20 +382,7 @@ namespace parser
             SourceLocation awaitLocation = tokenStream.current().location;
             tokenStream.advance();
 
-            if (context.isInsideConstructorBody() && !context.isInsideAsyncFunction())
-            {
-                throw ParseException("'await' cannot be used inside constructors (constructors cannot be async)",
-                                     awaitLocation);
-            }
-
-            bool isInNonAsyncFunction = context.isInsideFunctionBody() && !context.isInsideAsyncFunction();
-
-            if (isInNonAsyncFunction)
-            {
-                throw ParseException("'await' can only be used inside async functions or at the top level",
-                                     awaitLocation);
-            }
-
+            utilities::AsyncValidator::requireAwaitAllowed(context, awaitLocation);
             auto expression = parseUnary();
             context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, awaitLocation);
             return std::make_unique<AwaitExpression>(std::move(expression), awaitLocation);

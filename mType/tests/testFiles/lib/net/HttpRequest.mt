@@ -38,6 +38,6 @@ class HttpRequest {
     }
 
     public function send(): HttpResponse {
-        return await this.sendAsync();
+        return blockOn(this.sendAsync());
     }
 }

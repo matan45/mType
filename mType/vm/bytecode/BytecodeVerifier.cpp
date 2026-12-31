@@ -94,13 +94,13 @@ namespace vm::bytecode
 
     void BytecodeVerifier::collectFrames()
     {
-        frames.push_back({0, program.getInstructionCount(), program.getTopLevelLocalCount()});
+        frames.push_back({0, program.getInstructionCount(), program.getTopLevelLocalCount(), true});
         for (const auto& [name, function] : program.getFunctions())
         {
             if (!function.isNative && function.instructionCount > 0)
             {
                 frames.push_back({function.startOffset, function.startOffset + function.instructionCount,
-                                  function.localCount});
+                                  function.localCount, function.isAsync});
             }
         }
         // An outer function before the ones in it. An overload is there under
@@ -150,6 +150,11 @@ namespace vm::bytecode
                 verifyOperand(ip, operands.kinds[i], instruction.inlineOperands[i]);
             }
             verifyOperandList(ip);
+            if (instruction.opcode == OpCode::AWAIT && !frames[frameOf[ip]].mayAwait)
+            {
+                // MYT-699: an older compiler let any method await.
+                reject(ip, "is in a function that is not async");
+            }
         }
     }
 

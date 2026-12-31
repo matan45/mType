@@ -19,7 +19,7 @@ namespace parser
         explicit LambdaParser(TokenStream& stream, ParseContext& ctx);
 
         // Main lambda parsing entry point
-        std::unique_ptr<LambdaNode> parseLambda();
+        std::unique_ptr<LambdaNode> parseLambda(bool isAsync);
 
         // Check if current position looks like a lambda
         bool isLambdaStart() const;

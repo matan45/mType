@@ -249,6 +249,8 @@ namespace tests::testSuite
                                   netPass + "myt644LoopbackRefused.mt");
         addOutputVerificationTest("MYT-644 a receive timeout is a TimeoutException",
                                   netPass + "myt644LoopbackTimeout.mt");
+        addOutputVerificationTest("MYT-699 Http And TcpSocket Calls That Wait",
+                                  netPass + "httpSyncLoopback.mt");
         addOutputVerificationTest("MYT-644 listen errors are caught",
                                   netPass + "myt644ListenErrorsCaught.mt");
     }

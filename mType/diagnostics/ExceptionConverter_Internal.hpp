@@ -34,6 +34,7 @@
 #include "../errors/NullPointerException.hpp"
 #include "../errors/ObjectException.hpp"
 #include "../errors/ParseException.hpp"
+#include "../errors/MisplacedAwaitException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../errors/ScriptException.hpp"
 #include "../errors/StackUnderflowException.hpp"

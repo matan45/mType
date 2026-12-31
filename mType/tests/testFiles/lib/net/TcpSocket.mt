@@ -11,11 +11,11 @@ import * from "exceptions/DnsException.mt";
 // Two flavors of every I/O method are exposed:
 //   * connectAsync/sendAsync/receiveAsync — return Promise<T>; use directly
 //     from async contexts with `await`.
-//   * connect/send/receive — sync wrappers that internally `await` the async
-//     variant. Safe to call from any async function (top-level async script,
-//     async test method, or an async-lambda callback). Calling them from a
-//     non-async event-loop callback would deadlock — use the async variants
-//     in that case (and make the callback an `async` lambda).
+//   * connect/send/receive — wait with blockOn(...), so code that is not
+//     async can call them too. Everything else goes on during the wait: other
+//     tasks run in the middle of the function that calls. A wait further down
+//     the stack ends only after this one, so async code uses the variants
+//     above.
 class TcpSocket {
     public int handle;
 
@@ -28,7 +28,7 @@ class TcpSocket {
     }
 
     public function connect(string host, int port): void {
-        await this.connectAsync(host, port);
+        blockOn(this.connectAsync(host, port));
     }
 
     public function async sendAsync(string data): Promise<Int> {
@@ -37,7 +37,7 @@ class TcpSocket {
     }
 
     public function send(string data): int {
-        Int sent = await this.sendAsync(data);
+        Int sent = blockOn(this.sendAsync(data));
         return sent.getValue();
     }
 
@@ -47,7 +47,7 @@ class TcpSocket {
     }
 
     public function receive(int maxBytes): string {
-        String s = await this.receiveAsync(maxBytes);
+        String s = blockOn(this.receiveAsync(maxBytes));
         return s.getValue();
     }
 

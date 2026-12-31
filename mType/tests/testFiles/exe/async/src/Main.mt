@@ -30,7 +30,7 @@ function async runAsync(): Promise<Int> {
 @EntryPoint
 class App {
     public static function main(string[] args): void {
-        Int result = await runAsync();
+        Int result = blockOn(runAsync());
         print("Final result: " + result.getValue());
         print("Async test passed");
     }

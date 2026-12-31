@@ -1,10 +1,35 @@
 #include "AsyncValidator.hpp"
 #include "../../errors/ParseException.hpp"
 #include "../../value/ValueType.hpp"
+#include <string>
 
 namespace parser::utilities
 {
     using namespace value;
+
+    namespace
+    {
+        // What stands around an `await` that has no place there, and what to do.
+        const char* misplacedAwaitIn(AwaitPlace place)
+        {
+            switch (place)
+            {
+            case AwaitPlace::Function:
+                return "this function is not async. Write 'function async', or wait with blockOn(promise)";
+            case AwaitPlace::Method:
+                return "this method is not async. Write 'function async', or wait with blockOn(promise)";
+            case AwaitPlace::Lambda:
+                return "this lambda is not async. Write 'async' in front of it, or wait with blockOn(promise)";
+            case AwaitPlace::Constructor:
+                return "a constructor cannot be async. Await before you create the object, "
+                       "or wait with blockOn(promise)";
+            case AwaitPlace::FieldInitializer:
+                return "a field initializer cannot be async. Wait with blockOn(promise)";
+            default:
+                return nullptr; // it may wait there
+            }
+        }
+    }
 
     void AsyncValidator::validateAsyncReturnType(
         const std::shared_ptr<GenericType>& returnType,
@@ -32,6 +57,15 @@ namespace parser::utilities
             throw errors::ParseException(
                 "Promise type must have exactly one type argument: Promise<T>",
                 location);
+        }
+    }
+
+    void AsyncValidator::requireAwaitAllowed(ParseContext& context, const SourceLocation& location)
+    {
+        if (const char* where = misplacedAwaitIn(context.getContextState().getAwaitPlace()))
+        {
+            context.refuseAwait(errors::MisplacedAwaitException(
+                std::string("'await' can only be used inside async functions or at the top level: ") + where, location));
         }
     }
 

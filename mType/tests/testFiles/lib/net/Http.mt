@@ -44,19 +44,19 @@ class Http {
     // ---- Sync (wrappers around the async path) ----------------------------
 
     public static function get(string url): HttpResponse {
-        return await Http::getAsync(url);
+        return blockOn(Http::getAsync(url));
     }
 
     public static function post(string url, string body): HttpResponse {
-        return await Http::postAsync(url, body);
+        return blockOn(Http::postAsync(url, body));
     }
 
     public static function put(string url, string body): HttpResponse {
-        return await Http::putAsync(url, body);
+        return blockOn(Http::putAsync(url, body));
     }
 
     public static function delete(string url): HttpResponse {
-        return await Http::deleteAsync(url);
+        return blockOn(Http::deleteAsync(url));
     }
 
     // ---- Builder entry point ---------------------------------------------

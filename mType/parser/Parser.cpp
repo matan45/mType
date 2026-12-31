@@ -13,10 +13,10 @@ namespace parser
     using namespace token;
     using namespace errors;
 
-    Parser::Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager, ImportAliasMode aliasMode)
+    Parser::Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager, ParseFor purpose)
         : importManager(std::move(manager)),
-          tokenStream(std::make_unique<TokenStream>(lex, aliasMode)),
-          context(std::make_unique<ParseContext>(this)),
+          tokenStream(std::make_unique<TokenStream>(lex, purpose)),
+          context(std::make_unique<ParseContext>(this, purpose)),
           statementParser(std::make_unique<StatementParser>(*tokenStream, *context)),
           expressionParser(std::make_unique<ExpressionParser>(*tokenStream, *context)),
           classParser(std::make_unique<ClassParser>(*tokenStream, *context)),
@@ -53,6 +53,11 @@ namespace parser
 
         program->setFirstGetClassCall(context->getFirstGetClassCall());
         return program;
+    }
+
+    const std::vector<errors::MisplacedAwaitException>& Parser::getMisplacedAwaits() const
+    {
+        return context->getMisplacedAwaits();
     }
 
     std::unique_ptr<ASTNode> Parser::parseStatement()

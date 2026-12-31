@@ -46,7 +46,7 @@ namespace parser
         void recordPendingName();
 
     public:
-        explicit TokenStream(Lexer& lex, ImportAliasMode aliasMode = ImportAliasMode::Resolve);
+        explicit TokenStream(Lexer& lex, ParseFor purpose = ParseFor::Engine);
         ~TokenStream() = default;
 
         /// @brief Get current token without advancing

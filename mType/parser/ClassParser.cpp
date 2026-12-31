@@ -593,6 +593,7 @@ namespace parser
             parameterAnnotations.push_back(std::move(d.annotations));
         }
 
+        const ParseContext::AwaitPlaceGuard awaitGuard(context.getContextState(), AwaitPlace::Constructor);
         std::unique_ptr<SuperConstructorCallNode> superInitializer = nullptr;
         if (tokenStream.check(TokenType::COLON))
         {
@@ -782,7 +783,8 @@ namespace parser
         }
         else
         {
-            ParseContext::AsyncContextGuard asyncGuard(context.getContextState(), isAsync);
+            const ParseContext::AwaitPlaceGuard awaitGuard(context.getContextState(),
+                                                           isAsync ? AwaitPlace::AsyncBody : AwaitPlace::Method);
             body = context.parseStatement();
         }
 
@@ -887,6 +889,7 @@ namespace parser
         if (tokenStream.current().type == TokenType::ASSIGN)
         {
             tokenStream.advance();
+            const ParseContext::AwaitPlaceGuard awaitGuard(context.getContextState(), AwaitPlace::FieldInitializer);
             initialValue = context.parseExpression();
         }
         return initialValue;

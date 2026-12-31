@@ -116,7 +116,7 @@ void parseOnce(const std::string& text) {
     auto reader = std::make_unique<MemoryFileReader>();
     reader->setContent("file:///test/reference.mt", text);
     lexer::Lexer lexer("file:///test/reference.mt", std::move(reader));
-    parser::Parser parser(lexer, std::make_unique<services::ImportManager>(), parser::ImportAliasMode::AsWritten);
+    parser::Parser parser(lexer, std::make_unique<services::ImportManager>(), parser::ParseFor::Editor);
     require(parser.parseProgram() != nullptr, "the reference text should parse");
 }
 

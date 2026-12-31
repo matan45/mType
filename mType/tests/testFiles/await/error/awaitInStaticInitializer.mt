@@ -13,8 +13,8 @@ class Config {
     static int defaultValue = (await getDefaultValue()).getValue();
 
     public static function getDefault(): int {
-        return Config.defaultValue;
+        return Config::defaultValue;
     }
 }
 
-print("Default: " + Config.getDefault());
+print("Default: " + Config::getDefault());

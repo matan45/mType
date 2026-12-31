@@ -47,7 +47,7 @@ namespace mtype::lsp::analysis
             try {
                 auto lexer = scratchLexer(text);
                 parser::Parser parser(*lexer, std::make_unique<services::ImportManager>(),
-                                      parser::ImportAliasMode::AsWritten);
+                                      parser::ParseFor::Editor);
                 return parser.parseProgram();
             } catch (...) {
                 return nullptr;
