@@ -136,5 +136,6 @@ namespace tests::testSuite
         addCircularImportTests();
         addErrorReportTests();
         addCompiledScriptTests();
+        addExitCodeTests();
     }
 }

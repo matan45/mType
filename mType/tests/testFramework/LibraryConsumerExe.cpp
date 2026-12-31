@@ -6,6 +6,9 @@
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
 #include "../../project/ProjectConfigParser.hpp"
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 
 namespace tests::testFramework
 {
@@ -24,9 +27,19 @@ namespace tests::testFramework
                 if (fs::exists(candidate)) return candidate;
             throw std::runtime_error("SKIP: mtype-launcher not found (build it first)");
         }
+
+        int closeProgram(FILE* pipe)
+        {
+#ifdef _WIN32
+            return _pclose(pipe);
+#else
+            const int status = pclose(pipe);
+            return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+#endif
+        }
     }
 
-    std::string captureOutput(const std::string& command)
+    ProgramRun runProgram(const std::string& command)
     {
 #ifdef _WIN32
         // cmd.exe removes one pair of quotes around the whole line.
@@ -35,22 +48,20 @@ namespace tests::testFramework
         FILE* pipe = popen((command + " 2>&1").c_str(), "r");
 #endif
         if (!pipe) throw std::runtime_error("cannot run " + command);
-        std::string output;
+        ProgramRun run{};
         char buffer[256];
-        while (fgets(buffer, sizeof(buffer), pipe)) output += buffer;
-#ifdef _WIN32
-        _pclose(pipe);
-#else
-        pclose(pipe);
-#endif
-        return output;
+        while (fgets(buffer, sizeof(buffer), pipe)) run.output += buffer;
+        run.exitCode = closeProgram(pipe);
+        return run;
     }
 
-    std::string runConsumerExe(const std::string& consumerProject, RemoveOnExit& cleanup)
+    std::string captureOutput(const std::string& command) { return runProgram(command).output; }
+
+    ProgramRun runProjectExe(const std::string& project, RemoveOnExit& cleanup)
     {
         project::ProjectConfigParser parser;
-        auto config = parser.parse(consumerProject);
-        if (!config) throw std::runtime_error("cannot parse " + consumerProject);
+        auto config = parser.parse(project);
+        if (!config) throw std::runtime_error("cannot parse " + project);
         const fs::path out = fs::path(config->projectRoot) / config->output.directory;
         cleanup.paths.push_back(out);
 #ifdef _WIN32
@@ -62,6 +73,11 @@ namespace tests::testFramework
         if (!result.success)
             throw std::runtime_error(config->name + " build failed: " +
                                      (result.errors.empty() ? "unknown" : result.errors[0]));
-        return captureOutput("\"" + exePath + "\"");
+        return runProgram("\"" + exePath + "\"");
+    }
+
+    std::string runConsumerExe(const std::string& consumerProject, RemoveOnExit& cleanup)
+    {
+        return runProjectExe(consumerProject, cleanup).output;
     }
 }

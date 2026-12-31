@@ -540,17 +540,17 @@ namespace tests::testFramework
 #endif
 
             // Step 5: Verify output against .expected file
-            if (verifyOutputAgainstExpected())
+            // A program that ends with an error is no success, whatever it printed.
+            const bool asExpected = verifyOutputAgainstExpected();
+            if (asExpected && exitCode == 0)
             {
                 status = TestStatus::PASSED;
             }
             else
             {
                 status = TestStatus::FAILED;
-                if (errorMessage.empty())
-                {
-                    errorMessage = "Output does not match expected result";
-                }
+                errorMessage = asExpected ? "The program failed after the expected output"
+                                          : "Output does not match expected result";
                 if (exitCode != 0)
                 {
                     errorMessage += " (exit code: " + std::to_string(exitCode) + ")";
