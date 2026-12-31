@@ -1,49 +1,31 @@
-// Error: Catching wrong exception type
+// MYT-687: a catch for another exception class lets the rejection pass, up to
+// the top level, which reports the exception that was thrown.
+import * from "../../lib/exceptions/Exception.mt";
+import { Int } from "../../lib/primitives/Int.mt";
 
-class ExceptionA {
-    string msg;
-    public constructor(string m) { this.msg = m; }
-    public function getMsg(): string { return this.msg; }
-}
+class ExceptionA extends Exception { public constructor(string m) : super(m) { } }
+class ExceptionB extends Exception { public constructor(string m) : super(m) { } }
 
-class ExceptionB {
-    string msg;
-    public constructor(string m) { this.msg = m; }
-    public function getMsg(): string { return this.msg; }
-}
-
-class Result {
-    int value;
-    public constructor(int v) { this.value = v; }
-    public function getValue(): int { return this.value; }
-}
-
-function async throwsExceptionA(): Promise<Result> {
+function async throwsExceptionA(): Promise<Int> {
     print("Throwing ExceptionA");
     throw new ExceptionA("Type A error");
-    Result r = new Result(1);
-    return r;
 }
 
-function async catchWrongType(): Promise<Result> {
+function async catchWrongType(): Promise<Int> {
     print("Attempting to catch wrong type");
-
-    Result res;
     try {
-        res = await throwsExceptionA();
+        return await throwsExceptionA();
     } catch (ExceptionB eb) {
-        // ERROR: Catching ExceptionB but ExceptionA is thrown
         print("Caught ExceptionB");
-        res = new Result(100);
+        return 100;
+    } finally {
+        print("Finally");
     }
-
-    // Exception propagates since wrong type caught
-    return res;
 }
 
-function async main(): Promise<Result> {
-    Result r = await catchWrongType();
-    return r;
+function async main(): Promise<Int> {
+    return await catchWrongType();
 }
 
-main();
+await main();
+print("never");

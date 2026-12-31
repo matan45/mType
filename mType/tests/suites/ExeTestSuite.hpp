@@ -14,6 +14,6 @@ namespace tests::testSuite
         void addCircularImportTests();
         void addErrorReportTests();
         void addCompiledScriptTests();
-        void addExitCodeTests();  // MYT-683 (ExeTestSuite_ExitCode.cpp)
+        void addExitCodeTests();  // MYT-683, MYT-687 (ExeTestSuite_ExitCode.cpp)
     };
 }

@@ -17,6 +17,10 @@ namespace tests::testFramework
     // text, as the command line prints it.
     std::string runToReport(const std::string& scriptPath, bool jitEnabled);
 
+    // Runs a script that must fail on both tiers, and throws unless each of
+    // the texts is in what runToReport returns.
+    void requireReport(const std::string& scriptPath, const std::vector<std::string>& expected);
+
     // Compiles `scriptPath` to a temporary .mtc with an interpreter of its
     // own, runs the .mtc in another one (JIT on or off) and returns what it
     // printed.

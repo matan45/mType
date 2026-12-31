@@ -12,6 +12,7 @@ namespace tests::testSuite
         inline static const std::string errorPath = "mType/tests/testFiles/await/error/";
 
         void setupSchedulingTests();  // AwaitTestSuite_Scheduling.cpp
+        void setupFailureTests();     // AwaitTestSuite_Failures.cpp
         void setupDeadlineTests();    // MYT-683 (AwaitTestSuite_Deadline.cpp)
         // A fixture of await/pass, skipped until its target is reached.
         void addCanary(const std::string& file, bool reached, const std::string& today);

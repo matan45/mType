@@ -3,6 +3,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include "AsyncCanaries.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../testFramework/TempTestFiles.hpp"
 #include "../testFramework/TestCase.hpp"
@@ -12,6 +13,7 @@
 namespace tests::testSuite
 {
     using namespace testFramework;
+    using namespace asyncCanaries;
     using services::ScriptAPI;
 
     namespace
@@ -36,10 +38,33 @@ namespace tests::testSuite
                 !test.getErrorMessage().starts_with("The program failed after the expected output (exit code: "))
                 throw std::runtime_error("the exe test of a program that fails says: " + test.getErrorMessage());
         }
+
+        void checkAsyncMainFails(ScriptAPI&)
+        {
+            RemoveOnExit cleanup;
+            const std::string project = TempTestFiles::copyOf("exe") + "asyncMainFails/AsyncMainFailsExe.mtproj";
+            const ProgramRun run = runProjectExe(project, cleanup);
+            if (run.exitCode == 0) throw std::runtime_error("exit code 0, printed:\n" + run.output);
+            for (const std::string text : {"main starts", "error[", "IllegalStateException", "main failed late", "Main.mt:11"})
+            {
+                if (run.output.find(text) == std::string::npos)
+                    throw std::runtime_error("'" + text + "' is missing in:\n" + run.output);
+            }
+        }
     }
 
     void ExeTestSuite::addExitCodeTests()
     {
         addCallbackTest("MYT-683 An Exe Test Needs Exit Code 0", "", checkErrorAfterExpectedOutput);
+
+        const std::string noAsyncMain = "canary, fails today: main cannot be async (MYT-699). Fixture: exe/";
+        if (kDetach)
+        {
+            addCallbackTest("MYT-687 An Async Main Fails After A Wait", "", checkAsyncMainFails);
+        }
+        else
+        {
+            addSkippedTest("MYT-687 An Async Main Fails After A Wait", noAsyncMain + "asyncMainFails");
+        }
     }
 }

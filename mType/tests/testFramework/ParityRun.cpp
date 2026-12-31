@@ -117,6 +117,20 @@ namespace tests::testFramework
         return printed + report.str();
     }
 
+    void requireReport(const std::string& scriptPath, const std::vector<std::string>& expected)
+    {
+        for (const bool jitEnabled : {true, false})
+        {
+            const std::string report = runToReport(scriptPath, jitEnabled);
+            for (const auto& text : expected)
+            {
+                if (report.find(text) == std::string::npos)
+                    throw std::runtime_error("'" + text + "' is missing" + (jitEnabled ? "" : " (--no-jit)") +
+                                             " in:\n" + report);
+            }
+        }
+    }
+
     std::string runMtcCaptured(const std::string& scriptPath, bool jitEnabled)
     {
         struct TempFile

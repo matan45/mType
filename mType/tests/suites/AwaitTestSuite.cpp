@@ -10,6 +10,7 @@ namespace tests::testSuite
     void AwaitTestSuite::setupTests()
     {
         setupSchedulingTests();
+        setupFailureTests();
         setupDeadlineTests();
 
         // Async/await functionality tests (using bytecode VM mode)
@@ -168,31 +169,32 @@ namespace tests::testSuite
         // Error tests (expected to fail)
         addTestFromFile("Async Without Promise Return",
                         errorPath + "asyncWithoutPromiseReturn.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Async functions must return Promise<T> type. Found: Message");
         addTestFromFile("Async With Primitive Return",
                         errorPath + "asyncWithPrimitiveReturn.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Primitive type 'string' cannot be used as generic type argument");
         addTestFromFile("Async Method Without Promise",
                         errorPath + "asyncMethodWithoutPromise.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Async functions must return Promise<T> type. Found: Result");
         addTestFromFile("Async Returning Void",
                         errorPath + "asyncReturningVoid.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Async functions must return Promise<T> type. Found: void");
         addTestFromFile("Async Constructor",
                         errorPath + "asyncConstructor.mt",
-                        TestType::ERROR_EXPECTED);
-        addTestFromFile("Async Unhandled Exception",
-                        errorPath + "asyncUnhandledException.mt",
-                        TestType::ERROR_EXPECTED);
-        addTestFromFile("Async Wrong Exception Type",
-                        errorPath + "asyncWrongExceptionType.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Expected token type but found different type");
         addTestFromFile("Async Infinite Recursion",
                         errorPath + "asyncInfiniteRecursion.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of");
         addTestFromFile("Async Final Method Error",
                         errorPath + "asyncFinalMethodError.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot override final method 'computeValue' from class 'Base' in class 'Derived'");
         // MYT-651: an async interface method is checked as an async class method is.
         addTestFromFile("MYT-651 Async Interface Method Without Promise",
                         errorPath + "asyncInterfaceMethodWithoutPromise.mt",

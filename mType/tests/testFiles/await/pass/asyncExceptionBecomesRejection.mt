@@ -16,9 +16,12 @@ function async guarded(int a): Promise<Int> {
     return new Int(y);
 }
 class Holder {
+    // Awaited by main: a rejection nobody awaits ends the program (MYT-698).
+    public static Promise<Int>? last = null;
     public int a;
     public constructor(int a) { this.a = a; }
-    public function toString(): string { string s = "kept"; Promise<Int> p = failing(this.a); s = s + this.a; return s; }
+    @Override
+    public function toString(): string { string s = "kept"; Promise<Int> p = failing(this.a); Holder::last = p; s = s + this.a; return s; }
 }
 function text(int a): string { return "<" + new Holder(a) + ">"; }
 
@@ -27,6 +30,7 @@ function async main(): Promise<Int> {
     int caught = 0;
     int sum = 0;
     int letters = 0;
+    int dropped = 0;
     for (int i = 0; i < 600; i++) {
         int a = i % 17;
         try { Promise<Int> p = failing(a); calls++; sum = sum + (await p).getValue(); }
@@ -34,8 +38,10 @@ function async main(): Promise<Int> {
         try { sum = sum + (await rethrown(a)).getValue(); } catch (IllegalStateException e) { caught = caught + 100; }
         sum = sum + (await guarded(a)).getValue();
         letters = letters + strLength(text(a));
+        Promise<Int>? last = Holder::last;
+        if (last != null) { try { await last; } catch (IllegalStateException e) { dropped++; } }
     }
-    print(calls); print(caught); print(sum); print(letters);
+    print(calls); print(caught); print(sum); print(letters); print(dropped);
     return new Int(0);
 }
 await main();
