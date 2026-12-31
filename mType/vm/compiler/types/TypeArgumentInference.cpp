@@ -323,6 +323,38 @@ namespace vm::compiler::types
                                      location);
     }
 
+    void TypeArgumentInference::requireShapes(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                                              const std::vector<std::string>& argumentTypes,
+                                              const std::vector<std::string>& open, const std::string& kind,
+                                              const std::string& name, const errors::SourceLocation& location) const
+    {
+        const auto isOpen = [&open](const std::string& type) {
+            return std::find(open.begin(), open.end(), type) != open.end();
+        };
+        for (size_t i = 0; i < argumentTypes.size() && i < function.parameterTypes.size(); ++i)
+        {
+            const std::string& argument = argumentTypes[i];
+            const std::string parameter = TypeConversionUtils::stripNullable(function.parameterTypes[i]);
+            const auto names = TypeConversionUtils::typeIdentifiers(parameter);
+            if (argument.empty() || isOpen(parameter) || TypeConversionUtils::hasArraySuffix(parameter) ||
+                std::none_of(names.begin(), names.end(), isOpen))
+            {
+                continue;
+            }
+            const bool takesNull = i < function.parameterNullable.size() && function.parameterNullable[i];
+            const bool fits = argument == "null" ? takesNull
+                : TypeConversionUtils::extractBaseTypeName(projectedTo(parameter, argument)) ==
+                    TypeConversionUtils::extractBaseTypeName(parameter);
+            if (!fits)
+            {
+                throw errors::TypeException((kind == "function" ? "Function '" : "Method '") + name + "' parameter " +
+                                                std::to_string(i + 1) + " expects " +
+                                                TypeParameterRename::undo(parameter) + " but got " + argument,
+                                            location);
+            }
+        }
+    }
+
     std::string TypeArgumentInference::projectedTo(const std::string& pattern, const std::string& type) const
     {
         if (type.empty() || TypeConversionUtils::hasArraySuffix(TypeConversionUtils::stripNullable(pattern)) ||

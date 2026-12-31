@@ -1,0 +1,9 @@
+caught not ready 42 true
+finally
+-1
+caught not ready 42 true
+finally
+-1
+caught timer
+left NotReady
+rejected 42

@@ -170,6 +170,7 @@ namespace tests::testSuite
         setupDamagedFileTests();
         setupMainExtendsLibTests();
         setupWaitTests();
+        setupBlockOnTests();
         setupGenericArgumentTests();
         setupFunctionCallTests();
         setupNullableParameterTests();

@@ -194,6 +194,8 @@ namespace vm::runtime
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.
+        [[noreturn]] void throwRejection(const PendingAwaitRejection& rejection,
+                                         const errors::SourceLocation& location) const;
         [[noreturn]] void throwAwaitRejection(const PendingAwaitRejection& rejection,
                                               const bytecode::BytecodeProgram* prog,
                                               size_t awaitIP) const;
@@ -574,6 +576,17 @@ namespace vm::runtime
         // AWAIT in compiled code: gives the promise's value, waiting in place
         // while it is pending; throws its rejection.
         value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
+        // MYT-699: what the native blockOn() does. The value of `awaited`,
+        // which has to be a promise; a pending one is waited for on the native
+        // stack while the event loop runs everything else. Throws its
+        // rejection, awaited at the call that runs, and an
+        // IllegalStateException when the host does not allow it to wait or
+        // when nothing is left that could settle the promise.
+        value::Value blockOn(const value::Value& awaited);
+        // Whether blockOn() may wait: a host that calls into scripts from its
+        // frame loop turns it off. A settled promise needs no wait.
+        void setBlockOnEnabled(bool enabled) { blockOnEnabled = enabled; }
+        bool isBlockOnEnabled() const { return blockOnEnabled; }
         bool hasSavedState() const { return savedState.has_value(); }
         void clearSavedState() { savedState.reset(); }
 
@@ -856,6 +869,7 @@ namespace vm::runtime
         // the wait has to happen in place.
         bool suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
         void suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise);
+        bool blockOnEnabled = true;
         value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
                                  const bytecode::BytecodeProgram* prog, size_t awaitIP);
 

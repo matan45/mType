@@ -461,5 +461,7 @@ namespace tests::testSuite
                             file + ".mt:" + place +
                                 ": 'async' of a function comes after 'function': 'function async f()'");
         }
+
+        setupBlockOnTests();
     }
 }

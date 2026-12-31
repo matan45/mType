@@ -7,6 +7,7 @@
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
+#include "utils/FrameTrace.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
 #include "../../value/ValueShim.hpp"
@@ -233,6 +234,49 @@ namespace vm::runtime
         return waitInPlace(promise, prog, awaitIP);
     }
 
+    value::Value VirtualMachine::blockOn(const value::Value& awaited)
+    {
+        if (value::isPromiseInt(awaited))
+        {
+            return value::Value(value::asPromiseIntValue(awaited));
+        }
+        const auto promise = value::isPromise(awaited) ? value::asPromise(awaited) : nullptr;
+        if (!promise)
+        {
+            if (value::isPromise(awaited) || utils::isNullValue(awaited))
+            {
+                utils::ErrorLocationHelper::throwUserException(environment, "NullPointerException",
+                                                               "Cannot wait for null with blockOn()");
+            }
+            throw errors::RuntimeException("blockOn: argument 1 must be a Promise");
+        }
+        if (promise->isPending())
+        {
+            if (!blockOnEnabled)
+            {
+                utils::ErrorLocationHelper::throwUserException(
+                    environment, "IllegalStateException",
+                    "blockOn() may not wait here: the host does not allow it. Await the promise in an async function");
+            }
+            requireNativeStackForInterop();
+            ++waitsInPlace;
+            auto* loop = ensureEventLoop();
+            const ParkedExecution parked(*this);
+            if (!loop->runUntil([&promise] { return !promise->isPending(); }))
+            {
+                utils::ErrorLocationHelper::throwUserException(
+                    environment, "IllegalStateException",
+                    "blockOn would never end: nothing is left to run that could settle the promise");
+            }
+        }
+        if (promise->isRejected())
+        {
+            throwRejection(PendingAwaitRejection::of(*promise),
+                           utils::FrameTrace(*this).place().value_or(errors::SourceLocation{}));
+        }
+        return promise->getValue();
+    }
+
     void VirtualMachine::noteSuspension() const
     {
         size_t site = instructionPointer;
@@ -268,11 +312,16 @@ namespace vm::runtime
                                              const bytecode::BytecodeProgram* prog,
                                              size_t awaitIP) const
     {
+        const auto* loc = prog ? prog->getSourceLocation(awaitIP) : nullptr;
+        throwRejection(rejection, loc ? errors::SourceLocation(loc->filename, loc->line, loc->column)
+                                      : errors::SourceLocation{});
+    }
+
+    void VirtualMachine::throwRejection(const PendingAwaitRejection& rejection,
+                                        const errors::SourceLocation& location) const
+    {
         const std::string typeName =
             rejection.exceptionTypeName.empty() ? "RuntimeException" : rejection.exceptionTypeName;
-        const auto* loc = prog ? prog->getSourceLocation(awaitIP) : nullptr;
-        const errors::SourceLocation location =
-            loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation{};
 
         if (!value::isObject(rejection.exceptionValue))
         {

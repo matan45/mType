@@ -32,5 +32,7 @@ namespace tests::testSuite
         void setupRebuildTests();
         // MYT-750 (ScriptApiNativeTestSuite_CallNames.cpp).
         void setupCallNameTests();
+        // MYT-699 (ScriptApiNativeTestSuite_BlockOn.cpp).
+        void setupBlockOnTests();
     };
 }

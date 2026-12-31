@@ -82,6 +82,13 @@ namespace vm::compiler::types
                                                  const std::string& kind, const std::string& name,
                                                  const errors::SourceLocation& location);
 
+        // Throws for an argument that is no `Box<T>` at all where nothing says
+        // what T is: that is the mistake, not a missing type argument.
+        void requireShapes(const bytecode::BytecodeProgram::FunctionMetadata& function,
+                           const std::vector<std::string>& argumentTypes, const std::vector<std::string>& open,
+                           const std::string& kind, const std::string& name,
+                           const errors::SourceLocation& location) const;
+
     private:
         const environment::Environment& environment;
         const TypeValidator& validator;

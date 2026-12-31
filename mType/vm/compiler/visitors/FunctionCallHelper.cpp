@@ -59,6 +59,7 @@ namespace vm::compiler::visitors
             }
             return {};
         }
+        requireArity(node, *function);
         const CallTypeArguments::Call call{"function", node.getFunctionName(), node.getArguments(), node.getLocation()};
         auto bindings = node.hasGenericTypeArguments() ? explicitTypeArguments(node, *function)
                                                        : CallTypeArguments::infer(ctx, call, *function);

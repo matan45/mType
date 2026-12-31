@@ -53,6 +53,10 @@ namespace vm::compiler::visitors
         types::TypeArgumentInference::Bindings explicitTypeArguments(
             const ast::FunctionCallNode& node, const bytecode::BytecodeProgram::FunctionMetadata& function) const;
 
+        // Throws when the call has more or fewer arguments than `function` takes.
+        static void requireArity(const ast::FunctionCallNode& node,
+                                 const bytecode::BytecodeProgram::FunctionMetadata& function);
+
         // MYT-602: the metadata name of the static method a `Cls::m(args)`
         // call resolves to (mangled, `$static`). Returns `functionName` when
         // the class is unknown.

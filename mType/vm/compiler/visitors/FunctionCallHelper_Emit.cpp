@@ -197,8 +197,12 @@ namespace vm::compiler::visitors
         }
 
         // MYT-228: both terminal CALL_* paths below trigger pushCallFrame
-        // which consumes ExecutionContext::pendingTypeArgs.
-        emitBindTypeArgsIfNeeded(node);
+        // which consumes ExecutionContext::pendingTypeArgs. A native has no
+        // frame: the next call would take them.
+        if (!isNative)
+        {
+            emitBindTypeArgsIfNeeded(node);
+        }
 
         const auto* funcMeta = ctx.program.getFunction(resolvedFunctionName);
         size_t funcIndex = ctx.program.getFunctionIndex(resolvedFunctionName);

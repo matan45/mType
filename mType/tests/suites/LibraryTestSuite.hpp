@@ -29,6 +29,7 @@ namespace tests::testSuite
         void setupDamagedFileTests();  // MYT-739 (LibraryTestSuite_DamagedFiles.cpp)
         void setupMainExtendsLibTests();  // MYT-719 (LibraryTestSuite_MainExtendsLib.cpp)
         void setupWaitTests();            // LibraryTestSuite_Waits.cpp
+        void setupBlockOnTests();  // MYT-699 (LibraryTestSuite_BlockOn.cpp)
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupFunctionCallTests();  // MYT-744 (LibraryTestSuite_FunctionCalls.cpp)
         void setupNullableParameterTests();  // MYT-750 (LibraryTestSuite_NullableParameters.cpp)

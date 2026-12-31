@@ -19,6 +19,7 @@ namespace environment::registry::builtin
         std::string_view name;
         std::vector<std::pair<std::string, std::string>> params;  // (type, name)
         std::string_view returnType;
+        std::vector<std::string> typeParameters = {};  // what a call infers from its arguments
     };
 
     inline const std::vector<BuiltinSignature>& builtinSignatures()
@@ -46,6 +47,7 @@ namespace environment::registry::builtin
             {"__random_nextFloat", {{"float", "min"}, {"float", "max"}}, "float"},
             {"delay", {{"int", "ms"}}, "Promise<void>"},
             {"delayReject", {{"int", "ms"}, {"Exception", "exception"}}, "Promise<void>"},
+            {"blockOn", {{"Promise<T>", "promise"}}, "T", {"T"}},
         };
         return table;
     }

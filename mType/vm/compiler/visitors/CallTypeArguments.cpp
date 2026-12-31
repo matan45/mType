@@ -253,6 +253,7 @@ namespace vm::compiler::visitors
         std::erase_if(open, [&](const std::string& name) { return call.mayStayOpen && contains(left, name); });
         if (!open.empty() && !call.mayBeUnknown)
         {
+            inference.requireShapes(callee, argumentTypes, open, call.kind, call.name, call.location);
             throw types::TypeArgumentInference::notInferred(open, call.kind, call.name, call.location);
         }
         return bindings;

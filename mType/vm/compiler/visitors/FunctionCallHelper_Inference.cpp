@@ -34,6 +34,18 @@ namespace vm::compiler::visitors
         return bindings;
     }
 
+    void FunctionCallHelper::requireArity(const ast::FunctionCallNode& node,
+                                          const bytecode::BytecodeProgram::FunctionMetadata& function)
+    {
+        if (function.parameterCount != node.getArgumentCount())
+        {
+            throw errors::EnvironmentException("Function '" + node.getFunctionName() + "' expects " +
+                                                   std::to_string(function.parameterCount) + " parameter(s) but got " +
+                                                   std::to_string(node.getArgumentCount()),
+                                               node.getLocation());
+        }
+    }
+
     std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
                                                                   const std::string& functionName)
     {
@@ -83,20 +95,13 @@ namespace vm::compiler::visitors
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
-        // Native functions handle their own parameter checking at runtime.
-        if (!funcMetadata || funcMetadata->isNative)
+        // Any other native checks its own arguments when it runs.
+        if (!funcMetadata || (funcMetadata->isNative && funcMetadata->genericTypeParameters.empty()))
         {
             return;
         }
 
-        if (funcMetadata->parameterCount != arguments.size())
-        {
-            throw errors::EnvironmentException("Function '" + functionName + "' expects " +
-                                                   std::to_string(funcMetadata->parameterCount) +
-                                                   " parameter(s) but got " + std::to_string(arguments.size()),
-                                               node->getLocation());
-        }
-
+        requireArity(*node, *funcMetadata);
         if (funcMetadata->parameterTypes.empty())
         {
             return;

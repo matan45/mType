@@ -822,5 +822,6 @@ namespace tests::testSuite
         setupAsyncLambdaTests();
         setupRebuildTests();
         setupCallNameTests();
+        setupBlockOnTests();
     }
 }

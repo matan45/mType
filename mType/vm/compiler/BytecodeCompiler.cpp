@@ -30,6 +30,8 @@ namespace
             return;
         }
         metadata.returnType = std::string(builtin->returnType);
+        metadata.genericTypeParameters = builtin->typeParameters;
+        metadata.genericTypeParameterBounds.resize(builtin->typeParameters.size());
         // A parameter of any type has no name a script could write: the native
         // takes the argument as it is.
         const auto& params = builtin->params;

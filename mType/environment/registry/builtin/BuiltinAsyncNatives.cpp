@@ -114,9 +114,23 @@ namespace environment::registry::builtin
         return std::static_pointer_cast<value::PromiseValue>(promise);
     }
 
+    static Value blockOn_fn(::environment::NativeContext& ctx, std::span<const Value> args)
+    {
+        if (args.size() != 1)
+        {
+            throw errors::RuntimeException("blockOn: expected 1 argument(s)");
+        }
+        if (!ctx.vm)
+        {
+            throw errors::RuntimeException("blockOn: VM context is not available");
+        }
+        return ctx.vm->blockOn(args[0]);
+    }
+
     void registerAsyncNatives(NativeRegistry& registry)
     {
         registry.registerNativeFunction("delay",       NativeBinder::bind(&delay_fn));
         registry.registerNativeFunction("delayReject", NativeBinder::bind(&delayReject_fn));
+        registry.registerNativeFunction("blockOn",     NativeBinder::bind(&blockOn_fn));
     }
 }

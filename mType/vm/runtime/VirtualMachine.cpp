@@ -376,7 +376,7 @@ namespace vm::runtime
         std::ostringstream oss;
         oss << "Stack overflow: the native stack is exhausted by nested calls from native code "
             << "into the script (" << callStack.size() << " call frames deep).\n";
-        oss << "This may indicate infinite recursion through reflection or a native callback.\n";
+        oss << "This may indicate infinite recursion through reflection, a native callback or blockOn().\n";
         oss << "Call stack trace (most recent call last):\n";
         const size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
         for (size_t i = startIdx; i < callStack.size(); ++i)

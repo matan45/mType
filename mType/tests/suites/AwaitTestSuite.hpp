@@ -12,5 +12,8 @@ namespace tests::testSuite
     public:
         explicit AwaitTestSuite() : TestSuite("Await Async Test Suite") {}
         void setupTests() override;
+
+    private:
+        void setupBlockOnTests();  // MYT-699 (AwaitTestSuite_Myt699.cpp)
     };
 }
