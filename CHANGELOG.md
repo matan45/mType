@@ -2,6 +2,30 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — `await` and `blockOn` (MYT-699)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `await` in a method, a static method, the arguments of `super(...)`, the initializer of a field or a lambda that are not async (breaking) | Accepted, and the whole program waited there. A plain function and a constructor were refused | Compile error (MT-E0008) that says what is not async: write `function async`, `async` in front of the lambda, or wait with `blockOn(promise)`. The top level may await as before, also in its loops and blocks | MYT-699 |
+| `blockOn(promise)` | Not there | Built in, without an import. Waits for a promise in code that is not async and gives its value, typed as `await` does, or throws its rejection. Everything else goes on during the wait. A wait that nothing can end throws an `IllegalStateException`, which `catch` and `finally` see | MYT-699 |
+| `Http.get`, `post`, `put`, `delete`, `HttpRequest.send` and `connect`, `send`, `receive` of `TcpSocket` | Awaited in methods that are not async | Wait with `blockOn`. Calls stay as they are | MYT-699 |
+| `await` of a number, a text, an array or an object that is no promise (breaking) | Ended the program when the line ran: "await can only be used on Promise values" | Compile error: "The operand of 'await' must be a Promise, not int". An `Object` or a type parameter may hold a promise, so it is still checked at run time | MYT-699 |
+| `print(await delay(1))` and other uses of the `await` of a `Promise<void>` as a value (breaking) | Gave `null`, or "cannot assign object to int" | Compile error: "Cannot use the result of 'await delay()' as a value: it returns void" | MYT-699 |
+| Arguments of the built-in functions, such as `delay("x")`, `delay(3.7)`, `strLength(5)` or `sqrt()` (breaking) | Checked when the call ran, by an error that no `catch` takes | Checked by the compiler, as for any function: "Function 'delay' parameter 1 expects int but got string". An `int` fits a `float`, and a box fits its primitive type, as before; a `T` or an `Object` needs a cast | MYT-699 |
+| A generic call with an argument of another shape, such as `open("x")` for `<T> open(Box<T> box)` | "Cannot infer type parameter(s) 'T'" | Names the argument: "Function 'open' parameter 1 expects Box<T> but got string" | MYT-699 |
+| A generic function that returns `T` where `T` is `void`, used as a value (breaking) | `int x = first(done());` compiled and gave `null` | Compile error, as for generic methods | MYT-699 |
+| A `.mtc`, `.mtcLib` or exe of an earlier compiler with an `await` in a method that is not async (breaking) | Ran | Refused when it is loaded: "... (AWAIT) is in a function that is not async. Compile it again." Other files stay valid, the format is still 23 | MYT-699 |
+| Hosts | | `VirtualMachine::setBlockOnEnabled(false)` forbids `blockOn` to wait, for a host that calls into scripts from its frame loop. A settled promise still gives its value, a pending one throws an `IllegalStateException` | MYT-699 |
+| Editor | `await x` had no type, `int` was described as 32 bits wide | Reports every misplaced `await` of a file and goes on working in it, also the `await` of a value that is no promise and an argument of `blockOn` that is none. Knows the type of `await x` and `blockOn(x)`, and describes `delay` and `blockOn` | MYT-699 |
+
+What to do when upgrading:
+
+* "'await' can only be used inside async functions or at the top level": make the method `function async` and return a `Promise`, if its callers can await it. Otherwise write `blockOn(...)` in place of `await ...`.
+* `main(string[] args)` that is not async waits with `blockOn(...)`.
+* Update copies of `net/Http.mt`, `net/HttpRequest.mt` and `net/TcpSocket.mt`: the old ones no longer compile.
+* Cast an `Object` to `Promise<X>` before `blockOn`.
+* `await delay(0)` is the way to let everything else that is ready run once.
+
 ## Unreleased — what to do when upgrading (MYT-747 to MYT-757)
 
 The sections below, up to "what to do when upgrading (MYT-737 to MYT-745)", belong together. Before using this version:
