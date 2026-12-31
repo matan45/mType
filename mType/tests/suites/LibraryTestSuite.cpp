@@ -186,6 +186,7 @@ namespace tests::testSuite
         setupAsyncUnloadTests();
         setupLoadInitializerTests();
         setupKindClashTests();
+        setupOverlapTests();
         setupSameNameTests();
         setupOtherCodeTests();
         setupRebuildTests();

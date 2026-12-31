@@ -1,4 +1,5 @@
 ﻿#include "ImportTestSuite.hpp"
+#include "AsyncCanaries.hpp"
 #include "../testFramework/TestTypeEnum.hpp"
 
 namespace tests::testSuite
@@ -414,6 +415,9 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-742 One Function File Through Two Imports",
                         "mType/tests/testFiles/import/pass/myt742FunctionOnce.mt");
 
+        // MYT-686: the target of MYT-693, asyncCanaries::kDetach.
+        if (asyncCanaries::kDetach) addOutputVerificationTest("MYT-686 Imported Functions Wait", "mType/tests/testFiles/import/pass/asyncImportedFunctionsWait.mt");
+        else addSkippedTest("MYT-686 Imported Functions Wait", "canary, fails today: one call after the other (MYT-693). Fixture: import/pass/asyncImportedFunctionsWait.mt");
         addDiamondTests();
     }
 }

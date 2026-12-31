@@ -1,0 +1,4 @@
+called: a1 a2 a3 a4
+10 20
+caught step 3
+then: a1 a2 a3 a4 b1 b2 b3 b4

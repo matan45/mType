@@ -62,5 +62,13 @@ namespace tests::testSuite
         addCanary("asyncFanOutThousand.mt", kDetach && kLifetime, "one call after the other, cut off after 10 s (MYT-693, MYT-696).");
         addCanary("asyncMoreThanTenThousandTicks.mt", kLifetime, "the loop gives up after 10,000 turns, exit 0 (MYT-696).");
         addCanary("asyncWaitPastTenSeconds.mt", kLifetime, "the loop gives up after 10 s, exit 0 (MYT-696).");
+        if (kDetach)
+        {
+            for (const char* file : {"asyncOverlappingDelays.mt", "asyncAwaitInFinallyWithPendingException.mt", "asyncDetachReceivers.mt"})
+                addMtcRoundTripTest(std::string("MYT-686 ") + file + " (.mtc)", passPath + file);
+        }
+        // MYT-686: a @Test that waits; the runner awaits it.
+        addOutputVerificationTest("MYT-686 Mtest Awaits A Pending Promise",
+                                  "mType/tests/testFiles/lib/mtest/examples/runPendingAwaitTest.mt");
     }
 }

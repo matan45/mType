@@ -1,0 +1,9 @@
+[PendingAwaitTest] waitsAndPasses PASSED
+[PendingAwaitTest] failsAfterItsWait PASSED  (expected=IllegalStateException)
+[PendingAwaitTest] seesTheOrder PASSED
+[PendingAwaitTest] assertsWrongAfterItsWait FAILED -- expected 2 but was 1
+--- PendingAwaitTest: 3 passed, 1 failed, 0 skipped (4 total) ---
+
+=== mtest: 3 passed, 1 failed, 0 skipped ===
+FAILED: 1 tests
+exit code 1

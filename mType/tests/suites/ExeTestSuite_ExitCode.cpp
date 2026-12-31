@@ -57,13 +57,16 @@ namespace tests::testSuite
     {
         addCallbackTest("MYT-683 An Exe Test Needs Exit Code 0", "", checkErrorAfterExpectedOutput);
 
-        const std::string noAsyncMain = "canary, fails today: main cannot be async (MYT-699). Fixture: exe/";
+        const std::string noAsyncMain = "canary, fails today: main cannot be async (MYT-699), calls do not overlap (MYT-693). Fixture: exe/";
         if (kDetach)
         {
+            addExeTest("MYT-686 An Async Main Waits For Overlapping Calls",
+                       TempTestFiles::copyOf("exe") + "asyncWaits/AsyncWaitsExe.mtproj");
             addCallbackTest("MYT-687 An Async Main Fails After A Wait", "", checkAsyncMainFails);
         }
         else
         {
+            addSkippedTest("MYT-686 An Async Main Waits For Overlapping Calls", noAsyncMain + "asyncWaits");
             addSkippedTest("MYT-687 An Async Main Fails After A Wait", noAsyncMain + "asyncMainFails");
         }
     }

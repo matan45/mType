@@ -45,6 +45,7 @@ namespace tests::testSuite
         void setupAsyncUnloadTests();  // MYT-719 (LibraryTestSuite_AsyncUnload.cpp)
         void setupLoadInitializerTests();  // LibraryTestSuite_LoadInitializers.cpp
         void setupKindClashTests();  // MYT-718 (LibraryTestSuite_KindClash.cpp)
+        void setupOverlapTests();  // MYT-686 (LibraryTestSuite_Overlap.cpp)
         void setupSameNameTests();  // MYT-718 (LibraryTestSuite_SameName.cpp)
         void setupSameNameClashTests();
         void setupSameNameLibrariesTests();  // LibraryTestSuite_SameNameLibraries.cpp
