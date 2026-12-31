@@ -70,5 +70,7 @@ namespace tests::testSuite
         // MYT-686: a @Test that waits; the runner awaits it.
         addOutputVerificationTest("MYT-686 Mtest Awaits A Pending Promise",
                                   "mType/tests/testFiles/lib/mtest/examples/runPendingAwaitTest.mt");
+        addOutputVerificationTest("MYT-686 Mtest Calculator Example",
+                                  "mType/tests/testFiles/lib/mtest/examples/runCalculatorTest.mt");
     }
 }

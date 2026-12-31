@@ -40,6 +40,7 @@ namespace tests::testSuite
         else addSkippedTest("MYT-686 Overlapping calls into a library (exe)",
                             "canary, fails today: one call after the other (MYT-693). Fixture: library/projects/overlap-consumer");
 
+        addOutputVerificationTest("MYT-686 Network Tests Of The Library", kNetwork + "pass/runNetworkTests.mt");
         addOutputVerificationTest("MYT-686 Server Handlers Overlap", kNetwork + "pass/serverHandlersOverlap.mt");
         if (kDetach) addOutputVerificationTest("MYT-686 A Server Keeps The Program Alive", kNetwork + "pass/serverKeepsProgramAlive.mt");
         else addSkippedTest("MYT-686 A Server Keeps The Program Alive",

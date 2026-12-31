@@ -1,7 +1,7 @@
 // Loopback integration test for TcpServer + TcpSocket. Brings up a server on
-// a fixed high port, has a client connect and exchange one message, then
+// a free port of 127.0.0.1, has a client connect and exchange one message, then
 // shuts the server down. Exercises async/await, lambdas, native callback
-// marshalling, and the resource-cleanup path. Requires ports 18765/18766 free.
+// marshalling, and the resource-cleanup path.
 //
 // Requires MYT-113 (mtest async test support) to run under runNetworkTests.mt.
 import * from "../../lib/mtest/Mtest.mt";
@@ -25,8 +25,6 @@ public class TcpEchoTest extends TestSuite {
 
     @Test
     public function async testEchoLoopback(): Promise<void> {
-        int port = 18765;
-
         TcpServer srv = new TcpServer();
         srv.onConnection(async conn -> {
             try {
@@ -37,7 +35,8 @@ public class TcpEchoTest extends TestSuite {
             }
             conn.close();
         });
-        srv.listen(port);
+        srv.listen(0, "127.0.0.1");
+        int port = srv.getPort();
 
         TcpSocket client = new TcpSocket();
         client.setTimeout(2000);
@@ -58,7 +57,7 @@ public class TcpEchoTest extends TestSuite {
     @Test
     public function async testServerStopUnblocks(): Promise<void> {
         TcpServer srv = new TcpServer();
-        srv.listen(18766);
+        srv.listen(0, "127.0.0.1");
         srv.stop();
         // Successfully reaching here means stop() joined the accept thread.
         assertTrue(true);
@@ -66,13 +65,12 @@ public class TcpEchoTest extends TestSuite {
 
     @Test
     public function async testOnConnectionLambdaParameterCanBeForwarded(): Promise<void> {
-        int port = 18767;
-
         TcpServer srv = new TcpServer();
         srv.onConnection(async conn -> {
             await this.handleEchoClient(conn);
         });
-        srv.listen(port);
+        srv.listen(0, "127.0.0.1");
+        int port = srv.getPort();
 
         TcpSocket client = new TcpSocket();
         client.setTimeout(2000);

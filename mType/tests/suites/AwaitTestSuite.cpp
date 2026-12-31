@@ -331,16 +331,16 @@ namespace tests::testSuite
                         passPath + "asyncOverrideReturnsMoreSpecific.mt");
 
         // === MYT-719: what a suspended call puts aside ===
-        for (const char* fixture : {"myt719BodyResumesElsewhere", "myt719RejectionCaughtInBody", "myt719ObjectAcrossTopLevelAwait"})
+        for (const char* fixture : {"myt719BodyResumesElsewhere.mt", "myt719RejectionCaughtInBody.mt", "myt719ObjectAcrossTopLevelAwait.mt"})
         {
-            addOutputVerificationTest(std::string("MYT-719 ") + fixture, passPath + fixture + ".mt");
+            addOutputVerificationTest(std::string("MYT-719 ") + fixture, passPath + fixture);
         }
 
         // === MYT-724: a promise is an Object ===
-        for (const char* fixture : {"myt724PromiseIsObject", "myt724PromiseObjectMethods", "myt724PromiseInContainers"})
+        for (const char* fixture : {"myt724PromiseIsObject.mt", "myt724PromiseObjectMethods.mt", "myt724PromiseInContainers.mt"})
         {
-            addOutputVerificationTest(std::string("MYT-724 ") + fixture, passPath + fixture + ".mt");
-            addMtcRoundTripTest(std::string("MYT-724 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+            addOutputVerificationTest(std::string("MYT-724 ") + fixture, passPath + fixture);
+            addMtcRoundTripTest(std::string("MYT-724 ") + fixture + " (.mtc)", passPath + fixture);
         }
         addOutputVerificationTest("MYT-724 Promise Object Methods In Hot Code", passPath + "myt724PromiseHot.mt");
         addOutputVerificationTest("MYT-724 A Forgotten Await Prints The Promise", passPath + "myt724ForgottenAwait.mt");
@@ -448,13 +448,13 @@ namespace tests::testSuite
                         "'async' of a function comes after 'function': 'function async f()'");
 
         // === MYT-753: 'async' of a member comes after 'function' ===
-        const std::pair<std::string, std::string> asyncFirst[] = {{"asyncBeforeFunctionInClass", "3:12"},
-                                                                  {"asyncBeforeAbstractFunction", "3:21"},
-                                                                  {"asyncBeforeFunctionInInterface", "2:5"}};
+        const std::pair<std::string, std::string> asyncFirst[] = {{"asyncBeforeFunctionInClass.mt", "3:12"},
+                                                                  {"asyncBeforeAbstractFunction.mt", "3:21"},
+                                                                  {"asyncBeforeFunctionInInterface.mt", "2:5"}};
         for (const auto& [file, place] : asyncFirst)
         {
-            addTestFromFile("MYT-753 " + file, errorPath + file + ".mt", TestType::ERROR_EXPECTED,
-                            file + ".mt:" + place +
+            addTestFromFile("MYT-753 " + file, errorPath + file, TestType::ERROR_EXPECTED,
+                            file + ":" + place +
                                 ": 'async' of a function comes after 'function': 'function async f()'");
         }
 

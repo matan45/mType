@@ -1,0 +1,25 @@
+[HttpResponseTest] testIsOkInRange PASSED
+[HttpResponseTest] testHeaderAccessor PASSED
+[HttpResponseTest] testFieldsExposed PASSED
+[HttpResponseTest] testDefaultConstructor PASSED
+--- HttpResponseTest: 4 passed, 0 failed, 0 skipped (4 total) ---
+[NetworkExceptionsTest] testNetworkExceptionMessage PASSED
+[NetworkExceptionsTest] testConnectionExceptionPrefix PASSED
+[NetworkExceptionsTest] testTimeoutExceptionPrefix PASSED
+[NetworkExceptionsTest] testDnsExceptionPrefix PASSED
+[NetworkExceptionsTest] testHttpExceptionStatusField PASSED
+[NetworkExceptionsTest] testThrowAndCatch PASSED  (expected=NetworkException)
+--- NetworkExceptionsTest: 6 passed, 0 failed, 0 skipped (6 total) ---
+[JsonApiTest] testBaseUrlStored PASSED
+[JsonApiTest] testDefaultAcceptHeader PASSED
+[JsonApiTest] testSetHeaderChains PASSED
+[JsonApiTest] testSetTimeoutChains PASSED
+[JsonApiTest] testDefaultTimeout PASSED
+--- JsonApiTest: 5 passed, 0 failed, 0 skipped (5 total) ---
+[TcpEchoTest] testEchoLoopback PASSED
+[TcpEchoTest] testServerStopUnblocks PASSED
+[TcpEchoTest] testOnConnectionLambdaParameterCanBeForwarded PASSED
+--- TcpEchoTest: 3 passed, 0 failed, 0 skipped (3 total) ---
+
+=== mtest: 18 passed, 0 failed, 0 skipped ===
+ALL PASSED
