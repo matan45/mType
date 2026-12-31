@@ -9,9 +9,9 @@ namespace mtype::lsp {
 struct Document;
 
 /**
- * MYT-756 - operands that an operator does not take, conditions that are no
- * bool, `a[i]` of something that is no array, and case labels that can never
- * match, with the compiler's text and code (OperatorTable, TypeValidator,
+ * MYT-756 - operands that an operator or `await` does not take, conditions that
+ * are no bool, `a[i]` of something that is no array, and case labels that can
+ * never match, with the compiler's text and code (OperatorTable, TypeValidator,
  * OperatorErrorText, ElementAccess). Unlike the compiler it lists every one in
  * the document.
  *

@@ -84,7 +84,7 @@ SignatureInfo implicitConstructor(const std::string& className) {
 SignatureInfo fromBuiltin(const environment::registry::builtin::BuiltinSignature& builtin) {
     SignatureInfo sig;
     sig.name = std::string(builtin.name);
-    sig.label = analysis::functionSignatureLabel(builtin.name, builtin.params, builtin.returnType);
+    sig.label = analysis::functionSignatureLabel(builtin.name, builtin.typeParameters, builtin.params, builtin.returnType);
     for (const auto& [type, name] : builtin.params) sig.parameters.push_back(ParameterInfo{name, type});
     sig.returnType = std::string(builtin.returnType);
     return sig;

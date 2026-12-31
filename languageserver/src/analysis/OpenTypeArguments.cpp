@@ -17,6 +17,7 @@
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../../mType/errors/TypeException.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
 #include "../../../mType/vm/compiler/types/ConditionalType.hpp"
@@ -48,6 +49,28 @@ namespace mtype::lsp::analysis
                    dynamic_cast<const ast::nodes::expressions::TernaryExpNode*>(argument);
         }
 
+        using Signature = vm::bytecode::BytecodeProgram::FunctionMetadata;
+
+        Signature signatureOf(const runtimeTypes::global::FunctionDefinition& function)
+        {
+            Signature signature;
+            signature.genericTypeParameters = typeParameterNames(function.getGenericTypeParameters());
+            signature.returnType = typeNameOf(function.getUnifiedReturnType());
+            for (const auto& [parameter, type] : function.getParameters()) {
+                signature.parameterTypes.push_back(TypeConversionUtils::stripNullable(type.toString()));
+            }
+            return signature;
+        }
+
+        Signature signatureOf(const environment::registry::builtin::BuiltinSignature& builtin)
+        {
+            Signature signature;
+            signature.genericTypeParameters = builtin.typeParameters;
+            signature.returnType = std::string(builtin.returnType);
+            for (const auto& [type, parameter] : builtin.params) signature.parameterTypes.push_back(type);
+            return signature;
+        }
+
         // What the compiler takes `argument` for. "" when its type is not
         // certain, or may be written with a `?` there.
         std::string typeOf(OperandTypes& types, const ast::ASTNode* argument)
@@ -73,10 +96,16 @@ namespace mtype::lsp::analysis
     {
         const auto functions = environment_.getFunctionRegistry();
         if (!functions) return;
+        for (const auto& builtin : environment::registry::builtin::builtinSignatures()) {
+            const std::string name(builtin.name);
+            if (!builtin.typeParameters.empty() && functions->getAllFunctionOverloads(name).empty()) {
+                genericFunctions_.emplace(name, signatureOf(builtin));
+            }
+        }
         for (const std::string& name : functions->getAllFunctionNames()) {
             const auto overloads = functions->getAllFunctionOverloads(name);
             if (overloads.size() == 1 && overloads.front() && overloads.front()->isGeneric()) {
-                genericFunctions_.emplace(name, overloads.front());
+                genericFunctions_.emplace(name, signatureOf(*overloads.front()));
             }
         }
     }
@@ -114,14 +143,8 @@ namespace mtype::lsp::analysis
         const std::string& name = call.getFunctionName();
         if (place.scope.find(name) || !place.types.resolver().bareMethodHits(name).empty()) return;
 
-        const auto& function = *genericFunctions_.at(call.getImportedName());
-        Signature signature;
-        signature.genericTypeParameters = typeParameterNames(function.getGenericTypeParameters());
-        signature.returnType = typeNameOf(function.getUnifiedReturnType());
-        for (const auto& [parameter, type] : function.getParameters()) {
-            signature.parameterTypes.push_back(TypeConversionUtils::stripNullable(type.toString()));
-        }
-        requireTypeArguments({"function", name, call.getArguments(), call.getLocation()}, signature, place);
+        requireTypeArguments({"function", name, call.getArguments(), call.getLocation()},
+                             genericFunctions_.at(call.getImportedName()), place);
     }
 
     void OpenTypeArguments::check(const ast::nodes::classes::MethodCallNode& call, const Place& place) const
@@ -199,6 +222,8 @@ namespace mtype::lsp::analysis
             return;
         }
         auto open = TypeArgumentInference::openIn(signature, bindings);
+        TypeArgumentInference(environment_, place.types.validator())
+            .requireShapes(signature, argumentTypes, open, call.kind, call.name, call.location);
         std::erase_if(open, [&](const std::string& typeParameter) {
             return mentions(unsure, typeParameter) ||
                    (!place.isStatement && mentions(signature.returnType, typeParameter));

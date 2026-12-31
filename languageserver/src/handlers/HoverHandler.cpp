@@ -45,7 +45,7 @@ std::optional<Hover> HoverHandler::getKeywordHover(const std::string& word) cons
         {"interface", "Defines a new interface"},
         {"function", "Defines a new function"},
         {"async", "Marks a function as asynchronous, returns Promise<T>"},
-        {"await", "Waits for a Promise to resolve"},
+        {"await", "Waits for a Promise, in an async function or at the top level"},
         {"extends", "Inherits from a base class"},
         {"implements", "Implements an interface"},
         {"public", "Public access modifier"},
@@ -78,7 +78,7 @@ std::optional<Hover> HoverHandler::getKeywordHover(const std::string& word) cons
 
 std::optional<Hover> HoverHandler::getTypeHover(const std::string& word) const {
     static const std::unordered_map<std::string, std::string> typeDocs = {
-        {"int", "32-bit signed integer"},
+        {"int", "64-bit signed integer"},
         {"float", "64-bit floating-point number"},
         {"string", "String type"},
         {"bool", "Boolean type (true/false)"},
@@ -116,6 +116,10 @@ std::optional<Hover> HoverHandler::getBuiltinHover(const std::string& word) cons
         {"typeof", "```mtype\nfunction typeof(value): string\n```\nReturns the type name of a value"},
         {"hashCode", "```mtype\nfunction hashCode(value): int\n```\nComputes the hash code of a value"},
         {"parsePrimitive", "```mtype\nfunction parsePrimitive(value): string\n```\nConverts a primitive value to string"},
+        {"delay", "```mtype\nfunction delay(int ms): Promise<void>\n```\nA promise that resolves after `ms` milliseconds"},
+        {"blockOn", "```mtype\nfunction <T> blockOn(Promise<T> promise): T\n```\n"
+                    "Waits for the promise in code that is not async, and gives its value or throws its rejection. "
+                    "Other tasks run meanwhile; the caller does not go on"},
         {"arrayAdd", "```mtype\nfunction arrayAdd(a, b): array\n```\nElement-wise array addition (SIMD-accelerated)"},
         {"arraySum", "```mtype\nfunction arraySum(arr): number\n```\nSum of all array elements (SIMD-accelerated)"},
         {"arrayMin", "```mtype\nfunction arrayMin(arr): number\n```\nMinimum element in array (SIMD-accelerated)"},

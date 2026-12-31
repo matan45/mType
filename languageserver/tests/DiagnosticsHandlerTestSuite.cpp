@@ -618,6 +618,7 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
     registerMyt742DiagnosticsTests(harness);
     registerMyt751DiagnosticsTests(harness);
     registerMyt756DiagnosticsTests(harness);
+    registerMyt699DiagnosticsTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -362,6 +362,8 @@ namespace mtype::lsp::internal
             {"typeof", "typeof(value): string", "typeof(${1:value})"},
             {"hashCode", "hashCode(value): int", "hashCode(${1:value})"},
             {"parsePrimitive", "parsePrimitive(value): string", "parsePrimitive(${1:value})"},
+            {"delay", "delay(int ms): Promise<void>", "delay(${1:ms})"},
+            {"blockOn", "blockOn(Promise<T> promise): T", "blockOn(${1:promise})"},
             {"arrayAdd", "arrayAdd(a, b): array", "arrayAdd(${1:a}, ${2:b})"},
             {"arraySum", "arraySum(arr): number", "arraySum(${1:arr})"},
             {"arrayMin", "arrayMin(arr): number", "arrayMin(${1:arr})"},

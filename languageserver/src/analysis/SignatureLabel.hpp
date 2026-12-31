@@ -55,7 +55,7 @@ namespace mtype::lsp::analysis
     // A function known only by its spelling (the native builtins, which have
     // no FunctionDefinition): `function name(Type a) : Ret`. `params` holds
     // (type, name) pairs.
-    SignatureLabel functionSignatureLabel(std::string_view name,
+    SignatureLabel functionSignatureLabel(std::string_view name, const std::vector<std::string>& typeParameters,
                                           const std::vector<std::pair<std::string, std::string>>& params,
                                           std::string_view returnType);
 

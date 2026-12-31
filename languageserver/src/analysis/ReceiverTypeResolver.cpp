@@ -11,6 +11,7 @@
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../mType/ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../mType/ast/nodes/expressions/CastExpression.hpp"
 #include "../../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
@@ -227,6 +228,9 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver
     }
     if (auto* n = dynamic_cast<const ast::nodes::expressions::CastExpression*>(receiver)) {
         return resolveCast(*n);
+    }
+    if (auto* n = dynamic_cast<const ast::nodes::expressions::AwaitExpression*>(receiver)) {
+        return resolvePromised(n->getExpressionPtr());
     }
     return nullptr;
 }

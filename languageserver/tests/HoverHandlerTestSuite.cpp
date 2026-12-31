@@ -33,6 +33,19 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "hover for 'int' should mention int");
     });
 
+    harness.addTest("MYT-699 hover on int, delay and blockOn", []() {
+        auto docMgr = makeDocManager("file:///test.mt", "int x = 5;\nblockOn(delay(1));\n");
+        HoverHandler handler(docMgr.get());
+        const auto requireHover = [&](Position at, const std::string& expected) {
+            const auto result = handler.handleHover("file:///test.mt", at);
+            require(result && result->contents.find(expected) != std::string::npos,
+                    "expected '" + expected + "', got: " + (result ? result->contents : "nothing"));
+        };
+        requireHover({0, 1}, "64-bit signed integer");
+        requireHover({1, 2}, "function <T> blockOn(Promise<T> promise): T");
+        requireHover({1, 10}, "function delay(int ms): Promise<void>");
+    });
+
     harness.addTest("hover on builtin 'print' returns signature", []() {
         auto docMgr = makeDocManager("file:///test.mt", "print(42);\n");
         HoverHandler handler(docMgr.get());

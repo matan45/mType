@@ -60,6 +60,7 @@ void registerBuiltinTests(LspTestHarness& harness) {
 
     harness.addTest("builtin hashCode() and strLength() signatures", []() {
         requireOnly(helpAt("hashCode(obj);\n", 0, 9), "function hashCode(any object) : int", "hashCode(");
+        requireOnly(helpAt("blockOn(p);\n", 0, 8), "function <T> blockOn(Promise<T> promise) : T", "blockOn(");
         auto help = helpAt("strLength(\"hello\");\n", 0, 10);
         require(help.has_value() && help->signatures[0].returnType == "int", "strLength returns int");
     });

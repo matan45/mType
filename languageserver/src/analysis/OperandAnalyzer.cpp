@@ -4,6 +4,7 @@
 #include "TypedWalk.hpp"
 #include "../DocumentManager.hpp"
 
+#include "../../../mType/ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../mType/ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
@@ -73,6 +74,8 @@ private:
             check(node, [&] { checkBinary(typesHere(), *binary); });
         } else if (auto* unary = dynamic_cast<const nodes::UnaryExpNode*>(node)) {
             check(node, [&] { checkUnary(typesHere(), *unary); });
+        } else if (auto* wait = dynamic_cast<const nodes::AwaitExpression*>(node)) {
+            check(node, [&] { checkAwaited(typesHere(), wait->getExpressionPtr()); });
         } else if (auto* element = dynamic_cast<const nodes::IndexAccessNode*>(node)) {
             check(node, [&] { checkElement(typesHere(), element->getCollection()); });
         } else if (auto* store = dynamic_cast<const statements::IndexAssignmentNode*>(node)) {
@@ -122,6 +125,19 @@ private:
                 operand->getLocation());
         }
         requireNonNull(types, operand, symbol);
+    }
+
+    // An `Object` and a type parameter may stand for a promise. An async
+    // function gives one also in a program that declares a class Promise.
+    void checkAwaited(OperandTypes& types, const ast::ASTNode* awaited) const {
+        const auto type = types.of(awaited);
+        const bool mayBePromise = type.type == ValueType::VOID || type.type == ValueType::NULL_TYPE ||
+                                  types::BuiltinPromise::isInstanceOf(type.className, nullptr) ||
+                                  types.isOfTypeParameter(awaited);
+        if (mayBePromise) return;
+        throw errors::TypeException(
+            OperatorErrorText::notAPromise(TypeValidator::operandText(type.type, type.className)),
+            awaited->getLocation());
     }
 
     void checkCondition(OperandTypes& types, const ast::ASTNode* condition, const std::string& statement) const {

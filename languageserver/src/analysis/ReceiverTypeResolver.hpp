@@ -25,6 +25,7 @@ namespace ast::nodes::classes {
 }
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
+namespace environment::registry::builtin { struct BuiltinSignature; }
 namespace mtype::lsp::analysis { struct CompletionScope; }
 namespace vm::compiler::types { class TypeValidator; }
 
@@ -136,6 +137,10 @@ private:
     types::UnifiedTypePtr resolveMemberAccess(const ast::nodes::classes::MemberAccessNode& node) const;
     types::UnifiedTypePtr resolveMethodCall(const ast::nodes::classes::MethodCallNode& node) const;
     types::UnifiedTypePtr resolveFunctionCall(const ast::nodes::functions::FunctionCallNode& node) const;
+    types::UnifiedTypePtr resolveBuiltinCall(const environment::registry::builtin::BuiltinSignature& builtin,
+                                             const ast::nodes::functions::FunctionCallNode& node) const;
+    // The T of the Promise<T> that `promise` is: what `await` and blockOn() give.
+    types::UnifiedTypePtr resolvePromised(const ast::ASTNode* promise) const;
     types::UnifiedTypePtr resolveIndexAccess(const ast::nodes::expressions::IndexAccessNode& node) const;
     types::UnifiedTypePtr resolveTernary(const ast::nodes::expressions::TernaryExpNode& node) const;
     types::UnifiedTypePtr resolveNew(const ast::nodes::classes::NewNode& node) const;

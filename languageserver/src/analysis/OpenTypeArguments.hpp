@@ -72,7 +72,7 @@ namespace mtype::lsp::analysis
         const TypeHierarchy& hierarchy_;
         // The generic functions without an overload, and the names of all
         // generic methods.
-        std::unordered_map<std::string, std::shared_ptr<runtimeTypes::global::FunctionDefinition>> genericFunctions_;
+        std::unordered_map<std::string, Signature> genericFunctions_;
         std::unordered_set<std::string> genericMethods_;
 
         void collectFunctions();

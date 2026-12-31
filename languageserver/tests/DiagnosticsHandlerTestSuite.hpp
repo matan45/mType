@@ -17,4 +17,6 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness);
 void registerMyt751DiagnosticsTests(LspTestHarness& harness);
 // MYT-756 — operands, conditions and case labels of a wrong type, refused calls (DiagnosticsHandlerTestSuite_Myt756.cpp).
 void registerMyt756DiagnosticsTests(LspTestHarness& harness);
+// MYT-699 — `await` where it may not stand or of no promise, calls of blockOn (DiagnosticsHandlerTestSuite_Myt699.cpp).
+void registerMyt699DiagnosticsTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

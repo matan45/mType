@@ -12,6 +12,7 @@
 #include "../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../mType/ast/nodes/expressions/CastExpression.hpp"
+#include "../../mType/ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "TestFixtures.hpp"
 
@@ -917,13 +918,13 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         const std::vector<std::pair<std::string, std::string>> calls = {
             {"strLength(\"a\")", "int"}, {"sqrt(4.0)", "float"},
             {"toUpperCase(\"a\")", "string"}, {"compareStrings(\"a\", \"b\")", "int"},
-            {"delay(1)", "Promise<void>"},
+            {"delay(1)", "Promise<void>"}, {"blockOn(one())", "Int"}, {"blockOn<String>(one())", "String"},
         };
         for (const auto& [text, expected] : calls) {
-            auto docMgr = makeDocManager("file:///t.mt", "print(1);\n" + text + ";\n");
+            auto docMgr = makeDocManager("file:///t.mt", "function async one(): Promise<Int> { return new Int(1); }\n" + text + ";\n");
             auto* doc = docMgr->getDocument("file:///t.mt");
             require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
-            const std::string name = text.substr(0, text.find('('));
+            const std::string name = text.substr(0, text.find_first_of("(<"));
             const ast::nodes::functions::FunctionCallNode* call = nullptr;
             walkAst(doc->ast, [&](const ast::ASTNode* n) {
                 const auto* typed = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(n);
@@ -934,6 +935,35 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
             ReceiverTypeResolver resolver(doc->environment, &doc->ast, 1, 1);
             const std::string actual = analysis::typeNameOf(resolver.resolve(call));
             require(actual == expected, text + " types as " + expected + ", got '" + actual + "'");
+        }
+    });
+
+    harness.addTest("MYT-699 await gives what the promise holds", []() {
+        const std::string source =
+            "class Task<T> {\n"
+            "    private Promise<T> work;\n"
+            "    public function async result(): Promise<T> { return await this.work; }\n"
+            "}\n"
+            "function async one(): Promise<Int> { return new Int(1); }\n"
+            "function async maybe(): Promise<Int?> { return null; }\n";
+        const std::vector<std::pair<std::string, std::string>> awaits = {
+            {"await one()", "Int"}, {"await maybe()", "Int?"}, {"await new Task<String>().result()", "String"},
+            {"await delay(1)", "void"}, {"await unknown()", ""}, {"await 5", ""},
+        };
+        for (const auto& [text, expected] : awaits) {
+            auto docMgr = makeDocManager("file:///t.mt", source + text + ";\n");
+            auto* doc = docMgr->getDocument("file:///t.mt");
+            require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+            const ast::nodes::expressions::AwaitExpression* last = nullptr;
+            walkAst(doc->ast, [&](const ast::ASTNode* n) {
+                if (const auto* found = dynamic_cast<const ast::nodes::expressions::AwaitExpression*>(n)) last = found;
+                return false;
+            });
+            require(last != nullptr, "expected " + text);
+            ReceiverTypeResolver resolver(doc->environment, &doc->ast, 6, 1);
+            const auto type = resolver.resolve(last);
+            const std::string actual = type ? analysis::typeNameOf(type) : "";
+            require(actual == expected, text + " types as '" + expected + "', got '" + actual + "'");
         }
     });
 

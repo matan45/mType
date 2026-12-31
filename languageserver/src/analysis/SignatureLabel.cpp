@@ -59,12 +59,15 @@ namespace mtype::lsp::analysis
         return b.build();
     }
 
-    SignatureLabel functionSignatureLabel(std::string_view name,
+    SignatureLabel functionSignatureLabel(std::string_view name, const std::vector<std::string>& typeParameters,
                                           const std::vector<std::pair<std::string, std::string>>& params,
                                           std::string_view returnType)
     {
         SignatureLabelBuilder b;
-        b.append("function ").append(name).append("(");
+        b.append("function ");
+        for (size_t i = 0; i < typeParameters.size(); ++i) b.append(i == 0 ? "<" : ", ").append(typeParameters[i]);
+        if (!typeParameters.empty()) b.append("> ");
+        b.append(name).append("(");
         for (const auto& [type, paramName] : params) b.param(type, paramName);
         b.append(") : ").append(returnType);
         return b.build();

@@ -16,6 +16,7 @@
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
+#include "../../../mType/types/BuiltinPromise.hpp"
 
 namespace mtype::lsp {
 
@@ -92,7 +93,27 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
     if (auto func = env_->findFunction(name)) return functionResult(*func, call.typeArguments);
     // The compiler types a call to a builtin native from the same table.
     const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
-    return builtin ? analysis::unifiedTypeFromTypeName(std::string(builtin->returnType)) : nullptr;
+    return builtin ? resolveBuiltinCall(*builtin, node) : nullptr;
+}
+
+// MYT-699 — the `T` of blockOn(Promise<T>) is what the argument's promise holds.
+types::UnifiedTypePtr ReceiverTypeResolver::resolveBuiltinCall(
+    const environment::registry::builtin::BuiltinSignature& builtin, const ast::nodes::functions::FunctionCallNode& node) const {
+    const std::string result(builtin.returnType);
+    if (builtin.typeParameters.empty()) return analysis::unifiedTypeFromTypeName(result);
+    if (node.hasGenericTypeArguments()) {
+        return analysis::substituteTypeArgs(analysis::unifiedTypeFromTypeName(result),
+                                            analysis::bindTypeArguments(builtin.typeParameters, node.getGenericTypeArguments()));
+    }
+    const auto& arguments = node.getArguments();
+    return arguments.size() == 1 ? resolvePromised(arguments.front().get()) : nullptr;
+}
+
+types::UnifiedTypePtr ReceiverTypeResolver::resolvePromised(const ast::ASTNode* promise) const {
+    const auto type = resolve(promise);
+    const bool isPromise = type && type->getTypeArguments().size() == 1 &&
+                           types::BuiltinPromise::isNamedBy(analysis::typeNameOf(type), nullptr);
+    return isPromise ? type->getTypeArguments().front() : nullptr;
 }
 
 // MYT-428 — `super.m()` calls the parent's method with the `extends`
