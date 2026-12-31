@@ -189,9 +189,6 @@ namespace tests::testSuite
         addTestFromFile("Async Final Method Error",
                         errorPath + "asyncFinalMethodError.mt",
                         TestType::ERROR_EXPECTED);
-        addTestFromFile("Await On Non-Promise",
-                        errorPath + "awaitOnNonPromise.mt",
-                        TestType::ERROR_EXPECTED);
         // MYT-651: an async interface method is checked as an async class method is.
         addTestFromFile("MYT-651 Async Interface Method Without Promise",
                         errorPath + "asyncInterfaceMethodWithoutPromise.mt",
@@ -452,5 +449,6 @@ namespace tests::testSuite
 
         setupMisplacedAwaitTests();
         setupBlockOnTests();
+        setupBuiltinArgumentTests();
     }
 }

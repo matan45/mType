@@ -2,8 +2,9 @@
 #include <string>
 #include <utility>
 
-// MYT-699: `await` belongs in async code and at the top level, and
-// blockOn(promise) waits everywhere else.
+// MYT-699: `await` belongs in async code and at the top level, blockOn(promise)
+// waits everywhere else, and `await` and the built-in functions say at compile
+// time what they do not take.
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -34,6 +35,21 @@ namespace tests::testSuite
             addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture,
                             TestType::ERROR_EXPECTED, rule + reason);
         }
+
+        addOutputVerificationTest("MYT-699 awaitVoid", passPath + "awaitVoid.mt");
+        const std::pair<const char*, const char*> noPromise[] = {
+            {"awaitOnNonPromise.mt", "The operand of 'await' must be a Promise, not int"},
+            {"awaitObjectNotAPromise.mt", "The operand of 'await' must be a Promise, not Apple"},
+            {"awaitArray.mt", "The operand of 'await' must be a Promise, not Promise<Int>[]"},
+            {"awaitConditionalNotAPromise.mt", "The operand of 'await' must be a Promise, not string"},
+            {"awaitVoidAsInt.mt", "Cannot use the result of 'await delay()' as a value: it returns void"},
+            {"awaitVoidPrinted.mt", "Cannot use the result of 'await delay()' as a value: it returns void"},
+        };
+        for (const auto& [fixture, error] : noPromise)
+        {
+            addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture,
+                            TestType::ERROR_EXPECTED, error);
+        }
     }
 
     void AwaitTestSuite::setupBlockOnTests()
@@ -54,6 +70,23 @@ namespace tests::testSuite
             {"blockOnObject.mt", "Function 'blockOn' parameter 1 expects Promise<T> but got Object"},
             {"blockOnNullable.mt", "Cannot pass nullable value"},
             {"blockOnNoArgument.mt", "Function 'blockOn' expects 1 parameter(s) but got 0"},
+            {"blockOnVoidAsInt.mt", "Cannot use the result of 'blockOn()' as a value: it returns void"},
+            {"blockOnVoidPrinted.mt", "Cannot use the result of 'blockOn()' as a value: it returns void"},
+        };
+        for (const auto& [fixture, error] : refused)
+        {
+            addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture,
+                            TestType::ERROR_EXPECTED, error);
+        }
+    }
+
+    void AwaitTestSuite::setupBuiltinArgumentTests()
+    {
+        addOutputVerificationTest("MYT-699 builtinArguments", passPath + "builtinArguments.mt");
+        const std::pair<const char*, const char*> refused[] = {
+            {"delayText.mt", "Function 'delay' parameter 1 expects int but got string"},
+            {"delayFloat.mt", "Function 'delay' parameter 1 expects int but got float"},
+            {"delayRejectNoException.mt", "Function 'delayReject' parameter 2 expects Exception but got NoException"},
         };
         for (const auto& [fixture, error] : refused)
         {

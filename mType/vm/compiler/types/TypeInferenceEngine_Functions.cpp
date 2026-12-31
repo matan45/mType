@@ -14,6 +14,7 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
@@ -42,11 +43,16 @@ namespace vm::compiler::types
         }
         const auto* funcMetadata = findCallMetadata(funcCall);
         if (returnsOwnTypeParameter(funcMetadata)) {
-            // `T` returned by `id<Apple>(x)` is an Apple, by `id(5)` an int.
-            const std::string className = inferFunctionCallClassName(funcCall);
-            return valueTypeOfName(className.empty() ? functionCallResult(funcCall, *funcMetadata) : className);
+            return valueTypeOfName(resultOfOwnTypeParameter(funcCall, *funcMetadata));
         }
         return funcMetadata ? valueTypeOfName(funcMetadata->returnType) : value::ValueType::VOID;
+    }
+
+    std::string TypeInferenceEngine::resultOfOwnTypeParameter(
+        ast::FunctionCallNode* funcCall, const bytecode::BytecodeProgram::FunctionMetadata& function) const
+    {
+        const std::string className = inferFunctionCallClassName(funcCall);
+        return className.empty() ? functionCallResult(funcCall, function) : className;
     }
 
     std::string TypeInferenceEngine::argumentTypeName(ast::ASTNode* argument) const
@@ -317,7 +323,13 @@ namespace vm::compiler::types
                 return isVoidCall(onThis);
             }
             const auto* metadata = findCallMetadata(funcCall);
-            return metadata && metadata->returnType == "void";
+            return metadata && (metadata->returnType == "void" ||
+                                (returnsOwnTypeParameter(metadata) &&
+                                 resultOfOwnTypeParameter(funcCall, *metadata) == "void"));
+        }
+        // What a Promise<void> holds.
+        if (auto* awaited = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {
+            return inferAwaitClassName(awaited) == "void";
         }
         if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return declaredMethodCallReturnType(methodCall) == "void";

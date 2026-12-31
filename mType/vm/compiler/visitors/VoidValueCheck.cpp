@@ -3,6 +3,7 @@
 #include "CompilerContext.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
+#include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -20,6 +21,10 @@ namespace vm::compiler::visitors
             if (auto* method = ast::nodes::classes::methodCallOf(call))
             {
                 return method->getMethodName() + "()";
+            }
+            if (auto* awaited = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(call))
+            {
+                return "await " + callText(awaited->getExpressionPtr());
             }
             return "the call";
         }

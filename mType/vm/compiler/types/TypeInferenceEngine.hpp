@@ -299,7 +299,8 @@ namespace vm::compiler::types
         bool givesBoxFor(ast::ASTNode* value, const std::string& target) const;
 
         // MYT-609: a call whose declared result is void (it has no value), as
-        // opposed to an expression of unknown type; both infer as VOID.
+        // opposed to an expression of unknown type; both infer as VOID. Also a
+        // call whose `T` is void, and the `await` of a Promise<void>.
         bool isVoidCall(ast::ASTNode* node) const;
         std::string declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const;
 
@@ -608,6 +609,10 @@ namespace vm::compiler::types
         // returns depends on the call's type arguments.
         static bool returnsOwnTypeParameter(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
 
+        // What a call of a `<T> ...: T` gives: an Apple for `id<Apple>(x)`, an
+        // int for `id(5)`, "void" for `blockOn(p)` with a Promise<void>.
+        std::string resultOfOwnTypeParameter(ast::FunctionCallNode* funcCall,
+                                             const bytecode::BytecodeProgram::FunctionMetadata& function) const;
         // What a call of `function` returns, a primitive included; "" when a
         // type parameter it names is bound by nothing but the expected type.
         std::string functionCallResult(ast::FunctionCallNode* funcCall,

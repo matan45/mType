@@ -95,8 +95,8 @@ namespace vm::compiler::visitors
         }
 
         const auto* funcMetadata = ctx.typeInference.calledFunction(resolvedFunctionName, arguments.size());
-        // Any other native checks its own arguments when it runs.
-        if (!funcMetadata || (funcMetadata->isNative && funcMetadata->genericTypeParameters.empty()))
+        // What a native takes is known for a built-in function (BuiltinSignatures).
+        if (!funcMetadata || (funcMetadata->isNative && funcMetadata->parameterCount == 0))
         {
             return;
         }

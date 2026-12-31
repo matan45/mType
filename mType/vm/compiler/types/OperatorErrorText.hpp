@@ -53,6 +53,11 @@ namespace vm::compiler::types
                    "Add a null check (if (x != null) { ... }) or change the operand's declared type to non-nullable.";
         }
 
+        static std::string notAPromise(const std::string& typeName)
+        {
+            return "The operand of 'await' must be a Promise, not " + typeName;
+        }
+
         // `keyword` is `switch` or `match`.
         static std::string caseCannotMatch(const std::string& keyword, const std::string& labelType,
                                            const std::string& subjectType)

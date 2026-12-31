@@ -30,6 +30,8 @@ namespace
             return;
         }
         metadata.returnType = std::string(builtin->returnType);
+        // `print` takes any number of values.
+        metadata.parameterCount = name == "print" ? 0 : builtin->params.size();
         metadata.genericTypeParameters = builtin->typeParameters;
         metadata.genericTypeParameterBounds.resize(builtin->typeParameters.size());
         // A parameter of any type has no name a script could write: the native
@@ -39,7 +41,6 @@ namespace
         {
             return;
         }
-        metadata.parameterCount = params.size();
         for (const auto& [type, paramName] : params)
         {
             metadata.parameterTypes.push_back(type);
