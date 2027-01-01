@@ -2,6 +2,34 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — an async function waits on its own (MYT-689 to MYT-700)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| An `await` that has to wait (breaking) | The caller of the async function waited too, and so did everything above it: two calls of 100 ms each took 200 ms | Only the function that awaits waits. Its caller gets the promise at once and goes on, so calls overlap: the two take 100 ms. The function goes on later with its own variables, with the values of the expression it was in, and with its `catch` and `finally` | MYT-690, MYT-692, MYT-693 |
+| Async functions called by reflection, a host, a library, a server or the top-level code | Each had its own way of waiting. Behind `Method.invoke` the function could go on with a wrong variable or not at all | One way for all. `Method.invoke` gives the promise of the call as soon as it waits | MYT-691, MYT-695, MYT-716 |
+| The order in which waiting code goes on | Settling a promise ran the waiting code inside of it, in the middle of other code | Settling runs nothing. Who waited goes on after the code that runs now, in the order in which they began to wait, and before the next timer. An `await` of a promise that is settled already goes on at once, as before | MYT-689 |
+| An exception that waits for a `finally`, and rejections at the same time | Kept in one place for the whole program | Belong to their function: two that fail together get their own exception, and no other code sees one while its function waits | MYT-692 |
+| How long a program runs (breaking) | It was ended after 10 seconds or 10,000 rounds of the event loop, without a message and with exit code 0 | It runs as long as there is work: code that is ready, timers, expected answers of the network, or a server that listens, until `stop()` | MYT-696 |
+| An `await` that nothing can end (breaking) | The program ended without a message and with exit code 0 | It ends with "await would never end: nothing is left to run that could settle the promise", names every function that waits and its line, and has exit code 1. A `catch` does not take it | MYT-683, MYT-696 |
+| A failed async call that nobody awaits (breaking) | Was lost. A failed handler of a server was printed, and the server went on | Reported as an uncaught exception, with its type, place and calls, as soon as the code that is ready has run. The program ends with exit code 1. While the program's own code waits in `blockOn`, it may still handle it | MYT-698 |
+| A division by zero, an endless recursion and other errors of the run time in an async function | Ended the program, also when the caller had a `catch` around its `await` | Reject the promise: the `catch` gets a `RuntimeException`. Without one the original error is reported | MYT-690 |
+| Async work that is started where no `await` is written: in an imported library, by `delay(...)` or a server in a program without an `await`, in an executable | Failed with "Cannot suspend - no current task", or was never done | Done. Every way to run a program runs what it has started to the end: a script, a `.mtc`, an executable, also its async `main` | MYT-697 |
+| An async call in a static initializer (breaking) | `loadLibrary` and the start of the program waited for it | They do not. An initializer that needs the result waits with `blockOn(...)` | MYT-690 |
+| `delay` of more than 2,147,483,647 ms | Was over at once, or at a wrong time | Waits that long | MYT-689 |
+| Stack traces and the debugger after an `await` | Showed the code that happened to run below | Show the functions that await the call, and where it was made. A step over an `await` goes on in the same function; until then only breakpoints stop | MYT-693 |
+| Memory | A function that waits for a promise nobody settles was never freed | The collector frees it, with all it holds, when nothing can settle the promise any more | MYT-690 |
+| Hosts (breaking) | `ScriptAPI` queued an async call and gave a promise of its own. `EventLoop` had tasks with priorities | The call starts at once, and its own promise is returned when it has to wait. It goes on when the host runs `EventLoop::run()` or `tick()`. `run()` says why it ended. `VirtualMachine::setRejectionHandler` hears of failures nobody handled, and the program goes on then. `setProgramBudget` limits how long a program may run. `EventLoop::keepAlive()` keeps the loop running for a resource of the host. `AsyncPromiseValue`, `scheduleTask` and `scheduleDelayedTask` are gone: use `PromiseValue`, `enqueueJob` and `addTimer` | MYT-689, MYT-696, MYT-698, MYT-700 |
+
+What to do when upgrading:
+
+* Write `await` in front of a call if the next line needs it to be done: `save(); print("saved");` prints before the file is saved. In code that is not async, write `blockOn(save());`.
+* Fields, arrays and global variables may change during an `await`, because other code runs then. Read them again after it.
+* Put `try { await call(); } catch (...) { }` around an async call whose failure does not matter. A call that is not awaited ends the program when it fails.
+* Keep a promise only if it is awaited before the code waits for something else. One that fails in between is reported, as in Node.js.
+* Call `stop()` of a server when the program should end.
+* Hosts run or tick the event loop after an async call. A host without the event loop sees such a call stop at its first wait.
+
 ## Unreleased — `await` and `blockOn` (MYT-699)
 
 | Area | Before | Now | Story |
