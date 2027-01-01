@@ -935,9 +935,6 @@ namespace vm::bytecode
         LambdaInterfaceTable& lambdaInterfaces() { return lambdaInterfaceTable; }
         const LambdaInterfaceTable& lambdaInterfaces() const { return lambdaInterfaceTable; }
 
-        bool hasAsyncFunctions() const;
-        bool hasAwaitInstructions() const;
-
         std::string disassemble() const;
         void serialize(std::ostream& out) const;
         static BytecodeProgram deserialize(std::istream& in);

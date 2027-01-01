@@ -1,6 +1,5 @@
 #include "BytecodeExecutor.hpp"
 #include "ProgramEnd.hpp"
-#include "../vm/bytecode/BytecodeProgram.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 
 namespace services
@@ -11,8 +10,7 @@ namespace services
     {
         vm->beginProgram();
         value::Value result = vm->execute(program);
-        // Nothing waits in a program without an `await`.
-        if (program.hasAwaitInstructions()) runToEnd(*vm);
+        runToEnd(*vm);
         return result;
     }
 }

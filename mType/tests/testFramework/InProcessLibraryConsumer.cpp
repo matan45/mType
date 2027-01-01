@@ -7,6 +7,7 @@
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
 #include "../../project/ProjectConfigParser.hpp"
+#include "../../services/ProgramEnd.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
 namespace tests::testFramework
@@ -67,6 +68,7 @@ namespace tests::testFramework
             interp.loadLibrariesWithDependencies({library.string()});
             interp.runStaticInitializersForLoadedPrograms();
             interp.callStaticMethod(className, method, args);
+            services::runToEnd(*interp.getVM());
         }
         catch (...)
         {

@@ -6,6 +6,8 @@
 #include "../debugger/DebugHookHelper.hpp"
 #include "../debugger/DebugProtocol.hpp"
 #include "../gc/GC.hpp"
+#include "../runtime/EventLoop.hpp"
+#include "../vm/runtime/VirtualMachine.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
 #include "../reflection/ReflectionNatives.hpp"
@@ -164,9 +166,17 @@ int runInDebugMode(const std::string& filename,
         ScriptInterpreter interpreter(execMode);
         interpreter.enableDebugging();
 
+        // Whoever closes stdin has started this process and is gone: a server
+        // would listen for ever. A client that attached may leave.
+        auto* loop = interpreter.getVM()->ensureEventLoop();
         StdinInput input;
         exitCode = runDebugSession(filename, interpreter,
-            [&input]() { return input.receive(); },
+            [&input, loop]()
+            {
+                auto text = input.receive();
+                if (text.empty()) loop->stop();
+                return text;
+            },
             [&input](std::thread& reader) { input.endReader(reader); });
     }
     catch (const std::exception& e)

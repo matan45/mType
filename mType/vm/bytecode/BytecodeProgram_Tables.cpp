@@ -268,29 +268,6 @@ namespace vm::bytecode
         return interfaces;
     }
 
-    bool BytecodeProgram::hasAsyncFunctions() const {
-        // Async-flagged across global functions, instance methods, static
-        // methods, and constructors — all registered in `functions` by their
-        // fully-qualified names.
-        for (const auto& pair : functions) {
-            if (pair.second.isAsync) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    bool BytecodeProgram::hasAwaitInstructions() const {
-        // True iff the program actually uses await (a function may be marked
-        // async without ever awaiting).
-        for (const auto& instr : instructions) {
-            if (instr.opcode == OpCode::AWAIT) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     void BytecodeProgram::clearCachedTargets() const {
         for (auto& [ip, state] : cachedStates) {
             state.cachedFuncMetadata = nullptr;

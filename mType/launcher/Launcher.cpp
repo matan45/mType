@@ -16,6 +16,7 @@
 
 #include "../diagnostics/DiagnosticRenderer.hpp"
 #include "../diagnostics/ExceptionConverter.hpp"
+#include "../services/ProgramEnd.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include <cstddef>
 #include "../vm/bytecode/BytecodeProgram.hpp"
@@ -191,6 +192,8 @@ int main(int argc, char* argv[])
         value::Value argsValue = argsArray;
         const bool isTyped = env->findClass(entryClass)->findStaticMethodNamed("main/string[]", 1) != nullptr;
         interpreter.callStaticMethod(entryClass, isTyped ? "main/string[]" : "main", { argsValue });
+        // Calls that still wait go on, as after a script's last line.
+        services::runToEnd(*interpreter.getVM());
 
         // Run GC cleanup
         if (gc::GC::isInitialized())

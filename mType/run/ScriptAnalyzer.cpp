@@ -3,6 +3,7 @@
 #include "../parser/Parser.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
+#include "../services/ProgramEnd.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -79,6 +80,7 @@ void demonstrateScriptObjectUsage(const std::string& scriptFile,
 
             std::cout << "Step 4: Calling onStart() on " << className << "...\n";
             interpreter.callMethod(obj, "onStart", noArgs);
+            services::runToEnd(*interpreter.getVM());
             std::cout << "  onStart() returned OK\n\n";
         }
 

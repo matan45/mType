@@ -7,10 +7,10 @@
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
-// Awaits of pending promises inside a library's functions. In process the
-// host calls a method that is not async, so the wait has no task to suspend;
-// in the exe the program runs as a task that is suspended while a library's
-// function is the innermost frame. Projects: wait-lib <- wait-consumer.
+// Awaits of pending promises inside a library's functions, called by code that
+// is not async and goes on meanwhile: a method the host calls, and the main
+// function of an exe. The event loop runs the rest once it has returned.
+// Projects: wait-lib <- wait-consumer.
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -22,7 +22,6 @@ namespace tests::testSuite
         // Built and run in the temporary folder.
         std::string projects() { return TempTestFiles::copyOf("library/projects"); }
         std::string consumerProject() { return projects() + "wait-consumer/WaitConsumer.mtproj"; }
-        const std::string kRunOutput = "settled true, calls 5\nvalue 47860\n";
 
         std::filesystem::path installWaitLibrary(RemoveOnExit& cleanup)
         {
@@ -44,14 +43,16 @@ namespace tests::testSuite
             {
                 RemoveOnExit cleanup;
                 const auto library = installWaitLibrary(cleanup);
-                requireOutput(runConsumerInProcess(interp, consumerProject(), library, "App", "run", {}), kRunOutput);
+                requireOutput(runConsumerInProcess(interp, consumerProject(), library, "App", "run", {}),
+                              "settled true, calls 0\nvalue 47860\n");
             });
         addCallbackTest("Await waits inside a library function (exe)", "",
             [](ScriptAPI&)
             {
                 RemoveOnExit cleanup;
                 installWaitLibrary(cleanup);
-                requireOutput(runConsumerExe(consumerProject(), cleanup), kRunOutput + "awaited 47860, calls 5\nmain done true\n");
+                requireOutput(runConsumerExe(consumerProject(), cleanup),
+                              "settled true, calls 0\nmain done true\nvalue 47860\nawaited 47860, calls 5\n");
             });
     }
 }
