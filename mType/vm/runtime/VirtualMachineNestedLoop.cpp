@@ -33,7 +33,7 @@ namespace vm::runtime
                                        std::optional<std::exception_ptr>& escaped)
     {
         auto& currentProgram = executionCtx->program;
-        const bool debugActive = isDebugActive();
+        bool debugActive = isDebugActive();
         while (callStack.size() > targetDepth && instructionPointer < currentProgram->getInstructionCount())
         {
             const auto& instr = currentProgram->getInstruction(instructionPointer);
@@ -43,6 +43,7 @@ namespace vm::runtime
             }
             try
             {
+                if (passSafepoint()) debugActive = isDebugActive();
                 executeInstruction(instr);
             }
             catch (errors::UserException& e)
@@ -147,6 +148,7 @@ namespace vm::runtime
 
             try
             {
+                passSafepoint();
                 executeInstruction(instr);
             }
             catch (errors::UserException& e)

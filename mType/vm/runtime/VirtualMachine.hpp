@@ -13,6 +13,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../value/ValueType.hpp"
 #include "../../environment/Environment.hpp"
+#include "../../gc/GCConfig.hpp"
 #include "../../runtime/LoopBudget.hpp"
 #include "context/ExecutionContext.hpp"
 #include "context/NativeCallbacks.hpp"
@@ -744,6 +745,19 @@ namespace vm::runtime
         // past the end of the code. `raised`: the rejection of the promise the
         // resumed call awaits, thrown at its AWAIT.
         value::Value interpretLoop(size_t floor, std::shared_ptr<const value::PromiseRejection> raised = nullptr);
+
+        // Every instruction loop asks before each instruction. Every
+        // GC_CHECK_INTERVAL'th time garbage may be collected, a request to
+        // stop is thrown (RunInterrupt), and the answer is true. The loops
+        // count together, so that many short calls from native code get there.
+        bool passSafepoint()
+        {
+            if (++instructionsSinceSafepoint < gc::config::GC_CHECK_INTERVAL) return false;
+            safepoint();
+            return true;
+        }
+        void safepoint();
+        size_t instructionsSinceSafepoint = 0;
 
         // Debug hook shared by interpretLoop and the interop invoke paths
         // (invokeMethod/invokeStaticMethod/invokeLambda/invokeConstructor).

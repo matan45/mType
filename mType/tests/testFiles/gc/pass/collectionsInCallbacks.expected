@@ -1,0 +1,5 @@
+sort: true 60
+stream: 30
+map: 30
+invoke: true true
+text: worker of 8 true

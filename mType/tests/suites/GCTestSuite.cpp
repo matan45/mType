@@ -219,5 +219,6 @@ namespace tests::testSuite
 
         addCompiledCodeTests();
         addPacingTests();
+        addNativeCallTests();
     }
 }

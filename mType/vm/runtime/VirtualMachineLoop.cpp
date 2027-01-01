@@ -86,6 +86,13 @@ namespace vm::runtime
             executionCtx->program, stackManager, callStack, &loadedPrograms);
     }
 
+    void VirtualMachine::safepoint()
+    {
+        instructionsSinceSafepoint = 0;
+        gc::GC::maybeCollect();
+        if (::runtime::RunInterrupt::requested()) throw ::runtime::RunInterrupted();
+    }
+
     value::Value VirtualMachine::interpretLoop(size_t floor, std::shared_ptr<const value::PromiseRejection> raised)
     {
         // Initialize source location tracking by scanning forward for first instruction with location
@@ -104,17 +111,14 @@ namespace vm::runtime
             }
         }
 
-        // GC: Counter for periodic collection checks
-        size_t instructionsSinceGC = 0;
-
         // Cache profiler full mode flag for hot loop
         bool profilerFull = vm::profiler::ProfilerHookHelper::isProfilingEnabled()
                             && vm::profiler::ProfilerContext::getInstance().isFullMode();
 
         // Cache debug-active state. isDebuggingEnabled() routes through a
         // singleton + member call, so checking it per instruction isn't
-        // free. Refresh inside the periodic GC block so a mid-run debug
-        // attach still gets picked up within GC_CHECK_INTERVAL ops.
+        // free. Refreshed at each safepoint, so a mid-run debug attach
+        // still gets picked up within GC_CHECK_INTERVAL ops.
         bool debugActive = isDebugActive();
 
         // Use executionCtx->program for instruction fetch so cross-library calls
@@ -139,14 +143,8 @@ namespace vm::runtime
                 }
                 while (instructionPointer < currentProgram->getInstructionCount())
                 {
-                    // GC: Periodic collection check. Also the cadence at which we
-                    // refresh debugActive / profilerFull so a mid-run debug attach
-                    // or profiler mode change takes effect within the interval.
-                    if (++instructionsSinceGC >= gc::config::GC_CHECK_INTERVAL)
+                    if (passSafepoint())
                     {
-                        instructionsSinceGC = 0;
-                        gc::GC::maybeCollect();
-                        if (::runtime::RunInterrupt::requested()) throw ::runtime::RunInterrupted();
                         debugActive = isDebugActive();
                         profilerFull = vm::profiler::ProfilerHookHelper::isProfilingEnabled()
                                        && vm::profiler::ProfilerContext::getInstance().isFullMode();
@@ -155,7 +153,7 @@ namespace vm::runtime
                     const auto& instr = currentProgram->getInstruction(instructionPointer);
 
                     // Debug hook: breakpoints / stepping. debugActive is
-                    // cached + refreshed inside the GC block above.
+                    // cached + refreshed at the safepoint above.
                     if (debugActive)
                     {
                         debugPauseIfNeeded();

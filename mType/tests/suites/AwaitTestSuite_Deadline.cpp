@@ -46,6 +46,11 @@ namespace tests::testSuite
                 [jitEnabled](ScriptInterpreter&) { requireStopped("harness/neverSettles.mt", TestType::OUTPUT_EXPECTED, jitEnabled); });
             addInterpreterCallbackTest("MYT-683 a script that never returns is stopped" + tier, "",
                 [jitEnabled](ScriptInterpreter&) { requireStopped("harness/neverReturns.mt", TestType::OUTPUT_EXPECTED, jitEnabled); });
+            // Below native code another loop runs the calls.
+            addInterpreterCallbackTest("MYT-683 an endless method behind Method.invoke is stopped" + tier, "",
+                [jitEnabled](ScriptInterpreter&) { requireStopped("harness/neverReturnsInInvoke.mt", TestType::OUTPUT_EXPECTED, jitEnabled); });
+            addInterpreterCallbackTest("MYT-683 an endless toString() is stopped" + tier, "",
+                [jitEnabled](ScriptInterpreter&) { requireStopped("harness/neverReturnsInToString.mt", TestType::OUTPUT_EXPECTED, jitEnabled); });
             // An expected error is not the interruption.
             addInterpreterCallbackTest("MYT-683 an endless error test fails" + tier, "",
                 [jitEnabled](ScriptInterpreter&) { requireStopped("harness/neverReturns.mt", TestType::ERROR_EXPECTED, jitEnabled); });
