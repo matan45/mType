@@ -24,6 +24,14 @@ namespace tests::testSuite
                 // The runtime section only (MYT-555): its samples are fixtures.
                 { "website/docs/language/annotations.md",
                   { "annotations/retention.mt", "annotations/arrayParameters.mt" }, false },
+                // MYT-701
+                { "website/docs/language/async-await.md",
+                  { "async/promisesAreValues.mt", "async/startsAtOnce.mt", "async/overlap.mt", "async/settledGoesOn.mt",
+                    "async/jobOrder.mt", "async/sharedState.mt", "async/valueObjects.mt", "async/valueLambda.mt",
+                    "async/rejection.mt", "async/twoRejections.mt", "async/programEnd.mt", "async/blockOn.mt",
+                    "async/asyncMain.mt" } },
+                // The other samples of this page need the internet.
+                { "website/docs/stdlib/net.md", { "net/echo.mt" }, false },
             };
             return all;
         }
