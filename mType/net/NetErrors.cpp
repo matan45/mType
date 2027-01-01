@@ -4,7 +4,7 @@
 #include <exception>
 #include <iostream>
 #include <utility>
-#include "../value/AsyncPromiseValue.hpp"
+#include "../value/PromiseValue.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstancePool.hpp"
@@ -86,7 +86,7 @@ namespace net
         return NetError{fallback->value, fallback->className};
     }
 
-    void rejectWithNetError(value::AsyncPromiseValue& promise,
+    void rejectWithNetError(value::PromiseValue& promise,
                             const std::shared_ptr<environment::Environment>& env,
                             const std::string& raw) noexcept
     {
@@ -110,7 +110,11 @@ namespace net
         {
             if (error)
             {
-                promise.rejectWithException(error->instance, error->className, raw);
+                value::PromiseRejection reason;
+                reason.exceptionValue = error->instance;
+                reason.exceptionTypeName = error->className;
+                reason.message = raw;
+                promise.reject(std::move(reason));
             }
             else
             {

@@ -5,6 +5,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "context/AsyncContinuation.hpp"
 
 namespace vm::runtime
 {
@@ -115,8 +116,8 @@ namespace vm::runtime
         }
         callStack.clear();
         // Async calls that wait would resume in programs that are gone.
-        savedState.reset();
-        savedCallStacks.abandonAll();
+        script = nullptr;
+        waitingCalls.abandonAll();
         instructionPointer = 0;
         stats = ExecutionStats{};
 

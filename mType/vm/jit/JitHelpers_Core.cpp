@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../value/ValueShim.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../gc/GC.hpp"
 #include "../../runtime/RunInterrupt.hpp"
@@ -334,7 +334,7 @@ namespace vm::jit
             return;
         }
 
-        auto promise = std::make_shared<value::AsyncPromiseValue>(*val);
+        auto promise = std::make_shared<value::PromiseValue>(*val);
         *val = std::shared_ptr<value::PromiseValue>(promise);
     }
 

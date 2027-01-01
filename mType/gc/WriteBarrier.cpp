@@ -150,7 +150,7 @@ namespace gc
         // Visit exception value if rejected
         if (promise->isRejected())
         {
-            value::Value exVal = promise->getExceptionValue();
+            const value::Value& exVal = promise->getRejection()->exceptionValue;
             void* ptr = extractPointer(exVal);
             if (ptr)
             {
@@ -280,8 +280,7 @@ namespace gc
                 }
                 if (promise->isRejected())
                 {
-                    value::Value rejected = promise->getExceptionValue();  // a copy
-                    emit(edgeOf(rejected, true));
+                    emit(edgeOf(promise->getRejection()->exceptionValue, false));
                 }
                 break;
             }

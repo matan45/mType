@@ -154,13 +154,13 @@ namespace vm::runtime
         target.programIndex = slot == loadedPrograms.end() ? 0 : static_cast<size_t>(slot - loadedPrograms.begin());
 
         // A library may be initialized before there is a main program.
-        if (!executionCtx || !controlFlowExecutor) ensureExecutors();
+        ensureExecutors();
         const RestoreOnExit programRestorer(program);
         if (!program) program = &bytecodeProgram;
 
         (void)utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped) {
             requireNativeStackForInterop();  // MYT-642
-            enterResolvedFrame(target, nullptr, std::span<const value::Value>{}, entry.ip);
+            enterResolvedFrame(target, nullptr, std::span<const value::Value>{});
             if (!runInitializerFrame(entry.depth, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers

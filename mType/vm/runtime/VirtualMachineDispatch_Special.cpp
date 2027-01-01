@@ -5,7 +5,6 @@
 #include "executors/TypeExecutor.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../jit/JitCodeCache.hpp"
@@ -56,7 +55,7 @@ namespace vm::runtime
         case OpCode::CREATE_PROMISE:
             {
                 // Wrap TOS in a Promise. Raw INT collapses to inline PROMISE_INT
-                // (no heap allocation); other inputs allocate AsyncPromiseValue
+                // (no heap allocation); other inputs allocate PromiseValue
                 // for full event-loop / callback support.
                 value::Value val = stackManager->pop();
                 if (value::isInt(val))
@@ -65,7 +64,7 @@ namespace vm::runtime
                 }
                 else
                 {
-                    auto promise = std::make_shared<value::AsyncPromiseValue>(val);
+                    auto promise = std::make_shared<value::PromiseValue>(val);
                     stackManager->push(std::shared_ptr<value::PromiseValue>(promise));
                 }
                 break;

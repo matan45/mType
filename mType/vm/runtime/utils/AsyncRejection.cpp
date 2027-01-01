@@ -1,8 +1,8 @@
 #include "AsyncRejection.hpp"
 #include <exception>
 #include <memory>
-#include <optional>
 #include <string>
+#include <utility>
 #include "ErrorLocationHelper.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueShim.hpp"
@@ -11,58 +11,42 @@ namespace vm::runtime::utils
 {
     namespace
     {
-        bool appendTextField(const runtimeTypes::klass::ObjectInstance& instance,
-                             const char* field, std::string& text)
+        value::Value rejectedPromise(value::PromiseRejection reason)
         {
-            try
-            {
-                const value::Value message = instance.getFieldValue(field);
-                // MYT-317: SSO-aware error-message extraction.
-                if (value::isAnyString(message))
-                {
-                    text += ": ";
-                    text += value::asStringView(message);
-                }
-                return true;
-            }
-            catch (const std::exception&)
-            {
-                return false;  // the class has no such field
-            }
+            auto promise = std::make_shared<value::PromiseValue>();
+            promise->reject(std::move(reason));
+            return value::Value(std::move(promise));
         }
     }
 
     value::Value rejectedPromiseFor(const errors::UserException& e)
     {
-        std::string text = e.getExceptionTypeName();
-        if (value::isObject(e.getExceptionValue()))
-        {
-            if (const auto& instance = value::asObject(e.getExceptionValue()))
-            {
-                if (!appendTextField(*instance, "msg", text)) appendTextField(*instance, "message", text);
-            }
-        }
-        auto promise = std::make_shared<value::PromiseValue>();
-        promise->rejectWithException(e.getExceptionValue(), e.getExceptionTypeName(), text, e.getLocation());
-        return value::Value(std::move(promise));
+        value::PromiseRejection reason;
+        reason.exceptionValue = e.getExceptionValue();
+        reason.exceptionTypeName = e.getExceptionTypeName();
+        reason.message = e.getDetail();
+        reason.thrownAt = e.getLocation();
+        reason.engineError = e.getEngineError();
+        return rejectedPromise(std::move(reason));
     }
 
-    void rejectWithError(value::PromiseValue& promise, const std::shared_ptr<environment::Environment>& environment,
-                         const std::exception& error)
+    value::Value rejectedPromiseFor(const errors::ScriptException& error,
+                                    const std::shared_ptr<environment::Environment>& environment)
     {
-        const auto* raised = dynamic_cast<const errors::ScriptException*>(&error);
-        const auto instance = raised
-            ? ErrorLocationHelper::makeUserExceptionInstance(environment, "RuntimeException",
-                                                             ErrorLocationHelper::plainMessage(*raised))
-            : std::nullopt;
-        if (!instance)
+        value::PromiseRejection reason;
+        reason.exceptionTypeName = "RuntimeException";
+        reason.message = ErrorLocationHelper::plainMessage(error);
+        reason.thrownAt = error.getLocation();
+        reason.engineError = std::current_exception();
+        if (const auto instance = ErrorLocationHelper::makeUserExceptionInstance(environment, "RuntimeException",
+                                                                                 reason.message))
         {
-            promise.reject(error.what());
-            return;
+            std::string trace = "  at " + error.getLocation().toString() + "\n";
+            for (const auto& call : error.getStackTrace()) trace += call + "\n";
+            value::asObject(instance->value)->setField("stackTrace", trace);
+            reason.exceptionValue = instance->value;
+            reason.exceptionTypeName = instance->className;
         }
-        std::string trace = "  at " + raised->getLocation().toString() + "\n";
-        for (const auto& call : raised->getStackTrace()) trace += call + "\n";
-        value::asObject(instance->value)->setField("stackTrace", trace);
-        promise.rejectWithException(instance->value, instance->className, error.what(), raised->getLocation());
+        return rejectedPromise(std::move(reason));
     }
 }

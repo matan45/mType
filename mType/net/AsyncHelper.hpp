@@ -1,7 +1,7 @@
 #pragma once
 
 #include "NetErrors.hpp"
-#include "../value/AsyncPromiseValue.hpp"
+#include "../value/PromiseValue.hpp"
 #include "../runtime/EventLoop.hpp"
 
 #include <functional>
@@ -17,7 +17,7 @@ namespace net
 {
     namespace detail
     {
-        inline void settleResolve(const std::shared_ptr<value::AsyncPromiseValue>& promise,
+        inline void settleResolve(const std::shared_ptr<value::PromiseValue>& promise,
                                   const value::Value& v)
         {
             try { promise->resolve(v); }
@@ -32,7 +32,7 @@ namespace net
         // MYT-644: with an environment the promise is rejected with a
         // Network*Exception instance (NetErrors.hpp), which a script can
         // catch; getError() keeps the raw text either way.
-        inline void settleReject(const std::shared_ptr<value::AsyncPromiseValue>& promise,
+        inline void settleReject(const std::shared_ptr<value::PromiseValue>& promise,
                                  const std::shared_ptr<environment::Environment>& env,
                                  const std::string& msg)
         {
@@ -91,13 +91,13 @@ namespace net
     // carries a Network*Exception instance a script can catch. Without one
     // the promise is rejected with the text only, which `catch` cannot match.
     template<typename T>
-    std::shared_ptr<value::AsyncPromiseValue> runAsync(
+    std::shared_ptr<value::PromiseValue> runAsync(
         ::runtime::EventLoop& eventLoop,
         std::function<T()> work,
         std::function<value::Value(T)> convert,
         std::shared_ptr<environment::Environment> env = nullptr)
     {
-        auto promise = std::make_shared<value::AsyncPromiseValue>();
+        auto promise = std::make_shared<value::PromiseValue>();
         auto outcome = std::make_shared<detail::WorkOutcome<T>>();
 
         auto signalDone = eventLoop.expectCompletion(
@@ -136,7 +136,7 @@ namespace net
     }
 
     // Variant for void-returning work: the promise resolves with null.
-    inline std::shared_ptr<value::AsyncPromiseValue> runAsyncVoid(
+    inline std::shared_ptr<value::PromiseValue> runAsyncVoid(
         ::runtime::EventLoop& eventLoop,
         std::function<void()> work,
         std::shared_ptr<environment::Environment> env = nullptr)

@@ -23,6 +23,7 @@ namespace tests::testFramework
         : testName(std::move(name))
     {
         ::runtime::RunInterrupt::clear();
+        ::runtime::RunInterrupt::expect();
         watcher = std::thread([this, limit] { watch(limit); });
     }
 
@@ -52,6 +53,7 @@ namespace tests::testFramework
         if (watcher.joinable())
         {
             watcher.join();
+            ::runtime::RunInterrupt::expectNoMore();
             ::runtime::RunInterrupt::clear();
         }
         return expired;

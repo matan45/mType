@@ -14,11 +14,10 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../../value/NativeStoreCall.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
-#include "../../value/PromiseValue.hpp"
 #include "../../value/SmallArgsBuffer.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
@@ -68,24 +67,10 @@ namespace vm::runtime
         }
     }
 
-    // A call from script code (a caller frame below, the frame run by the
-    // nested loop, which stops on the call depth and puts the instruction
-    // pointer back) returns to the caller's instruction, as executeFunction
-    // does (Method.invoke has no frame of its own any more). Anything else
-    // gets the address past the end of the main program: a host call made
-    // before the program runs is driven by interpretLoop, which stops only at
-    // the end of the code, and an async body may be resumed by the event loop
-    // after the call returned, so its return must not land in the caller's code.
-    size_t VirtualMachine::interopReturnAddress(const NestedEntry& entry, bool isAsync) const
-    {
-        return controlFlowExecutor && entry.depth > 0 && !isAsync ? entry.ip : program->getInstructionCount();
-    }
-
     template <typename Argument>
     size_t VirtualMachine::enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                               const value::Value* receiver,
-                                              std::span<Argument> args,
-                                              size_t returnAddress)
+                                              std::span<Argument> args)
     {
         const size_t frameBase = stackManager->size();
         pushLocals(*stackManager, receiver, args, target.function->localCount);
@@ -93,10 +78,9 @@ namespace vm::runtime
         CallFrame frame;
         // The nested loop ends when this frame returns, whatever the address
         // (it stops on the call depth, and restoreNestedEntry puts the
-        // instruction pointer back), so the address only shows in stack
-        // traces: see the callers.
-        frame.returnAddress = returnAddress;
-        frame.startedNatively = target.isAsync;
+        // instruction pointer back): it is the caller's instruction, for a
+        // stack trace (MYT-659).
+        frame.returnAddress = instructionPointer;
         frame.frameBase = frameBase;
         frame.localBase = frameBase;
         frame.functionName = target.frameName;
@@ -123,34 +107,18 @@ namespace vm::runtime
         return frameBase;
     }
 
-    value::Value VirtualMachine::runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
+    value::Value VirtualMachine::runInteropFrame(const NestedEntry& entry, size_t frameBase,
                                                  std::optional<std::exception_ptr>& escaped)
     {
-        // MYT-113: an async body runs through nested awaits on continuations;
-        // the caller gets a Promise of the whole body at once.
-        if (isAsync)
+        if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
         {
-            auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-            driveAsyncInvocation(outerPromise, entry);
-            return value::Value(std::static_pointer_cast<value::PromiseValue>(outerPromise));
+            std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers
         }
-
+        requireFramesUnwound(entry.depth);  // MYT-636
         value::Value result = std::monostate{};
-        if (controlFlowExecutor)
+        if (stackManager->size() > frameBase)
         {
-            if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
-            {
-                std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers
-            }
-            requireFramesUnwound(entry.depth);  // MYT-636
-            if (stackManager->size() > frameBase)
-            {
-                result = stackManager->pop();
-            }
-        }
-        else
-        {
-            result = interpretLoop();
+            result = stackManager->pop();
         }
 
         restoreNestedEntry(entry);
@@ -182,9 +150,9 @@ namespace vm::runtime
         {
             throw errors::RuntimeException("Invalid call target '" + targetName(target) + "'");
         }
-        const size_t frameBase =
-            enterResolvedFrame(target, receiver, args, interopReturnAddress(entry, target.isAsync));
-        return runInteropFrame(entry, frameBase, target.isAsync, escaped);
+        ensureExecutors();
+        const size_t frameBase = enterResolvedFrame(target, receiver, args);
+        return runInteropFrame(entry, frameBase, escaped);
     }
 
     void VirtualMachine::runResolvedConstructor(const NestedEntry& entry,
@@ -197,9 +165,9 @@ namespace vm::runtime
         {
             throw errors::RuntimeException("Invalid call target '" + targetName(target) + "'");
         }
-        const size_t frameBase =
-            enterResolvedFrame(target, &instance, args, interopReturnAddress(entry, /*isAsync=*/false));
-        runInteropFrame(entry, frameBase, /*isAsync=*/false, escaped);
+        ensureExecutors();
+        const size_t frameBase = enterResolvedFrame(target, &instance, args);
+        runInteropFrame(entry, frameBase, escaped);
     }
 
     value::Value VirtualMachine::invokeResolved(const utils::ResolvedCallTarget& target,
@@ -281,5 +249,5 @@ namespace vm::runtime
 
     // For the static initializers (VirtualMachineStaticInit.cpp).
     template size_t VirtualMachine::enterResolvedFrame<const value::Value>(
-        const utils::ResolvedCallTarget&, const value::Value*, std::span<const value::Value>, size_t);
+        const utils::ResolvedCallTarget&, const value::Value*, std::span<const value::Value>);
 }

@@ -177,7 +177,7 @@ namespace tests::testFramework
                         auto* eventLoop = vmPtr->getEventLoop();
                         if (eventLoop)
                         {
-                            while (eventLoop->tick()) {}
+                            eventLoop->run();
                         }
                     }
                 }

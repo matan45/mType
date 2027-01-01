@@ -1,6 +1,5 @@
 #include "ControlFlowExecutor.hpp"
 #include "../../../value/PromiseValue.hpp"
-#include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../value/ObjectInstance.hpp"
@@ -96,10 +95,7 @@ namespace vm::runtime
                 // inline form must NOT be re-wrapped, that would defeat the
                 // point of the resolved-fast-path.
                 if (!value::isAnyPromise(returnVal)) {
-                    // Wrap return value in AsyncPromiseValue for async functions
-                    // Use AsyncPromiseValue to support event loop and callbacks
-                    auto promise = std::make_shared<value::AsyncPromiseValue>(returnVal);
-                    returnVal = std::shared_ptr<value::PromiseValue>(promise);
+                    returnVal = std::make_shared<value::PromiseValue>(returnVal);
                 }
             }
         }

@@ -3,14 +3,15 @@
 #include "../../NativeContext.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../runtime/EventLoop.hpp"
-#include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/PromiseValue.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
+#include <chrono>
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 
 namespace environment::registry::builtin
 {
@@ -32,19 +33,10 @@ namespace environment::registry::builtin
             throw errors::RuntimeException("delay: VM context is not available");
         }
 
-        auto promise = std::make_shared<value::AsyncPromiseValue>();
-        int delayMs = static_cast<int>(value::asInt(args[0]));
-        auto* eventLoop = ctx.vm->ensureEventLoop();
-        eventLoop->scheduleDelayedTask([promise]() -> value::Value
-        {
-            if (promise->isPending())
-            {
-                promise->resolve(std::monostate{});
-            }
-            return std::monostate{};
-        }, delayMs);
-
-        return std::static_pointer_cast<value::PromiseValue>(promise);
+        auto promise = std::make_shared<value::PromiseValue>();
+        ctx.vm->ensureEventLoop()->addTimer(std::chrono::milliseconds(value::asInt(args[0])),
+                                            [promise] { promise->resolve(std::monostate{}); });
+        return promise;
     }
 
     static std::string exceptionTypeName(const Value& exceptionValue)
@@ -95,23 +87,14 @@ namespace environment::registry::builtin
             throw errors::RuntimeException("delayReject: VM context is not available");
         }
 
-        auto promise = std::make_shared<value::AsyncPromiseValue>();
-        int delayMs = static_cast<int>(value::asInt(args[0]));
-        Value exceptionValue = args[1];
-        std::string typeName = exceptionTypeName(exceptionValue);
-        std::string message = exceptionMessage(exceptionValue);
-
-        auto* eventLoop = ctx.vm->ensureEventLoop();
-        eventLoop->scheduleDelayedTask([promise, exceptionValue, typeName, message]() -> value::Value
-        {
-            if (promise->isPending())
-            {
-                promise->rejectWithException(exceptionValue, typeName, message);
-            }
-            return std::monostate{};
-        }, delayMs);
-
-        return std::static_pointer_cast<value::PromiseValue>(promise);
+        auto promise = std::make_shared<value::PromiseValue>();
+        value::PromiseRejection reason;
+        reason.exceptionValue = args[1];
+        reason.exceptionTypeName = exceptionTypeName(args[1]);
+        reason.message = exceptionMessage(args[1]);
+        ctx.vm->ensureEventLoop()->addTimer(std::chrono::milliseconds(value::asInt(args[0])),
+                                            [promise, reason = std::move(reason)] { promise->reject(reason); });
+        return promise;
     }
 
     static Value blockOn_fn(::environment::NativeContext& ctx, std::span<const Value> args)

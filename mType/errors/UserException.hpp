@@ -1,6 +1,7 @@
 #pragma once
 #include "ScriptException.hpp"
 #include "../value/ValueType.hpp"
+#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,6 +27,7 @@ namespace errors
         std::string exceptionTypeName; // Type name of the exception
         std::string detail; // messageOf(exceptionValue) when it was thrown
         std::optional<SourceLocation> awaitedAt;
+        std::exception_ptr engineError;
 
         /**
          * MYT-608: "User exception thrown: <Type>: <message>". The message is
@@ -74,6 +76,14 @@ namespace errors
         {
             awaitedAt = place;
         }
+
+        /**
+         * The error of the engine this exception stands for: an async body
+         * that ended with one rejects its promise with a RuntimeException.
+         * It is what is reported when nothing catches the exception.
+         */
+        void setEngineError(std::exception_ptr error) { engineError = std::move(error); }
+        const std::exception_ptr& getEngineError() const { return engineError; }
 
         const std::optional<SourceLocation>& getAwaitedAt() const
         {

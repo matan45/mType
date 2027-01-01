@@ -1,7 +1,5 @@
-// Pins delay(0) still routing through executeAwait's suspend branch.
-// The AsyncPromiseValue is created in PENDING state before scheduling,
-// so a 0ms delay never collapses to the synchronously-fulfilled fast
-// path; the event loop must drain the delayed-task queue first.
+// delay(0) waits like any other delay: its promise is pending until the
+// event loop runs the timer, so other work gets a turn.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

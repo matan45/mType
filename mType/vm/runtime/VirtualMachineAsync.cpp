@@ -1,24 +1,27 @@
 #include "VirtualMachine.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
+#include "context/AsyncContinuation.hpp"
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
+#include "utils/ExceptionHandler.hpp"
 #include "utils/FrameTrace.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
+#include "../profiler/ProfilerHookHelper.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
 #include "../../value/PromiseValue.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
 #include "../../runtime/EventLoop.hpp"
 
-// The AWAIT instruction, and how execution waits for a promise that is still
-// pending (see AwaitMode).
+// The AWAIT instruction. A pending promise puts the call that awaits it aside
+// (AsyncContinuation), and its caller goes on with the promise of the call.
 namespace vm::runtime
 {
     ::runtime::EventLoop* VirtualMachine::ensureEventLoop()
@@ -37,10 +40,10 @@ namespace vm::runtime
     {
     public:
         explicit ParkedExecution(VirtualMachine& owner)
-            : vm(owner), instructionPointer(owner.instructionPointer), taskId(owner.currentTaskId),
+            : vm(owner), instructionPointer(owner.instructionPointer),
               program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
-              activation(owner.activation),
-              mode(owner.awaitMode, AwaitMode::SuspendTask)
+              activation(owner.activation), resumed(std::exchange(owner.resumed, nullptr)),
+              inJitFallback(std::exchange(owner.inJitFallbackInterpreter, false))
         {
             stack.swap(vm.stackManager->getStack());
             callStack.swap(vm.callStack);
@@ -55,10 +58,11 @@ namespace vm::runtime
             vm.stackManager->getStack().swap(stack);
             vm.callStack.swap(callStack);
             vm.instructionPointer = instructionPointer;
-            vm.currentTaskId = taskId;
             vm.program = program;
             if (vm.executionCtx) vm.executionCtx->program = executing;
             vm.activation = activation;
+            vm.resumed = resumed;
+            vm.inJitFallbackInterpreter = inJitFallback;
         }
 
     private:
@@ -66,20 +70,16 @@ namespace vm::runtime
         std::vector<value::Value> stack;
         std::vector<CallFrame> callStack;
         size_t instructionPointer;
-        size_t taskId;
         const bytecode::BytecodeProgram* program;
         const bytecode::BytecodeProgram* executing;
         const jit::JitActivation* activation;
-        AwaitModeScope mode;
+        AsyncContinuation* resumed;
+        bool inJitFallback;
     };
 
     std::vector<VirtualMachine::WaitingExecution> VirtualMachine::waitingExecutions() const
     {
         std::vector<WaitingExecution> waiting;
-        if (savedState)
-        {
-            waiting.push_back({&savedState->callStack, savedState->instructionPointer - 1});
-        }
         for (const auto& parked : parkedStacks)
         {
             waiting.push_back({parked.frames, parked.awaitAt});
@@ -113,8 +113,9 @@ namespace vm::runtime
         if (promise->isPending())
         {
             noteSuspension();
-            if (suspendUntilSettled(promise))
+            if (canPutTopCallAside())
             {
+                putTopCallAside(promise);
                 return;
             }
         }
@@ -138,87 +139,93 @@ namespace vm::runtime
             prog, awaitIP, "await can only be used on Promise values");
     }
 
-    bool VirtualMachine::suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
+    bool VirtualMachine::canPutTopCallAside() const
     {
-        auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
-        if (!asyncPromise)
-        {
-            return false;  // it calls nobody back; the loop can only be watched
-        }
-        if (awaitMode == AwaitMode::SuspendInvocation)
-        {
-            // MYT-113: the driver goes on from a continuation chained on the
-            // awaited promise.
-            interopAwaitedPromise = asyncPromise;
-            instructionPointer++;  // advance past AWAIT for clean resumption
-            suspendedByAwait = true;
-            return true;
-        }
-        if (awaitMode == AwaitMode::SuspendTask && eventLoop && eventLoop->isRunning(currentTaskId))
-        {
-            suspendTaskUntilSettled(asyncPromise);
-            return true;
-        }
-        return false;
+        if (callStack.empty()) return false;
+        const CallFrame& top = callStack.back();
+        const auto* function = programForFrame(top)->getFunctionMeta(top.functionName);
+        return function ? function->isAsync : callStack.size() == 1 && top.programIndex == 0 &&
+            top.functionName == scriptMainHandle;
     }
 
-    void VirtualMachine::suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise)
+    void VirtualMachine::requireOwnStackObjects(const CallFrame& top) const
     {
-        std::weak_ptr<VirtualMachine> weakVM = weak_from_this();
-        auto taskId = this->currentTaskId;
-
-        promise->then([weakVM, taskId](value::Value resolvedValue)
+        const auto owns = [](const CallFrame& frame, const runtimeTypes::klass::ObjectInstance* object) {
+            const auto begin = frame.stackObjects.begin();
+            const auto end = begin + static_cast<std::ptrdiff_t>(frame.stackObjectsCount);
+            return std::find(begin, end, object) != end;
+        };
+        bool borrows = top.thisInstanceRaw != nullptr;
+        auto& stack = stackManager->getStack();
+        for (size_t slot = top.frameBase; slot < stack.size() && !borrows; ++slot)
         {
-            if (auto vm = weakVM.lock())
-            {
-                if (vm->savedState.has_value())
-                {
-                    vm->savedState->stack.push_back(resolvedValue);
-                }
-                if (vm->eventLoop)
-                    vm->eventLoop->resumeTask(taskId, resolvedValue);
-            }
-        });
-
-        // Weak: the promise holds this callback, so a strong one would keep a
-        // promise nobody settles, and itself, alive for good.
-        std::weak_ptr<value::AsyncPromiseValue> weakPromise = promise;
-        promise->catch_([weakVM, taskId, weakPromise](std::string)
+            if (!value::isStackObject(stack[slot])) continue;
+            const auto* object = value::asObjectInstanceRaw(stack[slot]);
+            if (owns(top, object)) continue;
+            // A variable whose block has ended still names its object, which
+            // went back to the pool then.
+            stack[slot] = value::Value(std::monostate{});
+            borrows = std::any_of(callStack.begin(), callStack.end() - 1,
+                                  [&](const CallFrame& caller) { return owns(caller, object); });
+        }
+        if (borrows)
         {
-            const auto promise = weakPromise.lock();
-            const auto vm = weakVM.lock();
-            if (vm && promise)
-            {
-                vm->pendingAwaitRejection = PendingAwaitRejection::of(*promise);
-                if (vm->eventLoop)
-                    vm->eventLoop->resumeTask(taskId, value::Value(std::monostate{}));
-            }
-        });
+            throw errors::RuntimeException("Internal error: '" + frameName(top) +
+                                           "' waits with an object that belongs to the frame of its caller");
+        }
+    }
 
-        instructionPointer++;
-        savedState = takeState();
-        eventLoop->suspendCurrentTask(promise);
-        suspendedByAwait = true;
+    void VirtualMachine::putTopCallAside(const std::shared_ptr<value::PromiseValue>& awaited)
+    {
+        CallFrame& top = callStack.back();
+        requireOwnStackObjects(top);
+        const bool isScript = !programForFrame(top)->getFunctionMeta(top.functionName);
+        auto call = top.isResumed ? resumed->shared_from_this() : nullptr;
+        if (!call)
+        {
+            call = std::make_shared<AsyncContinuation>(weak_from_this(), std::make_shared<value::PromiseValue>());
+            waitingCalls.add(call);
+            if (isScript) script = call;
+        }
+        if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
+        {
+            vm::profiler::ProfilerHookHelper::onFunctionExit(frameName(top));
+        }
+
+        // From here on as RETURN does, with the pending promise as the value.
+        const size_t returnAddress = top.returnAddress;
+        call->takeTopCall(callStack, stackManager->getStack(), instructionPointer);
+        instructionPointer = returnAddress;
+        syncProgramToTopFrame();
+        stackManager->push(value::Value(call->result()));
+        awaited->addReaction(call);
+    }
+
+    bool VirtualMachine::runLoopUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
+    {
+        requireNativeStackForInterop();
+        ++waitsInPlace;
+        auto* loop = ensureEventLoop();
+        const ParkedExecution parked(*this);
+        if (loop->runUntil([&promise] { return !promise->isPending(); }) == ::runtime::LoopStatus::Stopped)
+        {
+            throw errors::RuntimeException("The event loop was stopped while this code waited");
+        }
+        return !promise->isPending();
     }
 
     value::Value VirtualMachine::waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
                                              const bytecode::BytecodeProgram* prog, size_t awaitIP)
     {
-        if (promise->isPending())
+        promise->markHandled();
+        if (promise->isPending() && !runLoopUntilSettled(promise))
         {
-            requireNativeStackForInterop();
-            ++waitsInPlace;
-            auto* loop = ensureEventLoop();
-            ParkedExecution parked(*this);
-            if (!loop->runUntil([&promise] { return !promise->isPending(); }))
-            {
-                throw errors::RuntimeException(
-                    "await would never end: nothing is left to run that could settle the promise");
-            }
+            throw errors::RuntimeException(
+                "await would never end: nothing is left to run that could settle the promise");
         }
         if (promise->isRejected())
         {
-            throwAwaitRejection(PendingAwaitRejection::of(*promise), prog, awaitIP);
+            throwAwaitRejection(*promise->getRejection(), prog, awaitIP);
         }
         return promise->getValue();
     }
@@ -250,28 +257,21 @@ namespace vm::runtime
             }
             throw errors::RuntimeException("blockOn: argument 1 must be a Promise");
         }
-        if (promise->isPending())
+        const auto refuse = [this](const char* why) {
+            utils::ErrorLocationHelper::throwUserException(environment, "IllegalStateException", why);
+        };
+        if (promise->isPending() && !blockOnEnabled)
         {
-            if (!blockOnEnabled)
-            {
-                utils::ErrorLocationHelper::throwUserException(
-                    environment, "IllegalStateException",
-                    "blockOn() may not wait here: the host does not allow it. Await the promise in an async function");
-            }
-            requireNativeStackForInterop();
-            ++waitsInPlace;
-            auto* loop = ensureEventLoop();
-            const ParkedExecution parked(*this);
-            if (!loop->runUntil([&promise] { return !promise->isPending(); }))
-            {
-                utils::ErrorLocationHelper::throwUserException(
-                    environment, "IllegalStateException",
-                    "blockOn would never end: nothing is left to run that could settle the promise");
-            }
+            refuse("blockOn() may not wait here: the host does not allow it. Await the promise in an async function");
+        }
+        promise->markHandled();
+        if (promise->isPending() && !runLoopUntilSettled(promise))
+        {
+            refuse("blockOn would never end: nothing is left to run that could settle the promise");
         }
         if (promise->isRejected())
         {
-            throwRejection(PendingAwaitRejection::of(*promise),
+            throwRejection(*promise->getRejection(),
                            utils::FrameTrace(*this).place().value_or(errors::SourceLocation{}));
         }
         return promise->getValue();
@@ -290,25 +290,19 @@ namespace vm::runtime
         }
     }
 
-    bool VirtualMachine::rejectAsyncFrame(const errors::UserException& e)
+    bool VirtualMachine::rejectAsyncFrame(const errors::ScriptException& e, size_t floor)
     {
-        if (callStack.empty()) return false;
-        const auto* running = executionCtx && executionCtx->program ? executionCtx->program : program;
-        const auto* function = running->getFunctionMeta(callStack.back().functionName);
-        if (!function || !function->isAsync) return false;
+        if (!exceptionHandler->unwindToAsyncCall(floor)) return false;
 
+        const auto* thrown = dynamic_cast<const errors::UserException*>(&e);
+        auto rejected = thrown ? utils::rejectedPromiseFor(*thrown) : utils::rejectedPromiseFor(e, environment);
         controlFlowExecutor->handleReturn();
-        stackManager->push(utils::rejectedPromiseFor(e));
+        stackManager->push(std::move(rejected));
         instructionPointer++;
         return true;
     }
 
-    VirtualMachine::PendingAwaitRejection VirtualMachine::PendingAwaitRejection::of(const value::PromiseValue& promise)
-    {
-        return {promise.getExceptionValue(), promise.getExceptionTypeName(), promise.getError(), promise.getThrownAt()};
-    }
-
-    void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
+    void VirtualMachine::throwAwaitRejection(const value::PromiseRejection& rejection,
                                              const bytecode::BytecodeProgram* prog,
                                              size_t awaitIP) const
     {
@@ -317,7 +311,7 @@ namespace vm::runtime
                                       : errors::SourceLocation{});
     }
 
-    void VirtualMachine::throwRejection(const PendingAwaitRejection& rejection,
+    void VirtualMachine::throwRejection(const value::PromiseRejection& rejection,
                                         const errors::SourceLocation& location) const
     {
         const std::string typeName =
@@ -326,30 +320,18 @@ namespace vm::runtime
         if (!value::isObject(rejection.exceptionValue))
         {
             if (auto instance = utils::ErrorLocationHelper::makeUserExceptionInstance(
-                    environment, typeName, rejection.errorMessage))
+                    environment, typeName, rejection.message))
             {
                 throw errors::UserException(instance->value, instance->className, location);
             }
         }
-        // An exception object, or no exception class loaded at all.
-        errors::UserException raised(rejection.exceptionValue, typeName, rejection.thrownAt.value_or(location));
-        if (rejection.thrownAt) raised.setAwaitedAt(location);
+        // An exception object. When no exception class is loaded at all, the
+        // message on its own: a report has nothing else to show.
+        const auto& thrown = rejection.exceptionValue;
+        errors::UserException raised(value::isObject(thrown) ? thrown : value::Value(rejection.message), typeName,
+                                     rejection.thrownAt.value_or(location));
+        if (rejection.thrownAt && location.isKnown()) raised.setAwaitedAt(location);
+        raised.setEngineError(rejection.engineError);
         throw raised;
-    }
-
-    VirtualMachine::VMState VirtualMachine::takeState()
-    {
-        VMState state;
-        state.instructionPointer = instructionPointer;
-        state.stack.swap(stackManager->getStack());
-        state.callStack.swap(callStack);
-        return state;
-    }
-
-    void VirtualMachine::restoreState(VMState state)
-    {
-        instructionPointer = state.instructionPointer;
-        stackManager->getStack().swap(state.stack);
-        callStack.swap(state.callStack);
     }
 }

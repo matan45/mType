@@ -37,6 +37,8 @@ namespace net
             // library is not unloaded while the server can call its code.
             std::shared_ptr<const value::Value> onConnection;
             std::shared_ptr<const value::Value> onError;
+            // The program lives for as long as the server listens.
+            std::shared_ptr<const void> keepsLoopAlive;
         };
 
         std::mutex g_serverCallbackMutex;
@@ -64,6 +66,11 @@ namespace net
         {
             std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
             g_serverCallbacks[handle].onError = std::move(cb);
+        }
+        void setListening(int handle, std::shared_ptr<const void> keepsLoopAlive)
+        {
+            std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
+            g_serverCallbacks[handle].keepsLoopAlive = std::move(keepsLoopAlive);
         }
         void clearCallbacks(int handle)
         {
@@ -232,6 +239,7 @@ namespace net
         {
             throwNetError(env, *failure);
         }
+        setListening(handle, loop->keepAlive());
     }
 
     value::Value NetNatives::__net_tcpserver_onConnection(void* userData,

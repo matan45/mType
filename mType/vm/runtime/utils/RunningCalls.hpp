@@ -23,10 +23,10 @@ namespace vm::runtime::utils
         const std::string* function;
         const bytecode::BytecodeProgram* program;
         std::size_t instruction;  // the one it is at, in `program`
-        bool startedNatively;     // CallFrame::startedNatively
     };
 
-    // The outermost first.
+    // The outermost first. The event loop runs a call on after an `await`, so
+    // what is below it on the stack did not call it.
     std::vector<RunningCall> runningCalls(const VirtualMachine& vm);
 
     // The same of the executions that wait at an `await` while the event loop

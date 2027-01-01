@@ -207,6 +207,19 @@ namespace vm::runtime::utils
         return false;
     }
 
+    bool ExceptionHandler::unwindToAsyncCall(size_t floor)
+    {
+        const auto isAsync = [this](const CallFrame& frame) {
+            const bool isLoaded = loadedPrograms && frame.programIndex < loadedPrograms->size();
+            return isAsyncFrame(isLoaded ? *(*loadedPrograms)[frame.programIndex] : *program, frame);
+        };
+        size_t depth = callStack.size();
+        while (depth > floor && !isAsync(callStack[depth - 1])) --depth;
+        if (depth <= floor) return false;
+        while (callStack.size() > depth) (void)popFrameForSearch();
+        return true;
+    }
+
     size_t ExceptionHandler::popFrameForSearch()
     {
         CallFrame& frame = callStack.back();

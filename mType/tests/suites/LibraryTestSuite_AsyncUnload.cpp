@@ -16,7 +16,7 @@
 #include "../../runtime/EventLoop.hpp"
 #include "../../services/BytecodeExecutor.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
@@ -88,10 +88,7 @@ namespace tests::testSuite
 
         void later(ScriptInterpreter& interp, int milliseconds, std::function<void()> action)
         {
-            interp.getVM()->ensureEventLoop()->scheduleDelayedTask([action = std::move(action)]() -> value::Value {
-                action();
-                return std::monostate{};
-            }, milliseconds);
+            interp.getVM()->ensureEventLoop()->addTimer(std::chrono::milliseconds(milliseconds), std::move(action));
         }
 
         const std::string kIdleSource = "class Idle { public static function one(int v): int { return v + 1; } }\n";
@@ -115,7 +112,6 @@ namespace tests::testSuite
         const value::Value kThree(int64_t{3});
 
         // Runs an async static method up to its first pending await.
-        // (ScriptInterpreter::callStaticMethod only queues it on the loop.)
         std::shared_ptr<value::PromiseValue> startCall(ScriptInterpreter& interp, const std::string& className,
                                                        const std::string& method)
         {
@@ -147,19 +143,18 @@ namespace tests::testSuite
             requireResult(interp, "Worker", 90, "in the library loaded again");
         }
 
-        // A call the host queued has not begun: it names the class, and finds
-        // it gone.
-        void checkQueuedCall(ScriptInterpreter& interp)
+        // A call the host made begins at once, and waits like any other.
+        void checkHostCall(ScriptInterpreter& interp)
         {
-            TempProjects projects("async_queued");
+            TempProjects projects("async_host_call");
             const fs::path library = projects.library("WorkLib", workerSource("Worker"));
             loadWithLibraries(interp, projects.program(kIdleSource), {library});
-            const value::Value queued = interp.callStaticMethod("Worker", "work", {kThree});
-            requireUnload(interp, "WorkLib", "unloaded", "before the queued call begins");
+            const auto promise = value::asPromise(interp.callStaticMethod("Worker", "work", {kThree}));
+            requireUnload(interp, "WorkLib", kNotFinished, "while the call waits");
             runLoop(interp);
-            const auto promise = value::asPromise(queued);
-            requireOutcome(promise->isRejected() ? promise->getError() : "not rejected", "Worker",
-                           "rejects the queued call with the class's name");
+            requireOutcome(promise->isFulfilled() ? "fulfilled" : "not fulfilled: " + promise->getError(), "fulfilled",
+                           "is what the promise of the call should be");
+            requireUnload(interp, "WorkLib", "unloaded", "when the call has finished");
         }
 
         std::string awaitingMain(const std::string& library, const std::string& className)
@@ -306,8 +301,8 @@ namespace tests::testSuite
         // A promise only the test owns: the script awaits it.
         value::Value sharedPromise(void* userData, environment::NativeContext&, std::span<const value::Value>)
         {
-            const auto& promise = *static_cast<std::shared_ptr<value::AsyncPromiseValue>*>(userData);
-            return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+            const auto& promise = *static_cast<std::shared_ptr<value::PromiseValue>*>(userData);
+            return value::Value(promise);
         }
 
         const std::string kGivenSource =
@@ -322,24 +317,24 @@ namespace tests::testSuite
         // resolves, is rejected, or is dropped and can never settle.
         void checkNothingKeepsLibrary(ScriptInterpreter& interp)
         {
-            auto promise = std::make_shared<value::AsyncPromiseValue>();
+            auto promise = std::make_shared<value::PromiseValue>();
             interp.getEnvironment()->getNativeRegistry()->registerNativeFunction(
                 "__native__myt719_promise", {&promise, sharedPromise});
             TempProjects projects("async_free");
             const fs::path library = projects.library("GivenLib", kGivenSource);
             loadWithLibraries(interp, projects.program(kIdleSource), {library});
             const std::vector<std::pair<std::string, std::function<void()>>> endings = {
-                {"resolved", [&]() { promise->resolve(std::monostate{}); requireResult(interp, "Given", 3, "resolved"); }},
-                {"rejected", [&]() { promise->reject("no"); requireResult(interp, "Given", -3, "rejected"); }},
+                {"resolved", [&]() { promise->resolve(std::monostate{}); runLoop(interp); requireResult(interp, "Given", 3, "resolved"); }},
+                {"rejected", [&]() { promise->reject("no"); runLoop(interp); requireResult(interp, "Given", -3, "rejected"); }},
                 {"dropped", []() {}},
             };
             for (const auto& [ending, settle] : endings)
             {
-                promise = std::make_shared<value::AsyncPromiseValue>();
+                promise = std::make_shared<value::PromiseValue>();
                 startCall(interp, "Given", "take");
                 requireUnload(interp, "GivenLib", kNotFinished, "before the promise is " + ending);
                 settle();
-                std::weak_ptr<value::AsyncPromiseValue> dropped = promise;
+                std::weak_ptr<value::PromiseValue> dropped = promise;
                 if (ending == "dropped") promise.reset();
                 if (ending == "dropped" && !dropped.expired())
                     throw std::runtime_error("a promise nobody can settle should be freed with its waiting call");
@@ -386,7 +381,7 @@ namespace tests::testSuite
     {
         const std::vector<std::pair<std::string, void (*)(ScriptInterpreter&)>> checks = {
             {"Its async function waits", checkOwnBody},
-            {"A call of it is queued", checkQueuedCall},
+            {"A call the host made waits", checkHostCall},
             {"The program awaits its async function", checkAwaitedByMain},
             {"A later library's async function waits", checkMovedBody},
             {"The program awaits a later library", checkMovedMain},

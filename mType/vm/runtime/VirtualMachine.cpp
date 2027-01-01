@@ -52,8 +52,6 @@ namespace vm::runtime
           , instructionPointer(0)
           , environment(std::move(env))
           , eventLoop(nullptr)
-          , currentTaskId(0)
-          , suspendedByAwait(false)
           , debuggingEnabled(false)
           , currentSourceFile("")
           , currentSourceLine(0)
@@ -85,6 +83,8 @@ namespace vm::runtime
         {
             coordinator->removeRootCollector(this);
         }
+        // One that waits may hold the promise it waits for.
+        waitingCalls.abandonAll();
         // The cache is keyed by class definitions this VM's programs may own.
         jit::clearIteratorSlotCache();
     }
@@ -143,12 +143,11 @@ namespace vm::runtime
         enterMainProgram(program);
         scriptProgramId = program->id();
 
-        if (savedState.has_value())
-        {
-            restoreState(std::move(*savedState));
-            savedState.reset();
-        }
-        else
+        // Below a wait in place the loops of the waiting execution still hold
+        // the executors.
+        if (parkedStacks.empty()) createExecutors();
+        executionCtx->program = program;
+        abandonCallsOfMain();
         {
             instructionPointer = program->getEntryPoint();
             executionStart = std::chrono::steady_clock::now();
@@ -181,14 +180,9 @@ namespace vm::runtime
 
         try
         {
-            value::Value result = interpretLoop();
+            value::Value result = interpretLoop(callStack.size() - 1);
 
-            // Suspended: savedState has the frames now, and their stack
-            // objects.
-            if (savedState.has_value())
-            {
-                return result;
-            }
+            if (script) return result;  // it waits; the event loop runs it on
 
             // MYT-197: integer compare against the pre-warmed sentinel.
             // MYT-208: release stack-promoted allocations before pop.
@@ -240,10 +234,7 @@ namespace vm::runtime
                 throw errors::FunctionNotFoundException(functionName);
             }
 
-            if (!executionCtx || !controlFlowExecutor)
-            {
-                ensureExecutors();
-            }
+            ensureExecutors();
 
             if (executionCtx)
             {
@@ -373,15 +364,17 @@ namespace vm::runtime
         // Same shape as stackOverflowMessage, which reports the VM's own
         // frame limit; this one is reached first when every script call
         // nests a native call (reflection, a callback run by native code).
+        size_t below = 0;  // the calls that wait in blockOn() further down
+        for (const auto& parked : parkedStacks) below += parked.frames->size();
         std::ostringstream oss;
         oss << "Stack overflow: the native stack is exhausted by nested calls from native code "
-            << "into the script (" << callStack.size() << " call frames deep).\n";
+            << "into the script (" << below + callStack.size() << " call frames deep).\n";
         oss << "This may indicate infinite recursion through reflection, a native callback or blockOn().\n";
         oss << "Call stack trace (most recent call last):\n";
         const size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
         for (size_t i = startIdx; i < callStack.size(); ++i)
         {
-            oss << "  [" << i << "] " << frameName(callStack[i]);
+            oss << "  [" << below + i << "] " << frameName(callStack[i]);
             if (!callStack[i].definingClassName.empty())
             {
                 oss << " (in class " << callStack[i].definingClassName << ")";

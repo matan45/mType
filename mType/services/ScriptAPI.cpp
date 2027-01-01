@@ -110,30 +110,6 @@ namespace services
 
         if (vm)
         {
-            // Check if method is async — if so, schedule via EventLoop
-            auto classDef = instance->getClassDefinition();
-            const auto method =
-                classDef->findInstanceMethodForCallNameCached(methodName, args.size(), *environment).method;
-            if (method && method->getIsAsync())
-            {
-                auto* eventLoop = vm->ensureEventLoop();
-                auto vmShared = vm->shared_from_this();
-
-                size_t taskId = eventLoop->scheduleTask(
-                    [vmShared, inst = instance, methodName, args]() -> value::Value {
-                        return vmShared->invokeMethod(inst, methodName, args);
-                    }
-                );
-                eventLoop->setTaskVM(taskId, vmShared);
-
-                auto task = eventLoop->getTask(taskId);
-                if (task && task->resultPromise)
-                {
-                    return value::Value(task->resultPromise);
-                }
-                return value::Value(std::monostate{});
-            }
-
             return vm->invokeMethod(instance, methodName, args);
         }
 
@@ -152,28 +128,6 @@ namespace services
 
         if (vm)
         {
-            // Check if method is async — if so, schedule via EventLoop
-            const auto method = classDef->findStaticMethodNamed(methodName, args.size());
-            if (method && method->getIsAsync())
-            {
-                auto* eventLoop = vm->ensureEventLoop();
-                auto vmShared = vm->shared_from_this();
-
-                size_t taskId = eventLoop->scheduleTask(
-                    [vmShared, className, methodName, args]() -> value::Value {
-                        return vmShared->invokeStaticMethod(className, methodName, args);
-                    }
-                );
-                eventLoop->setTaskVM(taskId, vmShared);
-
-                auto task = eventLoop->getTask(taskId);
-                if (task && task->resultPromise)
-                {
-                    return value::Value(task->resultPromise);
-                }
-                return value::Value(std::monostate{});
-            }
-
             return vm->invokeStaticMethod(className, methodName, args);
         }
 

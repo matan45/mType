@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+#include "context/AsyncContinuation.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitIteratorSlotCache.hpp"
@@ -41,6 +42,10 @@ namespace vm::runtime
         // Ensure main program is at index 0 in loadedPrograms
         if (loadedPrograms.empty() || libraryFirst)
         {
+            const auto correct = [](CallFrame& frame) { ++frame.programIndex; };
+            std::for_each(callStack.begin(), callStack.end(), correct);
+            for (const auto& parked : parkedStacks) std::for_each(parked.frames->begin(), parked.frames->end(), correct);
+            for (const auto& call : waitingCalls.all()) correct(call->frame());
             loadedPrograms.insert(loadedPrograms.begin(), prog);
         }
         else
@@ -56,8 +61,17 @@ namespace vm::runtime
         if (mainProgramId != 0 && mainProgramId != id)
         {
             dropCompiledState();
+            abandonCallsOfMain();
         }
         mainProgramId = id;
+    }
+
+    void VirtualMachine::abandonCallsOfMain()
+    {
+        script = nullptr;
+        scriptFailure = nullptr;
+        waitingCalls.abandonIf([](const CallFrame& frame) { return frame.programIndex == 0; },
+                               "The async call was abandoned: its program was replaced or started again while it waited");
     }
 
     void VirtualMachine::addLoadedProgram(const bytecode::BytecodeProgram* prog)
@@ -101,8 +115,7 @@ namespace vm::runtime
         };
         std::for_each(callStack.begin(), callStack.end(), correct);
         for (const auto& parked : parkedStacks) std::for_each(parked.frames->begin(), parked.frames->end(), correct);
-        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), correct);
-        savedCallStacks.forEachFrame(correct);
+        for (const auto& call : waitingCalls.all()) correct(call->frame());
         bumpProgramTag();  // MYT-549
         forgetStaticInitializers(*prog);
         dropCompiledState();
@@ -136,21 +149,17 @@ namespace vm::runtime
 
     void VirtualMachine::abandonCallsInto(const bytecode::BytecodeProgram& prog, const std::string& library)
     {
-        savedCallStacks.abandonIf([&](const CallFrame& frame) {
+        waitingCalls.abandonIf([&](const CallFrame& frame) {
             return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == &prog;
-        });
+        }, "The async call was abandoned: its library '" + library + "' was unloaded while it waited");
         nativeCallbacks.dropInto(prog, library);
     }
 
     bool VirtualMachine::isProgramSuspended(const bytecode::BytecodeProgram* prog) const
     {
-        bool found = false;
-        const auto check = [&](const CallFrame& frame) {
-            found = found || (frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog);
-        };
-        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), check);
-        savedCallStacks.forEachFrame(check);
-        return found;
+        return waitingCalls.any([&](const CallFrame& frame) {
+            return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog;
+        });
     }
 
     std::vector<const bytecode::BytecodeProgram*> VirtualMachine::getPrograms() const

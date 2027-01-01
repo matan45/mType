@@ -26,7 +26,14 @@ namespace runtime
         static void clear() noexcept { flag.store(false, std::memory_order_relaxed); }
         static bool requested() noexcept { return flag.load(std::memory_order_relaxed); }
 
+        // Whether somebody may ask. A request does not wake an idle event loop,
+        // so the loop looks from time to time, but only while it is expected.
+        static void expect() noexcept { ++waiting; }
+        static void expectNoMore() noexcept { --waiting; }
+        static bool expected() noexcept { return waiting.load(std::memory_order_relaxed) > 0; }
+
     private:
         inline static std::atomic<bool> flag{false};
+        inline static std::atomic<int> waiting{0};
     };
 }

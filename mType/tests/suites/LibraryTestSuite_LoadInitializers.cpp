@@ -14,7 +14,7 @@
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../runtime/EventLoop.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
@@ -291,12 +291,12 @@ namespace tests::testSuite
             requireRun(interp, Start::Script, projects.program(source, "ParentLib"), "failed 8");
         }
 
-        // 21, after 40 ms.
+        // 21, after 40 ms that its initializer waits.
         std::string slowSource()
         {
             return "import * from \"primitives/Int.mt\";\n"
                    "class Slow {\n  public static int value = Slow::make();\n"
-                   "  public static function make(): int { Promise<Int> p = Slow::later(); return 21; }\n"
+                   "  public static function make(): int { return blockOn(Slow::later()).getValue() * 21; }\n"
                    "  public static function async later(): Promise<Int> { await delay(40); return new Int(1); }\n}\n";
         }
 
@@ -308,20 +308,20 @@ namespace tests::testSuite
 
         value::Value sharedPromise(void* userData, environment::NativeContext&, std::span<const value::Value>)
         {
-            const auto& promise = *static_cast<std::shared_ptr<value::AsyncPromiseValue>*>(userData);
-            return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+            const auto& promise = *static_cast<std::shared_ptr<value::PromiseValue>*>(userData);
+            return value::Value(promise);
         }
 
-        std::shared_ptr<value::AsyncPromiseValue> registerPromise(ScriptInterpreter& interp,
-                                                                  std::shared_ptr<value::AsyncPromiseValue>& slot)
+        std::shared_ptr<value::PromiseValue> registerPromise(ScriptInterpreter& interp,
+                                                             std::shared_ptr<value::PromiseValue>& slot)
         {
-            slot = std::make_shared<value::AsyncPromiseValue>();
+            slot = std::make_shared<value::PromiseValue>();
             interp.getEnvironment()->getNativeRegistry()->registerNativeFunction(
                 "__native__myt719_wait", {&slot, sharedPromise});
             return slot;
         }
 
-        // An initializer that awaits waits: loadLibrary returns when the
+        // An initializer that waits with blockOn: loadLibrary returns when the
         // library is ready.
         void checkWait(ScriptInterpreter& interp, Start start)
         {
@@ -336,24 +336,24 @@ namespace tests::testSuite
         // library, and the library loads when the promise is settled.
         void checkEndlessWait(ScriptInterpreter& interp, Start start)
         {
-            std::shared_ptr<value::AsyncPromiseValue> promise;
+            std::shared_ptr<value::PromiseValue> promise;
             registerPromise(interp, promise);
             TempProjects projects("init_endless");
             const fs::path library = projects.library("WaitLib",
-                "import * from \"primitives/Int.mt\";\n"
-                "class Wait {\n  public static Promise<Int> value = Wait::make();\n"
-                "  public static function async make(): Promise<Int> {\n"
-                "    await __native__myt719_wait();\n    return new Int(1);\n  }\n}\n");
+                "import * from \"primitives/Int.mt\"; import * from \"exceptions/IllegalStateException.mt\";\n"
+                "class Wait {\n  public static int value = Wait::make();\n"
+                "  public static function make(): int {\n"
+                "    blockOn<Int>(__native__myt719_wait());\n    return 1;\n  }\n}\n");
             requireRun(interp, start, projects.program(app(start, tryLoad(library))),
-                       "loadLibrary failed: a static initializer of library 'WaitLib' failed: Runtime error: "
-                       "await would never end: nothing is left to run that could settle the promise");
+                       "loadLibrary failed: a static initializer of library 'WaitLib' failed: IllegalStateException: "
+                       "blockOn would never end: nothing is left to run that could settle the promise");
             const auto again = [&interp] {
                 const value::Value result = interp.callStaticMethod("App", "run", {});
                 return value::isAnyString(result) ? std::string(value::asStringView(result)) : "no string";
             };
             const std::string text = again();
             require(text.find("WaitLib_libs") != std::string::npos && text.find("Source.mt:5:") != std::string::npos,
-                    "the error should name the await, got: " + text);
+                    "the error should name the call of blockOn, got: " + text);
             requireGone(interp, "WaitLib", "Wait");
             promise->resolve(std::monostate{});
             require(again() == "loaded", "the library should load when the promise is settled");
@@ -405,7 +405,7 @@ namespace tests::testSuite
         // rejected when its promise settles, and does not run on.
         void checkAsyncCallOfFailed(ScriptInterpreter& interp)
         {
-            std::shared_ptr<value::AsyncPromiseValue> promise;
+            std::shared_ptr<value::PromiseValue> promise;
             registerPromise(interp, promise);
             int runs = 0;
             interp.getEnvironment()->getNativeRegistry()->registerNativeFunction("__native__myt719_ran", {&runs, countRun});
@@ -419,6 +419,7 @@ namespace tests::testSuite
             requireRun(interp, Start::Exe, projects.program(app(Start::Exe, tryLoad(library))), error);
             requireGone(interp, "BeginLib", "Task");
             promise->resolve(std::monostate{});
+            interp.getVM()->ensureEventLoop()->run();
             require(runs == 0, "the call of the unloaded library should not go on");
             requireRun(interp, Start::Exe, projects.program(app(Start::Exe, tryLoad(library))), error);
         }
@@ -451,8 +452,8 @@ namespace tests::testSuite
             {"A class of the main program keeps its state", checkSharedClass},
             {"A shared class of a linked library", checkSharedLinkedClass},
             {"One that loads libraries", checkNestedLoad},
-            {"One that awaits", checkWait},
-            {"One that awaits for ever", checkEndlessWait},
+            {"One that waits", checkWait},
+            {"One that waits for ever", checkEndlessWait},
             {"Another task while one waits", checkOtherTask},
             {"In compiled code", checkCompiledCaller},
         };

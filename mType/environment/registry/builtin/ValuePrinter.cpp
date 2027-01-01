@@ -1,5 +1,5 @@
 #include "ValuePrinter.hpp"
-#include "../../../value/AsyncPromiseValue.hpp"
+#include "../../../value/PromiseValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../constants/StdlibContract.hpp"

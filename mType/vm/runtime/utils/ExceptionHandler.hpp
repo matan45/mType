@@ -59,6 +59,10 @@ namespace vm::runtime::utils
         // call. In an async function it becomes the rejection of its promise.
         bool isCaught(const errors::UserException& e, size_t currentIP) const;
 
+        // Pops the calls above the innermost one of an async function. False,
+        // and nothing is popped, when there is none above `floor`.
+        bool unwindToAsyncCall(size_t floor);
+
     private:
         const bytecode::BytecodeProgram*& program;  // Reference to executionCtx->program for cross-library support
         std::shared_ptr<StackManager> stackManager;

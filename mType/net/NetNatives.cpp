@@ -12,7 +12,7 @@
 #include "../runtime/EventLoop.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
-#include "../value/AsyncPromiseValue.hpp"
+#include "../value/PromiseValue.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
@@ -127,7 +127,7 @@ namespace net
             },
             env);  // MYT-644: a failure rejects with a Network*Exception
 
-        return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+        return value::Value(promise);
     }
 
     value::Value NetNatives::__net_dns_resolveAsync(void* userData, environment::NativeContext& ctx,
@@ -180,7 +180,7 @@ namespace net
             },
             ctx.env);  // MYT-644
 
-        return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+        return value::Value(promise);
     }
 
     value::Value NetNatives::__net_socket_create(void* userData, environment::NativeContext& ctx,
@@ -202,7 +202,7 @@ namespace net
         auto promise = runAsyncVoid(loop, [handle, host, port]() {
             SocketRegistry::instance().getSocket(handle)->connect(host, static_cast<int>(port));
         }, ctx.env);  // MYT-644
-        return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+        return value::Value(promise);
     }
 
     value::Value NetNatives::__net_socket_sendAsync(void* userData, environment::NativeContext& ctx,
@@ -215,7 +215,7 @@ namespace net
         auto promise = runAsync<int>(loop, [handle, data]() {
             return SocketRegistry::instance().getSocket(handle)->send(data);
         }, [](int sent) -> value::Value { return static_cast<int64_t>(sent); }, ctx.env);  // MYT-644
-        return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+        return value::Value(promise);
     }
 
     value::Value NetNatives::__net_socket_receiveAsync(void* userData, environment::NativeContext& ctx,
@@ -228,7 +228,7 @@ namespace net
         auto promise = runAsync<std::string>(loop, [handle, maxBytes]() {
             return SocketRegistry::instance().getSocket(handle)->recv(static_cast<int>(maxBytes));
         }, [](std::string s) -> value::Value { return s; }, ctx.env);  // MYT-644
-        return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+        return value::Value(promise);
     }
 
     value::Value NetNatives::__net_socket_close(void* userData, environment::NativeContext& ctx,

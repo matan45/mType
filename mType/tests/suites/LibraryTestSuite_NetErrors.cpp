@@ -15,9 +15,8 @@
 #include "../../runtime/EventLoop.hpp"
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
-#include "../../value/ObjectInstance.hpp"
 #include "../../value/PromiseValue.hpp"
+#include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
@@ -111,11 +110,11 @@ namespace tests::testSuite
             require(!net::makeNetError(nullptr, "connection:refused").has_value(),
                     "without an environment nothing should be built");
 
-            auto promise = std::make_shared<value::AsyncPromiseValue>();
+            auto promise = std::make_shared<value::PromiseValue>();
             net::rejectWithNetError(*promise, bare, "connection:refused");
             require(promise->isRejected(), "the promise should be rejected");
             require(promise->getError() == "connection:refused", "the rejection should keep its text");
-            require(!value::isObject(promise->getExceptionValue()), "there is no class to build an instance of");
+            require(!value::isObject(promise->getRejection()->exceptionValue), "there is no class to build an instance of");
         }
 
         void checkRunAsyncRejectsWithAnInstance(ScriptInterpreter& interp)
@@ -128,9 +127,9 @@ namespace tests::testSuite
                 interp.getEnvironment());
             require(tickUntil(loop, [&]() { return !promise->isPending(); }), "the promise was never settled");
             require(promise->isRejected(), "failed work should reject the promise");
-            require(promise->getExceptionTypeName() == "ConnectionException",
-                    "the rejection should carry a ConnectionException, got '" + promise->getExceptionTypeName() + "'");
-            require(value::isObject(promise->getExceptionValue()), "the rejection should carry an instance");
+            require(promise->getRejection()->exceptionTypeName == "ConnectionException",
+                    "the rejection should carry a ConnectionException, got '" + promise->getRejection()->exceptionTypeName + "'");
+            require(value::isObject(promise->getRejection()->exceptionValue), "the rejection should carry an instance");
             require(promise->getError() == "connection:refused", "getError() should keep the raw text");
         }
 
@@ -138,18 +137,18 @@ namespace tests::testSuite
 
         value::Value rejectNow(void*, environment::NativeContext&, std::span<const value::Value> args)
         {
-            auto promise = std::make_shared<value::AsyncPromiseValue>();
+            auto promise = std::make_shared<value::PromiseValue>();
             promise->reject(std::string(value::asStringView(args[0])));
-            return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+            return value::Value(promise);
         }
 
         // Pending until the event loop runs the posted rejection.
         value::Value rejectLater(void*, environment::NativeContext& ctx, std::span<const value::Value> args)
         {
-            auto promise = std::make_shared<value::AsyncPromiseValue>();
+            auto promise = std::make_shared<value::PromiseValue>();
             const std::string text(value::asStringView(args[0]));
             ctx.vm->ensureEventLoop()->post([promise, text]() { promise->reject(text); });
-            return value::Value(std::static_pointer_cast<value::PromiseValue>(promise));
+            return value::Value(promise);
         }
 
         value::Value report(void* userData, environment::NativeContext&, std::span<const value::Value> args)

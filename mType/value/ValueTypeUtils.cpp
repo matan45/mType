@@ -5,10 +5,9 @@
 #include "NativeArray.hpp"
 #include "FlatMultiArray.hpp"
 #include "SparseMultiArray.hpp"
-#include "AsyncPromiseValue.hpp"
+#include "PromiseValue.hpp"
 #include "ValueObject.hpp"
 #include "../value/ObjectInstance.hpp"
-#include "PromiseValue.hpp"
 #include "BridgeArena.hpp"
 #include <cassert>
 // BytecodeLambda lives in mtype-vm; the bridge ctor below needs the complete

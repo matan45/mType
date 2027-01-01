@@ -81,7 +81,6 @@ namespace vm::runtime::utils
             const bool isScript = *callee.function == SCRIPT_FUNCTION && !file.empty();
             return start + (isScript ? file : "native code") + ")";
         }
-        if (callee.startedNatively) return start + "native code)";
         const RunningCall& caller = running()[call - 1];
         if (const auto from = placeOf(caller)) return start + from->toString() + ")";
         return start + "bytecode offset " + std::to_string(caller.instruction) + ")";

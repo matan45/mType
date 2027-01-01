@@ -14,7 +14,7 @@
 #include "executors/VariableExecutor.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ValueShim.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../../value/PrimitiveTypeTag.hpp"
 #include "../../constants/StdlibContract.hpp"
 
@@ -275,7 +275,7 @@ namespace vm::runtime
         case OpCode::OBJECT_TO_VALUE_CREATE_PROMISE:
         {
             // Fast path: if NEW_VALUE_OBJECT produced an Int box, skip both
-            // the ValueObject conversion and the AsyncPromiseValue allocation
+            // the ValueObject conversion and the PromiseValue allocation
             // by extracting the inline int and pushing PROMISE_INT directly.
             // INVOKE_INT_GET_VALUE on the consuming side already handles raw
             // INT, so downstream semantics are preserved.
@@ -297,7 +297,7 @@ namespace vm::runtime
             }
             objectExecutor->handleObjectToValue(instr);
             value::Value val = stackManager->pop();
-            auto promise = std::make_shared<value::AsyncPromiseValue>(val);
+            auto promise = std::make_shared<value::PromiseValue>(val);
             stackManager->push(std::shared_ptr<value::PromiseValue>(promise));
             break;
         }
@@ -305,7 +305,7 @@ namespace vm::runtime
         {
             // Inlined CREATE_PROMISE + RETURN_VALUE. Fast path for raw INT
             // returns: produce inline PROMISE_INT instead of allocating an
-            // AsyncPromiseValue.
+            // PromiseValue.
             value::Value val = stackManager->pop();
             if (value::isInt(val))
             {
@@ -313,7 +313,7 @@ namespace vm::runtime
             }
             else
             {
-                auto promise = std::make_shared<value::AsyncPromiseValue>(val);
+                auto promise = std::make_shared<value::PromiseValue>(val);
                 stackManager->push(std::shared_ptr<value::PromiseValue>(promise));
             }
             controlFlowExecutor->handleReturnValue();

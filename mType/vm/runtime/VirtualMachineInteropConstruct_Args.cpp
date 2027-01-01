@@ -12,7 +12,6 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ScriptException.hpp"
 #include "../../errors/UserException.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PromiseValue.hpp"
 
 namespace vm::runtime
@@ -58,6 +57,7 @@ namespace vm::runtime
                     " arguments but got " + std::to_string(argCount));
             }
 
+            ensureExecutors();
             size_t frameBase = stackManager->size();
 
             for (size_t i = 0; i < argCount; ++i)
@@ -71,8 +71,7 @@ namespace vm::runtime
 
             auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             CallFrame frame;
-            frame.startedNatively = lambdaMetadata && lambdaMetadata->isAsync;
-            frame.returnAddress = interopReturnAddress(entry, frame.startedNatively);
+            frame.returnAddress = entry.ip;
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             // MYT-197: copy the lambda's 4-byte handle; fall back to an
@@ -135,34 +134,14 @@ namespace vm::runtime
 
             instructionPointer = lambda->instructionPointer;
 
-            // MYT-113: Async lambda → drive via the continuation path so
-            // nested awaits work and the caller gets a Promise representing
-            // full body completion (used by TcpServer.onConnection callbacks).
-            if (lambdaMetadata && lambdaMetadata->isAsync)
+            if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
             {
-                auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry);
-                return value::Value(
-                    std::static_pointer_cast<value::PromiseValue>(outerPromise));
+                std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
-
+            requireFramesUnwound(entry.depth);  // MYT-636
             value::Value result = std::monostate{};
-            if (controlFlowExecutor)
-            {
-                if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
-                {
-                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
-                }
-                requireFramesUnwound(entry.depth);  // MYT-636
-                if (stackManager->size() > frameBase)
-                    result = stackManager->pop();
-                while (stackManager->size() > frameBase)
-                    stackManager->pop();
-            }
-            else
-            {
-                result = interpretLoop();
-            }
+            if (stackManager->size() > frameBase)
+                result = stackManager->pop();
 
             restoreNestedEntry(entry);
             return result;

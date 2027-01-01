@@ -1,6 +1,6 @@
 // Regression test for MYT-265.
-// Forces AWAIT to observe a pending AsyncPromiseValue from script code via
-// delay(ms). Pins the resolve sub-path of executeAwait's suspend branch.
+// AWAIT meets a promise of delay(ms) that is still pending, and gives its
+// value once the event loop has settled it.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

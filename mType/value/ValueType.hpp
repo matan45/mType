@@ -58,9 +58,9 @@ namespace value
         //
         // Note: .then()/.catch_() are not surfaced to user code today — the
         // only callers are inside VirtualMachineAsync.cpp on an already-
-        // narrowed AsyncPromiseValue. If/when those methods are ever exposed
+        // narrowed PromiseValue. If/when those methods are ever exposed
         // to .mt programs, an inline PROMISE_INT receiver must first be
-        // materialized to a real AsyncPromiseValue (slow path). That helper
+        // materialized to a real PromiseValue (slow path). That helper
         // does not yet exist; add it before exposing the methods.
         PROMISE_INT,
         // MYT-317: short-string optimization. Up to 14 bytes of UTF-8 content

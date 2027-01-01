@@ -21,8 +21,8 @@ namespace vm::jit
     //
     // THREADING INVARIANT: plain size_t, not thread_local / not std::atomic.
     // This is load-bearing on the VM being single-threaded — async/await in
-    // mType runs on the same OS thread via an event loop (see AsyncPromise
-    // and VirtualMachine::driveAsyncInvocation). If the VM ever grows
+    // mType runs on the same OS thread via an event loop (runtime/EventLoop,
+    // VirtualMachine::resume). If the VM ever grows
     // multi-threaded (worker threads sharing a single VirtualMachine
     // instance, true parallel JIT execution, etc.), this counter MUST become
     // either:

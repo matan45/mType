@@ -5,7 +5,7 @@
 #include <optional>
 #include <string>
 
-namespace value { class AsyncPromiseValue; }
+namespace value { class PromiseValue; }
 
 namespace net
 {
@@ -32,7 +32,7 @@ namespace net
     // script can catch it, or with the bare text when there is none. Either
     // way the promise's getError() is `raw`. Never throws: a failure to
     // settle the promise is logged.
-    void rejectWithNetError(value::AsyncPromiseValue& promise,
+    void rejectWithNetError(value::PromiseValue& promise,
                             const std::shared_ptr<environment::Environment>& env,
                             const std::string& raw) noexcept;
 

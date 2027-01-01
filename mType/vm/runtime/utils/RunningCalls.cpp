@@ -28,12 +28,12 @@ namespace vm::runtime::utils
             if (activation.function)
             {
                 calls.back().instruction = activation.callerInstruction;
-                calls.push_back({activation.function, program, 0, false});
+                calls.push_back({activation.function, program, 0});
             }
             const auto* sites = activation.context->jitCodeCache->callSitesOf(activation.code);
             if (!sites) return;
 
-            const RunningCall recursion{calls.back().function, program, 0, false};
+            const RunningCall recursion{calls.back().function, program, 0};
             bool isOutermost = true;
             for (const auto& frame : sites->runningFrames(reinterpret_cast<const void*>(activation.code),
                                                           activation.returnSlot))
@@ -42,7 +42,7 @@ namespace vm::runtime::utils
                 isOutermost = false;
                 for (const auto& place : frame)
                 {
-                    if (place.isInlined()) calls.push_back({&program->getFrameName(place.inlined), program, 0, false});
+                    if (place.isInlined()) calls.push_back({&program->getFrameName(place.inlined), program, 0});
                     calls.back().instruction = place.instruction;
                 }
             }
@@ -55,18 +55,29 @@ namespace vm::runtime::utils
             const auto& frame = stack[index];
             // A frame's returnAddress is the call instruction itself.
             if (index + 1 < stack.size()) instruction = stack[index + 1].returnAddress;
-            return {&vm.frameName(frame), vm.programForFrame(frame), instruction, frame.startedNatively};
+            return {&vm.frameName(frame), vm.programForFrame(frame), instruction};
+        }
+
+        std::size_t firstCall(const std::vector<CallFrame>& stack)
+        {
+            for (std::size_t index = stack.size(); index > 0; --index)
+            {
+                if (stack[index - 1].isResumed) return index - 1;
+            }
+            return 0;
         }
     }
 
     std::vector<RunningCall> runningCalls(const VirtualMachine& vm)
     {
-        std::vector<RunningCall> calls;
         const auto& stack = vm.getCallStack();
+        const std::size_t first = firstCall(stack);
+        std::vector<RunningCall> calls;
         const auto activations = activationsOf(vm);
         calls.reserve(stack.size() + activations.size());
         auto next = activations.begin();
-        for (std::size_t index = 0; index < stack.size(); ++index)
+        while (next != activations.end() && (*next)->frames <= first) ++next;
+        for (std::size_t index = first; index < stack.size(); ++index)
         {
             calls.push_back(callOf(vm, stack, index, vm.getInstructionPointer()));
             // Compiled code entered with this frame as the last one: it is this

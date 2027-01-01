@@ -36,6 +36,11 @@ namespace vm::runtime
 {
     void VirtualMachine::ensureExecutors()
     {
+        if (!executionCtx || !controlFlowExecutor) createExecutors();
+    }
+
+    void VirtualMachine::createExecutors()
+    {
         // Create (or recreate) the execution context as a heap-allocated member
         // so that executors holding a reference to it remain valid across calls.
         executionCtx = std::make_unique<ExecutionContext>(
@@ -81,10 +86,8 @@ namespace vm::runtime
             executionCtx->program, stackManager, callStack, &loadedPrograms);
     }
 
-    value::Value VirtualMachine::interpretLoop()
+    value::Value VirtualMachine::interpretLoop(size_t floor, std::shared_ptr<const value::PromiseRejection> raised)
     {
-        suspendedByAwait = false; // Reset flag at start
-
         // Initialize source location tracking by scanning forward for first instruction with location
         // This ensures error messages have correct location even before executing instructions
         if (callStack.empty() && instructionPointer == program->getEntryPoint())
@@ -99,21 +102,6 @@ namespace vm::runtime
                     break;
                 }
             }
-        }
-
-        // Initialize executors (creates or refreshes the execution context).
-        // Below a wait in place the loops of the waiting execution still hold
-        // the current ones.
-        if (parkedStacks.empty())
-        {
-            ensureExecutors();
-        }
-        executionCtx->program = program;
-        // A task that awaited inside a library's function resumes in the
-        // library's program.
-        if (!callStack.empty() && callStack.back().programIndex != 0)
-        {
-            syncProgramToTopFrame();
         }
 
         // GC: Counter for periodic collection checks
@@ -144,20 +132,13 @@ namespace vm::runtime
         {
             try
             {
+                if (raised)
+                {
+                    const auto rejection = std::exchange(raised, nullptr);
+                    throwAwaitRejection(*rejection, currentProgram, instructionPointer);
+                }
                 while (instructionPointer < currentProgram->getInstructionCount())
                 {
-                    // Check for pending rejection from an awaited promise.
-                    // Set by the catch_ callback when a suspended task resumes
-                    // after rejection.
-                    if (pendingAwaitRejection.has_value())
-                    {
-                        auto rejection = std::move(pendingAwaitRejection.value());
-                        pendingAwaitRejection.reset();
-                        // MYT-644: the AWAIT advanced the instruction pointer
-                        // before the task suspended.
-                        throwAwaitRejection(rejection, currentProgram, instructionPointer - 1);
-                    }
-
                     // GC: Periodic collection check. Also the cadence at which we
                     // refresh debugActive / profilerFull so a mid-run debug attach
                     // or profiler mode change takes effect within the interval.
@@ -192,13 +173,6 @@ namespace vm::runtime
 
                     stats.instructionsExecuted++;
 
-                    if (suspendedByAwait)
-                    {
-                        suspendedByAwait = false;
-                        interpretDone = true;
-                        break;
-                    }
-
                     if (instr.opcode == bytecode::OpCode::HALT)
                     {
                         interpretDone = true;
@@ -216,16 +190,17 @@ namespace vm::runtime
                 utils::FrameTrace(*this).describe(e);
                 debugStopAtException(e);
                 // Delegate exception handling to ExceptionHandler.
-                auto result = exceptionHandler->handleUserException(e, instructionPointer);
+                auto result = exceptionHandler->handleUserException(e, instructionPointer, floor);
 
                 if (!result.handled)
                 {
                     // No matching catch. Check for async-function rejected-
                     // promise propagation — the async body swallows the
                     // exception and returns a rejected promise.
-                    if (!rejectAsyncFrame(e))
+                    if (!rejectAsyncFrame(e, floor))
                     {
                         // Not in an async function, or no call stack — escape.
+                        if (e.getEngineError()) std::rethrow_exception(e.getEngineError());
                         utils::FrameTrace::reportUncaught(e);
                         throw;
                     }
@@ -245,7 +220,7 @@ namespace vm::runtime
             {
                 // MYT-743: no script code catches it, so this is its report.
                 utils::FrameTrace(*this).describe(e);
-                throw;
+                if (!rejectAsyncFrame(e, floor)) throw;
             }
         }
 

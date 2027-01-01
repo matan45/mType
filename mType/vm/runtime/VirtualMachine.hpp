@@ -15,7 +15,7 @@
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
 #include "context/NativeCallbacks.hpp"
-#include "context/SavedCallStacks.hpp"
+#include "context/WaitingCalls.hpp"
 #include "stack/StackManager.hpp"
 #include "utils/FunctionOwner.hpp"
 #include "utils/NativeStack.hpp"
@@ -71,9 +71,9 @@ namespace errors {
     class UserException;
 }
 
-// Forward declaration for async promise (MYT-113 interop)
 namespace value {
-    class AsyncPromiseValue;
+    struct PromiseOutcome;
+    struct PromiseRejection;
 }
 
 // MYT-549: resolved call targets
@@ -85,7 +85,7 @@ namespace runtimeTypes::klass {
 
 namespace vm::runtime
 {
-    struct SuspendedBody;
+    class AsyncContinuation;
 
     /**
      * Stack-based virtual machine for executing bytecode
@@ -94,14 +94,6 @@ namespace vm::runtime
      */
     class VirtualMachine : public std::enable_shared_from_this<VirtualMachine>
     {
-    public:
-        // State save/restore for async suspension
-        struct VMState {
-            size_t instructionPointer;
-            std::vector<value::Value> stack;
-            std::vector<CallFrame> callStack;
-        };
-
     private:
         // Program data
         const bytecode::BytecodeProgram* program;
@@ -131,45 +123,6 @@ namespace vm::runtime
 
         // Event loop integration (for async/await support)
         std::unique_ptr<::runtime::EventLoop> eventLoop;
-        size_t currentTaskId;
-        std::optional<VMState> savedState;  // For async resumption
-        bool suspendedByAwait;  // Flag to indicate suspension by AWAIT instruction
-
-        // Pending rejection from an awaited promise (set by catch_ callback, thrown on resume)
-        struct PendingAwaitRejection {
-            value::Value exceptionValue;
-            std::string exceptionTypeName;
-            std::string errorMessage;
-            std::optional<errors::SourceLocation> thrownAt;
-
-            static PendingAwaitRejection of(const value::PromiseValue& promise);
-        };
-        std::optional<PendingAwaitRejection> pendingAwaitRejection;
-
-        // How an AWAIT waits for a pending promise. Suspending takes the
-        // frames off the VM, so it needs every frame since the task or the
-        // invocation began to be the interpreter's: a native frame in
-        // between would return into a call stack that is no longer its own
-        // and take the awaited value for its callee's result.
-        enum class AwaitMode : uint8_t
-        {
-            SuspendTask,        // the main loop: the event loop resumes the task
-            SuspendInvocation,  // driveAsyncInvocation: a continuation does
-            WaitInPlace         // below native frames: the event loop runs here
-        };
-        class AwaitModeScope
-        {
-        public:
-            AwaitModeScope(AwaitMode& mode, AwaitMode inside) : current(mode), outside(mode) { current = inside; }
-            AwaitModeScope(const AwaitModeScope&) = delete;
-            AwaitModeScope& operator=(const AwaitModeScope&) = delete;
-            ~AwaitModeScope() { current = outside; }
-
-        private:
-            AwaitMode& current;
-            AwaitMode outside;
-        };
-        AwaitMode awaitMode = AwaitMode::SuspendTask;
         class ParkedExecution;
         // The stacks of the waits in place now running the event loop.
         struct ParkedStacks
@@ -180,13 +133,13 @@ namespace vm::runtime
         };
         std::vector<ParkedStacks> parkedStacks;
         size_t waitsInPlace = 0;      // how many there have been
-        // MYT-113: the promise an async invocation suspended on.
-        std::shared_ptr<value::AsyncPromiseValue> interopAwaitedPromise;
-        // Rejection from a previous interop suspension's catch_ continuation,
-        // consumed at the start of the next driveAsyncInvocation call.
-        // Kept separate from pendingAwaitRejection (which the outer loop
-        // uses) so the two can't clobber each other.
-        std::optional<PendingAwaitRejection> interopPendingRejection;
+        // The calls that wait at an `await` for the event loop to resume them.
+        WaitingCalls waitingCalls;
+        // The script's own code, once it waited; until it has ended.
+        std::shared_ptr<AsyncContinuation> script;
+        std::exception_ptr scriptFailure;
+        // The one resume() runs now, innermost.
+        AsyncContinuation* resumed = nullptr;
 
         // MYT-644: throws what an `await` of a rejected promise raises, as a
         // user exception located where it was thrown, or at the AWAIT
@@ -194,9 +147,9 @@ namespace vm::runtime
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.
-        [[noreturn]] void throwRejection(const PendingAwaitRejection& rejection,
+        [[noreturn]] void throwRejection(const value::PromiseRejection& rejection,
                                          const errors::SourceLocation& location) const;
-        [[noreturn]] void throwAwaitRejection(const PendingAwaitRejection& rejection,
+        [[noreturn]] void throwAwaitRejection(const value::PromiseRejection& rejection,
                                               const bytecode::BytecodeProgram* prog,
                                               size_t awaitIP) const;
 
@@ -209,16 +162,18 @@ namespace vm::runtime
         std::string currentSourceFile;
         int currentSourceLine;
 
-        // No handler took `e`. When the top frame is an async function's, the
-        // function returns a promise rejected with it; false otherwise.
-        bool rejectAsyncFrame(const errors::UserException& e);
+        // No handler took `e`. When an async function runs above `floor`, the
+        // innermost one returns a promise rejected with it; false otherwise.
+        // An error scripts cannot catch rejects it with a RuntimeException.
+        bool rejectAsyncFrame(const errors::ScriptException& e, size_t floor);
         // The AWAIT at the instruction pointer has to wait: tells the JIT
         // about it and about the call site of every frame below.
         void noteSuspension() const;
 
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
-        void ensureExecutors();
+        void ensureExecutors();   // when there are none yet
+        void createExecutors();
 
         // Specialized executors
         std::unique_ptr<StackOperationsExecutor> stackOpsExecutor;
@@ -324,34 +279,6 @@ namespace vm::runtime
 
         struct NestedEntry;
 
-    private:
-        // MYT-113: Drive an async method/lambda body that may suspend on awaits.
-        // Called after the inner frame has been pushed and instructionPointer
-        // is set to the body start. Runs its own loop in AwaitMode::SuspendInvocation;
-        // on suspension, registers a continuation on the awaited promise that
-        // puts the body's frames back and re-enters this driver, eventually
-        // settling `outerPromise` when the body fully completes (or throws).
-        // Returns immediately after the first suspension or upon completion.
-        // (VirtualMachineAsyncInterop.cpp)
-        void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
-        // Runs the body's frames, those above `targetDepth`, until they
-        // return, an await suspends them or an exception leaves them.
-        void runAsyncBody(size_t targetDepth);
-        // The promise the body awaited was rejected: raised at the AWAIT, so
-        // that a `catch` around it finds it. The AWAIT already advanced the
-        // instruction pointer.
-        [[noreturn]] void raisePendingRejection();
-        // Takes the body's frames and operands off the stacks.
-        std::shared_ptr<SuspendedBody> putBodyAside(const NestedEntry& entry);
-        void resumeWhenSettled(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
-                               const std::shared_ptr<value::AsyncPromiseValue>& awaited,
-                               std::shared_ptr<SuspendedBody> body);
-        // `resolved`: the awaited value; null when interopPendingRejection
-        // holds the rejection.
-        void resumeBody(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
-                        SuspendedBody& body, const value::Value* resolved);
-
-    public:
         value::Value invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                  const std::string& methodName,
                                  std::span<const value::Value> args);
@@ -492,9 +419,9 @@ namespace vm::runtime
         // pointer ran off the end of the program while frames above
         // targetDepth are still active is an engine fault: report it instead
         // of returning as if the call had completed (an exe ended silently
-        // with exit code 0). No-op while an await suspends the body.
+        // with exit code 0).
         void requireFramesUnwound(size_t targetDepth) const {
-            if (!suspendedByAwait && callStack.size() > targetDepth) {
+            if (callStack.size() > targetDepth) {
                 reportRanPastEnd(targetDepth);
             }
         }
@@ -568,14 +495,19 @@ namespace vm::runtime
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
         ::runtime::EventLoop* ensureEventLoop();  // Create EventLoop if it doesn't exist
-        void setCurrentTaskId(size_t taskId) { currentTaskId = taskId; }
-
-        // State save/restore for async suspension
-        VMState takeState();
-        void restoreState(VMState state);
         // AWAIT in compiled code: gives the promise's value, waiting in place
         // while it is pending; throws its rejection.
         value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
+
+        // The awaited promise of `call` has settled: runs it on, until it
+        // returns, throws or waits again.
+        void resume(AsyncContinuation& call, const value::PromiseOutcome& settled);
+        // The call resume() runs now; null when none does.
+        const AsyncContinuation* getResumed() const { return resumed; }
+        // The event loop has run what the program left: throws what ended the
+        // script's own code after it had waited.
+        void finishScript();
+
         // MYT-699: what the native blockOn() does. The value of `awaited`,
         // which has to be a promise; a pending one is waited for on the native
         // stack while the event loop runs everything else. Throws its
@@ -587,8 +519,6 @@ namespace vm::runtime
         // frame loop turns it off. A settled promise needs no wait.
         void setBlockOnEnabled(bool enabled) { blockOnEnabled = enabled; }
         bool isBlockOnEnabled() const { return blockOnEnabled; }
-        bool hasSavedState() const { return savedState.has_value(); }
-        void clearSavedState() { savedState.reset(); }
 
         // State inspection
         const ExecutionStats& getStats() const;
@@ -787,12 +717,15 @@ namespace vm::runtime
         std::vector<void*> collectGCRoots() const;
 
     private:
-        // Main execution loop
-        value::Value interpretLoop();
+        // The loop of the script's own code and of every resumed call. It runs
+        // the frames above `floor` until the lowest returns to an address
+        // past the end of the code. `raised`: the rejection of the promise the
+        // resumed call awaits, thrown at its AWAIT.
+        value::Value interpretLoop(size_t floor, std::shared_ptr<const value::PromiseRejection> raised = nullptr);
 
         // Debug hook shared by interpretLoop and the interop invoke paths
-        // (invokeMethod/invokeStaticMethod/invokeLambda/invokeConstructor/
-        // driveAsyncInvocation). isDebugActive() folds the per-VM flag with the
+        // (invokeMethod/invokeStaticMethod/invokeLambda/invokeConstructor).
+        // isDebugActive() folds the per-VM flag with the
         // global debugger state; debugPauseIfNeeded() performs the breakpoint
         // check + waitForResume at the current instructionPointer. Defined in
         // VirtualMachineDebug.cpp so the debug-helper includes stay confined to
@@ -865,11 +798,17 @@ namespace vm::runtime
         std::shared_ptr<value::PromiseValue> requirePromise(const value::Value& awaited,
                                                             const bytecode::BytecodeProgram* prog,
                                                             size_t awaitIP) const;
-        // Suspends the task or the async invocation at this AWAIT; false when
-        // the wait has to happen in place.
-        bool suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
-        void suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise);
+        // Whether the top call may wait by itself: an async function's, or the
+        // script's own code. A sync one can only get here in a file compiled
+        // before `await` was refused there; it waits in place.
+        bool canPutTopCallAside() const;
+        // Every other object of its values must live as long as it waits.
+        void requireOwnStackObjects(const CallFrame& top) const;
+        void putTopCallAside(const std::shared_ptr<value::PromiseValue>& awaited);
         bool blockOnEnabled = true;
+        // Runs everything else on the native stack until `promise`, which is
+        // pending, has settled; false when nothing is left that could do it.
+        bool runLoopUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
         value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
                                  const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
@@ -943,6 +882,9 @@ namespace vm::runtime
         // Called when `prog` becomes the main program: drops the compiled
         // state when it replaces another one.
         void enterMainProgram(const bytecode::BytecodeProgram* prog);
+        // The main program's calls that wait: another program takes its place,
+        // or it starts from the beginning.
+        void abandonCallsOfMain();
         // Forgets all compiled code, profiles and inline caches, and the
         // loaded libraries' links to other programs. The programs left compile
         // again when they are hot. Compiled code can embed another program's
@@ -976,29 +918,20 @@ namespace vm::runtime
         void requireNotWaiting(const std::string& initializerName) const;
         void releaseRetiredState();
         std::vector<std::shared_ptr<const void>> retained;
-        SavedCallStacks savedCallStacks;
         NativeCallbacks nativeCallbacks;
-
-        // The return address of a frame native code starts (MYT-659): the
-        // caller's instruction for a synchronous call from script code, so a
-        // stack trace names the call site.
-        size_t interopReturnAddress(const NestedEntry& entry, bool isAsync) const;
 
         // Pushes the receiver (when there is one), the arguments and the
         // callee's remaining local slots, then the call frame (with the
         // callee's program index), and switches execution to the callee's
         // program at its first instruction. Returns the frame base.
-        // `returnAddress` is the frame's: see interopReturnAddress.
         // Moves the arguments when their type is not const.
         template <typename Argument>
         size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                   const value::Value* receiver,
-                                  std::span<Argument> args,
-                                  size_t returnAddress);
-        // Runs the frame enterResolvedFrame pushed until it returns (an async
-        // body: until its first await, returning the Promise), then puts the
-        // entry state back. The body of every interop entry point.
-        value::Value runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
+                                  std::span<Argument> args);
+        // Runs the frame enterResolvedFrame pushed until it returns, then puts
+        // the entry state back. The body of every interop entry point.
+        value::Value runInteropFrame(const NestedEntry& entry, size_t frameBase,
                                      std::optional<std::exception_ptr>& escaped);
         // enterResolvedFrame + runInteropFrame for a method, or the native
         // Object method a Kind::NativeObjectMethod target names.

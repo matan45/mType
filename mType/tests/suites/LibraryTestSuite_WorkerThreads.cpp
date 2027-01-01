@@ -12,7 +12,6 @@
 #include "../../runtime/EventLoop.hpp"
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
@@ -188,12 +187,13 @@ namespace tests::testSuite
             ::runtime::EventLoop loop;
             bool ran = false;
             const std::function<void()> signalDone = loop.expectCompletion([&ran]() { ran = true; });
-            require(loop.tick(), "MYT-640: the loop should have work while a completion is pending");
+            require(loop.hasWork(), "MYT-640: the loop should have work while a completion is pending");
+            require(!loop.tick(), "nothing can run before the signal, and tick() does not wait for it");
             require(!ran, "the completion must not run before it is signalled");
             signalDone();
             loop.tick();
             require(ran, "the completion should run at the first tick after its signal");
-            require(!loop.tick(), "the loop should be out of work once the completion ran");
+            require(!loop.tick() && !loop.hasWork(), "the loop should be out of work once the completion ran");
         }
 
         // One callback that throws used to take the rest of the drained

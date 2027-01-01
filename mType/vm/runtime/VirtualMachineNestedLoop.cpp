@@ -32,7 +32,6 @@ namespace vm::runtime
     bool VirtualMachine::runNestedLoop(size_t targetDepth, bool countInstructions,
                                        std::optional<std::exception_ptr>& escaped)
     {
-        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& currentProgram = executionCtx->program;
         const bool debugActive = isDebugActive();
         while (callStack.size() > targetDepth && instructionPointer < currentProgram->getInstructionCount())
@@ -52,7 +51,7 @@ namespace vm::runtime
                 debugStopAtException(e);
                 auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, targetDepth);
-                if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
+                if (!handlerResult.handled && rejectAsyncFrame(e, targetDepth))
                 {
                     continue;
                 }
@@ -69,6 +68,7 @@ namespace vm::runtime
             catch (errors::ScriptException& e)
             {
                 utils::FrameTrace(*this).describe(e);
+                if (rejectAsyncFrame(e, targetDepth)) continue;
                 escaped.emplace(std::current_exception());
                 return false;
             }
@@ -135,7 +135,6 @@ namespace vm::runtime
         // executionCtx->program, re-read on every instruction via the
         // reference, so an executor that switches program (a cross-library
         // CALL) is honoured by the next instruction fetch.
-        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& jitCurrentProgram = executionCtx->program;
         while (callStack.size() > savedCallStackDepth)
         {
@@ -163,6 +162,7 @@ namespace vm::runtime
             catch (errors::ScriptException& e)
             {
                 utils::FrameTrace(*this).describe(e);
+                if (rejectAsyncFrame(e, savedCallStackDepth)) continue;
                 escaped.emplace(std::current_exception());
                 return false;
             }
