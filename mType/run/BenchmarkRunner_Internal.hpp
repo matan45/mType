@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 86> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 89> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -98,6 +98,12 @@ namespace detail
         "async_await_tight_loop.mt",
         // Sequential await chain — 4 awaits/iter, distinct continuation shapes.
         "async_await_chain.mt",
+        // MYT-688: awaits that have to wait. One call that waits in every
+        // iteration; a thousand compiled calls that wait at once; and, as the
+        // control, a compiled callee whose promises are all settled.
+        "async_await_pending_chain.mt",
+        "async_await_fanout.mt",
+        "async_await_settled_callee_hot.mt",
         // Lambda invocation through a single-method interface in a hot loop.
         "lambda_call_hot.mt",
         // Closure-capture read overhead on the lambda hot path.

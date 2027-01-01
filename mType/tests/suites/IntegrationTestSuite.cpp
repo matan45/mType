@@ -554,6 +554,12 @@ namespace tests::testSuite
                                   benchmarkPath + "array_multi_get.mt");
         addOutputVerificationTest("Benchmark: async_await_chain",
                                   benchmarkPath + "async_await_chain.mt");
+        addOutputVerificationTest("Benchmark: async_await_fanout",
+                                  benchmarkPath + "async_await_fanout.mt");
+        addOutputVerificationTest("Benchmark: async_await_pending_chain",
+                                  benchmarkPath + "async_await_pending_chain.mt");
+        addOutputVerificationTest("Benchmark: async_await_settled_callee_hot",
+                                  benchmarkPath + "async_await_settled_callee_hot.mt");
         addOutputVerificationTest("Benchmark: async_await_tight_loop",
                                   benchmarkPath + "async_await_tight_loop.mt");
         addOutputVerificationTest("Benchmark: bitwise_tight_loop",
