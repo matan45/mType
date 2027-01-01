@@ -16,5 +16,6 @@ namespace tests::testSuite
     private:
         void setupTraceTests();
         void setupTraceParityTests();
+        void setupCauseTests();
     };
 }

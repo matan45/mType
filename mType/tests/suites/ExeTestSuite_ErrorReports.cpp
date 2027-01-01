@@ -3,6 +3,8 @@
 #include "../testFramework/CommandLineProject.hpp"
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -91,6 +93,40 @@ namespace tests::testSuite
                           {"at Shares::each/int,int$static (", "Main.mt:6:"});
         }
 
+        // Follow-up of MYT-698: what caused the exception, from the source,
+        // from a .mtc and from a library that an executable uses.
+        void checkCauses()
+        {
+            std::ifstream exception("mType/tests/testFiles/lib/exceptions/Exception.mt");
+            const CommandLineProject project("exe_causes", {
+                {"lib/Store.mtproj", projectText("Store")},
+                {"lib/src/Exception.mt", std::string(std::istreambuf_iterator<char>(exception), {})},
+                {"lib/src/Store.mt", "import * from \"./Exception.mt\";\nclass Store {\n"
+                                     "    static function write(): void { throw new Exception(\"disk full\"); }\n"
+                                     "    public static function save(): void {\n"
+                                     "        try { Store::write(); }\n"
+                                     "        catch (Exception e) { throw new Exception(\"not saved\", e); }\n    }\n}\n"},
+                {"script.mt", "import * from \"./lib/src/Store.mt\";\nStore::save();\n"},
+                {"app.mtproj", projectText("app", "<Dependencies><Package Name=\"Store\" Version=\"1.0.0\" />"
+                                                  "</Dependencies>\n")},
+                {"src/Main.mt", "import lib \"Store\";\n@EntryPoint\nclass Main {\n"
+                                "    public static function main(string[] args): void { Store::save(); }\n}\n"}});
+            const auto check = [](const std::string& output, const std::string& command) {
+                requireText(output, "uncaught exception of type 'Exception': not saved", command);
+                requireText(output, "  caused by Exception: disk full (thrown at ", command);
+                requireText(output, "Store.mt:3:37)", command);
+            };
+            check(project.mType("", "script.mt"), "mType script.mt");
+            requireText(project.mType("--compile", "script.mt"), "Successfully compiled", "mType --compile");
+            check(project.mType("", "script.mtc"), "mType script.mtc");
+
+            requireText(project.mType("--build --lib", "lib/Store.mtproj"), "Build succeeded", "mType --build --lib");
+            std::filesystem::create_directories(project.path("libs"));
+            std::filesystem::copy_file(project.path("lib/build/Store.mtcLib"), project.path("libs/Store.mtcLib"));
+            requireText(project.mType("--build --exe", "app.mtproj"), "Build succeeded", "mType --build --exe");
+            check(project.runBuilt("build/app"), "the program");
+        }
+
         void checkMainBesideAnotherMain()
         {
             const CommandLineProject project("exe_two_mains", {
@@ -108,6 +144,7 @@ namespace tests::testSuite
         addCallbackTest("Exe - Uncaught Error Names The Source File (MYT-743)", "", [](auto&) { checkErrorOfOneProgram(); });
         addCallbackTest("Exe - Uncaught Error Of An Async main (MYT-699)", "", [](auto&) { checkErrorOfAnAsyncMain(); });
         addCallbackTest("Exe - Uncaught Error In A Library (MYT-743)", "", [](auto&) { checkErrorInALibrary(); });
+        addCallbackTest("Exe - Causes Of An Uncaught Exception (MYT-698)", "", [](auto&) { checkCauses(); });
         addCallbackTest("Exe - main Beside Another main (MYT-750)", "", [](auto&) { checkMainBesideAnotherMain(); });
     }
 }

@@ -3,10 +3,12 @@
 #include <charconv>
 #include <sstream>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 #include "../VirtualMachine.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
+#include "../../../constants/ExceptionConstants.hpp"
 #include "../../../errors/ScriptException.hpp"
 #include "../../../errors/UserException.hpp"
 #include "../../../value/ObjectInstance.hpp"
@@ -19,8 +21,10 @@ namespace vm::runtime::utils
         // A diagnostic shows this many calls; a runaway recursion has a
         // thousand. An exception's `stackTrace` field keeps all of them.
         constexpr std::size_t MAX_REPORTED_CALLS = 20;
+        constexpr std::size_t MAX_REPORTED_CAUSES = 20;
 
         constexpr const char* TRACE_FIELD = "stackTrace";
+        constexpr const char* CAUSE_FIELD = "cause";
         constexpr std::string_view PLACE_PREFIX = "  at ";
 
         // Takes ":<number>" off the end of `text`.
@@ -50,6 +54,56 @@ namespace vm::runtime::utils
         {
             const auto& value = thrown.getExceptionValue();
             return value::isObject(value) ? value::asObject(value).get() : nullptr;
+        }
+
+        // The exceptions that led to `exception`, the nearest first. When they
+        // go round in a circle, the last one is `exception` or in the chain
+        // for the second time.
+        struct Causes
+        {
+            std::vector<value::Value> chain;
+            bool isCircle = false;
+        };
+
+        Causes causesOf(const value::Value& exception)
+        {
+            Causes causes;
+            std::unordered_set<const void*> seen{value::asObject(exception).get()};
+            value::Value next = value::asObject(exception)->getFieldValue(CAUSE_FIELD);
+            // A class may have a field of its own with that name.
+            while (!causes.isCircle && value::isObject(next) && value::asObject(next) &&
+                   value::asObject(next)->isInstanceOf(constants::exception::BASE_EXCEPTION_CLASS))
+            {
+                causes.isCircle = !seen.insert(value::asObject(next).get()).second;
+                causes.chain.push_back(next);
+                next = value::asObject(causes.chain.back())->getFieldValue(CAUSE_FIELD);
+            }
+            return causes;
+        }
+
+        std::string causeLine(const value::Value& cause)
+        {
+            const std::string message = errors::UserException::messageOf(cause);
+            return "  caused by " + value::asObject(cause)->getTypeName() + (message.empty() ? "" : ": " + message);
+        }
+
+        void addCauses(const value::Value& exception, std::vector<std::string>& lines)
+        {
+            const auto [chain, isCircle] = causesOf(exception);
+            // The nearest ones and the one it began with.
+            const std::size_t left = chain.size() > MAX_REPORTED_CAUSES ? chain.size() - MAX_REPORTED_CAUSES : 0;
+            for (std::size_t i = 0; i < chain.size(); ++i)
+            {
+                if (left > 0 && i == MAX_REPORTED_CAUSES - 1)
+                {
+                    lines.push_back("  ... " + std::to_string(left) + " more");
+                    i += left;
+                }
+                const auto at = FrameTrace::thrownAt(chain[i]);
+                const bool isAgain = isCircle && i + 1 == chain.size();
+                lines.push_back(causeLine(chain[i]) +
+                                (isAgain ? " (again)" : at ? " (thrown at " + at->toString() + ")" : ""));
+            }
         }
     }
 
@@ -154,14 +208,13 @@ namespace vm::runtime::utils
         }
     }
 
-    void FrameTrace::reportUncaught(errors::UserException& thrown)
+    void FrameTrace::reportUncaught(errors::UserException& thrown, const std::string& remark)
     {
+        if (!thrown.getStackTrace().empty()) return;
         const auto* object = thrownObject(thrown);
-        if (!object || !thrown.getStackTrace().empty()) return;
-        const auto trace = object->getFieldValue(TRACE_FIELD);
-        if (!value::isAnyString(trace)) return;
+        const auto trace = object ? object->getFieldValue(TRACE_FIELD) : value::Value();
 
-        std::istringstream text{std::string(value::asStringView(trace))};
+        std::istringstream text{value::isAnyString(trace) ? std::string(value::asStringView(trace)) : std::string()};
         std::vector<std::string> lines;
         std::string line;
         // The place comes first; the diagnostic shows it, unless it is another
@@ -173,6 +226,8 @@ namespace vm::runtime::utils
         }
         shorten(lines);
         if (const auto& awaited = thrown.getAwaitedAt()) lines.push_back("  awaited at " + awaited->toString());
+        if (!remark.empty()) lines.push_back(remark);
+        if (object) addCauses(thrown.getExceptionValue(), lines);
         thrown.setStackTrace(std::move(lines));
     }
 }

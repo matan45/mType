@@ -334,17 +334,22 @@ namespace vm::runtime
 
     void VirtualMachine::throwUnhandled(const value::PromiseRejection& rejection) const
     {
+        const std::string remark = "  nothing awaited the promise this rejected";
         try
         {
             // An error of the run time is reported as it was thrown.
             if (rejection.engineError) std::rethrow_exception(rejection.engineError);
             throwAwaitRejection(rejection, nullptr, 0);
         }
+        catch (errors::UserException& thrown)
+        {
+            utils::FrameTrace::reportUncaught(thrown, remark);
+            throw;
+        }
         catch (errors::ScriptException& error)
         {
-            if (auto* thrown = dynamic_cast<errors::UserException*>(&error)) utils::FrameTrace::reportUncaught(*thrown);
             auto trace = error.getStackTrace();
-            trace.push_back("  nothing awaited the promise this rejected");
+            trace.push_back(remark);
             error.setStackTrace(std::move(trace));
             throw;
         }

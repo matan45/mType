@@ -687,5 +687,6 @@ namespace tests::testSuite
 
         setupTraceTests();
         setupTraceParityTests();
+        setupCauseTests();
     }
 }

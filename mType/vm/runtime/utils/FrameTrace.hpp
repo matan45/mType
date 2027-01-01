@@ -42,7 +42,9 @@ namespace vm::runtime::utils
 
         // The calls of an exception no script code catches, for its diagnostic.
         // The frames are gone: they are read from its `stackTrace` field.
-        static void reportUncaught(errors::UserException& thrown);
+        // Then `remark`, if there is one, and a line for each exception that
+        // caused it, from the `cause` fields: the nearest first.
+        static void reportUncaught(errors::UserException& thrown, const std::string& remark = {});
 
         // A `stackTrace` field: the place, then the calls.
         std::string text(const errors::SourceLocation& at) const;
