@@ -129,10 +129,12 @@ namespace tests::testSuite
             TempProjects projects("async_own");
             const fs::path library = projects.library("WorkLib", workerSource("Worker"));
             loadWithLibraries(interp, projects.program(kIdleSource), {library});
-            startCall(interp, "Worker", "work");
-            requireUnload(interp, "WorkLib", kNotFinished, "at the first await");
+            // Set before the call, so that it runs between the call's two
+            // timers, however long the unload below takes.
             std::string atSecond;
             later(interp, 45, [&]() { atSecond = tryUnload(interp, "WorkLib"); });
+            startCall(interp, "Worker", "work");
+            requireUnload(interp, "WorkLib", kNotFinished, "at the first await");
             runLoop(interp);
             requireOutcome(atSecond, kNotFinished, "at the second await");
             requireResult(interp, "Worker", 90, "after the refused unloads");
