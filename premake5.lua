@@ -730,6 +730,12 @@ project "mtype-language-server-lib"
       -- Duplicate case labels, shared the same way.
       "mType/vm/compiler/validation/DuplicateCaseCheck.cpp",
 
+      -- MYT-699: value objects changed after an await, shared the same way.
+      "mType/vm/compiler/analysis/LocalNameScopes.cpp",
+      "mType/vm/compiler/analysis/ThisChangeScan.cpp",
+      "mType/vm/compiler/analysis/ValuePath.cpp",
+      "mType/vm/compiler/validation/LostValueChangeCheck.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",

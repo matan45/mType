@@ -29,6 +29,7 @@
 #include "analysis/CallAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "analysis/DuplicateCaseAnalyzer.hpp"
+#include "analysis/LostValueChangeAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
 #include "analysis/OperandAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
@@ -410,6 +411,10 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 doc->diagnostics.push_back(std::move(d));
             }
             for (auto& d : UnknownFieldAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-699 — value objects changed after the caller has them back.
+            for (auto& d : LostValueChangeAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
             // MYT-756 — operands and case labels of a wrong type.

@@ -18,7 +18,7 @@ This file summarizes user-visible changes for mType releases.
 | `main` of an `@EntryPoint` class | `public static function main(string[] args): void` only | Also `public static function async main(string[] args): Promise<void>`, which may use `await` | MYT-699 |
 | An async method of a value class that changes `this` after an `await`, or in a loop that has one (breaking): a field, a field of a value object in it, or by a method that does so | Compiled. The caller gets the value object back at the first wait, so such a change is lost | Compile error that names the field or the method. Changes before the first `await` are kept, and what is reached through an object or an array may still change | MYT-699 |
 | Hosts | | `VirtualMachine::setBlockOnEnabled(false)` forbids `blockOn` to wait, for a host that calls into scripts from its frame loop. A settled promise still gives its value, a pending one throws an `IllegalStateException` | MYT-699 |
-| Editor | `await x` had no type, `int` was described as 32 bits wide | Reports every misplaced `await` of a file and goes on working in it, also the `await` of a value that is no promise and an argument of `blockOn` that is none. Knows the type of `await x` and `blockOn(x)`, and describes `delay` and `blockOn` | MYT-699 |
+| Editor | `await x` had no type, `int` was described as 32 bits wide | Reports every misplaced `await` of a file and goes on working in it, also the `await` of a value that is no promise and an argument of `blockOn` that is none, and the lost changes of a value object. Knows the type of `await x` and `blockOn(x)`, and describes `delay` and `blockOn` | MYT-699 |
 
 What to do when upgrading:
 

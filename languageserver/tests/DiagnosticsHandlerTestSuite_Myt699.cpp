@@ -114,12 +114,65 @@ void registerBlockOnTests(LspTestHarness& harness) {
     });
 }
 
+void registerValueClassChangeTests(LspTestHarness& harness) {
+
+    static const std::string REST = " in an async method of value class 'Counter': the caller gets the value object back "
+                                    "at the first wait, so the change would be lost. "
+                                    "Change it before the first 'await', or return the new value.\n";
+
+    harness.addTest("MYT-699 value objects changed after an await are reported", []() {
+        const std::string source =
+            "value class Step { public int size; public function grow(): void { this.size = this.size + 1; } }\n"
+            "value class Counter {\n"
+            "    public int n;\n"
+            "    public Step step = new Step();\n"
+            "    public function grow(int by): void { n += by; }\n"
+            "    public function async late(): Promise<void> {\n"
+            "        while (this.n < 3) { n++; await delay(1); }\n"
+            "        this.n = 5;\n"
+            "        grow(1);\n"
+            "        this.step.grow();\n"
+            "    }\n"
+            "}\n";
+        requireErrors(source,
+            "7:31: Cannot change field 'n' in a loop that has an 'await'" + REST +
+            "8:16: Cannot change field 'n' after an 'await'" + REST +
+            "9:16: Cannot call 'grow', which changes the value object, after an 'await'" + REST +
+            "10:19: Cannot call 'grow', which changes the value object, after an 'await'" + REST);
+    });
+
+    harness.addTest("MYT-699 changes that reach the caller are not reported", []() {
+        requireErrors(
+            "class Log { public int lines = 0; public function add(): void { this.lines = this.lines + 1; } }\n"
+            "value class Counter {\n"
+            "    public int n;\n"
+            "    public int[] seen = new int[1];\n"
+            "    public Log log = new Log();\n"
+            "    public function note(): void { this.log.add(); }\n"
+            "    public function async early(): Promise<void> {\n"
+            "        this.n = 5;\n"
+            "        await delay(1);\n"
+            "        int n = 3;\n"
+            "        n = n + 1;\n"
+            "        this.seen[0] = n;\n"
+            "        this.log.lines = 7;\n"
+            "        this.note();\n"
+            "    }\n"
+            "}\n"
+            "class Tally {\n"
+            "    public int n = 0;\n"
+            "    public function async late(): Promise<void> { await delay(1); this.n = 5; }\n"
+            "}\n", "");
+    });
+}
+
 } // namespace
 
 void registerMyt699DiagnosticsTests(LspTestHarness& harness) {
     registerMisplacedAwaitTests(harness);
     registerAwaitedValueTests(harness);
     registerBlockOnTests(harness);
+    registerValueClassChangeTests(harness);
 }
 
 } // namespace mtype::lsp::test

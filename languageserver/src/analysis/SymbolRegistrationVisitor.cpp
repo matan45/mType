@@ -228,6 +228,7 @@ void SymbolRegistrationVisitor::processClassNode(ast::ASTNode* node) {
             classNode->getGenericParameters());
         classDef->setFinal(classNode->isFinal());
         classDef->setAbstract(classNode->isAbstract());
+        classDef->setValueClass(classNode->isValueClass());
 
         // The parent is recorded by NAME only (with its generic arguments);
         // the LSP never links it — see analysis/TypeHierarchy.hpp.
