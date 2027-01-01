@@ -68,7 +68,7 @@ What goes wrong while a correct program runs is an exception too, so a `catch` c
 | `ClassCastException` | a cast to a type the object does not have; `o[0]` or `o.length` when the `Object` or `T` holds no array; a for-each over an element of an `Object[]` or `T[]` that is neither an array nor an `Iterable`; an object with other type arguments than the elements of its array (`Box<String>` into a `Box<Int>[]`) |
 | `IllegalArgumentException` | a negative array size; `Random.nextInt(min, max)` when `max` is not greater than `min` |
 | `UnsupportedOperationException` | replacing a row of an array that was created with all its sizes |
-| `IllegalStateException` | a call into a plugin or library that was unloaded |
+| `IllegalStateException` | a call into a plugin or library that was unloaded; a [`blockOn`](../language/async-await.md#blockon) that would never end, or that the host program does not allow to wait |
 
 ```mtype
 import * from "lib/exceptions/ClassCastException.mt";
@@ -88,7 +88,9 @@ These errors end the program, and neither `catch` nor `finally` runs:
 
 - a division or a modulo by zero, and a shift by less than 0 or more than 63
 - a stack overflow, and an array that does not fit in memory
-- an `await` that would never end
+- a call that waits with `await` when nothing is left to run that could settle the promise ([When a Program Ends](../language/async-await.md#when-a-program-ends))
+
+An `async` function ends at the first two kinds of error as well, and none of its own `catch` and `finally` blocks run. Its promise is rejected with a `RuntimeException`, though, so the code that waits for it with `await` or `blockOn` can catch that.
 
 ## Custom Exceptions
 
@@ -125,11 +127,19 @@ error[MT-E5003]: uncaught exception of type 'RuntimeException': count is negativ
 
 An error that no `catch` can take (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
 
-An exception that `await` passes on is reported where it was thrown. The last line of its trace has the place of the `await`:
+An exception that `await` or `blockOn` passes on is reported where it was thrown. The last line of its trace has the place of the wait:
 
 ```text
          awaited at orders.mt:21:5
 ```
+
+An exception that leaves an `async` function whose promise nobody awaits ends the program too. Its trace ends with
+
+```text
+         nothing awaited the promise this rejected
+```
+
+See [Unhandled Rejections](../language/async-await.md#unhandled-rejections).
 
 The trace is the same whether the JIT compiled the code or not; [Reference / Limitations](../reference/limitations.md) has the two exceptions.
 
