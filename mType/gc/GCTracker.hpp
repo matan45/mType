@@ -89,15 +89,19 @@ namespace gc
             if (!obj) return;
 
             void* rawPtr = obj.get();
+            const auto [entry, isNew] = objectHeaders.try_emplace(rawPtr);
+            auto& watched = weakReferences[rawPtr];
+            if (!isNew && !watched.expired()) return;
 
-            if (objectHeaders.find(rawPtr) == objectHeaders.end())
+            // The entry of a dead object stays until the next collection, and
+            // the object pool or the allocator gives its address to another
+            // one before that. The entry is that one's now. Its color and
+            // `buffered` stay: the suspects may still hold the address.
+            entry->second.type = type;
+            entry->second.actualRefCount = static_cast<int32_t>(obj.use_count());
+            watched = obj;
+            if (isNew)
             {
-                GCObjectHeader header;
-                header.type = type;
-                header.color = config::ObjectColor::BLACK;
-                header.actualRefCount = static_cast<int32_t>(obj.use_count());
-                objectHeaders[rawPtr] = header;
-                weakReferences[rawPtr] = std::weak_ptr<void>(obj);
                 totalTrackedObjects++;
                 allocationCount++;
             }
