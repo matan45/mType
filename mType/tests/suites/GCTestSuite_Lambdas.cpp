@@ -49,6 +49,7 @@ namespace tests::testSuite
             {"In A Lambda", "nesteds", 5},
             {"Assigned By Another Lambda", "assignedLaters", 3},
             {"Replaced In A Field", "replaceds", 2},
+            {"Of A Local Variable, No Cycle", "plains", 0},
         };
 
         struct Kept

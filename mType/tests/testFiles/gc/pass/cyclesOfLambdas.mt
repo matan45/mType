@@ -78,6 +78,13 @@ function selfish(int i): Reader {
     return me;
 }
 
+// The call ends, and the lambda with it: nothing is left for the collector.
+function plain(int i): int {
+    Reader r = () -> i;
+    Reader same = r;
+    return same.get();
+}
+
 function readsItselfs(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + readsItself(i); } return s; }
 function namesNothings(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + namesNothing(i); } return s; }
 function readTwices(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + readTwice(i); } return s; }
@@ -86,6 +93,7 @@ function callsItselfs(int count): int { int s = 0; for (int i = 0; i < count; i+
 function nesteds(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + nested(i); } return s; }
 function assignedLaters(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + assignedLater(i); } return s; }
 function replaceds(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + replaced(i); } return s; }
+function plains(int count): int { int s = 0; for (int i = 0; i < count; i++) { s = s + plain(i); } return s; }
 
 // The call and its lambda wait for a promise nobody settles.
 function async waits(int i, Promise<Int> never): Promise<Int> {

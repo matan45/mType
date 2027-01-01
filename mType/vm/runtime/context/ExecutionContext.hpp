@@ -67,9 +67,13 @@ namespace vm::runtime
         }
 
         // The function's own store to any of its locals, once it has a shared
-        // frame. No lambda names a variable that holds a stack object, so its
-        // slot stays empty here and the function reads its operand stack.
+        // frame. What lies above every variable a lambda names stays on the
+        // operand stack alone, mostly the lambda itself: it has the frame, and
+        // in the frame it would keep itself alive. No lambda names a variable
+        // that holds a stack object, so its slot stays empty here and the
+        // function reads its operand stack.
         void mirrorLocal(size_t slot, const value::Value& value) {
+            if (slot >= locals.size()) return;
             if (value::isStackObject(value)) {
                 setLocal(slot, std::monostate{});
                 return;
