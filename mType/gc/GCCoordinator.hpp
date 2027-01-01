@@ -63,7 +63,21 @@ namespace gc
         // once the newer one was destroyed the slot held a dangling `this`.
         std::vector<std::pair<const void*, RootCollector>> rootCollectors;
 
+        // What offerCandidate() was given for the collection that runs.
+        std::vector<void*> offered;
+
     public:
+        // For a root collector, when a collection begins: `object` may be part
+        // of a garbage cycle. It is tracked for this collection only, so that
+        // it costs nothing when it is made.
+        template <typename T>
+        void offerCandidate(const std::shared_ptr<T>& object, config::GCObjectType type)
+        {
+            GCTracker::getInstance().registerObject(object, type);
+            onRefCountDecrement(object.get());
+            offered.push_back(object.get());
+        }
+
         GCCoordinator();
         ~GCCoordinator();
 

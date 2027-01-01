@@ -8,6 +8,8 @@
 
 namespace value
 {
+    class PromiseValue;
+
     // Why a promise was rejected. Shared with the event loop, which may have
     // to report it when the promise is long gone.
     struct PromiseRejection
@@ -40,6 +42,9 @@ namespace value
         // were added. It only puts work on the event loop: no script code may
         // run in the middle of the code that settles a promise.
         virtual void onSettled(const PromiseOutcome& outcome) = 0;
+
+        // The promise it settles then, for the cycle collector.
+        virtual PromiseValue* settles() const noexcept { return nullptr; }
     };
 
     // Told about a promise that is rejected while nobody waits for it.

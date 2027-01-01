@@ -194,7 +194,7 @@ namespace vm::runtime
 
         // From here on as RETURN does, with the pending promise as the value.
         const size_t returnAddress = top.returnAddress;
-        call->takeTopCall(callStack, stackManager->getStack(), instructionPointer);
+        call->takeTopCall(callStack, stackManager->getStack(), instructionPointer, awaited);
         instructionPointer = returnAddress;
         syncProgramToTopFrame();
         stackManager->push(value::Value(call->result()));

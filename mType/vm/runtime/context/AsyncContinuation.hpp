@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 #include "ExecutionContext.hpp"
@@ -8,6 +9,7 @@
 #include "../../../value/ValueType.hpp"
 
 namespace value { class PromiseValue; }
+namespace gc { struct GCEdge; }
 
 namespace vm::runtime
 {
@@ -33,7 +35,8 @@ namespace vm::runtime
 
         // Takes the top call and its operands off the stacks. The rest of the
         // stacks is as it was before the call pushed its first argument.
-        void takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack, size_t awaitInstruction);
+        void takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack, size_t awaitInstruction,
+                         const std::shared_ptr<value::PromiseValue>& promise);
         // Puts them on top of what the stacks hold now, which need not be as
         // much as when the call was made. Returning from it ends the loop
         // that runs it.
@@ -43,11 +46,20 @@ namespace vm::runtime
 
         // It can never go on: its program is gone. Its promise stays pending.
         void abandon() noexcept;
+        // The collector found that nothing can settle what it waits for.
+        void clearForGC();
+
+        // What it keeps alive, for the cycle collector.
+        void visitEdges(const std::function<void(const gc::GCEdge&)>& visit) const;
+
+        value::PromiseValue* settles() const noexcept override { return promiseOfCall.get(); }
 
         bool isWaiting() const noexcept { return waiting; }
         const std::shared_ptr<value::PromiseValue>& result() const noexcept { return promiseOfCall; }
         // The AWAIT, in the program of frame(). Both are of a waiting call.
         size_t awaitAt() const noexcept { return awaitIP; }
+        // Not kept alive by the call.
+        std::shared_ptr<value::PromiseValue> awaited() const { return awaitedPromise.lock(); }
         CallFrame& frame() noexcept { return call; }
         const CallFrame& frame() const noexcept { return call; }
         const std::vector<value::Value>& values() const noexcept { return operands; }
@@ -58,6 +70,7 @@ namespace vm::runtime
     private:
         std::weak_ptr<VirtualMachine> vm;
         std::shared_ptr<value::PromiseValue> promiseOfCall;
+        std::weak_ptr<value::PromiseValue> awaitedPromise;
         CallFrame call{};
         std::vector<value::Value> operands;
         value::PromiseOutcome outcome;  // of the promise it waited for

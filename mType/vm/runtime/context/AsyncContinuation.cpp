@@ -2,6 +2,7 @@
 #include <iterator>
 #include <utility>
 #include "../VirtualMachine.hpp"
+#include "../../../gc/WriteBarrier.hpp"
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/PromiseValue.hpp"
@@ -39,9 +40,35 @@ namespace vm::runtime
         chain = nullptr;
     }
 
-    void AsyncContinuation::takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack,
-                                        size_t awaitInstruction)
+    void AsyncContinuation::visitEdges(const std::function<void(const gc::GCEdge&)>& visit) const
     {
+        const auto visitValue = [&visit](const value::Value& held) {
+            if (value::isStackObject(held)) return;  // owned by the frame, not counted
+            if (const auto edge = gc::edgeOf(held, false); edge.object) visit(edge);
+        };
+        const auto visitOwned = [&visit](void* object) {
+            gc::GCEdge edge;
+            edge.object = object;
+            if (object) visit(edge);
+        };
+        visitOwned(promiseOfCall.get());
+        visitOwned(call.thisInstance.get());
+        for (const auto& operand : operands) visitValue(operand);
+        for (size_t i = 0; i < call.stackObjectsCount; ++i)
+        {
+            call.stackObjects[i]->visitReferenceValues(visitValue);
+        }
+        // A lambda that captured the variables may outlive the call.
+        if (call.sharedFrame && call.sharedFrame.use_count() == 1)
+        {
+            for (const auto& local : call.sharedFrame->locals) visitValue(local);
+        }
+    }
+
+    void AsyncContinuation::takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack,
+                                        size_t awaitInstruction, const std::shared_ptr<value::PromiseValue>& promise)
+    {
+        awaitedPromise = promise;
         CallFrame& top = calls.back();
         const auto first = stack.begin() + static_cast<std::ptrdiff_t>(top.frameBase);
         operands.assign(std::make_move_iterator(first), std::make_move_iterator(stack.end()));
@@ -76,6 +103,11 @@ namespace vm::runtime
         {
             if (const auto machine = self->vm.lock()) machine->resume(*self, std::exchange(self->outcome, {}));
         });
+    }
+
+    void AsyncContinuation::clearForGC()
+    {
+        abandon();
     }
 
     void AsyncContinuation::abandon() noexcept

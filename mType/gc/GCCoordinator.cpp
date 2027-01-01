@@ -138,6 +138,12 @@ namespace gc
 
         // Run cycle detection
         auto result = detector->collectCycles(markingTime);
+        for (void* object : offered)
+        {
+            suspects->removeSuspect(object);
+            GCTracker::getInstance().unregisterObject(object);
+        }
+        offered.clear();
 
         // Record statistics
         stats.recordCollection(

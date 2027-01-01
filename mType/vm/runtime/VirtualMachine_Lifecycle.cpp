@@ -4,6 +4,7 @@
 #include "../profiler/ProfilerHookHelper.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../gc/GC.hpp"
+#include "../../value/PromiseValue.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "context/AsyncContinuation.hpp"
 
@@ -211,6 +212,17 @@ namespace vm::runtime
                 addRoots(roots, frame);
             }
         };
+        if (auto* collector = gc::GC::get())
+        {
+            for (const auto& call : waitingCalls.all())
+            {
+                collector->offerCandidate(call, gc::config::GCObjectType::ASYNC_CONTINUATION);
+                collector->offerCandidate(call->result(),
+                                          gc::config::GCObjectType::PROMISE_VALUE);
+                if (const auto awaited = call->awaited())
+                    collector->offerCandidate(awaited, gc::config::GCObjectType::PROMISE_VALUE);
+            }
+        }
         addExecution(stackManager->getStack(), callStack);
         for (const auto& parked : parkedStacks)
         {

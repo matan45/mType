@@ -6,6 +6,7 @@
 #include "../value/FlatMultiArray.hpp"
 #include "../value/SparseMultiArray.hpp"
 #include "../value/PromiseValue.hpp"
+#include "../vm/runtime/context/AsyncContinuation.hpp"
 
 namespace gc
 {
@@ -192,6 +193,22 @@ namespace gc
         }
     }
 
+    namespace
+    {
+        // What goes on when `promise` settles: a waiting call, tracked itself,
+        // or a reaction only the promise owns, which settles another promise.
+        void visitReactions(const value::PromiseValue& promise, const EdgeCallback& emit)
+        {
+            for (const auto& reaction : promise.pendingReactions())
+            {
+                GCEdge owned;
+                if (auto* call = dynamic_cast<vm::runtime::AsyncContinuation*>(reaction.get())) owned.object = call;
+                else if (reaction.use_count() == 1) owned.object = reaction->settles();
+                emit(owned);
+            }
+        }
+    }
+
     void visitEdges(void* object, config::GCObjectType type, const EdgeCallback& callback)
     {
         if (!object) return;
@@ -278,10 +295,19 @@ namespace gc
                     value::Value resolved = promise->getValue();  // a copy
                     emit(edgeOf(resolved, true));
                 }
-                if (promise->isRejected())
+                // Shared while the event loop has yet to report it, or a call
+                // to take it: then it is no garbage of this promise.
+                if (const auto& rejection = promise->getRejection(); rejection && rejection.use_count() == 1)
                 {
-                    emit(edgeOf(promise->getRejection()->exceptionValue, false));
+                    emit(edgeOf(rejection->exceptionValue, false));
                 }
+                visitReactions(*promise, emit);
+                break;
+            }
+
+            case config::GCObjectType::ASYNC_CONTINUATION:
+            {
+                static_cast<vm::runtime::AsyncContinuation*>(object)->visitEdges(callback);
                 break;
             }
 
@@ -353,6 +379,12 @@ namespace gc
             {
                 auto* promise = static_cast<value::PromiseValue*>(object);
                 promise->clearForGC();
+                break;
+            }
+
+            case config::GCObjectType::ASYNC_CONTINUATION:
+            {
+                static_cast<vm::runtime::AsyncContinuation*>(object)->clearForGC();
                 break;
             }
 

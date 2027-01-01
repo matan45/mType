@@ -20,6 +20,7 @@ namespace vm::runtime
         public:
             explicit FollowPromise(std::shared_ptr<value::PromiseValue> follower) : follower(std::move(follower)) {}
             void onSettled(const value::PromiseOutcome& outcome) override { follower->settle(outcome); }
+            value::PromiseValue* settles() const noexcept override { return follower.get(); }
 
         private:
             std::shared_ptr<value::PromiseValue> follower;
