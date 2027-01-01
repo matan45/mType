@@ -1,0 +1,17 @@
+warm 43468300
+5044
+beside: w7 w3 g7 w8 g3 w4 g8 g4 
+87
+after: 
+513
+both: w4 g4 w5 g5 
+4298
+nested: w22 w2 g22 w23 g2 w3 g23 g3 
+-2 17
+51
+guarded: w50 w-6 g50 g-6 caught step -6 w6 g6 
+9090505
+1083
+loop: w90 w100 g90 w91 g100 w200 g91 g200 w300 g300 
+3348966
+loops: w50 g50 w50 g50 w50 g50 

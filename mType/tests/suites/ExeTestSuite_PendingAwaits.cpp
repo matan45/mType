@@ -73,10 +73,40 @@ namespace tests::testSuite
             requireText(project.mType("--build --exe", "app.mtproj"), "Build succeeded", "mType --build --exe");
             requirePrinted(project.runBuilt("build/app"), "the program");
         }
+
+        // The loop of an async main gets hot, leaves compiled code whenever it
+        // has to wait and goes on there; two calls wait beside it.
+        const std::string kHotMain =
+            "class Num {\n    public int n;\n    public constructor(int n) { this.n = n; }\n}\n"
+            "@EntryPoint\nclass Main {\n    public static int beside = 0;\n"
+            "    public static function async tick(int i): Promise<Num> {\n"
+            "        if (i % 1000 == 999) { await delay(0); }\n        return new Num(i);\n    }\n"
+            "    public static function async aside(int rounds): Promise<Num> {\n        int seen = 0;\n"
+            "        for (int i = 0; i < rounds; i++) { await delay(0); seen = seen + 1; Main::beside = Main::beside + 1; }\n"
+            "        return new Num(seen);\n    }\n"
+            "    public static function async main(string[] args): Promise<void> {\n"
+            "        Promise<Num> five = Main::aside(5);\n        Promise<Num> two = Main::aside(2);\n"
+            "        int sum = 0;\n"
+            "        for (int i = 0; i < 20000; i++) { sum = sum + (await Main::tick(i)).n; }\n"
+            "        print(\"sum \" + sum + \" beside \" + Main::beside);\n"
+            "        print((await five).n + (await two).n * 10);\n    }\n}\n";
+
+        void checkHotAsyncMain()
+        {
+            const CommandLineProject project("hot_async_main", {
+                {"app.mtproj", "<Project Name=\"app\" Version=\"1.0.0\">\n"
+                               "<Source><Include>src/**/*.mt</Include></Source><Output Directory=\"build\" />\n</Project>\n"},
+                {"src/Main.mt", kHotMain}});
+            requireText(project.mType("--build --exe", "app.mtproj"), "Build succeeded", "mType --build --exe");
+            std::string output = project.runBuilt("build/app");
+            std::erase(output, '\r');
+            if (output != "sum 199990000 beside 7\n25\n") throw std::runtime_error("the program printed: " + output);
+        }
     }
 
     void ExeTestSuite::addPendingAwaitTests()
     {
         addCallbackTest("Exe - A Compiled Function That Waits (MYT-694)", "", [](auto&) { checkPendingAwaits(); });
+        addCallbackTest("Exe - An Async Main That Awaits In A Hot Loop (MYT-694)", "", [](auto&) { checkHotAsyncMain(); });
     }
 }

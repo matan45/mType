@@ -37,19 +37,21 @@ namespace tests::testSuite
         };
 
         const std::vector<WaitingProgram> kPrograms = {
-            {"Order", "jitAwaitOrder", {"inner/int", "outer/int", "Svc::step/int", "Svc::sstep/int$static"}, true},
-            {"What A Function Holds", "jitAwaitShapes",
+            {"Order", "jitAwaitOrder.mt", {"inner/int", "outer/int", "Svc::step/int", "Svc::sstep/int$static"}, true},
+            {"What A Function Holds", "jitAwaitShapes.mt",
              {"locals/int", "operands/int", "promoted/int", "Box::add/int", "tries/int", "rethrows/int", "returnsInTry/int",
               "captures/int", "lambdas/int", "callsTwo/int"}, true},
-            {"Methods And Branches", "jitAwaitClasses",
+            {"Methods And Branches", "jitAwaitClasses.mt",
              {"Holder::swap/T,int", "Base::calc/int", "Derived::count/int$static", "byValue/int", "nestedTry/int",
               "nullable/int", "ternary/int", "whiles/int", "switches/int"}, true},
-            {"Hot Loops", "jitAwaitLoops", {}, false},
-            {"Calls Of Every Kind", "jitAwaitCalls", {"tick/int", "ticks/int", "Sq::area/int", "deepThrow/int"}, true},
-            {"A Loop That Waited Goes On Compiled", "jitAwaitLoopTier", {}, false},
-            {"A Recursion That Waits", "jitAwaitRecursion", {"down/int,int"}, true},
-            {"Stack Traces", "jitAwaitTraces",
+            {"Hot Loops", "jitAwaitLoops.mt", {}, false},
+            {"Calls Of Every Kind", "jitAwaitCalls.mt", {"tick/int", "ticks/int", "Sq::area/int", "deepThrow/int"}, true},
+            {"A Loop That Waited Goes On Compiled", "jitAwaitLoopTier.mt", {}, false},
+            {"A Recursion That Waits", "jitAwaitRecursion.mt", {"down/int,int"}, true},
+            {"Stack Traces", "jitAwaitTraces.mt",
              {"leaf/int", "mid/int", "Svc::run/int", "Svc::twice/int$static", "guarded/int,int"}, true},
+            {"blockOn While Compiled Calls Wait", "jitAwaitBlockOn.mt",
+             {"step/int,bool", "twice/int,bool", "block/int,bool", "both/int,bool", "nested/int,bool", "guarded/int,bool"}, true},
         };
 
         void require(bool condition, const std::string& message)
@@ -151,18 +153,54 @@ namespace tests::testSuite
             require(sum == 9 * 1225 + 50 * 14, "the calls gave " + std::to_string(sum));
             require(!vm->isJitEnabled() || vm->getCompiledSuspensions() >= 50, "fifty compiled calls should have waited");
         }
+
+        // A compiled function that is not async waits with blockOn while the
+        // collector runs: what it holds is in its native frame only.
+        const std::string kBlocking =
+            "import * from \"primitives/Int.mt\";\n"
+            "class Node {\n  public Node? other = null;\n  public int n;\n"
+            "  public constructor(int n) { this.n = n; }\n}\n"
+            "class Point {\n  public Node held;\n  public constructor(Node held) { this.held = held; }\n"
+            "  public function sum(): int { return this.held.n; }\n}\n"
+            "function async gate(bool waits): Promise<Int> {\n"
+            "  if (waits) { await delay(0); __native__myt694_collect(); }\n  return new Int(7);\n}\n"
+            "function hold(int i, bool waits): int {\n"
+            "  Node a = new Node(i);\n  Node b = new Node(i * 2);\n  a.other = b;\n  b.other = a;\n"
+            "  Node[] nodes = new Node[1];\n  nodes[0] = new Node(i + 5);\n  nodes[0].other = nodes[0];\n"
+            "  Point p = new Point(new Node(1));\n"
+            "  int got = i * 3 + blockOn(gate(waits)).getValue() + p.sum();\n"
+            "  Node? other = a.other;\n  Node? self = nodes[0].other;\n"
+            "  return got + (other == null ? -1000000 : other.n) + (self == null ? -1000000 : self.n);\n}\n"
+            "class App {\n  public static function run(): int {\n    int sum = 0;\n"
+            "    for (int i = 0; i < 120; i++) { sum = sum + hold(i, i >= 110); }\n    return sum;\n  }\n}\n";
+
+        void checkCollectionBelowBlockOn(ScriptInterpreter& interp)
+        {
+            const auto vm = interp.getVM();
+            if (vm->isJitEnabled()) vm->getJitProfiler()->setHotThreshold(2);
+            interp.getEnvironment()->getNativeRegistry()->registerNativeFunction("__native__myt694_collect",
+                                                                                 {nullptr, collectNow});
+            TempProjects projects("compiled_block_on");
+            loadWithLibraries(interp, projects.program(kBlocking), {});
+            // Each: 6 times its number, and 13.
+            const int64_t sum = value::asInt(interp.callStaticMethod("App", "run", {}));
+            require(sum == 6 * 7140 + 120 * 13, "the calls gave " + std::to_string(sum));
+            require(!vm->isJitEnabled() || vm->getJitCodeCache()->contains(vm->getProgram()->id(), "hold/int,bool"),
+                    "hold should be compiled");
+        }
     }
 
     void AwaitTestSuite::addCompiledCodeTests()
     {
         for (const auto& program : kPrograms)
         {
-            const std::string path = passPath + program.file + ".mt";
+            const std::string path = passPath + program.file;
             addOutputVerificationTest("MYT-694 " + program.name, path);
             addMtcRoundTripTest("MYT-694 " + program.name + " (.mtc)", path);
             addInterpreterCallbackTest("MYT-694 " + program.name + " (compiled)", "",
                 [program, path](ScriptInterpreter& interp) { requireSameAsInterpreter(interp, program, path); });
         }
         addInterpreterCallbackTest("MYT-694 A Collection While Compiled Calls Wait", "", checkCollection);
+        addInterpreterCallbackTest("MYT-694 A Collection While Compiled Code Is In blockOn", "", checkCollectionBelowBlockOn);
     }
 }
