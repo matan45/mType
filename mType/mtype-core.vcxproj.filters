@@ -165,6 +165,9 @@
     <ClInclude Include="environment\registry\builtin\ArrayOperationsNative.hpp">
       <Filter>environment\registry\builtin</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\builtin\BuiltinAsyncNatives.hpp">
+      <Filter>environment\registry\builtin</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\builtin\BuiltinNatives.hpp">
       <Filter>environment\registry\builtin</Filter>
     </ClInclude>
@@ -265,6 +268,9 @@
       <Filter>value</Filter>
     </ClInclude>
     <ClInclude Include="value\PrimitiveTypeTag.hpp">
+      <Filter>value</Filter>
+    </ClInclude>
+    <ClInclude Include="value\PromiseReaction.hpp">
       <Filter>value</Filter>
     </ClInclude>
     <ClInclude Include="value\PromiseValue.hpp">
@@ -437,6 +443,9 @@
     <ClCompile Include="environment\registry\builtin\ArrayOperationsNative.cpp">
       <Filter>environment\registry\builtin</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\builtin\BuiltinAsyncNatives.cpp">
+      <Filter>environment\registry\builtin</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\builtin\BuiltinNatives.cpp">
       <Filter>environment\registry\builtin</Filter>
     </ClCompile>
@@ -476,9 +485,6 @@
     <ClCompile Include="types\UnifiedType.cpp">
       <Filter>types</Filter>
     </ClCompile>
-    <ClCompile Include="value\AsyncPromiseValue.cpp">
-      <Filter>value</Filter>
-    </ClCompile>
     <ClCompile Include="value\BoolCache.cpp">
       <Filter>value</Filter>
     </ClCompile>
@@ -501,6 +507,9 @@
       <Filter>value</Filter>
     </ClCompile>
     <ClCompile Include="value\ObjectInstance_Init.cpp">
+      <Filter>value</Filter>
+    </ClCompile>
+    <ClCompile Include="value\PromiseValue.cpp">
       <Filter>value</Filter>
     </ClCompile>
     <ClCompile Include="value\SpecializedCollections.cpp">

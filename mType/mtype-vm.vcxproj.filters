@@ -87,6 +87,15 @@
     <ClInclude Include="runtime\EventLoop.hpp">
       <Filter>runtime</Filter>
     </ClInclude>
+    <ClInclude Include="runtime\LoopBudget.hpp">
+      <Filter>runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="runtime\LoopInbox.hpp">
+      <Filter>runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="runtime\RunInterrupt.hpp">
+      <Filter>runtime</Filter>
+    </ClInclude>
     <ClInclude Include="vm\MethodSignature.hpp">
       <Filter>vm</Filter>
     </ClInclude>
@@ -162,7 +171,13 @@
     <ClInclude Include="vm\compiler\analysis\LibraryNativeCalls.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\LocalNameScopes.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\analysis\NestedReferenceCollector.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\ThisChangeScan.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\analysis\ValuePath.hpp">
@@ -366,6 +381,9 @@
     <ClInclude Include="vm\compiler\validation\FieldInitializationValidator.hpp">
       <Filter>vm\compiler\validation</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\validation\LostValueChangeCheck.hpp">
+      <Filter>vm\compiler\validation</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\validation\ReturnPathValidator.hpp">
       <Filter>vm\compiler\validation</Filter>
     </ClInclude>
@@ -397,6 +415,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\AssignmentTarget.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\AwaitedValueCheck.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\BoxUnboxing.hpp">
@@ -684,22 +705,22 @@
     <ClInclude Include="vm\runtime\VmToStringInvoker.hpp">
       <Filter>vm\runtime</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\context\AsyncContinuation.hpp">
+      <Filter>vm\runtime\context</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\context\ExecutionContext.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\context\NativeCallbacks.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
-    <ClInclude Include="vm\runtime\context\SavedCallStacks.hpp">
-      <Filter>vm\runtime\context</Filter>
-    </ClInclude>
     <ClInclude Include="vm\runtime\context\SharedStackFramePool.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
-    <ClInclude Include="vm\runtime\context\SuspendedBody.hpp">
+    <ClInclude Include="vm\runtime\context\TypeArgMapPtr.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
-    <ClInclude Include="vm\runtime\context\TypeArgMapPtr.hpp">
+    <ClInclude Include="vm\runtime\context\WaitingCalls.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\executors\ArithmeticExecutor.hpp">
@@ -917,7 +938,7 @@
     <ClCompile Include="runtime\EventLoop.cpp">
       <Filter>runtime</Filter>
     </ClCompile>
-    <ClCompile Include="runtime\EventLoop_Inbox.cpp">
+    <ClCompile Include="runtime\LoopInbox.cpp">
       <Filter>runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\MethodSignature.cpp">
@@ -1016,7 +1037,13 @@
     <ClCompile Include="vm\compiler\analysis\LibraryNativeCalls.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\LocalNameScopes.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\analysis\NestedReferenceCollector.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\ThisChangeScan.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\analysis\ValuePath.cpp">
@@ -1295,6 +1322,9 @@
     <ClCompile Include="vm\compiler\validation\FieldInitializationValidator.cpp">
       <Filter>vm\compiler\validation</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\validation\LostValueChangeCheck.cpp">
+      <Filter>vm\compiler\validation</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\validation\ReturnPathValidator.cpp">
       <Filter>vm\compiler\validation</Filter>
     </ClCompile>
@@ -1320,6 +1350,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ArrayOperand.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\AwaitedValueCheck.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\BoxUnboxing.cpp">
@@ -1670,9 +1703,6 @@
     <ClCompile Include="vm\runtime\VirtualMachineAsync.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
-    <ClCompile Include="vm\runtime\VirtualMachineAsyncInterop.cpp">
-      <Filter>vm\runtime</Filter>
-    </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineCallTargets.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
@@ -1727,6 +1757,9 @@
     <ClCompile Include="vm\runtime\VirtualMachinePrograms.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\VirtualMachineResume.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineStaticInit.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
@@ -1736,16 +1769,19 @@
     <ClCompile Include="vm\runtime\VmToStringInvoker.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\context\AsyncContinuation.cpp">
+      <Filter>vm\runtime\context</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\context\ExecutionContext.cpp">
       <Filter>vm\runtime\context</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\context\NativeCallbacks.cpp">
       <Filter>vm\runtime\context</Filter>
     </ClCompile>
-    <ClCompile Include="vm\runtime\context\SavedCallStacks.cpp">
+    <ClCompile Include="vm\runtime\context\TypeArgMapPtr.cpp">
       <Filter>vm\runtime\context</Filter>
     </ClCompile>
-    <ClCompile Include="vm\runtime\context\TypeArgMapPtr.cpp">
+    <ClCompile Include="vm\runtime\context\WaitingCalls.cpp">
       <Filter>vm\runtime\context</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\executors\ArithmeticExecutor.cpp">

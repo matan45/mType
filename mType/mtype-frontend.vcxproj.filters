@@ -150,6 +150,9 @@
     <ClInclude Include="parser\AnnotationDeclarationParser.hpp">
       <Filter>parser</Filter>
     </ClInclude>
+    <ClInclude Include="parser\AwaitPlace.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
     <ClInclude Include="parser\ClassParser.hpp">
       <Filter>parser</Filter>
     </ClInclude>
@@ -166,6 +169,9 @@
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\ParseContext.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
+    <ClInclude Include="parser\ParseFor.hpp">
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\Parser.hpp">

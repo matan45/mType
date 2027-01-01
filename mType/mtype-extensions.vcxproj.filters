@@ -135,6 +135,9 @@
     <ClInclude Include="gc\GCCoordinator.hpp">
       <Filter>gc</Filter>
     </ClInclude>
+    <ClInclude Include="gc\GCEdge.hpp">
+      <Filter>gc</Filter>
+    </ClInclude>
     <ClInclude Include="gc\GCStats.hpp">
       <Filter>gc</Filter>
     </ClInclude>
@@ -448,6 +451,9 @@
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\PendingAnnotationChecks.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ProgramEnd.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ScriptAPI.hpp">
@@ -924,6 +930,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\PendingAnnotationChecks.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ProgramEnd.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptAPI.cpp">

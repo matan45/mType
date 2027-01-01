@@ -34,6 +34,9 @@
     <Filter Include="testFiles\await">
       <UniqueIdentifier>{9DF3224F-097F-9013-1290-13087E9AEC13}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\await\embed">
+      <UniqueIdentifier>{6909C8D2-D575-83CD-9E69-1B2B0A95A535}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\await\error">
       <UniqueIdentifier>{B60CCBD2-2279-86CD-EB6C-1E2B5798A835}</UniqueIdentifier>
     </Filter>
@@ -130,6 +133,12 @@
     <Filter Include="testFiles\docExamples\annotations">
       <UniqueIdentifier>{D98EE865-45FD-3DE5-8EE6-F8E4FA933381}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\docExamples\async">
+      <UniqueIdentifier>{098547F8-7592-75DE-FE78-71C96A854195}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\docExamples\net">
+      <UniqueIdentifier>{F2AD87B8-5E70-BB42-A720-4ACF13229420}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\docExamples\reflect">
       <UniqueIdentifier>{B0E6D922-1CFF-C04C-E5AB-50E6518355E6}</UniqueIdentifier>
     </Filter>
@@ -205,6 +214,24 @@
     <Filter Include="testFiles\exe\async\src">
       <UniqueIdentifier>{ED598460-5991-CCF7-629B-301BCE51F3F0}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\exe\asyncMain">
+      <UniqueIdentifier>{9B7F9460-07B7-DCF7-10C1-401B7C7703F1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\asyncMain\src">
+      <UniqueIdentifier>{3293CC8F-9EA0-FA75-2787-F6609393C62C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\asyncMainFails">
+      <UniqueIdentifier>{8A29F58A-76E4-E436-1F9C-5D810B362FC7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\asyncMainFails\src">
+      <UniqueIdentifier>{A19C3EED-8DED-292F-B651-18F1A201BD98}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\asyncWaits">
+      <UniqueIdentifier>{3E69D973-2A8E-28F4-53D9-0D843F5D2712}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\asyncWaits\src">
+      <UniqueIdentifier>{5596E328-4151-D3D4-EA08-4C1FD6A21D65}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\exe\cast">
       <UniqueIdentifier>{8329AD1C-6F0D-6E72-D86D-68C5C47058F4}</UniqueIdentifier>
     </Filter>
@@ -222,6 +249,12 @@
     </Filter>
     <Filter Include="testFiles\exe\collections\src">
       <UniqueIdentifier>{EEFEBA8D-5A17-A2B7-23C4-31518F9B3651}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\failsAfterOutput">
+      <UniqueIdentifier>{4ABA2534-36E0-EF9A-1F26-75660BEB1467}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\failsAfterOutput\src">
+      <UniqueIdentifier>{618DC9E9-4DC9-CC53-B6DB-E44AA236756E}</UniqueIdentifier>
     </Filter>
     <Filter Include="testFiles\exe\generics">
       <UniqueIdentifier>{E88DD372-D487-FCC4-BDF4-92D5A98D6231}</UniqueIdentifier>
@@ -360,6 +393,9 @@
     </Filter>
     <Filter Include="testFiles\generics\pass\imported">
       <UniqueIdentifier>{90169DC3-7C67-8805-A5CB-76C7917B1B6F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\harness">
+      <UniqueIdentifier>{3BA86A8C-A7BE-6822-F035-F4435C8B39AA}</UniqueIdentifier>
     </Filter>
     <Filter Include="testFiles\import">
       <UniqueIdentifier>{A20A7E45-8E03-9D97-B735-821CA38D7CA3}</UniqueIdentifier>
@@ -667,6 +703,18 @@
     <Filter Include="testFiles\library\projects\generic-lib\src">
       <UniqueIdentifier>{3C0985B9-2871-4B87-91DC-5F9D7D636273}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\library\projects\hot-wait-consumer">
+      <UniqueIdentifier>{8A8655A5-7699-55FE-1F83-32EB0B75F24B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\hot-wait-consumer\src">
+      <UniqueIdentifier>{A17985CA-8D22-EDF9-B6B8-0879A2C0073B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\hot-wait-lib">
+      <UniqueIdentifier>{D539E145-41C9-A230-4AC5-8348B6D3DD3C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\hot-wait-lib\src">
+      <UniqueIdentifier>{6CDAFF64-D83F-93EB-6118-35C4CD7C885A}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\library\projects\kind-clash-consumer">
       <UniqueIdentifier>{7BD5F0A5-6753-413F-504B-FFD63C688367}</UniqueIdentifier>
     </Filter>
@@ -714,6 +762,18 @@
     </Filter>
     <Filter Include="testFiles\library\projects\nullable-lib-v2\src">
       <UniqueIdentifier>{230BAFFF-0F89-FF98-F880-BD30E49D41C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\overlap-consumer">
+      <UniqueIdentifier>{7601699A-E266-FC20-6B3F-9EF9D7A3F18F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\overlap-consumer\src">
+      <UniqueIdentifier>{8D8A74C1-F9C5-D484-02BB-51146E7559B5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\overlap-lib">
+      <UniqueIdentifier>{4131F530-2D83-CC20-16A2-09310293E509}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\overlap-lib\src">
+      <UniqueIdentifier>{D8A7D91E-C40F-A0EC-2D7B-B4021902B7D8}</UniqueIdentifier>
     </Filter>
     <Filter Include="testFiles\library\projects\override-consumer">
       <UniqueIdentifier>{1D883089-099B-30E2-B284-0DCF9E76CD2F}</UniqueIdentifier>
@@ -1161,6 +1221,9 @@
     <ClInclude Include="tests\suites\CollectionsTestSuite.hpp">
       <Filter>suites</Filter>
     </ClInclude>
+    <ClInclude Include="tests\suites\CollectorCounts.hpp">
+      <Filter>suites</Filter>
+    </ClInclude>
     <ClInclude Include="tests\suites\CompletionLogicTestSuite.hpp">
       <Filter>suites</Filter>
     </ClInclude>
@@ -1302,6 +1365,9 @@
     <ClInclude Include="tests\testFramework\TestCase.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
+    <ClInclude Include="tests\testFramework\TestDeadline.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
     <ClInclude Include="tests\testFramework\TestRunner.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
@@ -1322,10 +1388,31 @@
     <ClCompile Include="tests\suites\AnnotationTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\AnnotationTestSuite_EntryPoint.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ArrayTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\AwaitTestSuite.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_CompiledCode.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_Continuations.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_Deadline.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_Failures.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_Myt699.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\AwaitTestSuite_Scheduling.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\BytecodeOptimizationTestSuite.cpp">
@@ -1388,6 +1475,9 @@
     <ClCompile Include="tests\suites\ErrorTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ErrorTestSuite_Causes.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ErrorTestSuite_TraceParity.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1409,6 +1499,12 @@
     <ClCompile Include="tests\suites\ExeTestSuite_ErrorReports.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ExeTestSuite_ExitCode.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ExeTestSuite_PendingAwaits.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ExeTestSuite_UnicodePaths.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1419,6 +1515,18 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\GCTestSuite.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\GCTestSuite_CompiledCode.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\GCTestSuite_Lambdas.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\GCTestSuite_NativeCalls.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\GCTestSuite_Pacing.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\GenericsTestSuite.cpp">
@@ -1466,6 +1574,9 @@
     <ClCompile Include="tests\suites\LibraryTestSuite_AsyncUnload.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_BlockOn.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_BuildParsing.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1476,6 +1587,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_Diamonds.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_EventLoop.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_FieldAccess.cpp">
@@ -1524,6 +1638,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_OtherCode.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_Overlap.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_OverloadBounds.cpp">
@@ -1637,6 +1754,9 @@
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_AsyncLambda.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_BlockOn.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_CallNames.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1715,6 +1835,9 @@
     <ClCompile Include="tests\testFramework\TestCase_MtcRoundTrip.cpp">
       <Filter>testFramework</Filter>
     </ClCompile>
+    <ClCompile Include="tests\testFramework\TestDeadline.cpp">
+      <Filter>testFramework</Filter>
+    </ClCompile>
     <ClCompile Include="tests\testFramework\TestRunner.cpp">
       <Filter>testFramework</Filter>
     </ClCompile>
@@ -1771,7 +1894,28 @@
     <None Include="tests\testFiles\annotation\error\entrypoint_abstract_error.mt">
       <Filter>testFiles\annotation\error</Filter>
     </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_async_main_no_args_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_async_main_private_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_async_main_result_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_main_boxes_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_main_int_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_main_object_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
     <None Include="tests\testFiles\annotation\error\entrypoint_no_main_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\entrypoint_promise_main_error.mt">
       <Filter>testFiles\annotation\error</Filter>
     </None>
     <None Include="tests\testFiles\annotation\error\function_parameter_target_violation_error.mt">
@@ -2171,6 +2315,12 @@
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\entrypoint_annotation_pass.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\entrypoint_async_main_pass.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\entrypoint_async_main_pass.mt">
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\entrypoint_print_args_pass.expected">
@@ -3793,6 +3943,21 @@
     <None Include="tests\testFiles\arrays\pass\valueClassArrayForEach.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\embed\endless.mt">
+      <Filter>testFiles\await\embed</Filter>
+    </None>
+    <None Include="tests\testFiles\await\embed\hostFrames.mt">
+      <Filter>testFiles\await\embed</Filter>
+    </None>
+    <None Include="tests\testFiles\await\embed\listens.mt">
+      <Filter>testFiles\await\embed</Filter>
+    </None>
+    <None Include="tests\testFiles\await\embed\second.mt">
+      <Filter>testFiles\await\embed</Filter>
+    </None>
+    <None Include="tests\testFiles\await\embed\waitsForTheHost.mt">
+      <Filter>testFiles\await\embed</Filter>
+    </None>
     <None Include="tests\testFiles\await\error\asyncBeforeAbstractFunction.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
@@ -3811,19 +3976,49 @@
     <None Include="tests\testFiles\await\error\asyncInfiniteRecursion.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
+    <None Include="tests\testFiles\await\error\asyncInfiniteRecursionJitWarmed.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
     <None Include="tests\testFiles\await\error\asyncInterfaceMethodWithoutPromise.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncMainRejectedNotAwaited.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncMethodWithoutPromise.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
+    <None Include="tests\testFiles\await\error\asyncRejectionAwaitedTooLate.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncRejectionNeverAwaited.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncRejectionNeverAwaitedAfterWait.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
     <None Include="tests\testFiles\await\error\asyncReturningVoid.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncThrowsNonException.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncUncaughtInOverlap.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncUnhandledException.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncVoidReturnsValue.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncWaitForEachOther.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncWaitsForItself.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncWaitsForItselfCollected.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncWithPrimitiveReturn.mt">
@@ -3835,19 +4030,88 @@
     <None Include="tests\testFiles\await\error\asyncWrongExceptionType.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
+    <None Include="tests\testFiles\await\error\awaitArray.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitConditionalNotAPromise.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
     <None Include="tests\testFiles\await\error\awaitInConstructorError.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitInFieldInitializer.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\awaitInStaticInitializer.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
+    <None Include="tests\testFiles\await\error\awaitInSuperArguments.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
     <None Include="tests\testFiles\await\error\awaitInSyncLambda.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitInSyncLambdaInAsyncFunction.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitInSyncLambdaTopLevel.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitInSyncMethod.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitInSyncStaticMethod.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitObjectNotAPromise.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\awaitOnNonPromise.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\awaitOutsideAsync.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitVoidAsInt.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\awaitVoidPrinted.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnInt.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnNeverSettles.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnNoArgument.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnNull.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnNullable.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnObject.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnVoidAsInt.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnVoidPrinted.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\blockOnWhileCallsFail.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\delayFloat.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\delayRejectNoException.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\delayText.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\myt724PromiseUnknownMember.mt">
@@ -3883,7 +4147,46 @@
     <None Include="tests\testFiles\await\error\promiseVariableFromValue.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
-    <None Include="tests\testFiles\await\error\waitWouldNeverEnd.mt">
+    <None Include="tests\testFiles\await\error\valueChangeAfterAwait.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeBareName.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeByBareCall.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeByCall.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeByInnerCall.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeCompound.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeDecrementBareName.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeInBranch.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeInForUpdate.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeInLambda.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeInLoop.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeIncrement.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeInnerValue.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\valueChangeToAwaitedValue.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncAnonymousBlock.expected">
@@ -3896,6 +4199,18 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncArrayIndexAcrossAwait.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncAwaitInCatch.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncAwaitInCatch.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncAwaitInFinallyWithPendingException.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncAwaitInFinallyWithPendingException.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncAwaitInForLoop.expected">
@@ -3916,6 +4231,12 @@
     <None Include="tests\testFiles\await\pass\asyncAwaitInWhileLoop.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncBranchesAcrossWaits.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncBranchesAcrossWaits.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncBreakInLoop.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -3926,6 +4247,12 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncCapturedOuterScopeAcrossAwait.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncCapturedVariableChangedWhileWaiting.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncCapturedVariableChangedWhileWaiting.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncCircularPromiseReference.expected">
@@ -3952,6 +4279,12 @@
     <None Include="tests\testFiles\await\pass\asyncConditionalPromises.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncContinuationOrderFifo.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncContinuationOrderFifo.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncContinueInLoop.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -3962,6 +4295,48 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncControlFlowComprehensive.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDeepRecursionJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDeepRecursionJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachReceivers.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachReceivers.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachReceiversJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachReceiversJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachThroughSyncFrame.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachThroughSyncFrame.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachTryCatchFinally.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachTryCatchFinally.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachedCallOutlivesScript.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachedCallOutlivesScript.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachedPromiseAwaitedLater.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncDetachedPromiseAwaitedLater.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncDirectRecursion.expected">
@@ -4012,6 +4387,12 @@
     <None Include="tests\testFiles\await\pass\asyncExecutionOrder.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncFanOutThousand.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncFanOutThousand.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncFinalCaptureLambda.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4024,6 +4405,24 @@
     <None Include="tests\testFiles\await\pass\asyncFinallyReturnOrder.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncForEachBodyWaits.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncForEachBodyWaits.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncForgottenCallsKeepOrder.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncForgottenCallsKeepOrder.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncGenericCallsOverlap.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncGenericCallsOverlap.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncGenericIdentityPromise.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4034,6 +4433,18 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncGenericPromise.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncHotFunctionWaitsLateInHandlers.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncHotFunctionWaitsLateInHandlers.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncHotLoopsOverlap.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncHotLoopsOverlap.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncInheritanceWithSuper.expected">
@@ -4084,6 +4495,12 @@
     <None Include="tests\testFiles\await\pass\asyncLocalAliveAcrossAwait.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncLongPromiseChain.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncLongPromiseChain.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncLoopVarAcrossAwait.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4094,6 +4511,12 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncLoopVarAcrossAwaitJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncLoopVariablePerCall.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncLoopVariablePerCall.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncMainFunction.expected">
@@ -4118,6 +4541,12 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncMethods.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncMoreThanTenThousandTicks.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncMoreThanTenThousandTicks.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncMultipleExceptionHandlers.expected">
@@ -4154,6 +4583,42 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncNestedTryCatch.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncObjectsOutliveCaller.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncObjectsOutliveCaller.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOperandsOnStack.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOperandsOnStack.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOperandsOnStackJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOperandsOnStackJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOsrLoopStartsCalls.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOsrLoopStartsCalls.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOverlappingDelays.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOverlappingDelays.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOverlappingDelaysJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncOverlappingDelaysJitWarmed.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncOverrideMethod.expected">
@@ -4222,6 +4687,12 @@
     <None Include="tests\testFiles\await\pass\asyncPendingAwaitSuspendJitWarmed.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncPendingCalleeUnderJitCaller.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncPendingCalleeUnderJitCaller.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncPendingDelayInTryFinally.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4282,6 +4753,12 @@
     <None Include="tests\testFiles\await\pass\asyncPendingZeroMsDelayJitWarmed.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncPlaceAfterResume.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncPlaceAfterResume.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncPreRejectedPromiseFanout.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4298,6 +4775,12 @@
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncPrivateMethod.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncProducersAndConsumers.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncProducersAndConsumers.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncPromiseArray.expected">
@@ -4342,6 +4825,12 @@
     <None Include="tests\testFiles\await\pass\asyncPromiseInStaticField.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncPromiseOfPendingPromise.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncPromiseOfPendingPromise.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncPromiseReassignment.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4354,10 +4843,40 @@
     <None Include="tests\testFiles\await\pass\asyncProtectedMethod.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncRecursionOverlaps.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRecursionOverlaps.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionAfterWaitCaught.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionAfterWaitCaught.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionCaughtAtTopLevel.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionCaughtAtTopLevel.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncRejectionChainReentry.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncRejectionChainReentry.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionHandledBeforeDrain.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncRejectionHandledBeforeDrain.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncResumeAtOtherDepth.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncResumeAtOtherDepth.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncRethrowException.expected">
@@ -4366,16 +4885,64 @@
     <None Include="tests\testFiles\await\pass\asyncRethrowException.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncReturnThroughWaitingFinally.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncReturnThroughWaitingFinally.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncSequentialAwaitsSameTick.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncSequentialAwaitsSameTick.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncSettledAwaitDoesNotYield.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSettledAwaitDoesNotYield.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSharedPendingPromiseManyAwaitersJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSharedPendingPromiseManyAwaitersJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSharedPendingPromiseTwoAwaiters.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSharedPendingPromiseTwoAwaiters.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSideEffectBeforePendingAwaitOnce.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSideEffectBeforePendingAwaitOnce.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSideEffectBeforePendingAwaitOnceJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncSideEffectBeforePendingAwaitOnceJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncStartedByConstructor.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncStartedByConstructor.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncStaticMethodVariant.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncStaticMethodVariant.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncStaticsChangedWhileWaiting.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncStaticsChangedWhileWaiting.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncSuperChainThreeLevels.expected">
@@ -4396,10 +4963,34 @@
     <None Include="tests\testFiles\await\pass\asyncSwitchStatement.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncTextBuiltAcrossWaits.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTextBuiltAcrossWaits.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncThisBindingAcrossAwait.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncThisBindingAcrossAwait.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTimersByDeadline.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTimersByDeadline.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTimersEqualDeadlines.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTimersEqualDeadlines.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTopLevelOverlap.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTopLevelOverlap.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncTryCatchBasic.expected">
@@ -4414,10 +5005,70 @@
     <None Include="tests\testFiles\await\pass\asyncTryFinallyResourceCleanup.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\asyncTwoRejectionsSameDrain.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncTwoRejectionsSameDrain.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncUnawaitedPendingCallerContinues.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncUnawaitedPendingCallerContinues.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncUnawaitedPendingCallerContinuesJitWarmed.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncUnawaitedPendingCallerContinuesJitWarmed.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncValueClassMethodWaits.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncValueClassMethodWaits.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncValueClassWriteBack.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncValueClassWriteBack.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncVoidCallsOverlap.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncVoidCallsOverlap.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\asyncVoidReturn.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncVoidReturn.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitAfterEndedBlock.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitAfterEndedBlock.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitAfterLoopObjects.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitAfterLoopObjects.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitPastTenSeconds.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitPastTenSeconds.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitingFunctionKeepsObjects.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\asyncWaitingFunctionKeepsObjects.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\asyncWithArrays.expected">
@@ -4486,6 +5137,12 @@
     <None Include="tests\testFiles\await\pass\awaitOnAlreadyCompletedPromise.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\awaitVoid.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\awaitVoid.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\awaitingResolvedPromise.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4498,16 +5155,136 @@
     <None Include="tests\testFiles\await\pass\basicAsyncFunction.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\blockOnGeneric.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnGeneric.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnHot.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnHot.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnNested.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnNested.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnNeverEndsCaught.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnNeverEndsCaught.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnOnly.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnOnly.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnOwnFunction.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnOwnFunction.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnPending.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnPending.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnRejected.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnRejected.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnSettled.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\blockOnSettled.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\builtinArguments.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\builtinArguments.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\compoundTargetAcrossAwait.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\compoundTargetAcrossAwait.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\delayZeroYields.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\delayZeroYields.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\finallyAfterAsyncException.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\finallyAfterAsyncException.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitBlockOn.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitBlockOn.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitCalls.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitCalls.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitClasses.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitClasses.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitLoopTier.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitLoopTier.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitLoops.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitLoops.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitOrder.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitOrder.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitRecursion.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitRecursion.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitShapes.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitShapes.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitTraces.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\jitAwaitTraces.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
     <None Include="tests\testFiles\await\pass\lateWaitDirectCalls.expected">
@@ -4642,6 +5419,12 @@
     <None Include="tests\testFiles\await\pass\throwBeforeFirstAwait.mt">
       <Filter>testFiles\await\pass</Filter>
     </None>
+    <None Include="tests\testFiles\await\pass\valueClassAsyncChanges.expected">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\await\pass\valueClassAsyncChanges.mt">
+      <Filter>testFiles\await\pass</Filter>
+    </None>
     <None Include="tests\testFiles\await\pass\valueFieldAcrossAwait.expected">
       <Filter>testFiles\await\pass</Filter>
     </None>
@@ -4700,6 +5483,24 @@
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\async_await_chain.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_fanout.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_fanout.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_pending_chain.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_pending_chain.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_settled_callee_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\async_await_settled_callee_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\async_await_tight_loop.expected">
@@ -11218,6 +12019,90 @@
     <None Include="tests\testFiles\docExamples\annotations\retention.mt">
       <Filter>testFiles\docExamples\annotations</Filter>
     </None>
+    <None Include="tests\testFiles\docExamples\async\asyncMain.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\asyncMain.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\blockOn.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\blockOn.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\jobOrder.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\jobOrder.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\overlap.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\overlap.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\programEnd.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\programEnd.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\promisesAreValues.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\promisesAreValues.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\rejection.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\rejection.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\settledGoesOn.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\settledGoesOn.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\sharedState.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\sharedState.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\startsAtOnce.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\startsAtOnce.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\twoRejections.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\twoRejections.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\valueLambda.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\valueLambda.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\valueObjects.expected">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\async\valueObjects.mt">
+      <Filter>testFiles\docExamples\async</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\net\echo.expected">
+      <Filter>testFiles\docExamples\net</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\net\echo.mt">
+      <Filter>testFiles\docExamples\net</Filter>
+    </None>
     <None Include="tests\testFiles\docExamples\reflect\annotationClassValues.expected">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
@@ -12856,6 +13741,27 @@
     <None Include="tests\testFiles\error\trace\calls.mt">
       <Filter>testFiles\error\trace</Filter>
     </None>
+    <None Include="tests\testFiles\error\trace\causeChain.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeCircle.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeInvoke.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeMany.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeOne.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeOwnField.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
+    <None Include="tests\testFiles\error\trace\causeUnhandled.mt">
+      <Filter>testFiles\error\trace</Filter>
+    </None>
     <None Include="tests\testFiles\error\trace\errors.mt">
       <Filter>testFiles\error\trace</Filter>
     </None>
@@ -13048,6 +13954,21 @@
     <None Include="tests\testFiles\exe\async\src\Main.mt">
       <Filter>testFiles\exe\async\src</Filter>
     </None>
+    <None Include="tests\testFiles\exe\asyncMain\AsyncMainExe.expected">
+      <Filter>testFiles\exe\asyncMain</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\asyncMain\src\Main.mt">
+      <Filter>testFiles\exe\asyncMain\src</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\asyncMainFails\src\Main.mt">
+      <Filter>testFiles\exe\asyncMainFails\src</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\asyncWaits\AsyncWaitsExe.expected">
+      <Filter>testFiles\exe\asyncWaits</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\asyncWaits\src\Main.mt">
+      <Filter>testFiles\exe\asyncWaits\src</Filter>
+    </None>
     <None Include="tests\testFiles\exe\cast\CastExe.expected">
       <Filter>testFiles\exe\cast</Filter>
     </None>
@@ -13065,6 +13986,9 @@
     </None>
     <None Include="tests\testFiles\exe\collections\src\Main.mt">
       <Filter>testFiles\exe\collections\src</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\failsAfterOutput\src\Main.mt">
+      <Filter>testFiles\exe\failsAfterOutput\src</Filter>
     </None>
     <None Include="tests\testFiles\exe\generics\GenericExe.expected">
       <Filter>testFiles\exe\generics</Filter>
@@ -13180,6 +14104,21 @@
     <None Include="tests\testFiles\exe\typeof\src\Main.mt">
       <Filter>testFiles\exe\typeof\src</Filter>
     </None>
+    <None Include="tests\testFiles\gc\pass\churnInNativeCalls.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\collectionsInCallbacks.expected">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\collectionsInCallbacks.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\cyclesOfCompiledCode.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\cyclesOfLambdas.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
     <None Include="tests\testFiles\gc\pass\deepCycle.expected">
       <Filter>testFiles\gc\pass</Filter>
     </None>
@@ -13226,6 +14165,12 @@
       <Filter>testFiles\gc\pass</Filter>
     </None>
     <None Include="tests\testFiles\gc\pass\longChainRelease.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\longListIsBuiltInTime.expected">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\longListIsBuiltInTime.mt">
       <Filter>testFiles\gc\pass</Filter>
     </None>
     <None Include="tests\testFiles\gc\pass\longListSurvivesCollection.mt">
@@ -15982,6 +16927,18 @@
     <None Include="tests\testFiles\generics\pass\varianceWildcardUpper.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
+    <None Include="tests\testFiles\harness\neverReturns.mt">
+      <Filter>testFiles\harness</Filter>
+    </None>
+    <None Include="tests\testFiles\harness\neverReturnsInInvoke.mt">
+      <Filter>testFiles\harness</Filter>
+    </None>
+    <None Include="tests\testFiles\harness\neverReturnsInToString.mt">
+      <Filter>testFiles\harness</Filter>
+    </None>
+    <None Include="tests\testFiles\harness\neverSettles.mt">
+      <Filter>testFiles\harness</Filter>
+    </None>
     <None Include="tests\testFiles\import\ParentModule.mt">
       <Filter>testFiles\import</Filter>
     </None>
@@ -16323,6 +17280,15 @@
     </None>
     <None Include="tests\testFiles\import\pass\alias\shapes.mt">
       <Filter>testFiles\import\pass\alias</Filter>
+    </None>
+    <None Include="tests\testFiles\import\pass\asyncImportedFunctions.mt">
+      <Filter>testFiles\import\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\import\pass\asyncImportedFunctionsWait.expected">
+      <Filter>testFiles\import\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\import\pass\asyncImportedFunctionsWait.mt">
+      <Filter>testFiles\import\pass</Filter>
     </None>
     <None Include="tests\testFiles\import\pass\deep\nested\path\DeepModule.mt">
       <Filter>testFiles\import\pass\deep\nested\path</Filter>
@@ -20716,13 +21682,25 @@
     <None Include="tests\testFiles\lib\mtest\examples\CalculatorTest.mt">
       <Filter>testFiles\lib\mtest\examples</Filter>
     </None>
+    <None Include="tests\testFiles\lib\mtest\examples\PendingAwaitTest.mt">
+      <Filter>testFiles\lib\mtest\examples</Filter>
+    </None>
     <None Include="tests\testFiles\lib\mtest\examples\runAsyncAwaitRunnerTest.expected">
       <Filter>testFiles\lib\mtest\examples</Filter>
     </None>
     <None Include="tests\testFiles\lib\mtest\examples\runAsyncAwaitRunnerTest.mt">
       <Filter>testFiles\lib\mtest\examples</Filter>
     </None>
+    <None Include="tests\testFiles\lib\mtest\examples\runCalculatorTest.expected">
+      <Filter>testFiles\lib\mtest\examples</Filter>
+    </None>
     <None Include="tests\testFiles\lib\mtest\examples\runCalculatorTest.mt">
+      <Filter>testFiles\lib\mtest\examples</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\mtest\examples\runPendingAwaitTest.expected">
+      <Filter>testFiles\lib\mtest\examples</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\mtest\examples\runPendingAwaitTest.mt">
       <Filter>testFiles\lib\mtest\examples</Filter>
     </None>
     <None Include="tests\testFiles\lib\net\AsyncConsumer.mt">
@@ -21217,6 +22195,12 @@
     <None Include="tests\testFiles\library\projects\generic-lib\src\Lib.mt">
       <Filter>testFiles\library\projects\generic-lib\src</Filter>
     </None>
+    <None Include="tests\testFiles\library\projects\hot-wait-consumer\src\Main.mt">
+      <Filter>testFiles\library\projects\hot-wait-consumer\src</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\hot-wait-lib\src\Taker.mt">
+      <Filter>testFiles\library\projects\hot-wait-lib\src</Filter>
+    </None>
     <None Include="tests\testFiles\library\projects\kind-clash-consumer\src\ClassClash.mt">
       <Filter>testFiles\library\projects\kind-clash-consumer\src</Filter>
     </None>
@@ -21258,6 +22242,15 @@
     </None>
     <None Include="tests\testFiles\library\projects\nullable-lib\src\Lib.mt">
       <Filter>testFiles\library\projects\nullable-lib\src</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\overlap-consumer\OverlapConsumer.expected">
+      <Filter>testFiles\library\projects\overlap-consumer</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\overlap-consumer\src\Main.mt">
+      <Filter>testFiles\library\projects\overlap-consumer\src</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\overlap-lib\src\Overlap.mt">
+      <Filter>testFiles\library\projects\overlap-lib\src</Filter>
     </None>
     <None Include="tests\testFiles\library\projects\override-consumer\src\Overrides.mt">
       <Filter>testFiles\library\projects\override-consumer\src</Filter>
@@ -21988,6 +22981,9 @@
     <None Include="tests\testFiles\network\error\myt644RejectionUncaught.mt">
       <Filter>testFiles\network\error</Filter>
     </None>
+    <None Include="tests\testFiles\network\error\serverHandlerRejectsAfterAwait.mt">
+      <Filter>testFiles\network\error</Filter>
+    </None>
     <None Include="tests\testFiles\network\myt644ExceptionOnly.mt">
       <Filter>testFiles\network</Filter>
     </None>
@@ -22016,6 +23012,12 @@
       <Filter>testFiles\network\pass</Filter>
     </None>
     <None Include="tests\testFiles\network\pass\consumerWithTwoAccepts.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\httpSyncLoopback.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\httpSyncLoopback.mt">
       <Filter>testFiles\network\pass</Filter>
     </None>
     <None Include="tests\testFiles\network\pass\myt644ListenErrorsCaught.expected">
@@ -22060,7 +23062,22 @@
     <None Include="tests\testFiles\network\pass\myt644RejectionWarm.mt">
       <Filter>testFiles\network\pass</Filter>
     </None>
+    <None Include="tests\testFiles\network\pass\runNetworkTests.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
     <None Include="tests\testFiles\network\pass\runNetworkTests.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\serverHandlersOverlap.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\serverHandlersOverlap.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\serverKeepsProgramAlive.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\serverKeepsProgramAlive.mt">
       <Filter>testFiles\network\pass</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\error\assignmentValueNull.mt">
@@ -25735,6 +26752,12 @@
     <None Include="tests\testFiles\reflection\pass\reflectionInvocation.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\reflectiveCallsOverlap.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\reflectiveCallsOverlap.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\setAccessibleRoundTrip.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -25814,6 +26837,9 @@
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt647AsyncLambdaThroughNative.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt699BlockOn.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\rebuildGetClass.mt">
