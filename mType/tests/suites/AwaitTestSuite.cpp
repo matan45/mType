@@ -190,6 +190,10 @@ namespace tests::testSuite
                         errorPath + "asyncInfiniteRecursion.mt",
                         TestType::ERROR_EXPECTED,
                         "Stack overflow: Maximum call stack depth of");
+        addTestFromFile("Async Infinite Recursion, compiled",
+                        errorPath + "asyncInfiniteRecursionJitWarmed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of");
         addTestFromFile("Async Final Method Error",
                         errorPath + "asyncFinalMethodError.mt",
                         TestType::ERROR_EXPECTED,

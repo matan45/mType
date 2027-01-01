@@ -26,7 +26,8 @@ namespace tests::testSuite
 
         // The same, where compiled code has to wait (MYT-694).
         const char* const kOverlappingCompiled[] = {
-            "asyncDetachReceiversJitWarmed.mt", "asyncHotFunctionWaitsLateInHandlers.mt",
+            "asyncDeepRecursionJitWarmed.mt", "asyncDetachReceiversJitWarmed.mt",
+            "asyncHotFunctionWaitsLateInHandlers.mt",
             "asyncOperandsOnStackJitWarmed.mt", "asyncOsrLoopStartsCalls.mt",
             "asyncOverlappingDelaysJitWarmed.mt", "asyncPendingCalleeUnderJitCaller.mt",
             "asyncRecursionOverlaps.mt", "asyncSharedPendingPromiseManyAwaitersJitWarmed.mt",

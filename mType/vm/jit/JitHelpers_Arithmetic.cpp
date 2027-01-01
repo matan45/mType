@@ -38,30 +38,7 @@ namespace vm::jit
         if (!ctx->vm->canEnterJitNatively())
             return false;
 
-        // Self-recursive async dispatch refusal. Async / boxed-mode bodies
-        // allocate ~10KB of asmjit-stack per frame (256-slot stackBase +
-        // 256-slot boxedBase × Value=32B + locals); the global MAX=256 is
-        // calibrated for non-boxed (pure-primitive) frames at ~1KB. Even
-        // ~80 levels of async self-recursion blow Windows' 1MB native stack
-        // — and a deep pushCallFrame throw stashes through pendingException across each
-        // JIT-from-JIT level whose asmjit body has no pending-exception
-        // checks between opcodes (jit_has_pending_exception is only emitted
-        // for OSR loops). The result is a silent process exit before the
-        // managed callStack overflow message can print. Bailing async
-        // self-recursive dispatch on the first level routes the recursion
-        // through callFunctionFromJit's mini-interpret with the
-        // inJitFallbackInterpreter flag, where managed callStack growth
-        // hits maxCallStackSize=10000 and throws cleanly. fib/ack and
-        // other non-async self-recursion stay fully JIT-compiled.
-        const auto& cs = ctx->vm->getCallStack();
-        if (!cs.empty() && cs.back().functionName == frameName)
-        {
-            const std::string& fname = ctx->program->getFrameName(frameName);
-            const auto* meta = ctx->program->getFunction(fname);
-            if (meta && meta->isAsync)
-                return false;
-        }
-
+        const auto& callStack = ctx->vm->getCallStack();
         vm::runtime::CallFrame frame;
         frame.returnAddress = 0;
         frame.frameBase = 0;
@@ -69,7 +46,7 @@ namespace vm::jit
         frame.functionName = frameName;
         frame.thisInstance = nullptr;
         // MYT-719: the callee is the caller's program's own.
-        frame.programIndex = cs.empty() ? 0 : cs.back().programIndex;
+        frame.programIndex = callStack.empty() ? 0 : callStack.back().programIndex;
         ctx->vm->pushCallFrame(std::move(frame));
         ctx->vm->incrementJitNativeDepth();
 
