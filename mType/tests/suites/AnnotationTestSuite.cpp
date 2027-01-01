@@ -286,6 +286,11 @@ namespace tests::testSuite
         addOutputVerificationTest("EntryPoint Print Args",
                                   passPath + "entrypoint_print_args_pass.mt");
 
+        addOutputVerificationTest("EntryPoint Async Main (MYT-699)",
+                                  passPath + "entrypoint_async_main_pass.mt");
+        addMtcRoundTripTest("EntryPoint Async Main (.mtc, MYT-699)",
+                            passPath + "entrypoint_async_main_pass.mt");
+
         // ===== MULTIPLE ANNOTATIONS - PASS TESTS =====
         // Tests for using multiple annotations together
 
@@ -367,6 +372,13 @@ namespace tests::testSuite
         addTestFromFile("EntryPoint Without Main Method",
                         errorPath + "entrypoint_no_main_error.mt",
                         TestType::ERROR_EXPECTED);
+
+        for (const char* fixture : {"entrypoint_async_main_no_args_error.mt", "entrypoint_async_main_result_error.mt",
+                                    "entrypoint_async_main_private_error.mt", "entrypoint_promise_main_error.mt"})
+        {
+            addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture, TestType::ERROR_EXPECTED,
+                            "public static function async main(string[] args): Promise<void>");
+        }
 
         // ===== @Throw ANNOTATION - ERROR TESTS =====
         // Tests for invalid @Throw usage that should fail compilation

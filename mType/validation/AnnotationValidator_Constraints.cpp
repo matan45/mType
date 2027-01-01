@@ -3,6 +3,7 @@
 #include "../value/ValueType.hpp"
 #include "../constants/ExceptionConstants.hpp"
 #include "../types/TypeConversionUtils.hpp"
+#include <algorithm>
 #include <sstream>
 #include <unordered_set>
 
@@ -151,6 +152,23 @@ namespace validation
         }
     }
 
+    // `public static function main(string[] args): void`, or the same as
+    // `function async` with a Promise<void>. Static methods carry no implicit
+    // 'this', so params.size() == 1 means one real param (args).
+    static bool isEntryPointMain(const runtimeTypes::klass::MethodDefinition& method)
+    {
+        if (method.getParameters().size() != 1 || method.getAccessModifier() != ast::AccessModifier::PUBLIC)
+        {
+            return false;
+        }
+        if (method.getIsAsync())
+        {
+            const auto returnType = method.getUnifiedReturnType();
+            return returnType && returnType->toString() == "Promise<void>";
+        }
+        return method.getReturnType() == value::ValueType::VOID;
+    }
+
     void AnnotationValidator::validateEntryPointAnnotation(
         std::shared_ptr<ClassDefinition> classDefinition,
         const SourceLocation& location)
@@ -173,26 +191,11 @@ namespace validation
         }
 
         // Check 2: Must have a static main method.
-        // Static methods carry no implicit 'this', so params.size() == 1 means one real param (args).
-        bool hasMainMethod = false;
         const auto& staticMethods = classDefinition->getStaticMethods();
-
-        auto it = staticMethods.find("main");
-        if (it != staticMethods.end())
-        {
-            for (const auto& method : it->second)
-            {
-                const auto& params = method->getParameters();
-
-                if (params.size() == 1 &&
-                    method->getReturnType() == value::ValueType::VOID &&
-                    method->getAccessModifier() == ast::AccessModifier::PUBLIC)
-                {
-                    hasMainMethod = true;
-                    break;
-                }
-            }
-        }
+        const auto it = staticMethods.find("main");
+        const bool hasMainMethod = it != staticMethods.end() &&
+            std::any_of(it->second.begin(), it->second.end(),
+                        [](const auto& method) { return isEntryPointMain(*method); });
 
         if (!hasMainMethod)
         {
@@ -200,7 +203,9 @@ namespace validation
             oss << "Class '" << className
                 << "' is marked with @EntryPoint but does not have the required main method.\n\n"
                 << "@EntryPoint classes must have a static main method with signature:\n"
-                << " public static function main(string[] args): void\n\n"
+                << " public static function main(string[] args): void\n"
+                << "or, to use 'await' in it:\n"
+                << " public static function async main(string[] args): Promise<void>\n\n"
                 << "Please add this method to your class.";
             throw TypeException(oss.str(), location);
         }
