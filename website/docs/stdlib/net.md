@@ -9,7 +9,7 @@ sidebar_position: 7
 
 ## HTTP — `Http` (static facade)
 
-`Http` is a static facade with both sync and async variants. Sync methods internally `await` the async natives.
+`Http` is a static facade with both sync and async variants. The sync methods wait with [`blockOn`](../language/async-await.md#blockon).
 
 ### Async
 
@@ -33,13 +33,15 @@ function async main(): Promise<void> {
 
 ### Sync
 
-The sync variants block (internally awaiting) and return `HttpResponse` directly:
+The sync variants wait for the answer and return `HttpResponse` directly:
 
 ```mtype
 HttpResponse resp = Http::get("https://api.example.com/users/42");
 print(resp.status);
 print(resp.body);
 ```
+
+They hold up the code that calls them. Everything else, such as other `async` functions, timers and server callbacks, goes on meanwhile, in the middle of your function. Use the async variants in `async` code and at the top level of a script. An application that embeds mType may forbid the wait; then the sync variants throw an `IllegalStateException`.
 
 | Method | Returns |
 |---|---|
@@ -112,24 +114,40 @@ print(u.name);
 
 ## TCP
 
-```mtype
+```mtype fixture=net/echo.mt
 import * from "lib/net/TcpServer.mt";
 import * from "lib/net/TcpSocket.mt";
 
-function async main(): Promise<void> {
-    TcpServer server = new TcpServer();
+TcpServer server = new TcpServer();
+server.onConnection(async client -> {
+    String data = await client.receiveAsync(1024);
+    await client.sendAsync("echo: " + data.getValue());
+    client.close();
+});
+server.listen(0, "127.0.0.1");                 // 0: a free port
 
-    server.onConnection(async client -> {
-        String data = await client.receiveAsync(1024);
-        await client.sendAsync("echo: " + data.getValue());
-        client.close();
-    });
-
-    server.listen(8080);
-    await delay(30000);
-    server.stop();
+function async ask(string text): Promise<void> {
+    TcpSocket socket = new TcpSocket();
+    await socket.connectAsync("127.0.0.1", server.getPort());
+    await socket.sendAsync(text);
+    String answer = await socket.receiveAsync(1024);
+    print(answer.getValue());
+    socket.close();
 }
+
+await ask("one");
+await ask("two");
+server.stop();                                 // a listening server keeps the program running
 ```
+
+```text
+echo: one
+echo: two
+```
+
+- The callback of `onConnection` runs for each client. At its first wait the next client gets its turn, so clients are served side by side. Callbacks that share data have to [look at it again after each wait](../language/async-await.md#shared-state).
+- A server that listens keeps the program running. It ends after `stop()`, once its other work is done.
+- An exception that leaves a callback is an [unhandled rejection](../language/async-await.md#unhandled-rejections): it ends the program. Catch it in the callback, so that one client cannot end the server.
 
 For a larger TCP sample, see `examples/chat-room/`, which starts a callback-based chat server and scripted clients.
 
