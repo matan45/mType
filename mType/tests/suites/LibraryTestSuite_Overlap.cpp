@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <stdexcept>
 #include <string>
-#include "AsyncCanaries.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
 #include "../testFramework/LibraryConsumerExe.hpp"
 #include "../testFramework/ParityRun.hpp"
@@ -13,7 +12,6 @@
 namespace tests::testSuite
 {
     using namespace testFramework;
-    using namespace asyncCanaries;
     using services::ScriptAPI;
 
     namespace
@@ -36,24 +34,16 @@ namespace tests::testSuite
 
     void LibraryTestSuite::setupOverlapTests()
     {
-        if (kDetach) addCallbackTest("MYT-686 Overlapping calls into a library (exe)", "", checkOverlapExe);
-        else addSkippedTest("MYT-686 Overlapping calls into a library (exe)",
-                            "canary, fails today: one call after the other (MYT-693). Fixture: library/projects/overlap-consumer");
+        addCallbackTest("MYT-686 Overlapping calls into a library (exe)", "", checkOverlapExe);
 
         addOutputVerificationTest("MYT-686 Network Tests Of The Library", kNetwork + "pass/runNetworkTests.mt");
         addOutputVerificationTest("MYT-686 Server Handlers Overlap", kNetwork + "pass/serverHandlersOverlap.mt");
-        if (kDetach) addOutputVerificationTest("MYT-686 A Server Keeps The Program Alive", kNetwork + "pass/serverKeepsProgramAlive.mt");
-        else addSkippedTest("MYT-686 A Server Keeps The Program Alive",
-                            "canary, fails today: the client's call ends before the script goes on (MYT-693). Fixture: " +
-                                kNetwork + "pass/serverKeepsProgramAlive.mt");
+        addOutputVerificationTest("MYT-686 A Server Keeps The Program Alive", kNetwork + "pass/serverKeepsProgramAlive.mt");
 
         const std::string rejects = kNetwork + "error/serverHandlerRejectsAfterAwait.mt";
-        if (kUnhandled)
-            addCallbackTest("MYT-686 A Server Handler Rejects After An Await", "", [rejects](ScriptAPI&) {
-                requireReport(rejects, {"error[", "IllegalStateException", "handler of hello",
-                                        "serverHandlerRejectsAfterAwait.mt:15"});
-            });
-        else addSkippedTest("MYT-686 A Server Handler Rejects After An Await",
-                            "canary, fails today: the rejection is lost, exit 0 (MYT-698). Fixture: " + rejects);
+        addCallbackTest("MYT-686 A Server Handler Rejects After An Await", "", [rejects](ScriptAPI&) {
+            requireReport(rejects, {"error[", "IllegalStateException", "handler of hello",
+                                    "serverHandlerRejectsAfterAwait.mt:15"});
+        });
     }
 }

@@ -1,5 +1,4 @@
 #include "ReflectionTestSuite.hpp"
-#include "AsyncCanaries.hpp"
 
 namespace tests::testSuite
 {
@@ -539,8 +538,6 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-749 Nullable Argument Mirrors (.mtc)",
                         passPath + "nullableArgumentMirrors.mt");
 
-        // MYT-686: the target of MYT-693, asyncCanaries::kDetach.
-        if (asyncCanaries::kDetach) addOutputVerificationTest("MYT-686 Reflective Calls Overlap", passPath + "reflectiveCallsOverlap.mt");
-        else addSkippedTest("MYT-686 Reflective Calls Overlap", "canary, fails today: one call after the other (MYT-693). Fixture: reflection/pass/reflectiveCallsOverlap.mt");
+        addOutputVerificationTest("MYT-686 Reflective Calls Overlap", passPath + "reflectiveCallsOverlap.mt");
     }
 }

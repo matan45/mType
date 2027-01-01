@@ -1,16 +1,13 @@
 #include "AwaitTestSuite.hpp"
 #include <string>
-#include "AsyncCanaries.hpp"
 
 // Who runs when several async calls wait (MYT-684, MYT-685): each fixture says
 // what the caller sees while its callees wait, and in which order they go on.
 namespace tests::testSuite
 {
-    using namespace asyncCanaries;
-
     namespace
     {
-        // Fixtures of await/pass that need the detaching await.
+        // Fixtures of await/pass where an await detaches its own function only.
         const char* const kOverlapping[] = {
             "asyncAwaitInCatch.mt", "asyncAwaitInFinallyWithPendingException.mt",
             "asyncCapturedVariableChangedWhileWaiting.mt", "asyncContinuationOrderFifo.mt",
@@ -27,8 +24,7 @@ namespace tests::testSuite
             "asyncTopLevelOverlap.mt", "asyncTwoRejectionsSameDrain.mt",
             "asyncUnawaitedPendingCallerContinues.mt", "asyncVoidCallsOverlap.mt"};
 
-        // The same, where compiled code has to wait. Without MYT-694 they pass
-        // with --no-jit only (asyncRecursionOverlaps: at usual thresholds too).
+        // The same, where compiled code has to wait (MYT-694).
         const char* const kOverlappingCompiled[] = {
             "asyncDetachReceiversJitWarmed.mt", "asyncHotFunctionWaitsLateInHandlers.mt",
             "asyncOperandsOnStackJitWarmed.mt", "asyncOsrLoopStartsCalls.mt",
@@ -37,7 +33,7 @@ namespace tests::testSuite
             "asyncSideEffectBeforePendingAwaitOnceJitWarmed.mt",
             "asyncUnawaitedPendingCallerContinuesJitWarmed.mt"};
 
-        // The same output before and after the change.
+        // The same output as when a wait stopped everything (before MYT-693).
         const char* const kEitherWay[] = {
             "asyncBranchesAcrossWaits.mt", "asyncGenericCallsOverlap.mt", "asyncLoopVariablePerCall.mt",
             "asyncObjectsOutliveCaller.mt", "asyncRejectionCaughtAtTopLevel.mt",
@@ -46,27 +42,21 @@ namespace tests::testSuite
             "asyncWaitingFunctionKeepsObjects.mt"};
     }
 
-    void AwaitTestSuite::addCanary(const std::string& file, bool reached, const std::string& today)
+    void AwaitTestSuite::addPassFixture(const std::string& file)
     {
-        const std::string name = "MYT-681 " + file;
-        if (reached) addOutputVerificationTest(name, passPath + file);
-        else addSkippedTest(name, "canary, fails today: " + today + " Fixture: " + passPath + file);
+        addOutputVerificationTest("MYT-681 " + file, passPath + file);
     }
 
     void AwaitTestSuite::setupSchedulingTests()
     {
-        const std::string waits = "the caller waits until its callee has ended (MYT-693).";
-        for (const char* file : kEitherWay) addCanary(file, true, "");
-        for (const char* file : kOverlapping) addCanary(file, kDetach, waits);
-        for (const char* file : kOverlappingCompiled) addCanary(file, kDetach && kCompiled, waits);
-        addCanary("asyncFanOutThousand.mt", kDetach && kLifetime, "one call after the other, cut off after 10 s (MYT-693, MYT-696).");
-        addCanary("asyncMoreThanTenThousandTicks.mt", kLifetime, "the loop gives up after 10,000 turns, exit 0 (MYT-696).");
-        addCanary("asyncWaitPastTenSeconds.mt", kLifetime, "the loop gives up after 10 s, exit 0 (MYT-696).");
-        if (kDetach)
-        {
-            for (const char* file : {"asyncOverlappingDelays.mt", "asyncAwaitInFinallyWithPendingException.mt", "asyncDetachReceivers.mt"})
-                addMtcRoundTripTest(std::string("MYT-686 ") + file + " (.mtc)", passPath + file);
-        }
+        for (const char* file : kEitherWay) addPassFixture(file);
+        for (const char* file : kOverlapping) addPassFixture(file);
+        for (const char* file : kOverlappingCompiled) addPassFixture(file);
+        // The program lives as long as it has work, without a cap (MYT-696).
+        for (const char* file : {"asyncFanOutThousand.mt", "asyncMoreThanTenThousandTicks.mt", "asyncWaitPastTenSeconds.mt"})
+            addPassFixture(file);
+        for (const char* file : {"asyncOverlappingDelays.mt", "asyncAwaitInFinallyWithPendingException.mt", "asyncDetachReceivers.mt"})
+            addMtcRoundTripTest(std::string("MYT-686 ") + file + " (.mtc)", passPath + file);
         // MYT-686: a @Test that waits; the runner awaits it.
         addOutputVerificationTest("MYT-686 Mtest Awaits A Pending Promise",
                                   "mType/tests/testFiles/lib/mtest/examples/runPendingAwaitTest.mt");

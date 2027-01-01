@@ -14,8 +14,8 @@ namespace tests::testSuite
         void setupSchedulingTests();  // AwaitTestSuite_Scheduling.cpp
         void setupFailureTests();     // AwaitTestSuite_Failures.cpp
         void setupDeadlineTests();    // MYT-683 (AwaitTestSuite_Deadline.cpp)
-        // A fixture of await/pass, skipped until its target is reached.
-        void addCanary(const std::string& file, bool reached, const std::string& today);
+        // A fixture of await/pass.
+        void addPassFixture(const std::string& file);
         void addCompiledCodeTests();  // AwaitTestSuite_CompiledCode.cpp
 
     public:
