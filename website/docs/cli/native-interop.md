@@ -156,7 +156,7 @@ const MTypeValue* args2[] = { r1 };
 return host->callFunction(ctx, funcName, args2, 1);
 ```
 
-The name of a function or method is enough as long as one of that name takes the number of arguments given. When several do, the parameter types follow the name: `"scale/int"`, `"put/Apple"`, `"put/int,string"`. The name alone is then an error that lists the choices ("Method name 'put' is ambiguous: class 'Bag' has 'put/int', 'put/Apple'. Give the parameter types with the name"). A method called this way is the one the object's class has, so an override runs. Private overloads do not count beside one that is not.
+The name of a function or method is enough as long as one of that name takes the number of arguments given. When several do, the parameter types follow the name: `"scale/int"`, `"put/Apple"`, `"put/int,string"`. The name alone is then an error that lists the choices ("Method name 'put' is ambiguous: class 'Bag' has 'put/int', 'put/Apple'. Give the parameter types with the name"). A method called this way is the one the object's class has, so an override runs. Private overloads do not count beside one that is not. `hasFunction` knows plain names only: 1 for `"scale"`, 0 for `"scale/int"`.
 
 ### Current limitations
 
@@ -188,11 +188,11 @@ public class GameLogic {
 }
 ```
 
-Any class can be `@Script`-tagged — the only requirement is that it's `public`.
+The class must not be `abstract`, and it needs what the next section lists. It need not be `public`.
 
 ### Lifecycle hooks
 
-The `@Script` validator requires three methods plus a no-arg constructor:
+The `@Script` validator requires a constructor without parameters and three methods, which the class may inherit:
 
 - `onStart(): void` — called once after construction.
 - `onUpdate(float deltaTime): void` — called every frame.
@@ -231,7 +231,9 @@ value::Value promise = api.callMethod(gameObj, "onInteropTest", {
 });
 ```
 
-`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance; `callStaticMethod(className, name, args)` runs a static method. When a name has several overloads with that many parameters, the parameter types follow it, as for [plugins](#reentrancy): `api.callMethod(bag, "put/Apple", {apple})`. `createObject(className, args)` runs the constructor that fits the arguments; when several fit equally well, as `null` does for a `Point?` and a `Size?`, that is an error that names them, and the parameter types follow the class: `api.createObject("Shape/Point", {Value(nullptr)})`.
+`callFunction(name, args)` runs free functions; `callMethod(obj, name, args)` dispatches on a specific instance; `callStaticMethod(className, name, args)` runs a static method. When a name has several overloads with that many parameters, the parameter types follow it, as for [plugins](#reentrancy): `api.callMethod(bag, "put/Apple", {apple})`. `createObject(className, args)` runs the constructor that fits the arguments; when several fit equally well, as `null` does for a `Point?` and a `Size?`, that is an error that names them, and the parameter types follow the class: `api.createObject("Shape/Point", {value::Value(nullptr)})`.
+
+Read a text that a script returns, or passes to a native, with `value::asStringView(v)`, not with `value::asString(v)`: a script does not keep its texts as `std::string`.
 
 ### Async Calls
 
@@ -326,7 +328,7 @@ Two flags help you inspect and exercise the embedding surface without writing C+
 | Flag | Purpose |
 |---|---|
 | `mType --find-script-classes <file.mt>` | Lists every `@Script` class declared in the file (and its imports). |
-| `mType --test-script-objects <file.mt>` | Demo: creates each `@Script` object and calls a few standard methods (`onStart`, `onUpdate`, etc.) from C++. |
+| `mType --test-script-objects <file.mt>` | Demo: creates each `@Script` object and calls its `onStart` from C++. |
 
 Use the second one as a smoke test when adding `@Script` classes.
 
@@ -336,4 +338,4 @@ Use the second one as a smoke test when adding `@Script` classes.
 - [Async / Await](../language/async-await.md) — what runs when, and what ends a program
 - [Reflection](../stdlib/reflect.md) — for discovering classes and methods at runtime from inside mType
 - [`docs/embedding-inventory.md`](https://github.com/matan45/mType/blob/dev/docs/embedding-inventory.md) — every host-facing reflection function, and whether it goes through the reflection core
-- [`languageserver/README.md`](https://github.com/matan45/mType/blob/dev/languageserver/README.md) — the LSP server's embedding pattern is a working example of `ScriptAPI` use
+- [`ScriptApiNativeTestSuite.cpp`](https://github.com/matan45/mType/blob/dev/mType/tests/suites/ScriptApiNativeTestSuite.cpp) — tests that drive scripts through `ScriptAPI`

@@ -4,16 +4,16 @@
  * Builds into hello.dll / hello.so / hello.dylib. Loaded from .mt scripts via
  * __plugin_load("./hello.dll"). Exposes:
  *
- *   __hello_greet(name: string): string
+ *   __native__hello_greet(name: string): string
  *       Returns "hello, <name>".
  *
- *   __hello_apply_twice(funcName: string, value: int): int
+ *   __native__hello_apply_twice(funcName: string, value: int): int
  *       Demo of plugin -> mType reentrancy (ABI v2). Calls the named mType
  *       function twice on `value` via host->callFunction and returns the
  *       result. e.g. with `function double(int n): int { return n * 2; }`,
- *       __hello_apply_twice("double", 3) returns 12.
+ *       __native__hello_apply_twice("double", 3) returns 12.
  *
- *   __hello_count_natives(): int
+ *   __native__hello_count_natives(): int
  *       Demo of host->listFunctions enumeration. Counts how many functions
  *       (mType + native) are currently registered with the engine, leaving
  *       out its internal ones (MYT-657: "__" names other than "__native__").
