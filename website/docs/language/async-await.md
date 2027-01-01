@@ -55,6 +55,10 @@ Everywhere else it is a compile error (MT-E0008), because that code has no promi
 | a constructor, also in the arguments of `super(...)` | `await` before you create the object, or `blockOn(promise)` |
 | the initializer of a field | `blockOn(promise)` |
 
+```text
+error[MT-E0008]: 'await' can only be used inside async functions or at the top level: this function is not async. Write 'function async', or wait with blockOn(promise)
+```
+
 A lambda is code of its own: `await` in a lambda that is not `async` is an error in an `async` function too.
 
 `await` takes a promise. A number, a text or an object of another class is a compile error. An `Object` or a `T` may hold a promise, so that is checked when the line runs.
