@@ -1,7 +1,6 @@
-// JIT-warmed twin of asyncLoopVarAcrossAwait. The hot async function
-// is invoked 200 times; each call sums a captured loop variable
-// after suspend/resume. Pins that the iteration variable's storage
-// slot survives the OSRDeoptException path on every iteration.
+// JIT-warmed twin of asyncLoopVarAcrossAwait. The hot async function is called
+// 200 times; each call waits, and reads a variable then that it set before.
+// Compiled code hands its variables over to the call that waits.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

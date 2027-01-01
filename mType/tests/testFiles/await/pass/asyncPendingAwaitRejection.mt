@@ -1,7 +1,6 @@
 // Regression test for MYT-265.
-// Forces AWAIT to register a catch_ callback and resume through
-// pendingAwaitRejection after the event loop rejects the promise via
-// delayReject(ms, exception).
+// The awaited promise is pending, and the event loop rejects it later
+// (delayReject): the exception arrives at the await, in the try around it.
 
 import { Int } from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/Exception.mt";

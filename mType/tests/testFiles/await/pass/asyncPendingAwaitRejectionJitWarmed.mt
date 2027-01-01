@@ -1,10 +1,7 @@
-// Regression test for MYT-265 (JIT-AWAIT deopt route, rejection sub-path).
-// Hot async function exceeds the JIT compilation threshold and on each call
-// awaits a pending rejection via delayReject. jit_await observes the pending
-// promise, throws OSRDeoptException, the interpreter resumes via
-// executeAwait's suspend branch, and the catch_ callback writes
-// vm->pendingAwaitRejection which is consumed at VirtualMachineLoop's resume
-// site.
+// Regression test for MYT-265.
+// The hot async function is compiled, and each call awaits a promise that is
+// rejected later. Compiled code hands the call over at the await; the
+// exception arrives there, in the try around it.
 
 import { Int } from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/Exception.mt";

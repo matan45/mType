@@ -1,7 +1,6 @@
-// JIT-warmed twin of asyncPendingTwoDelaysSummed. The hot async function
-// is called 130x (> JIT threshold = 100) so jit_await observes a pending
-// AsyncPromiseValue from delay() and throws OSRDeoptException, unwinding
-// to the interpreter's suspend branch on every iteration.
+// JIT-warmed twin of asyncPendingTwoDelaysSummed. The hot async function is
+// called 130 times, and the JIT compiles it after 100. Compiled code hands the
+// call over at the first await, and it waits once more after that.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

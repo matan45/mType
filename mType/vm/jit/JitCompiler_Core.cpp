@@ -50,12 +50,6 @@ namespace vm::jit
     {
         if (meta.isNative) return OSRBailoutReason::UNSUPPORTED_OPCODE;
         if (meta.instructionCount == 0) return OSRBailoutReason::NONE;
-        // Such a call cannot be put aside: the interpreter waits in place.
-        if (!meta.isAsync && awaits(meta, program))
-        {
-            outOpcode = OpCode::AWAIT;
-            return OSRBailoutReason::UNSUPPORTED_OPCODE;
-        }
         const size_t end = meta.startOffset + meta.instructionCount;
         return refusalOfRange(program, meta.startOffset, end - 1,
                               bytecode::lambdaCapturesOf(program, meta.startOffset, end), outOpcode);

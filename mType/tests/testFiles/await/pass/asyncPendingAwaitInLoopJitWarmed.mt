@@ -1,10 +1,8 @@
-// Regression test for MYT-265 (JIT-AWAIT deopt route, in-loop savedState).
-// A hot async function with sequential pending awaits inside its own
-// for-loop is called 120 times: the JIT compiles it after 100, and each
-// delay costs a whole timer tick on Windows. Once JIT-compiled, every iteration's await
-// goes through jit_await -> OSRDeoptException -> interpreter resume into
-// executeAwait's suspend branch, exercising the savedState->stack write
-// across multiple resume cycles within a single async function call.
+// Regression test for MYT-265.
+// A hot async function that has to wait in its own loop is called 120 times:
+// the JIT compiles it after 100, and each delay costs a whole timer tick on
+// Windows. Compiled code hands the call over at its first await; it goes on
+// with the counter of the loop and the sum, and waits again.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

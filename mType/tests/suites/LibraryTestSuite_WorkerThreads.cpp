@@ -178,8 +178,8 @@ namespace tests::testSuite
             require(!*ran, "MYT-640: a completion signalled after its loop is gone must not run");
         }
 
-        // A body that awaits a network promise from a native callback is not
-        // a suspended task. The loop must still report work until the
+        // Nothing in the loop shows that a call awaits the promise of a network
+        // operation. The loop must still report work until the
         // operation completes, or `while (loop.tick())` (a host's pump, and
         // run()) stops before the promise is settled.
         void checkLoopHasWorkWhileACompletionIsPending()

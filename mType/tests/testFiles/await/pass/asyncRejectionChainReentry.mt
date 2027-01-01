@@ -1,9 +1,6 @@
 // Regression test for MYT-114.
-// Exercises checkCompletedPromises re-entry: chained async frames where each
-// outer level catches a rejection propagated from the inner level. The
-// rejection bubbles through checkCompletedPromises once per suspended caller
-// within a single tick; before the fix, any .catch handler touching the loop
-// could re-lock queueMutex on the same thread and deadlock.
+// A chain of async functions: each one catches the rejection of the one it
+// awaits, and throws another or goes on. The event loop once hung here.
 
 import { Int } from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/Exception.mt";

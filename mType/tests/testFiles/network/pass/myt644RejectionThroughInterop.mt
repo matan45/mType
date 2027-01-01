@@ -1,7 +1,6 @@
 // MYT-644: an async method reached through Method.invoke awaits a network
-// promise that rejects. The rejection crosses the interop async driver
-// (VirtualMachine::driveAsyncInvocation) and still reaches the script as a
-// ConnectionException it can catch.
+// promise that rejects. The rejection becomes the one of the promise that
+// invoke() gave, and reaches the script as a ConnectionException it can catch.
 import * from "../../lib/net/TcpSocket.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";

@@ -1,9 +1,7 @@
-// Regression test for MYT-265 (JIT-AWAIT deopt route).
-// Hot async function exceeds the JIT compilation threshold (100 calls), so
-// subsequent invocations enter jit_await with a still-PENDING
-// AsyncPromiseValue from delay(ms). jit_await throws OSRDeoptException, the
-// JIT executor's catch unwinds to interpreter mode, and executeAwait runs
-// its suspend branch. Pins the resolve sub-path of the JIT-AWAIT deopt route.
+// Regression test for MYT-265.
+// The hot async function is compiled after 100 calls. From then on its await
+// meets a pending promise in compiled code, which hands the call over: it goes
+// on later, with its parameter.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

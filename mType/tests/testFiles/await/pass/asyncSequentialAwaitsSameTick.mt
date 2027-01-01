@@ -1,9 +1,6 @@
 // Regression test for MYT-114.
-// Exercises the resume -> re-await -> resume loop that flows through
-// checkCompletedPromises within a single tick. Each await suspends the task,
-// the fulfilled promise is observed by checkCompletedPromises, the task is
-// moved back to readyQueue and runs to the next await. This is the pattern
-// the original tick deadlock made impossible on any settling path.
+// Awaits, one after the other, of promises that are settled already: each goes
+// on at once, in the order of the code. The event loop once hung here.
 
 import { Int } from "../../lib/primitives/Int.mt";
 

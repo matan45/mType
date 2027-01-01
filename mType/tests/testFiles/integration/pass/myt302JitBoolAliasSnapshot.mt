@@ -7,8 +7,8 @@
 // alias-snapshot path goes through ObjectArrayBase::materializeInstance, which
 // allocates a fresh ObjectInstance per iter; a throw from that path unwinds
 // through the asmjit-generated frame for jit_array_get and the OS terminates
-// the process (no PE x64 unwind data registered — same hazard MYT-268 fixed
-// for OSRDeoptException by switching to the pendingException stash convention).
+// the process (no PE x64 unwind data registered — the same hazard as in
+// MYT-268: a helper stashes what it throws as the pendingException).
 //
 // Reproduction needs:
 //   1. Object array size >= 16 → SoA storage (NativeArray uses fieldArrays_).

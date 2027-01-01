@@ -38,8 +38,8 @@ namespace vm::runtime
         return eventLoop.get();
     }
 
-    // What the VM was executing when a wait began in place, set aside while
-    // the event loop runs other tasks on the same VM. The vectors are swapped
+    // What the VM was executing when blockOn() began to wait, set aside while
+    // the event loop runs other code on the same VM. The vectors are swapped
     // out, not copied, so the native frames below keep what they point into.
     class VirtualMachine::ParkedExecution
     {
@@ -115,12 +115,13 @@ namespace vm::runtime
             return;
         }
 
-        if (promise->isPending() && canPutTopCallAside())
+        if (promise->isRejected())
         {
-            putTopCallAside(promise);
-            return;
+            promise->markHandled();
+            throwAwaitRejection(*promise->getRejection(), executing, instructionPointer);
         }
-        stackManager->push(waitInPlace(promise, executing, instructionPointer));
+        requireCallThatMayWait();
+        putTopCallAside(promise);
     }
 
     std::shared_ptr<value::PromiseValue> VirtualMachine::requirePromise(
@@ -140,13 +141,16 @@ namespace vm::runtime
             prog, awaitIP, "await can only be used on Promise values");
     }
 
-    bool VirtualMachine::canPutTopCallAside() const
+    void VirtualMachine::requireCallThatMayWait() const
     {
-        if (callStack.empty()) return false;
-        const CallFrame& top = callStack.back();
-        const auto* function = programForFrame(top)->getFunctionMeta(top.functionName);
-        return function ? function->isAsync : callStack.size() == 1 && top.programIndex == 0 &&
-            top.functionName == scriptMainHandle;
+        if (!callStack.empty())
+        {
+            const CallFrame& top = callStack.back();
+            const auto* function = programForFrame(top)->getFunctionMeta(top.functionName);
+            if (function ? function->isAsync : callStack.size() == 1 && top.programIndex == 0 &&
+                top.functionName == scriptMainHandle) return;
+        }
+        throw errors::RuntimeException("Internal error: an 'await' has to wait in code that is not async");
     }
 
     void VirtualMachine::requireOwnStackObjects(std::span<value::Value> values) const
@@ -213,22 +217,6 @@ namespace vm::runtime
             throw errors::RuntimeException("The event loop was stopped while this code waited");
         }
         return !promise->isPending();
-    }
-
-    value::Value VirtualMachine::waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
-                                             const bytecode::BytecodeProgram* prog, size_t awaitIP)
-    {
-        promise->markHandled();
-        if (promise->isPending() && !runLoopUntilSettled(promise))
-        {
-            throw errors::RuntimeException(
-                "await would never end: nothing is left to run that could settle the promise");
-        }
-        if (promise->isRejected())
-        {
-            throwAwaitRejection(*promise->getRejection(), prog, awaitIP);
-        }
-        return promise->getValue();
     }
 
     std::shared_ptr<AsyncContinuation> VirtualMachine::newWaitingCall()

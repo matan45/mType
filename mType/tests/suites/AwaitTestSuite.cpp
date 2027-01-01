@@ -217,9 +217,8 @@ namespace tests::testSuite
         addOutputVerificationTest("Mtest Async Runner",
                         "mType/tests/testFiles/lib/mtest/examples/runAsyncAwaitRunnerTest.mt");
 
-        // MYT-114: EventLoop queueMutex re-entry regression suite. Pins the
-        // checkCompletedPromises drain fix so callbacks reached via promise
-        // settlement cannot deadlock the loop on the same thread.
+        // MYT-114: rejections and awaits one after the other, at which the
+        // event loop once hung.
         addOutputVerificationTest("Async Rejection Chain Reentry",
                         passPath + "asyncRejectionChainReentry.mt");
         addOutputVerificationTest("Async Sequential Awaits Same Tick",
@@ -227,9 +226,8 @@ namespace tests::testSuite
         addOutputVerificationTest("Async Parallel Rejection Fanout",
                         passPath + "asyncParallelRejectionFanout.mt");
 
-        // MYT-265: Script-level pending promises. These force executeAwait()
-        // through the event-loop suspend/resume branch instead of the
-        // synchronously fulfilled/rejected fast paths.
+        // MYT-265: awaits of promises that are still pending. The call waits,
+        // and the event loop runs it on.
         addOutputVerificationTest("Async Pending Await Suspend",
                         passPath + "asyncPendingAwaitSuspend.mt");
         addOutputVerificationTest("Async Pending Await Rejection",

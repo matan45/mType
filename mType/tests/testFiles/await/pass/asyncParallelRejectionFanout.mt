@@ -1,8 +1,7 @@
 // Regression test for MYT-114.
-// Awaits several rejecting async functions sequentially inside try/catch.
-// Every rejection flows through checkCompletedPromises; the fix invokes
-// resultPromise->reject outside queueMutex so any .catch handler that
-// re-enters the loop cannot deadlock on the same thread.
+// Async functions that reject, awaited one after the other. Each rejection
+// arrives at its own await, and the script goes on after it. The event loop
+// once hung here.
 
 import { Int } from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/Exception.mt";

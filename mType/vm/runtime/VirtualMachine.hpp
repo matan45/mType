@@ -128,7 +128,7 @@ namespace vm::runtime
         std::function<void(const value::PromiseRejection&)> rejectionHandler;
         ::runtime::LoopBudget programBudget;
         class ParkedExecution;
-        // The stacks of the waits in place now running the event loop.
+        // The stacks of the blockOn() calls that now run the event loop.
         struct ParkedStacks
         {
             std::vector<value::Value>* values;
@@ -831,10 +831,9 @@ namespace vm::runtime
         std::shared_ptr<value::PromiseValue> requirePromise(const value::Value& awaited,
                                                             const bytecode::BytecodeProgram* prog,
                                                             size_t awaitIP) const;
-        // Whether the top call may wait by itself: an async function's, or the
-        // script's own code. A sync one can only get here in a file compiled
-        // before `await` was refused there; it waits in place.
-        bool canPutTopCallAside() const;
+        // Throws when the top call may not wait: only that of an async function
+        // and the script's own code have an `await` (BytecodeVerifier).
+        void requireCallThatMayWait() const;
         void watchPromise(const value::Value& promise);
         // `values` are those of the top call, which waits: every object there
         // that a frame owns must live as long as it does.
@@ -846,8 +845,6 @@ namespace vm::runtime
         bool runLoopUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
         // For the top call, when it waits for the first time.
         std::shared_ptr<AsyncContinuation> newWaitingCall();
-        value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
-                                 const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
         // Helper methods (will be moved to utility classes)
         void checkStackUnderflow(size_t required) const;
@@ -947,7 +944,7 @@ namespace vm::runtime
         {
             const bytecode::BytecodeProgram* program;
             std::string name;
-            size_t parkedBelow;  // the waits in place when it began
+            size_t parkedBelow;  // the blockOn() calls that waited when it began
         };
         class RunningScope;
         std::vector<RunningInitializer> runningInitializers;

@@ -143,8 +143,8 @@ namespace vm::runtime
         enterMainProgram(program);
         scriptProgramId = program->id();
 
-        // Below a wait in place the loops of the waiting execution still hold
-        // the executors.
+        // Below a blockOn() that waits, the loops of its caller still hold the
+        // executors.
         if (parkedStacks.empty()) createExecutors();
         executionCtx->program = program;
         abandonCallsOfMain();
@@ -201,7 +201,7 @@ namespace vm::runtime
             }
             else
             {
-                // An execution that waits in place below still uses the rest.
+                // A caller of blockOn() that waits below still uses the rest.
                 popFramesTo(0);
                 stackManager->clear();
             }

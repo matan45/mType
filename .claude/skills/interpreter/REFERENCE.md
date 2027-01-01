@@ -42,7 +42,7 @@ Call, return, exception, await, frame, and stack behavior can run through more t
 
 - Normal script execution uses `VirtualMachine::interpretLoop`.
 - Direct invocation uses `executeFunction`, `invokeMethod`, `invokeStaticMethod`, and lambda invocation paths.
-- Async interop uses `driveAsyncInvocation` and continuation-driven resumes.
+- A pending `await` moves its call off the stacks into an `AsyncContinuation` (`putTopCallAside`, `suspendCompiledCall` for compiled code), and its caller goes on with the promise of the call. A job of the event loop runs it on (`VirtualMachine::resume`), on top of whatever runs then. Only `blockOn` waits on the native stack.
 - JIT fallback and helper paths can enter mini-interpretation and must not recursively re-enter JIT dispatch unsafely.
 - Exception and finally behavior must preserve pending exception suppression, source locations, debugger hooks, and frame unwind cleanup.
 - Multi-program calls must use the active `executionCtx->program`, `loadedPrograms`, and `programIndex` instead of assuming the main `program` pointer is current.
