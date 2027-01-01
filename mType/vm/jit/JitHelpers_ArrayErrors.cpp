@@ -213,6 +213,7 @@ namespace vm::jit
         catch (const errors::UserException& e)
         {
             ctx->returnValue = vm::runtime::utils::rejectedPromiseFor(e);
+            ctx->vm->watchRejection(ctx->returnValue);
             ctx->hasReturnValue = true;
         }
         catch (...)

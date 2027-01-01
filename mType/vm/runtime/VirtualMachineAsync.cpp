@@ -31,6 +31,7 @@ namespace vm::runtime
         if (!eventLoop)
         {
             eventLoop = std::make_unique<::runtime::EventLoop>();
+            eventLoop->setRejectionHandler(rejectionHandler);
         }
         return eventLoop.get();
     }
@@ -186,6 +187,7 @@ namespace vm::runtime
         if (!call)
         {
             call = std::make_shared<AsyncContinuation>(weak_from_this(), std::make_shared<value::PromiseValue>());
+            call->result()->setRejectionObserver(ensureEventLoop()->rejectionObserver());
             waitingCalls.add(call);
             if (isScript) script = call;
             else if (callStack.size() > 1)
@@ -306,9 +308,43 @@ namespace vm::runtime
         const auto* thrown = dynamic_cast<const errors::UserException*>(&e);
         auto rejected = thrown ? utils::rejectedPromiseFor(*thrown) : utils::rejectedPromiseFor(e, environment);
         controlFlowExecutor->handleReturn();
+        watchRejection(rejected);
         stackManager->push(std::move(rejected));
         instructionPointer++;
         return true;
+    }
+
+    void VirtualMachine::setRejectionHandler(std::function<void(const value::PromiseRejection&)> handler)
+    {
+        rejectionHandler = std::move(handler);
+        if (eventLoop) eventLoop->setRejectionHandler(rejectionHandler);
+    }
+
+    void VirtualMachine::watchPromise(const value::Value& promise)
+    {
+        // A fulfilled one has nothing to tell: no event loop for it.
+        if (const auto& watched = value::asPromise(promise); watched && !watched->isFulfilled())
+        {
+            watched->setRejectionObserver(ensureEventLoop()->rejectionObserver());
+        }
+    }
+
+    void VirtualMachine::throwUnhandled(const value::PromiseRejection& rejection) const
+    {
+        try
+        {
+            // An error of the run time is reported as it was thrown.
+            if (rejection.engineError) std::rethrow_exception(rejection.engineError);
+            throwAwaitRejection(rejection, nullptr, 0);
+        }
+        catch (errors::ScriptException& error)
+        {
+            if (auto* thrown = dynamic_cast<errors::UserException*>(&error)) utils::FrameTrace::reportUncaught(*thrown);
+            auto trace = error.getStackTrace();
+            trace.push_back("  nothing awaited the promise this rejected");
+            error.setStackTrace(std::move(trace));
+            throw;
+        }
     }
 
     void VirtualMachine::throwAwaitRejection(const value::PromiseRejection& rejection,

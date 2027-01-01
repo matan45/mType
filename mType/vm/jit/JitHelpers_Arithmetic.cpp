@@ -119,6 +119,7 @@ namespace vm::jit
 
         environment::NativeContext nativeCtx{ ctx->vm->getEnvironment(), ctx->vm->shared_from_this() };
         value::Value result = nativeFn(nativeCtx, std::span<const value::Value>(ctx->callArgs, argCount));
+        ctx->vm->watchRejection(result);
         ctx->returnValue = result;
         ctx->hasReturnValue = true;
         return true;
@@ -218,6 +219,7 @@ namespace vm::jit
                     environment::NativeContext nativeCtx{ ctx->vm->getEnvironment(), ctx->vm->shared_from_this() };
                     ctx->returnValue = cached->cachedNativeFunc(
                         nativeCtx, std::span<const value::Value>(ctx->callArgs, argCount));
+                    ctx->vm->watchRejection(ctx->returnValue);
                     ctx->hasReturnValue = true;
                     return;
                 }
@@ -331,6 +333,7 @@ namespace vm::jit
                 environment::NativeContext nativeCtx{ ctx->vm->getEnvironment(), ctx->vm->shared_from_this() };
                 ctx->returnValue = nativeFn(
                     nativeCtx, std::span<const value::Value>(ctx->callArgs, argCount));
+                ctx->vm->watchRejection(ctx->returnValue);
                 ctx->hasReturnValue = true;
                 return;
             }

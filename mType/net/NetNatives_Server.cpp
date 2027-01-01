@@ -15,6 +15,8 @@
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../errors/UserException.hpp"
+#include "../vm/runtime/utils/AsyncRejection.hpp"
 
 #include <exception>
 #include <functional>
@@ -78,32 +80,29 @@ namespace net
             g_serverCallbacks.erase(handle);
         }
 
-        void invokeCallback(vm::runtime::VirtualMachine* vm,
-                            const value::Value& cb, const value::Value& arg)
+        // What an async callback throws rejects its promise, which nobody
+        // awaits here; what another one throws is reported the same way.
+        void invokeCallback(vm::runtime::VirtualMachine& vm, const value::Value& callback, const value::Value& arg)
         {
-            if (!vm) return;
-
-            if (value::isLambda(cb))
+            try
             {
-                auto lambda = value::asLambda(cb);
-                if (!lambda) return;
-                try { vm->invokeLambda(lambda, { arg }); }
-                catch (const std::exception& e) {
-                    std::cerr << "[net] server callback threw: " << e.what() << std::endl;
+                if (const auto* lambda = value::isLambda(callback) ? &value::asLambda(callback) : nullptr; lambda && *lambda)
+                {
+                    vm.invokeLambda(*lambda, {arg});
+                }
+                else if (value::isObject(callback) && value::asObject(callback))
+                {
+                    vm.invokeMethod(value::asObject(callback), constants::stdlib::asyncConsumer::ACCEPT_CALL,
+                                    std::span<const value::Value>(&arg, 1));
                 }
             }
-            else if (value::isObject(cb))
+            catch (const errors::UserException& thrown)
             {
-                auto inst = value::asObject(cb);
-                if (!inst) return;
-                try {
-                    const value::Value oneArg[] = { arg };
-                    vm->invokeMethod(inst, constants::stdlib::asyncConsumer::ACCEPT_CALL,
-                                     std::span<const value::Value>(oneArg));
-                }
-                catch (const std::exception& e) {
-                    std::cerr << "[net] server callback threw: " << e.what() << std::endl;
-                }
+                vm.watchRejection(vm::runtime::utils::rejectedPromiseFor(thrown));
+            }
+            catch (const errors::ScriptException& error)
+            {
+                vm.watchRejection(vm::runtime::utils::rejectedPromiseFor(error, vm.getEnvironment()));
             }
         }
 
@@ -134,7 +133,7 @@ namespace net
                 loop->post([env, vm, handle, clientHandle]() {
                     auto cbs = getCallbacks(handle);
                     if (cbs.onConnection && vm)
-                        invokeCallback(vm.get(), *cbs.onConnection,
+                        invokeCallback(*vm, *cbs.onConnection,
                                        makeTcpSocketInstance(*env, clientHandle));
                 });
             };
@@ -153,7 +152,7 @@ namespace net
                     if (cbs.onError && vm)
                     {
                         auto error = makeNetError(env, errMsg);
-                        invokeCallback(vm.get(), *cbs.onError,
+                        invokeCallback(*vm, *cbs.onError,
                                        error ? error->instance : value::Value(errMsg));
                     }
                 });

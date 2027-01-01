@@ -70,7 +70,8 @@ namespace runtime
         // What a callback throws ends run(); the rest stays for the next one.
         LoopStatus run(const LoopBudget& budget = {});
         // Runs until `done` holds, from inside a callback too. Drained when it
-        // does not and no work is left that could change it.
+        // does not and no work is left that could change it. Reports no
+        // rejection: the code that waits may still handle it.
         LoopStatus runUntil(const std::function<bool()>& done);
         // Runs what can run now and never sleeps: one step of a host that has
         // a loop of its own. Whether more can run already.

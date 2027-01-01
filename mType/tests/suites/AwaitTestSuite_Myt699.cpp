@@ -65,6 +65,7 @@ namespace tests::testSuite
 
         const std::pair<const char*, const char*> refused[] = {
             {"blockOnNeverSettles.mt", "blockOn would never end: nothing is left to run that could settle the promise"},
+            {"blockOnWhileCallsFail.mt", "RuntimeException: nobody awaits this"},
             {"blockOnInt.mt", "Function 'blockOn' parameter 1 expects Promise<T> but got int"},
             {"blockOnNull.mt", "Function 'blockOn' parameter 1 expects Promise<T> but got null"},
             {"blockOnObject.mt", "Function 'blockOn' parameter 1 expects Promise<T> but got Object"},

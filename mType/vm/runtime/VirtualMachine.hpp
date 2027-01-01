@@ -13,6 +13,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../value/ValueType.hpp"
 #include "../../environment/Environment.hpp"
+#include "../../runtime/LoopBudget.hpp"
 #include "context/ExecutionContext.hpp"
 #include "context/NativeCallbacks.hpp"
 #include "context/WaitingCalls.hpp"
@@ -123,6 +124,8 @@ namespace vm::runtime
 
         // Event loop integration (for async/await support)
         std::unique_ptr<::runtime::EventLoop> eventLoop;
+        std::function<void(const value::PromiseRejection&)> rejectionHandler;
+        ::runtime::LoopBudget programBudget;
         class ParkedExecution;
         // The stacks of the waits in place now running the event loop.
         struct ParkedStacks
@@ -138,6 +141,7 @@ namespace vm::runtime
         // The script's own code, once it waited; until it has ended.
         std::shared_ptr<AsyncContinuation> script;
         std::exception_ptr scriptFailure;
+        WaitingPlace waitingPlaceOf(const AsyncContinuation& call) const;
         // The one resume() runs now, innermost.
         AsyncContinuation* resumed = nullptr;
 
@@ -495,6 +499,15 @@ namespace vm::runtime
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
         ::runtime::EventLoop* ensureEventLoop();  // Create EventLoop if it doesn't exist
+        // `value` comes from a native, or is the promise of a call: when it is
+        // a promise, the event loop hears of a rejection nobody handles.
+        void watchRejection(const value::Value& value) { if (value::isPromise(value)) watchPromise(value); }
+        // An embedder's: hears of every rejection nobody handled; the program
+        // goes on then. Without one it ends the program (services/ProgramEnd).
+        void setRejectionHandler(std::function<void(const value::PromiseRejection&)> handler);
+        const std::function<void(const value::PromiseRejection&)>& getRejectionHandler() const { return rejectionHandler; }
+        // The exception an unhandled rejection is reported as.
+        [[noreturn]] void throwUnhandled(const value::PromiseRejection& rejection) const;
         // AWAIT in compiled code: gives the promise's value, waiting in place
         // while it is pending; throws its rejection.
         value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
@@ -504,9 +517,17 @@ namespace vm::runtime
         void resume(AsyncContinuation& call, const value::PromiseOutcome& settled);
         // The call resume() runs now; null when none does.
         const AsyncContinuation* getResumed() const { return resumed; }
-        // The event loop has run what the program left: throws what ended the
-        // script's own code after it had waited.
-        void finishScript();
+        // `call` waits for a promise that is gone: it can never go on.
+        void noteLostWait(const AsyncContinuation& call);
+        // A whole program begins: the calls that wait from here on are its own.
+        void beginProgram() { waitingCalls.beginProgram(); }
+        // How long a program may run on the event loop after its own code
+        // (services/ProgramEnd); without limits as a default.
+        void setProgramBudget(const ::runtime::LoopBudget& budget) { programBudget = budget; }
+        const ::runtime::LoopBudget& getProgramBudget() const { return programBudget; }
+        // The event loop has run to `status` for the program: throws what ended
+        // the script's own code after it had waited, or that calls still wait.
+        void finishScript(::runtime::LoopStatus status);
 
         // MYT-699: what the native blockOn() does. The value of `awaited`,
         // which has to be a promise; a pending one is waited for on the native
@@ -802,6 +823,7 @@ namespace vm::runtime
         // script's own code. A sync one can only get here in a file compiled
         // before `await` was refused there; it waits in place.
         bool canPutTopCallAside() const;
+        void watchPromise(const value::Value& promise);
         // Every other object of its values must live as long as it waits.
         void requireOwnStackObjects(const CallFrame& top) const;
         void putTopCallAside(const std::shared_ptr<value::PromiseValue>& awaited);

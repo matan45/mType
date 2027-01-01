@@ -20,6 +20,7 @@ namespace vm::runtime
     // native stack would overflow.
     AsyncContinuation::~AsyncContinuation()
     {
+        noteLost();
         call.releaseStackObjects();
         struct Held { std::shared_ptr<value::PromiseValue> promise; std::vector<value::Value> operands; };
         thread_local std::vector<Held>* chain = nullptr;
@@ -105,8 +106,15 @@ namespace vm::runtime
         });
     }
 
+    void AsyncContinuation::noteLost()
+    {
+        if (!waiting) return;
+        if (const auto machine = vm.lock()) machine->noteLostWait(*this);  // else the VM goes too
+    }
+
     void AsyncContinuation::clearForGC()
     {
+        noteLost();
         abandon();
     }
 

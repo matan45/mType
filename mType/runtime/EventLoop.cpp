@@ -171,7 +171,7 @@ namespace runtime
         {
             if (jobs.empty())
             {
-                reportRejections();
+                if (!run.done) reportRejections();
                 if (jobs.empty()) return run.mayGoOn(*inbox);
                 continue;
             }
@@ -239,7 +239,7 @@ namespace runtime
 
     void EventLoop::reportRejections()
     {
-        // Below a run, the code that waits there may still handle one.
+        // In a run inside another one, the code that waits may still handle one.
         if (depth != 1 || unhandled->empty()) return;
         for (const auto& rejection : unhandled->take())
         {

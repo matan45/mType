@@ -90,7 +90,9 @@ namespace services
             if (nativeFunc)
             {
                 ::environment::NativeContext nativeCtx{ this->environment, this->vm->shared_from_this() };
-                return nativeFunc(nativeCtx, args);
+                const auto result = nativeFunc(nativeCtx, args);
+                vm->watchRejection(result);
+                return result;
             }
         }
 

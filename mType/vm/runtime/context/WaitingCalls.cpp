@@ -13,6 +13,7 @@ namespace vm::runtime
             std::erase_if(calls, [](const auto& watched) { return watched.expired(); });
             pruneAt = std::max<size_t>(16, calls.size() * 2);
         }
+        call->setNumber(added++);
         calls.push_back(call);
     }
 
@@ -24,6 +25,25 @@ namespace vm::runtime
             if (auto call = watched.lock(); call && call->isWaiting()) waiting.push_back(std::move(call));
         }
         return waiting;
+    }
+
+    void WaitingCalls::beginProgram()
+    {
+        firstOfProgram = added;
+        lost.clear();
+    }
+
+    std::vector<std::shared_ptr<AsyncContinuation>> WaitingCalls::ofProgram() const
+    {
+        auto waiting = all();
+        std::erase_if(waiting, [this](const auto& call) { return call->number() < firstOfProgram; });
+        return waiting;
+    }
+
+    bool WaitingCalls::notesLost(const AsyncContinuation& call) const
+    {
+        constexpr size_t MOST_KEPT = 1000;
+        return call.number() >= firstOfProgram && lost.size() < MOST_KEPT;
     }
 
     bool WaitingCalls::any(const std::function<bool(const CallFrame&)>& matches) const

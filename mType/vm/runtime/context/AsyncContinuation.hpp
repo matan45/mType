@@ -57,6 +57,9 @@ namespace vm::runtime
         void abandon() noexcept;
         // The collector found that nothing can settle what it waits for.
         void clearForGC();
+        // Counts the calls of a VM in the order in which they began to wait.
+        size_t number() const noexcept { return order; }
+        void setNumber(size_t newNumber) noexcept { order = newNumber; }
 
         // What it keeps alive, for the cycle collector.
         void visitEdges(const std::function<void(const gc::GCEdge&)>& visit) const;
@@ -90,6 +93,9 @@ namespace vm::runtime
         std::shared_ptr<void> hostContext;
         CallSite madeAt;
         size_t awaitIP = 0;
+        size_t order = 0;
         bool waiting = false;
+
+        void noteLost();
     };
 }

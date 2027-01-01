@@ -12,7 +12,7 @@ namespace tests::testSuite::asyncCanaries
     // The program lives as long as it has work, without a cap.
     inline constexpr bool kLifetime = true;    // MYT-696
     // A wait that nothing can end is an error with its place.
-    inline constexpr bool kHonestEnd = false;  // MYT-683, MYT-696
+    inline constexpr bool kHonestEnd = true;   // MYT-683, MYT-696
     // A rejection nobody handled is reported and ends the program.
-    inline constexpr bool kUnhandled = false;  // MYT-698
+    inline constexpr bool kUnhandled = true;   // MYT-698
 }

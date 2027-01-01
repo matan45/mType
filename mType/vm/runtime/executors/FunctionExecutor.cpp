@@ -87,6 +87,7 @@ namespace vm::runtime
                 // native registry. The slot is populated below on first dispatch.
                 environment::NativeContext nativeCtx{ environment, vm->shared_from_this() };
                 value::Value result = callNativeProfiled(cached->cachedNativeFunc, functionName, nativeCtx, args.span());
+                vm->watchRejection(result);
                 context.stackManager->push(result);
                 return;
             }
@@ -104,7 +105,7 @@ namespace vm::runtime
 
                     environment::NativeContext nativeCtx{ environment, vm->shared_from_this() };
                     value::Value result = callNativeProfiled(nativeFunc, functionName, nativeCtx, args.span());
-
+                    vm->watchRejection(result);
                     context.stackManager->push(result);
                     return;
                 }

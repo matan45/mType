@@ -1,12 +1,16 @@
 #include "VirtualMachine.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include "context/AsyncContinuation.hpp"
 #include "utils/ScriptCalls.hpp"
 #include "../../debugger/DebugHookHelper.hpp"
+#include "utils/RunningCalls.hpp"
+#include "../../errors/RuntimeException.hpp"
 #include "../../runtime/EventLoop.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
@@ -16,6 +20,8 @@ namespace vm::runtime
 {
     namespace
     {
+        constexpr std::size_t MAX_REPORTED_WAITS = 20;
+
         // The body returned a promise that is pending itself.
         class FollowPromise final : public value::PromiseReaction
         {
@@ -85,11 +91,53 @@ namespace vm::runtime
         adoptOutcome(call.result(), returned);
     }
 
-    void VirtualMachine::finishScript()
+    WaitingPlace VirtualMachine::waitingPlaceOf(const AsyncContinuation& call) const
     {
-        if (!scriptFailure) return;
-        const auto failure = std::exchange(scriptFailure, nullptr);
-        reset();
-        std::rethrow_exception(failure);
+        const auto* owner = programForFrame(call.frame());
+        const auto& name = frameName(call.frame());
+        const auto at = utils::placeOf({&name, owner, call.awaitAt()});
+        return {call.number(), name == utils::SCRIPT_FUNCTION ? "the script" : name, at.value_or(errors::SourceLocation{})};
+    }
+
+    void VirtualMachine::noteLostWait(const AsyncContinuation& call)
+    {
+        if (waitingCalls.notesLost(call)) waitingCalls.noteLost(waitingPlaceOf(call));
+    }
+
+    void VirtualMachine::finishScript(::runtime::LoopStatus status)
+    {
+        if (scriptFailure)
+        {
+            const auto failure = std::exchange(scriptFailure, nullptr);
+            reset();
+            std::rethrow_exception(failure);
+        }
+        if (status == ::runtime::LoopStatus::Stopped) return;
+
+        auto waits = waitingCalls.lostPlaces();
+        for (const auto& call : waitingCalls.ofProgram()) waits.push_back(waitingPlaceOf(*call));
+        const bool isOverdue = status == ::runtime::LoopStatus::BudgetExceeded;
+        if (waits.empty() && !isOverdue) return;
+
+        // In the order in which they began to wait, whichever the collector
+        // has taken by now.
+        std::sort(waits.begin(), waits.end(), [](const auto& a, const auto& b) { return a.number < b.number; });
+        script = nullptr;
+        errors::RuntimeException error(
+            isOverdue ? "The program was still running at the end of its budget"
+                      : "await would never end: nothing is left to run that could settle the promise",
+            waits.empty() ? errors::SourceLocation{} : waits.front().at);
+        std::vector<std::string> lines;
+        for (const auto& wait : waits)
+        {
+            if (lines.size() == MAX_REPORTED_WAITS)
+            {
+                lines.push_back("  ... and more");
+                break;
+            }
+            lines.push_back("  " + wait.function + " waits at " + wait.at.toString());
+        }
+        error.setStackTrace(std::move(lines));
+        throw error;
     }
 }

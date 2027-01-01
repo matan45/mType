@@ -10,7 +10,8 @@ namespace vm::runtime
 
 namespace services
 {
-    // Runs a whole program: its own code, then what it left on the event loop.
+    // Runs a whole program: its own code, then what it left on the event loop
+    // (ProgramEnd.hpp).
     class BytecodeExecutor
     {
     public:
