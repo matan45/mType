@@ -18,9 +18,7 @@ namespace gc
                 GCObjectHeader* header = GCTracker::getInstance().getHeader(object);
                 if (header)
                 {
-                    visitEdges(object, header->type, [&callback](const GCEdge& edge) {
-                        callback(CycleDetector::Edge{edge.object, edge.bridge, edge.bridgeRefs});
-                    });
+                    visitEdges(object, header->type, callback);
                 }
             });
 

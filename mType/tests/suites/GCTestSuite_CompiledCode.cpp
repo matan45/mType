@@ -1,4 +1,5 @@
 #include "GCTestSuite.hpp"
+#include "CollectorCounts.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -6,7 +7,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include "../../gc/GC.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/jit/JitCodeCache.hpp"
@@ -40,49 +40,6 @@ namespace tests::testSuite
             {"A Compiled Loop, Plain Constructor", "plainLoop", ""},
             {"A Compiled Loop, Constructor With A Body", "builtLoop", ""},
             {"An Object In The Place Of A Dead One", "reusedCalls", "reusedPair/int", PAIRS},
-        };
-
-        void requireCount(int64_t got, int64_t expected, const std::string& what)
-        {
-            if (got != expected)
-                throw std::runtime_error(what + ": expected " + std::to_string(expected) + ", got " + std::to_string(got));
-        }
-
-        // What the collector has come to know and has collected since it was made.
-        class CollectorCounts
-        {
-        public:
-            CollectorCounts()
-            {
-                collect();
-                before = now();
-            }
-
-            void requireMade(int64_t expected) const
-            {
-                requireCount(now().made - before.made, expected, "objects the collector was told of");
-            }
-            void requireCollected(int64_t expected) const
-            {
-                collect();
-                requireCount(now().collected - before.collected, expected, "objects collected");
-            }
-
-        private:
-            struct Counts { int64_t made = 0; int64_t collected = 0; };
-
-            static void collect()
-            {
-                if (!gc::GC::forceCollect()) throw std::runtime_error("the collection should have run");
-            }
-            static Counts now()
-            {
-                const auto* stats = gc::GC::getStats();
-                return {static_cast<int64_t>(stats->totalAllocations.load()),
-                        static_cast<int64_t>(stats->objectsCollected.load())};
-            }
-
-            Counts before;
         };
 
         void requireCompiled(vm::runtime::VirtualMachine& vm, const Cycles& cycles)

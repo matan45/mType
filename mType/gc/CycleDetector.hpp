@@ -9,6 +9,7 @@
 #include <chrono>
 #include <optional>
 #include "GCConfig.hpp"
+#include "GCEdge.hpp"
 #include "GCTracker.hpp"
 #include "SuspectBuffer.hpp"
 
@@ -22,6 +23,7 @@ namespace gc
         size_t objectsScanned = 0;
         size_t cyclesFound = 0;
         size_t objectsCollected = 0;
+        size_t overcounted = 0;  // see CycleDetector::overcounted
         std::chrono::microseconds duration{0};
         // The part that does not depend on the time it was given: a look at
         // every tracked object, and the longest walk from one suspect.
@@ -47,16 +49,7 @@ namespace gc
     class CycleDetector
     {
     public:
-        // One outgoing reference and how it is counted (gc::GCEdge in
-        // WriteBarrier.hpp): bridge == nullptr is a direct shared_ptr owner;
-        // otherwise the object is held through a Value bridge with bridgeRefs
-        // references, which together count as ONE shared_ptr owner.
-        struct Edge
-        {
-            void* object = nullptr;
-            const void* bridge = nullptr;
-            uint32_t bridgeRefs = 0;
-        };
+        using Edge = GCEdge;
 
         // Function type for traversing object references
         using ReferenceVisitor = std::function<void(void* object, std::function<void(const Edge&)> callback)>;
@@ -82,6 +75,12 @@ namespace gc
         // its virtual count when a bridge reaches 0: only then are all of that
         // bridge's references internal to the candidate garbage.
         std::unordered_map<const void*, uint32_t> bridgeRemaining;
+        // The lambdas and shared frames met by markGray, tracked until the
+        // collection ends.
+        std::vector<void*> met;
+        // How often markGray was told of an owner when it had seen them all:
+        // one was reported twice. It must not happen.
+        size_t overcounted = 0;
 
     public:
         CycleDetector(GCTracker& tracker, SuspectBuffer& suspects);
@@ -117,6 +116,11 @@ namespace gc
         void collectWhite(void* object);
 
         // Helpers
+        // Where an edge leads; null for what the collector does not track.
+        GCObjectHeader* headerOf(const Edge& edge);
+        template <typename T>
+        GCObjectHeader* meet(const std::shared_ptr<T>& object, config::GCObjectType type);
+        void forgetMet();
         void forEachReference(void* object, std::function<void(const Edge&)> callback);
         bool releaseEdge(const Edge& edge);  // true when the child loses a unit
         bool retainEdge(const Edge& edge);   // true when the child regains one

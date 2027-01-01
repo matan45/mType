@@ -166,7 +166,7 @@ namespace vm::runtime
             mainFrame.functionName = scriptMainHandle;
             mainFrame.thisInstance = nullptr;
             mainFrame.definingClassName = "";
-            callStack.push_back(mainFrame);
+            callStack.push_back(std::move(mainFrame));
             // MYT-631: the script frame's local slots exist from the start, as
             // a function frame's do (FunctionExecutor pushes localCount of
             // them). They used to appear as each declaration ran, so a slot

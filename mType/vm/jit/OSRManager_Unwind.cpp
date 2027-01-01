@@ -186,7 +186,7 @@ namespace vm::jit
             !context.callStack.back().originatingLambda &&
             context.callStack.back().sharedFrame)
         {
-            auto sharedFrame = context.callStack.back().sharedFrame;
+            const auto& sharedFrame = context.callStack.back().sharedFrame;
             for (size_t i = 0; i < locals.size() && i < state.localCount; ++i)
             {
                 sharedFrame->mirrorLocal(i, locals[i]);

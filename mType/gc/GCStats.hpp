@@ -20,6 +20,7 @@ namespace gc
         std::atomic<size_t> cyclesDetected{0};
         std::atomic<size_t> objectsCollected{0};
         std::atomic<size_t> unfinishedCollections{0};  // left suspects for the next one
+        std::atomic<size_t> overcounted{0};  // must stay 0, see CycleDetector::overcounted
 
         // Object tracking
         std::atomic<size_t> totalAllocations{0};
@@ -42,6 +43,7 @@ namespace gc
             cyclesDetected = 0;
             objectsCollected = 0;
             unfinishedCollections = 0;
+            overcounted = 0;
             totalAllocations = 0;
             currentTrackedObjects = 0;
             peakTrackedObjects = 0;
@@ -117,6 +119,7 @@ namespace gc
             std::cout << "Cycles Detected: " << cyclesDetected.load() << "\n";
             std::cout << "Objects Collected: " << objectsCollected.load() << "\n";
             std::cout << "Unfinished Collections: " << unfinishedCollections.load() << "\n";
+            std::cout << "Overcounted Objects: " << overcounted.load() << "\n";
             std::cout << "Total Allocations: " << totalAllocations.load() << "\n";
             std::cout << "Current Tracked Objects: " << currentTrackedObjects.load() << "\n";
             std::cout << "Peak Tracked Objects: " << peakTrackedObjects.load() << "\n";

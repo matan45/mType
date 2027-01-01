@@ -4,10 +4,28 @@
 #include <cstdint>
 #include <unordered_set>
 #include "../gc/GC.hpp"
+#include "../gc/WriteBarrier.hpp"
 #include "ValueShim.hpp"
 
 namespace runtimeTypes::klass
 {
+    namespace
+    {
+        // A field loses `old`, whose object is `object`, before it gets
+        // another value.
+        void noteReplaced(const Value& old, void* object)
+        {
+            if (!value::isLambda(old))
+            {
+                gc::GC::onRefCountDecrement(object);
+                return;
+            }
+            const auto& lambda = value::asLambda(old);
+            const bool isShared = old.rawBridge()->refcount() > 1 || lambda.use_count() > 1;
+            if (isShared) gc::GC::noteCandidate(lambda, gc::config::GCObjectType::BYTECODE_LAMBDA);
+        }
+    }
+
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -101,7 +119,7 @@ namespace runtimeTypes::klass
         void* newPtr = gc::extractPointer(value);
         if (oldPtr != nullptr && oldPtr != newPtr)
         {
-            gc::GC::onRefCountDecrement(oldPtr);
+            noteReplaced(oldValue, oldPtr);
         }
         field.setValue(value);
     }
@@ -130,7 +148,7 @@ namespace runtimeTypes::klass
                     void* oldPtr = gc::extractPointer(fieldVector[idx]);
                     if (oldPtr != nullptr && oldPtr != newPtr)
                     {
-                        gc::GC::onRefCountDecrement(oldPtr);
+                        noteReplaced(fieldVector[idx], oldPtr);
                     }
                     if (newPtr != nullptr && gcRegistered)
                     {
@@ -150,7 +168,7 @@ namespace runtimeTypes::klass
                 void* oldPtr = gc::extractPointer(it->second);
                 if (oldPtr != nullptr && oldPtr != newPtr)
                 {
-                    gc::GC::onRefCountDecrement(oldPtr);
+                    noteReplaced(it->second, oldPtr);
                 }
             }
             if (newPtr != nullptr && gcRegistered)
@@ -200,7 +218,7 @@ namespace runtimeTypes::klass
         void* oldPtr = gc::extractPointer(fieldVector[index]);
         if (oldPtr != nullptr && oldPtr != newPtr)
         {
-            gc::GC::onRefCountDecrement(oldPtr);
+            noteReplaced(fieldVector[index], oldPtr);
         }
         if (newPtr != nullptr && gcRegistered)
         {

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "WriteBarrier.hpp"
 #include <algorithm>
+#include <cassert>
 #include <stack>
 #include <vector>
 
@@ -32,11 +33,16 @@ namespace gc
         resetState();
         const auto resetTime = std::chrono::steady_clock::now() - startTime;
         const auto postponed = markRoots(takeSuspects(), markingTime);
-        scanRoots();
-        collectRoots();
+        assert(overcounted == 0 && "an owner was reported twice to the cycle collector");
+        if (overcounted == 0)  // otherwise what looks like garbage may be in use
+        {
+            scanRoots();
+            collectRoots();
+        }
 
         result.objectsScanned = visited.size();
         result.objectsCollected = toFree.size();
+        result.overcounted = overcounted;
         result.cyclesFound = toFree.empty() ? 0 : 1;  // Simplified: count as 1 if any cycles found
         result.completed = postponed.empty();
         result.fixedTime = std::chrono::duration_cast<std::chrono::microseconds>(resetTime + longestWalk);
@@ -44,6 +50,7 @@ namespace gc
             std::chrono::steady_clock::now() - startTime);
 
         breakCollectedCycles();
+        forgetMet();
         keepSuspects(postponed);
         return result;
     }
@@ -216,12 +223,12 @@ namespace gc
                     void* child = edge.object;
                     if (!child) return;
 
-                    GCObjectHeader* childHeader = tracker.getHeader(child);
+                    GCObjectHeader* childHeader = headerOf(edge);
                     if (childHeader)
                     {
-                        if (releaseEdge(edge))
+                        if (releaseEdge(edge) && --childHeader->virtualRefCount < 0 && tracker.isObjectAlive(child))
                         {
-                            childHeader->virtualRefCount--;
+                            overcounted++;
                         }
                         workStack.push(child);
                     }
@@ -344,6 +351,33 @@ namespace gc
         }
     }
 
+    GCObjectHeader* CycleDetector::headerOf(const Edge& edge)
+    {
+        if (edge.lambda) return meet(*edge.lambda, config::GCObjectType::BYTECODE_LAMBDA);
+        if (edge.frame) return meet(*edge.frame, config::GCObjectType::SHARED_FRAME);
+        return tracker.getHeader(edge.object);
+    }
+
+    template <typename T>
+    GCObjectHeader* CycleDetector::meet(const std::shared_ptr<T>& object, config::GCObjectType type)
+    {
+        GCObjectHeader* known = tracker.getHeader(object.get());
+        if (known && tracker.isObjectAlive(object.get())) return known;
+
+        tracker.registerObject(object, type);
+        met.push_back(object.get());
+        GCObjectHeader* header = tracker.getHeader(object.get());
+        header->color = config::ObjectColor::BLACK;
+        header->virtualRefCount = static_cast<int32_t>(object.use_count());
+        return header;
+    }
+
+    void CycleDetector::forgetMet()
+    {
+        for (void* object : met) tracker.unregisterObject(object);
+        met.clear();
+    }
+
     // A direct shared_ptr owner is one use_count unit. A Value bridge is one
     // unit too, however many Values share it, and is released only when every
     // one of its references has been seen from inside the candidate set.
@@ -351,7 +385,11 @@ namespace gc
     {
         if (!edge.bridge) return true;
         auto [it, inserted] = bridgeRemaining.try_emplace(edge.bridge, edge.bridgeRefs);
-        if (it->second == 0) return false;
+        if (it->second == 0)
+        {
+            overcounted++;
+            return false;
+        }
         return --it->second == 0;
     }
 
@@ -384,6 +422,7 @@ namespace gc
         toFree.clear();
         visited.clear();
         bridgeRemaining.clear();
+        overcounted = 0;
 
         // Reset virtual refcounts to CURRENT refcounts for Bacon algorithm
         // The callback receives the current use_count() from weak_ptr

@@ -23,6 +23,7 @@ namespace tests::testSuite
         void addCompiledCodeTests();
         void addPacingTests();
         void addNativeCallTests();
+        void addLambdaTests();
 
     public:
         explicit GCTestSuite() : TestSuite("Garbage Collection Test Suite") {}

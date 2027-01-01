@@ -71,6 +71,18 @@ namespace gc
         static void onRefCountDecrement(void* object);
 
         /**
+         * @brief Convenience: a lambda, or the variables lambdas share, lost an owner
+         */
+        template<typename T>
+        static void noteCandidate(const std::shared_ptr<T>& object, config::GCObjectType type)
+        {
+            if (auto* collector = get())
+            {
+                collector->noteCandidate(object, type);
+            }
+        }
+
+        /**
          * @brief Convenience: Maybe trigger collection
          */
         static void maybeCollect();

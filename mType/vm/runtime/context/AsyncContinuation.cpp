@@ -59,11 +59,8 @@ namespace vm::runtime
         {
             call.stackObjects[i]->visitReferenceValues(visitValue);
         }
-        // A lambda that captured the variables may outlive the call.
-        if (call.sharedFrame && call.sharedFrame.use_count() == 1)
-        {
-            for (const auto& local : call.sharedFrame->locals) visitValue(local);
-        }
+        if (const auto& shared = call.sharedFrame.shared()) visit(gc::edgeTo(shared));
+        if (call.originatingLambda) visit(gc::edgeTo(call.originatingLambda));
     }
 
     void AsyncContinuation::takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack,

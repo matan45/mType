@@ -24,6 +24,56 @@ namespace gc
                 emit(owned);
             }
         }
+
+        void visitPromise(const value::PromiseValue& promise, const EdgeCallback& emit)
+        {
+            if (promise.isFulfilled())
+            {
+                const value::Value resolved = promise.getValue();  // a copy
+                emit(edgeOf(resolved, true));
+            }
+            // Shared while the event loop has yet to report it, or a call
+            // to take it: then it is no garbage of this promise.
+            if (const auto& rejection = promise.getRejection(); rejection && rejection.use_count() == 1)
+            {
+                emit(edgeOf(rejection->exceptionValue, false));
+            }
+            visitReactions(promise, emit);
+        }
+
+        // The frame reports its variables itself: the other lambdas of the
+        // same call share it.
+        void visitLambda(const vm::runtime::BytecodeLambda& lambda, const EdgeCallback& emit)
+        {
+            GCEdge self;
+            self.object = lambda.capturedThis.get();
+            emit(self);
+            for (const auto& captured : lambda.snapshot) emit(edgeOf(captured, false));
+            emit(edgeTo(lambda.capturedFrame));
+            for (const auto& owner : lambda.captureOwners) emit(edgeTo(owner));
+        }
+
+        void visitSharedFrame(const vm::runtime::SharedStackFrame& frame, const EdgeCallback& emit)
+        {
+            for (const auto& local : frame.locals) emit(edgeOf(local, false));
+            emit(edgeTo(frame.parentFrame));
+        }
+
+        template <typename Array>
+        void visitElements(const Array& array, size_t count, const EdgeCallback& emit)
+        {
+            for (size_t i = 0; i < count; ++i)
+            {
+                const value::Value element = array.get(i);  // a copy
+                emit(edgeOf(element, true));
+            }
+        }
+
+        bool holdsReferences(const value::NativeArray& array)
+        {
+            return array.getElementType() == value::ValueType::OBJECT ||
+                array.getElementType() == value::ValueType::VOID;
+        }
     }
 
     void visitEdges(void* object, config::GCObjectType type, const EdgeCallback& callback)
@@ -42,85 +92,37 @@ namespace gc
             }
 
             case config::GCObjectType::BYTECODE_LAMBDA:
-            {
-                auto* lambda = static_cast<vm::runtime::BytecodeLambda*>(object);
-                if (lambda->capturedThis)
-                {
-                    GCEdge direct;
-                    direct.object = lambda->capturedThis.get();  // a shared_ptr owner
-                    emit(direct);
-                }
-                for (const auto& captured : lambda->snapshot)
-                    emit(edgeOf(captured, false));
-                if (lambda->capturedFrame)
-                {
-                    for (const auto& local : lambda->capturedFrame->locals)
-                        emit(edgeOf(local, false));
-                    for (auto parent = lambda->capturedFrame->parentFrame; parent; parent = parent->parentFrame)
-                        for (const auto& local : parent->locals)
-                            emit(edgeOf(local, false));
-                }
+                visitLambda(*static_cast<vm::runtime::BytecodeLambda*>(object), emit);
                 break;
-            }
+
+            case config::GCObjectType::SHARED_FRAME:
+                visitSharedFrame(*static_cast<vm::runtime::SharedStackFrame*>(object), emit);
+                break;
 
             case config::GCObjectType::NATIVE_ARRAY:
             {
-                auto* array = static_cast<value::NativeArray*>(object);
-                if (array->getElementType() != value::ValueType::OBJECT &&
-                    array->getElementType() != value::ValueType::VOID)
-                {
-                    break;
-                }
-                const size_t n = array->size();
-                for (size_t i = 0; i < n; ++i)
-                {
-                    value::Value element = array->get(i);  // a copy
-                    emit(edgeOf(element, true));
-                }
+                const auto& array = *static_cast<value::NativeArray*>(object);
+                if (holdsReferences(array)) visitElements(array, array.size(), emit);
                 break;
             }
 
             case config::GCObjectType::FLAT_MULTI_ARRAY:
             {
-                auto* array = static_cast<value::FlatMultiArray*>(object);
-                const size_t n = array->totalSize();
-                for (size_t i = 0; i < n; ++i)
-                {
-                    value::Value element = array->get(i);  // a copy
-                    emit(edgeOf(element, true));
-                }
+                const auto& array = *static_cast<value::FlatMultiArray*>(object);
+                visitElements(array, array.totalSize(), emit);
                 break;
             }
 
             case config::GCObjectType::SPARSE_MULTI_ARRAY:
             {
-                auto* array = static_cast<value::SparseMultiArray*>(object);
-                const size_t n = array->totalSize();
-                for (size_t i = 0; i < n; ++i)
-                {
-                    value::Value element = array->get(i);  // a copy
-                    emit(edgeOf(element, true));
-                }
+                const auto& array = *static_cast<value::SparseMultiArray*>(object);
+                visitElements(array, array.totalSize(), emit);
                 break;
             }
 
             case config::GCObjectType::PROMISE_VALUE:
-            {
-                auto* promise = static_cast<value::PromiseValue*>(object);
-                if (promise->isFulfilled())
-                {
-                    value::Value resolved = promise->getValue();  // a copy
-                    emit(edgeOf(resolved, true));
-                }
-                // Shared while the event loop has yet to report it, or a call
-                // to take it: then it is no garbage of this promise.
-                if (const auto& rejection = promise->getRejection(); rejection && rejection.use_count() == 1)
-                {
-                    emit(edgeOf(rejection->exceptionValue, false));
-                }
-                visitReactions(*promise, emit);
+                visitPromise(*static_cast<value::PromiseValue*>(object), emit);
                 break;
-            }
 
             case config::GCObjectType::ASYNC_CONTINUATION:
             {
@@ -151,19 +153,24 @@ namespace gc
                 auto* lambda = static_cast<vm::runtime::BytecodeLambda*>(object);
                 lambda->capturedThis.reset();
                 lambda->snapshot.clear();  // MYT-612
-                if (lambda->capturedFrame)
-                {
-                    lambda->capturedFrame->locals.clear();
-                    lambda->capturedFrame->parentFrame.reset();
-                }
+                // A lambda that is in use may share the frame.
+                lambda->capturedFrame.reset();
+                lambda->captureOwners.clear();
+                break;
+            }
+
+            case config::GCObjectType::SHARED_FRAME:
+            {
+                auto* frame = static_cast<vm::runtime::SharedStackFrame*>(object);
+                frame->locals.clear();
+                frame->parentFrame.reset();
                 break;
             }
 
             case config::GCObjectType::NATIVE_ARRAY:
             {
                 auto* array = static_cast<value::NativeArray*>(object);
-                if (array->getElementType() == value::ValueType::OBJECT ||
-                    array->getElementType() == value::ValueType::VOID)
+                if (holdsReferences(*array))
                 {
                     size_t sz = array->size();
                     for (size_t i = 0; i < sz; ++i)

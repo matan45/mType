@@ -1,12 +1,23 @@
 #include "ExecutionContext.hpp"
 #include "../utils/TypeArgResolution.hpp"
+#include <algorithm>
 #include <cstddef>
 #include "../../../errors/RuntimeException.hpp"
+#include "../../../gc/GC.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include <sstream>
 
 namespace vm::runtime
 {
+    void noteLambdaIn(const std::shared_ptr<SharedStackFrame>& frame)
+    {
+        gc::GC::noteCandidate(frame, gc::config::GCObjectType::SHARED_FRAME);
+    }
+
+    void SharedFrameOwner::noteLeft() const noexcept
+    {
+        if (std::any_of(frame->locals.begin(), frame->locals.end(), value::isLambda)) noteLambdaIn(frame);
+    }
 
     void CallFrame::releaseStackObjects() noexcept
     {

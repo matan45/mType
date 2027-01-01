@@ -87,6 +87,18 @@ namespace gc
             offered.push_back(object.get());
         }
 
+        // A lambda, or the variables lambdas share, lost an owner and has
+        // others: it may be part of a garbage cycle. The collector knows it
+        // from now on, until it dies. (Breaking a cycle drops owners too, but
+        // of garbage.)
+        template <typename T>
+        void noteCandidate(const std::shared_ptr<T>& object, config::GCObjectType type)
+        {
+            if (!object || !enabled.load() || collectionInProgress.load()) return;
+            GCTracker::getInstance().registerObject(object, type);
+            onRefCountDecrement(object.get());
+        }
+
         GCCoordinator();
         ~GCCoordinator();
 

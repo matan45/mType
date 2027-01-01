@@ -58,6 +58,7 @@ namespace gc
             SPARSE_MULTI_ARRAY = 5,
             PROMISE_VALUE = 6,
             ASYNC_CONTINUATION,  // a call that waits at an await
+            SHARED_FRAME,        // the variables of a call that its lambdas share
         };
     }
 }

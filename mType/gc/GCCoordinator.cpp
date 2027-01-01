@@ -166,6 +166,7 @@ namespace gc
             static_cast<size_t>(result.duration.count()),
             result.completed
         );
+        stats.overcounted += result.overcounted;
 
         // Cleanup dead objects (shared_ptr expired)
         GCTracker::getInstance().cleanupDeadObjects();

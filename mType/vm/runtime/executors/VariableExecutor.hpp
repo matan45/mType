@@ -246,7 +246,7 @@ namespace vm::runtime
             // Check if we're in an outer function that has captured this variable
             if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                auto sharedFrame = context.callStack.back().sharedFrame;
+                const auto& sharedFrame = context.callStack.back().sharedFrame;
                 value::Value sharedVal = sharedFrame->getLocal(slot);
 
                 if (!value::isVoid(sharedVal))

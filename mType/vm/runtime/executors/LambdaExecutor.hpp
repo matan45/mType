@@ -147,7 +147,7 @@ namespace vm::runtime
         // The current function's shared frame, created on its first lambda.
         inline std::shared_ptr<SharedStackFrame> currentSharedFrame() {
             if (!context.callStack.empty() && context.callStack.back().sharedFrame) {
-                return context.callStack.back().sharedFrame;
+                return context.callStack.back().sharedFrame.shared();
             }
             auto sharedFrame = makePooledFrame();
             if (!context.callStack.empty()) {

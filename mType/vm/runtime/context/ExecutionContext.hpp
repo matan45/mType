@@ -7,6 +7,7 @@
 #include <chrono>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <iostream>
 #include "TypeArgMapPtr.hpp"
 #include "../../../value/ValueType.hpp"
@@ -89,6 +90,9 @@ namespace vm::runtime
             }
         }
     };
+
+    // A variable of `frame` holds a lambda now, which may hold the frame.
+    void noteLambdaIn(const std::shared_ptr<SharedStackFrame>& frame);
 
     /**
      * Bytecode lambda representation with closure support
@@ -202,8 +206,42 @@ namespace vm::runtime
                 return false;
             }
             owner->setLocal(capturedSlots[i], newValue);
+            if (value::isLambda(newValue)) noteLambdaIn(owner == capturedFrame.get() ? capturedFrame : captureOwners[i]);
             return true;
         }
+    };
+
+    /**
+     * The variables a call shares with its lambdas, as the call holds them.
+     * When the call lets them go and a lambda still has them, they may be all
+     * that keeps each other alive: the collector is told, however the call
+     * ends.
+     */
+    class SharedFrameOwner {
+    public:
+        SharedFrameOwner() = default;
+        SharedFrameOwner(std::shared_ptr<SharedStackFrame> owned) noexcept : frame(std::move(owned)) {}
+        SharedFrameOwner(SharedFrameOwner&& other) noexcept = default;
+        SharedFrameOwner& operator=(SharedFrameOwner&& other) noexcept {
+            std::swap(frame, other.frame);
+            other.reset();
+            return *this;
+        }
+        ~SharedFrameOwner() { reset(); }
+
+        void reset() noexcept {
+            if (frame && frame.use_count() > 1) noteLeft();
+            frame.reset();
+        }
+
+        explicit operator bool() const noexcept { return frame != nullptr; }
+        SharedStackFrame* operator->() const noexcept { return frame.get(); }
+        const std::shared_ptr<SharedStackFrame>& shared() const noexcept { return frame; }
+
+    private:
+        void noteLeft() const noexcept;
+
+        std::shared_ptr<SharedStackFrame> frame;
     };
 
     /**
@@ -252,7 +290,7 @@ namespace vm::runtime
         bool isResumed = false;
         std::shared_ptr<BytecodeLambda> originatingLambda;  // If this frame is for a lambda, reference to it (for debugging)
         std::string definingClassName;           // Class that defines the method (for access control in inheritance)
-        std::shared_ptr<SharedStackFrame> sharedFrame;  // Shared frame for closure capture (if this function creates lambdas)
+        SharedFrameOwner sharedFrame;            // Shared frame for closure capture (if this function creates lambdas)
         size_t programIndex = 0;                 // Which program in loadedPrograms this frame belongs to
         // MYT-228: method/free-function generic type-parameter bindings staged
         // by BIND_TYPE_ARGS and consumed by pushCallFrame. Empty (raw ptr
@@ -429,7 +467,7 @@ namespace vm::runtime
             {
                 return !frame.originatingLambda;
             }
-            if (frame.originatingLambda || frame.sharedFrame.use_count() > 1)
+            if (frame.originatingLambda || frame.sharedFrame.shared().use_count() > 1)
             {
                 return false;
             }
