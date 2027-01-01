@@ -29,6 +29,8 @@ namespace tests::testSuite
         // ===== ASYNC/AWAIT =====
         addExeTest("Exe - Async/Await",
                    basePath + "async/AsyncExe.mtproj");
+        addExeTest("Exe - Async Main (MYT-699)",
+                   basePath + "asyncMain/AsyncMainExe.mtproj");
 
         // ===== INTERFACES =====
         addExeTest("Exe - Interfaces",

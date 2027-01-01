@@ -448,6 +448,7 @@ namespace tests::testSuite
                                 ": 'async' of a function comes after 'function': 'function async f()'");
         }
 
+        setupContinuationTests();
         setupMisplacedAwaitTests();
         setupBlockOnTests();
         setupBuiltinArgumentTests();

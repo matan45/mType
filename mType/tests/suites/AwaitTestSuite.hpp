@@ -26,5 +26,6 @@ namespace tests::testSuite
         void setupBlockOnTests();
         void setupBuiltinArgumentTests();
         void setupValueClassChangeTests();
+        void setupContinuationTests();    // MYT-690 (AwaitTestSuite_Continuations.cpp)
     };
 }

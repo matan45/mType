@@ -57,6 +57,21 @@ namespace tests::testSuite
                                                                          "at Main::main/string[]$static (native code)"});
         }
 
+        // After its first wait nobody is below main any more: the report names
+        // main alone.
+        void checkErrorOfAnAsyncMain()
+        {
+            const CommandLineProject project("exe_async_error", {
+                {"app.mtproj", projectText("app")},
+                {"src/Main.mt", "@EntryPoint\nclass Main {\n"
+                                "    public static function async main(string[] args): Promise<void> {\n"
+                                "        print(\"started\");\n"
+                                "        await delay(1);\n"
+                                "        print(8 / args.length);\n    }\n}\n"}});
+            requireText(project.mType("--build --exe", "app.mtproj"), "Build succeeded", "mType --build --exe");
+            requireReport(project.runBuilt("build/app"), "Main.mt:6:", {});
+        }
+
         void checkErrorInALibrary()
         {
             const CommandLineProject project("exe_library_error", {
@@ -91,6 +106,7 @@ namespace tests::testSuite
     void ExeTestSuite::addErrorReportTests()
     {
         addCallbackTest("Exe - Uncaught Error Names The Source File (MYT-743)", "", [](auto&) { checkErrorOfOneProgram(); });
+        addCallbackTest("Exe - Uncaught Error Of An Async main (MYT-699)", "", [](auto&) { checkErrorOfAnAsyncMain(); });
         addCallbackTest("Exe - Uncaught Error In A Library (MYT-743)", "", [](auto&) { checkErrorInALibrary(); });
         addCallbackTest("Exe - main Beside Another main (MYT-750)", "", [](auto&) { checkMainBesideAnotherMain(); });
     }

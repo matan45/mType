@@ -192,6 +192,7 @@ namespace tests::testSuite
         setupRebuildTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
+        setupEventLoopTests();
         setupNetErrorTests();
         setupLargeDeclarationTests();
         setupBuildParsingTests();

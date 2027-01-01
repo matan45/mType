@@ -53,6 +53,7 @@ namespace tests::testSuite
         void setupRebuildTests();    // MYT-737 (LibraryTestSuite_Rebuild.cpp)
         void setupProcessStateTests();  // MYT-613 (LibraryTestSuite_ProcessState.cpp)
         void setupWorkerThreadTests();  // MYT-640 (LibraryTestSuite_WorkerThreads.cpp)
+        void setupEventLoopTests();  // MYT-681 (LibraryTestSuite_EventLoop.cpp)
         void setupNetErrorTests();  // MYT-644 (LibraryTestSuite_NetErrors.cpp)
         void setupLargeDeclarationTests();  // MYT-742 (LibraryTestSuite_LargeDeclarations.cpp)
         void setupBuildParsingTests();  // MYT-742 (LibraryTestSuite_BuildParsing.cpp)

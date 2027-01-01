@@ -1,0 +1,4 @@
+arguments: 0
+twice 4 = 8
+caught: not -1
+main ends
