@@ -344,6 +344,52 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-681: async calls that do not hold up their caller (2027-01-01, branch MYT-681)
+
+A/B of a scratch build of `da2bfbf5` (before the epic) against a scratch build of the branch (`8db7971c8`), same flags, each run from its own tree. Alternating, 7 rounds, pinned to the P-cores, **a new copy of both exes in every round**. Median over the copies of the best time in ms; p is a Mann-Whitney test (normal approximation) on the 7 copies. These 19 scripts were chosen: the async ones, some that stand for calls, objects and streams, and those that read more than 5 % slower in a first run over all scripts.
+
+**The noise rule:** the small loops move by 8 to 10 % from the placement of the code alone. A difference below that counts only when it shows in several builds or has a known cause.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `async_await_tight_loop` | 270.7 | 235.6 | 0.870 | 0.021 | 649.2 | 609.8 | 0.939 | 0.021 |
+| `async_await_settled_callee_hot` | 810.5 | 715.6 | 0.883 | 0.021 | 1651.2 | 1559.1 | 0.944 | 0.021 |
+| `async_await_chain` | 514.9 | 458.5 | 0.890 | 0.030 | 1024.1 | 956.3 | 0.934 | 0.021 |
+| `async_await_fanout` | 344.7 | 940.9 | 2.730 | 0.002 | 921.0 | 1177.6 | 1.279 | 0.002 |
+| `object_alloc` | 312.5 | 293.9 | 0.941 | 0.021 | 1092.5 | 1074.0 | 0.983 | 0.523 |
+| `linked_list_nested_hot` | 81.8 | 80.8 | 0.988 | 0.201 | 262.2 | 264.2 | 1.008 | 0.443 |
+| `object_array_field_hot` | 97.4 | 96.5 | 0.991 | 0.160 | 680.6 | 721.2 | 1.060 | 0.160 |
+| `static_call_hot` | 150.4 | 149.6 | 0.994 | 0.609 | 1911.9 | 1902.5 | 0.995 | 0.701 |
+| `lambda_call_hot` | 455.1 | 456.4 | 1.003 | 0.898 | 851.9 | 864.7 | 1.015 | 0.097 |
+| `method_dispatch` | 63.1 | 63.5 | 1.005 | 1.000 | 1053.4 | 1060.5 | 1.007 | 0.798 |
+| `switch_dispatch_hot` | 147.4 | 149.7 | 1.015 | 0.250 | 2136.1 | 2085.1 | 0.976 | 0.015 |
+| `stream_pipeline_hot` | 131.8 | 136.3 | 1.034 | 0.097 | 282.0 | 284.6 | 1.009 | 0.307 |
+| `value_receiver_argument_hot` | 234.9 | 250.4 | 1.066 | 0.021 | 783.3 | 802.0 | 1.024 | 0.021 |
+| `collections_hash_user_class_hot` | 296.8 | 321.4 | 1.083 | 0.125 | 665.2 | 664.7 | 0.999 | 0.898 |
+| `try_catch_finally_hot` | 107.2 | 116.6 | 1.088 | 0.030 | 487.9 | 475.1 | 0.974 | 0.021 |
+| `reflection_newinstance_hot` | 628.0 | 686.1 | 1.092 | 0.097 | 1014.1 | 1069.9 | 1.055 | 0.021 |
+| `function_call_medium_hot` | 101.5 | 113.2 | 1.115 | 0.003 | 1601.0 | 1517.6 | 0.948 | 0.021 |
+| `box_unbox_hot` | 598.6 | 690.9 | 1.154 | 0.021 | 2457.6 | 2478.7 | 1.009 | 0.371 |
+| `gc_cycle_churn` | 159.0 | 262.1 | 1.648 | 0.002 | 423.4 | 433.9 | 1.025 | 0.250 |
+
+The benchmarks of the awaits, with the instructions of one run (`--benchmark` reports them; with the JIT, those that the interpreter ran):
+
+| Benchmark | What waits | Instructions, JIT ctl | JIT new | `--no-jit` ctl | `--no-jit` new |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `async_await_tight_loop` | nothing | 12,422 | 12,422 | 32,000,032 | 32,000,032 |
+| `async_await_chain` | nothing | 23,322 | 23,322 | 34,500,032 | 34,500,032 |
+| `async_await_settled_callee_hot` (new) | nothing, the `await` is in a compiled callee | 14,922 | 14,922 | 62,000,032 | 62,000,032 |
+| `async_await_fanout` (new) | 800 rounds of 1,000 calls for one promise | 89,392 | 7,252,482 | 46,450,433 | 46,450,433 |
+| `async_await_pending_chain` (new) | one call, 1,000,000 times | 125,022 | 12,006,522 | 125,022 | 25,000,032 |
+
+- **An `await` of a settled promise goes on at once, and costs less than before:** 11 to 13 % less with the JIT, 6 to 7 % less with `--no-jit`. The instructions are the same, so the code does the same work. These three are the guard for the decision that a settled `await` does not yield.
+- **`async_await_pending_chain` has no ratio.** The control gives up after 5,000 waits (the cap of 10,000 ticks) and ends with exit code 0 and without its result. New, 4 rounds with one file: 852 ms with the JIT and 682 ms with `--no-jit` for a million waits, 0.7 to 0.9 µs for one. The control needs 12 ms for its 5,000, 2.4 µs for one. The JIT is slower here because the loop leaves compiled code at every wait and enters it again.
+- **`async_await_fanout` does different work.** In the control `open()` waited in place, so its promise was settled when the calls asked for it, and none of the 800,000 waited. Now all of them wait, a thousand at a time, which is what the epic is for. That costs about 0.7 µs for a call with the JIT and 0.3 µs with `--no-jit`.
+- **Objects made in compiled code cost about 45 ns more**, and that is real: `box_unbox_hot`, `reflection_newinstance_hot`, `collections_hash_user_class_hot` and probably `value_receiver_argument_hot`. In a series of builds of the branch the step is at one change: the collector is told of these objects (MYT-746). Without it, a hot loop that makes objects which refer to each other never gives their memory back. MYT-464 is the ticket for a cheaper registration.
+- **`gc_cycle_churn` is slower because it frees its garbage.** With the JIT the control kept every pair: 143 MB at the peak, now 11 MB. With `--no-jit` both free it, and the times are level.
+- **`function_call_medium_hot` and `try_catch_finally_hot` read as placement, not as a change.** Over 22 builds of the branch the first reads 103 to 105 ms in 16 of them, at the start as well as near the end, and 106 to 119 in the others. The second varies between 105 and 119 ms without a step that belongs to a change.
+- **All benchmarks, two rounds with one file per build:** the median of the ratios over 99 scripts is 1.004 with the JIT and 1.008 with `--no-jit`. A script of one line takes 10.5 ms in both.
+
 ### MYT-747 to MYT-757: compiled try statements and lambdas, calls by name (2026-12-30, branch fix-bugs)
 
 A/B of a scratch build of `c035b900` against a scratch build of the branch (`79fffab7b`), same flags, each run from its own tree. Alternating, 7 rounds, pinned to the P-cores; a run is repeated when the rest of the machine was busy. **Every round runs a new copy of both exes** (see the first point below). Median over the copies of the best time in ms; p is a Mann-Whitney test (normal approximation) on the 7 copies. These 24 of the 96 benchmarks were picked from one round of all of them, because they had moved most or belong to a changed path.
