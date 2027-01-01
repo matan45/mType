@@ -36,6 +36,32 @@ namespace vm::compiler::visitors
                 BoxUnboxing::emitGetValueOrNull(ctx, argument);
             }
         }
+
+        // `funcMetadata` is null for a function whose parameters are not known.
+        void compileArguments(CompilerContext& ctx, const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata, bool isNative)
+        {
+            for (size_t i = 0; i < arguments.size(); ++i)
+            {
+                if (isNative)
+                {
+                    ElementRead::setTakesNull(arguments[i].get(), true);
+                }
+                if (funcMetadata && i < funcMetadata->parameterTypes.size())
+                {
+                    // Natives convert their own int arguments.
+                    const auto& takesNull = funcMetadata->parameterNullable;
+                    TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
+                                                      {ctx.resolveGenericType(funcMetadata->parameterTypes[i]), false,
+                                                       i < takesNull.size() && takesNull[i]},
+                                                      !funcMetadata->isNative);
+                }
+                else
+                {
+                    compileUntypedArgument(ctx, arguments[i].get());
+                }
+            }
+        }
     }
 
     void FunctionCallHelper::emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
@@ -175,26 +201,7 @@ namespace vm::compiler::visitors
         const bool isNative = funcMetadata ? funcMetadata->isNative
                                            : natives && natives->hasNativeFunction(plainFunctionName);
 
-        for (size_t i = 0; i < arguments.size(); ++i)
-        {
-            if (isNative)
-            {
-                ElementRead::setTakesNull(arguments[i].get(), true);
-            }
-            if (funcMetadata && i < funcMetadata->parameterTypes.size())
-            {
-                // Natives convert their own int arguments.
-                const auto& takesNull = funcMetadata->parameterNullable;
-                TypedArgumentCompiler::compileOne(ctx, arguments[i].get(),
-                                                  {ctx.resolveGenericType(funcMetadata->parameterTypes[i]), false,
-                                                   i < takesNull.size() && takesNull[i]},
-                                                  !funcMetadata->isNative);
-            }
-            else
-            {
-                compileUntypedArgument(ctx, arguments[i].get());
-            }
-        }
+        compileArguments(ctx, arguments, funcMetadata, isNative);
 
         // MYT-228: both terminal CALL_* paths below trigger pushCallFrame
         // which consumes ExecutionContext::pendingTypeArgs. A native has no
