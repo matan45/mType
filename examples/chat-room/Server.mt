@@ -36,20 +36,25 @@ class ChatRoom {
     public function async broadcast(string message): Promise<void> {
         print("[broadcast] " + message);
 
-        int i = 0;
-        while (i < this.clients.size()) {
-            TcpSocket client = this.clients.get(i);
+        // Clients join and leave while this waits, so it walks a copy.
+        ArrayList<TcpSocket> receivers = new ArrayList<TcpSocket>();
+        for (TcpSocket client : this.clients) {
+            receivers.add(client);
+        }
+        for (TcpSocket client : receivers) {
+            bool sent = false;
             try {
                 if (client.isConnected()) {
-                    Int sent = await client.sendAsync(message);
-                    i = i + 1;
-                } else {
-                    this.clients.removeAt(i);
-                    this.names.removeAt(i);
+                    await client.sendAsync(message);
+                    sent = true;
                 }
             } catch (Exception e) {
-                this.clients.removeAt(i);
-                this.names.removeAt(i);
+                print("[server] cannot send: " + e.getMessage());
+            }
+            int index = this.indexOf(client);
+            if (!sent && index != -1) {
+                this.clients.removeAt(index);
+                this.names.removeAt(index);
             }
         }
     }
