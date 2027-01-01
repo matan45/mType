@@ -35,6 +35,13 @@ print(o);
 print(p == (Promise<Int>) o);
 ```
 
+```text
+1
+true
+[Promise:fulfilled]
+true
+```
+
 Only `async` wraps. A function without it hands on a promise as it is, and no assignment, argument or field turns a value into a promise.
 
 An `async` function that returns `Promise<void>` ends at its last line or with a bare `return;`. [Lambdas](lambdas.md#results) follow the same rules: `async id -> await load(id)`.
