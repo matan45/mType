@@ -81,6 +81,27 @@ namespace vm::runtime
         waiting = true;
     }
 
+    void AsyncContinuation::takeCompiledCall(CallFrame& top, std::vector<value::Value> values,
+                                             size_t awaitInstruction,
+                                             const std::shared_ptr<value::PromiseValue>& promise)
+    {
+        awaitedPromise = promise;
+        operands = std::move(values);
+        CallFrame shell{};
+        shell.returnAddress = top.returnAddress;
+        shell.frameBase = top.frameBase;
+        shell.localBase = top.localBase;
+        shell.functionName = top.functionName;
+        shell.programIndex = top.programIndex;
+        call = std::exchange(top, std::move(shell));
+        // The bases of a compiled call say nothing: its values were not on the
+        // stack. They count from the first local.
+        call.frameBase = 0;
+        call.localBase = 0;
+        awaitIP = awaitInstruction;
+        waiting = true;
+    }
+
     void AsyncContinuation::putBack(std::vector<CallFrame>& calls, std::vector<value::Value>& stack)
     {
         const size_t locals = call.localBase - call.frameBase;

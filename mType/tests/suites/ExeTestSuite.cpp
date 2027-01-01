@@ -139,5 +139,6 @@ namespace tests::testSuite
         addErrorReportTests();
         addCompiledScriptTests();
         addExitCodeTests();
+        addPendingAwaitTests();
     }
 }

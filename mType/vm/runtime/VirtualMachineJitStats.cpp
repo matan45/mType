@@ -117,6 +117,8 @@ namespace vm::runtime
         }
         if (jitCodeCache)
             std::cout << "  Cached functions:       " << jitCodeCache->size() << "\n";
+        if (compiledSuspensions != 0)
+            std::cout << "  Suspended at an await:  " << compiledSuspensions << "\n";
     }
 
     void VirtualMachine::printJitFieldIcStats() const

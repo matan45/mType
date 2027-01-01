@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 #include "context/AsyncContinuation.hpp"
@@ -13,6 +14,7 @@
 #include "utils/FrameTrace.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
+#include "utils/RunningCalls.hpp"
 #include "utils/ScriptCalls.hpp"
 #include "../../debugger/DebugHookHelper.hpp"
 #include "../profiler/ProfilerHookHelper.hpp"
@@ -113,14 +115,10 @@ namespace vm::runtime
             return;
         }
 
-        if (promise->isPending())
+        if (promise->isPending() && canPutTopCallAside())
         {
-            noteSuspension();
-            if (canPutTopCallAside())
-            {
-                putTopCallAside(promise);
-                return;
-            }
+            putTopCallAside(promise);
+            return;
         }
         stackManager->push(waitInPlace(promise, executing, instructionPointer));
     }
@@ -151,23 +149,23 @@ namespace vm::runtime
             top.functionName == scriptMainHandle;
     }
 
-    void VirtualMachine::requireOwnStackObjects(const CallFrame& top) const
+    void VirtualMachine::requireOwnStackObjects(std::span<value::Value> values) const
     {
         const auto owns = [](const CallFrame& frame, const runtimeTypes::klass::ObjectInstance* object) {
             const auto begin = frame.stackObjects.begin();
             const auto end = begin + static_cast<std::ptrdiff_t>(frame.stackObjectsCount);
             return std::find(begin, end, object) != end;
         };
+        const CallFrame& top = callStack.back();
         bool borrows = top.thisInstanceRaw != nullptr;
-        auto& stack = stackManager->getStack();
-        for (size_t slot = top.frameBase; slot < stack.size() && !borrows; ++slot)
+        for (auto value = values.begin(); value != values.end() && !borrows; ++value)
         {
-            if (!value::isStackObject(stack[slot])) continue;
-            const auto* object = value::asObjectInstanceRaw(stack[slot]);
+            if (!value::isStackObject(*value)) continue;
+            const auto* object = value::asObjectInstanceRaw(*value);
             if (owns(top, object)) continue;
             // A variable whose block has ended still names its object, which
             // went back to the pool then.
-            stack[slot] = value::Value(std::monostate{});
+            *value = value::Value(std::monostate{});
             borrows = std::any_of(callStack.begin(), callStack.end() - 1,
                                   [&](const CallFrame& caller) { return owns(caller, object); });
         }
@@ -181,20 +179,13 @@ namespace vm::runtime
     void VirtualMachine::putTopCallAside(const std::shared_ptr<value::PromiseValue>& awaited)
     {
         CallFrame& top = callStack.back();
-        requireOwnStackObjects(top);
+        requireOwnStackObjects(std::span(stackManager->getStack()).subspan(top.frameBase));
         const bool isScript = !programForFrame(top)->getFunctionMeta(top.functionName);
         auto call = top.isResumed ? resumed->shared_from_this() : nullptr;
         if (!call)
         {
-            call = std::make_shared<AsyncContinuation>(weak_from_this(), std::make_shared<value::PromiseValue>());
-            call->result()->setRejectionObserver(ensureEventLoop()->rejectionObserver());
-            waitingCalls.add(call);
+            call = newWaitingCall();
             if (isScript) script = call;
-            else if (callStack.size() > 1)
-            {
-                const CallFrame& caller = callStack[callStack.size() - 2];
-                call->setCallSite({programForFrame(caller)->id(), caller.functionName, top.returnAddress});
-            }
         }
         if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
         {
@@ -215,7 +206,6 @@ namespace vm::runtime
     bool VirtualMachine::runLoopUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
     {
         requireNativeStackForInterop();
-        ++waitsInPlace;
         auto* loop = ensureEventLoop();
         const ParkedExecution parked(*this);
         if (loop->runUntil([&promise] { return !promise->isPending(); }) == ::runtime::LoopStatus::Stopped)
@@ -241,15 +231,13 @@ namespace vm::runtime
         return promise->getValue();
     }
 
-    value::Value VirtualMachine::awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog,
-                                              size_t awaitIP)
+    std::shared_ptr<AsyncContinuation> VirtualMachine::newWaitingCall()
     {
-        const auto promise = requirePromise(awaited, prog, awaitIP);
-        if (promise->isPending() && prog)
-        {
-            prog->noteSuspension(awaitIP);
-        }
-        return waitInPlace(promise, prog, awaitIP);
+        auto call = std::make_shared<AsyncContinuation>(weak_from_this(), std::make_shared<value::PromiseValue>());
+        call->result()->setRejectionObserver(ensureEventLoop()->rejectionObserver());
+        call->setCallSite(utils::callSiteOfTopCall(*this));
+        waitingCalls.add(call);
+        return call;
     }
 
     value::Value VirtualMachine::blockOn(const value::Value& awaited)
@@ -288,17 +276,32 @@ namespace vm::runtime
         return promise->getValue();
     }
 
-    void VirtualMachine::noteSuspension() const
+    value::Value VirtualMachine::suspendCompiledCall(std::span<value::Value> locals, std::span<value::Value> operands,
+                                                     const bytecode::BytecodeProgram& prog, size_t awaitIP)
     {
-        size_t site = instructionPointer;
-        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        const auto promise = requirePromise(operands.back(), &prog, awaitIP);
+        if (!promise->isPending())
         {
-            // The list is empty while the main program is the only one.
-            const auto* owner = frame->programIndex < loadedPrograms.size()
-                ? loadedPrograms[frame->programIndex] : program;
-            if (owner) owner->noteSuspension(site);
-            site = frame->returnAddress;
+            promise->markHandled();
+            throwAwaitRejection(*promise->getRejection(), &prog, awaitIP);
         }
+
+        std::vector<value::Value> values;
+        values.reserve(locals.size() + operands.size());
+        for (auto& local : locals) values.push_back(std::move(local));
+        for (auto& operand : operands.first(operands.size() - 1)) values.push_back(std::move(operand));
+        requireOwnStackObjects(values);
+        // Compiled code keeps only the variables there that a lambda reads by
+        // reference; the interpreter reads every one it finds there first.
+        if (const auto& shared = callStack.back().sharedFrame)
+        {
+            for (size_t slot = 0; slot < locals.size(); ++slot) shared->mirrorLocal(slot, values[slot]);
+        }
+        const auto call = newWaitingCall();
+        call->takeCompiledCall(callStack.back(), std::move(values), awaitIP, promise);
+        ++compiledSuspensions;
+        promise->addReaction(call);
+        return value::Value(call->result());
     }
 
     bool VirtualMachine::rejectAsyncFrame(const errors::ScriptException& e, size_t floor)

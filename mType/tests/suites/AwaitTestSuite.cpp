@@ -234,9 +234,7 @@ namespace tests::testSuite
                         passPath + "asyncPendingAwaitInLoop.mt");
 
         // MYT-265: JIT-warmed variants. Each calls a hot async function 200x
-        // (> JIT threshold = 100), so jit_await observes a pending promise and
-        // waits in place, below the compiled code's native frames
-        // (VirtualMachine::awaitFromJit).
+        // (> JIT threshold = 100), so compiled code meets the pending promise.
         addOutputVerificationTest("Async Pending Await Suspend (JIT-warmed)",
                         passPath + "asyncPendingAwaitSuspendJitWarmed.mt");
         addOutputVerificationTest("Async Pending Await Rejection (JIT-warmed)",
@@ -247,6 +245,8 @@ namespace tests::testSuite
         // one await on its result must give the value, as with --no-jit.
         addOutputVerificationTest("MYT-647 Async Lambda From JIT Caller Gives Value",
                         passPath + "myt647AsyncLambdaFromJitCaller.mt");
+
+        addCompiledCodeTests();
 
         // === CROSS-FEATURE EDGE CASES ===
         addOutputVerificationTest("Async Final Capture Lambda",
@@ -268,9 +268,8 @@ namespace tests::testSuite
                         passPath + "throwBeforeFirstAwait.mt");
 
         // === EXPANDED ASYNC COVERAGE: PENDING-PROMISE TIMING ===
-        // Tests forcing executeAwait's suspend branch and (for the
-        // JIT-warmed twins) the wait in place below compiled code, beyond
-        // the MYT-265 trinity.
+        // Calls that wait in the interpreter and (the JIT-warmed twins) in
+        // compiled code, beyond the MYT-265 trinity.
         addOutputVerificationTest("Async Pending Two Delays Summed",
                         passPath + "asyncPendingTwoDelaysSummed.mt");
         addOutputVerificationTest("Async Pending Two Delays Summed (JIT-warmed)",

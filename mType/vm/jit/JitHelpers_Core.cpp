@@ -359,49 +359,4 @@ namespace vm::jit
         jit_object_to_value(val);
         jit_create_promise(ctx, val);
     }
-
-    // The settled cases of VirtualMachine::executeAwait: an inline or
-    // fulfilled promise is replaced by its value. Anything else (pending,
-    // rejected, not a promise) is left for the caller.
-    int64_t jit_await_settled(JitContext* ctx, value::Value* val)
-    {
-        // Skip when an earlier CALL helper stashed an exception — *val may
-        // be garbage (the JIT body emits a "push return value" after every
-        // cc.invoke regardless of hasReturnValue, and isPromise/isPromiseInt
-        // could match by accident on uninitialized memory and crash on a
-        // bogus shared_ptr deref).
-        if (ctx && ctx->pendingException) return 1;
-
-        if (value::isPromiseInt(*val))
-        {
-            *val = value::Value(value::asPromiseIntValue(*val));
-            return 1;
-        }
-
-        if (value::isPromise(*val))
-        {
-            const auto& promise = value::asPromise(*val);
-            if (promise && promise->isFulfilled())
-            {
-                *val = promise->getValue();
-                return 1;
-            }
-        }
-        return 0;
-    }
-
-    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
-    {
-        if (!ctx || jit_await_settled(ctx, val)) return;
-        try
-        {
-            *val = ctx->vm->awaitFromJit(*val, ctx->program, static_cast<size_t>(bytecodeOffset));
-        }
-        catch (...)
-        {
-            // Stashed, as in every helper: no exception may unwind through
-            // the compiled frame.
-            keepPendingException(ctx);
-        }
-    }
 }

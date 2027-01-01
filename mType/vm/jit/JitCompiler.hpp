@@ -134,6 +134,10 @@ namespace vm::jit
         OSRBailoutReason refusalOfLoop(size_t loopStartOffset, size_t loopEndOffset,
                                        const bytecode::BytecodeProgram& program, bytecode::OpCode& outOpcode) const;
 
+        // Whether the function's own code, without the lambdas in it, has an AWAIT.
+        static bool awaits(const bytecode::BytecodeProgram::FunctionMetadata& meta,
+                           const bytecode::BytecodeProgram& program);
+
         // One emission of the function. False when it was refused, or when it
         // has to be emitted again because `joinFacts` changed (see
         // JitJoinFacts).

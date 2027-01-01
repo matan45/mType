@@ -1,0 +1,68 @@
+round 120, kind 0: leaf 120
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:70:45)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 120, kind 1: leaf 120
+:14:9
+  at leaf/int (:71:33)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 120, kind 2: leaf 120
+:14:9
+  at leaf/int (:33:16)
+  at Svc::run/int (:72:49)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 120, kind 3: leaf 120
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:38:60)
+  at Svc::twice/int$static (:73:35)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 121, kind 0: leaf 121
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:70:45)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 121, kind 1: leaf 121
+:14:9
+  at leaf/int (:71:33)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 121, kind 2: leaf 121
+:14:9
+  at leaf/int (:33:16)
+  at Svc::run/int (:72:49)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+round 121, kind 3: leaf 121
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:38:60)
+  at Svc::twice/int$static (:73:35)
+  at guarded/int,int (:83:79)
+  at rounds (:88:34)
+  at __script_main__ ()
+rounds 36052
+started 600: leaf 600
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:92:78)
+  at __script_main__ ()
+started 601: leaf 601
+:14:9
+  at leaf/int (:20:26)
+  at mid/int (:92:78)
+  at __script_main__ ()
+sum 35115

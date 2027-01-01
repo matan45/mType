@@ -15,5 +15,6 @@ namespace tests::testSuite
         void addErrorReportTests();
         void addCompiledScriptTests();
         void addExitCodeTests();  // MYT-683, MYT-687 (ExeTestSuite_ExitCode.cpp)
+        void addPendingAwaitTests();
     };
 }

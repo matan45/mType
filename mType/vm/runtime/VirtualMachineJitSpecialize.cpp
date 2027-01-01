@@ -258,13 +258,10 @@ namespace vm::runtime
         frameScope.enter(jitCode, *calleeProgram, calleeProgramIndex, frameName);
         if (!callStack.empty()) jitCtx.stackScopeBase = callStack.back().stackObjectScopeDepth;
 
-        const size_t waitsBefore = waitsInPlace;
         ++jitNativeDepth;
         jit::runCompiled(jitCode, jitCtx, frameScope.pushed ? nullptr : &frameName);
         --jitNativeDepth;
 
-        if (waitsInPlace != waitsBefore)
-            retireSuspendingFunction(*calleeProgram, frameName);
         if (jitCtx.pendingException)
             std::rethrow_exception(jitCtx.pendingException);
 
@@ -335,20 +332,6 @@ namespace vm::runtime
             }
         }
         functionExecutor->handleCallFast(instr);
-    }
-
-    void VirtualMachine::retireSuspendingFunction(const bytecode::BytecodeProgram& owner,
-                                                  const std::string& compiledName)
-    {
-        if (const auto* function = owner.getFunction(compiledName))
-        {
-            owner.noteSuspension(function->startOffset);  // so it is not compiled again
-        }
-        // While a native frame is running, one of them may be this function's.
-        if (jitNativeDepth == 0)
-        {
-            evictCompiledFunction(owner, compiledName);
-        }
     }
 
     void VirtualMachine::evictCompiledFunction(const bytecode::BytecodeProgram& owner,

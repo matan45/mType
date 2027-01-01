@@ -46,6 +46,11 @@ namespace vm::runtime
         // stacks is as it was before the call pushed its first argument.
         void takeTopCall(std::vector<CallFrame>& calls, std::vector<value::Value>& stack, size_t awaitInstruction,
                          const std::shared_ptr<value::PromiseValue>& promise);
+        // The same for a call that ran compiled and kept its values itself:
+        // its locals, then its operands. `top` stays on the call stack, empty,
+        // for the caller of the compiled code to pop.
+        void takeCompiledCall(CallFrame& top, std::vector<value::Value> values, size_t awaitInstruction,
+                              const std::shared_ptr<value::PromiseValue>& promise);
         // Puts them on top of what the stacks hold now, which need not be as
         // much as when the call was made. Returning from it ends the loop
         // that runs it.

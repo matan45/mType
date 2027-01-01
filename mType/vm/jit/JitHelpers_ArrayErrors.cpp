@@ -216,6 +216,12 @@ namespace vm::jit
             ctx->vm->watchRejection(ctx->returnValue);
             ctx->hasReturnValue = true;
         }
+        catch (const errors::ScriptException& e)
+        {
+            ctx->returnValue = vm::runtime::utils::rejectedPromiseFor(e, ctx->vm->getEnvironment());
+            ctx->vm->watchRejection(ctx->returnValue);
+            ctx->hasReturnValue = true;
+        }
         catch (...)
         {
             return;

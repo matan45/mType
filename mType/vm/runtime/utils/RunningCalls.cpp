@@ -13,10 +13,12 @@ namespace vm::runtime::utils
     {
         using Activations = std::vector<const jit::JitActivation*>;
 
-        Activations activationsOf(const VirtualMachine& vm)
+        // Those entered with at least `frames` call frames.
+        Activations activationsOf(const VirtualMachine& vm, std::size_t frames)
         {
             Activations activations;
-            for (const auto* activation = vm.getActivation(); activation; activation = activation->outer)
+            for (const auto* activation = vm.getActivation(); activation && activation->frames >= frames;
+                 activation = activation->outer)
             {
                 activations.push_back(activation);
             }
@@ -139,7 +141,7 @@ namespace vm::runtime::utils
         const std::size_t first = firstCall(stack);
         std::vector<RunningCall> calls;
         if (first < stack.size() && stack[first].isResumed) calls = awaitersOf(vm, vm.getResumed());
-        const auto activations = activationsOf(vm);
+        const auto activations = activationsOf(vm, 0);
         calls.reserve(stack.size() + activations.size());
         auto next = activations.begin();
         while (next != activations.end() && (*next)->frames <= first) ++next;
@@ -156,6 +158,26 @@ namespace vm::runtime::utils
             calls.front().madeAt = callSiteOf(vm, outermostOf(*vm.getResumed()));
         }
         return calls;
+    }
+
+    CallSite callSiteOfTopCall(const VirtualMachine& vm)
+    {
+        const auto& stack = vm.getCallStack();
+        if (stack.size() < 2) return {};
+        const std::size_t index = stack.size() - 2;
+        std::vector<RunningCall> compiled;
+        for (const auto* activation : activationsOf(vm, index + 1))
+        {
+            if (activation->frames != index + 1) continue;
+            if (compiled.empty()) compiled.push_back(callOf(vm, stack, index, 0));
+            addCompiled(compiled, *activation);
+        }
+        if (compiled.empty())
+        {
+            return {vm.programForFrame(stack[index])->id(), stack[index].functionName, stack.back().returnAddress};
+        }
+        const RunningCall& caller = compiled.back();
+        return {caller.program->id(), caller.program->internFrameName(*caller.function), caller.instruction};
     }
 
     std::size_t callDepth(const VirtualMachine& vm)

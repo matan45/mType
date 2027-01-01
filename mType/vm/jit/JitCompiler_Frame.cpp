@@ -377,6 +377,12 @@ namespace vm::jit
                 cc.ret();
             }
             s.handlerPads.emit(s, leave);
+            if (s.hasSuspendExit)
+            {
+                cc.bind(s.suspendExitLabel);
+                emitCleanup(s);
+                cc.ret();
+            }
             return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
                 ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
         }
@@ -485,7 +491,8 @@ namespace vm::jit
             codeCache.storeByIndex(program.id(), funcIndex, fn, frameName);
         }
         const size_t end = funcMeta->startOffset + funcMeta->instructionCount;
-        if (fn && bytecode::lambdaCapturesOf(program, funcMeta->startOffset, end).createsLambda)
+        if (fn && (awaits(*funcMeta, program) ||
+                   bytecode::lambdaCapturesOf(program, funcMeta->startOffset, end).createsLambda))
             codeCache.markNeedsFrame(fn);
         return true;
     }

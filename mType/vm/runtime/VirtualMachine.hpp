@@ -135,7 +135,6 @@ namespace vm::runtime
             size_t awaitAt;  // the AWAIT it waits at
         };
         std::vector<ParkedStacks> parkedStacks;
-        size_t waitsInPlace = 0;      // how many there have been
         // The calls that wait at an `await` for the event loop to resume them.
         WaitingCalls waitingCalls;
         // The script's own code, once it waited; until it has ended.
@@ -170,9 +169,6 @@ namespace vm::runtime
         // innermost one returns a promise rejected with it; false otherwise.
         // An error scripts cannot catch rejects it with a RuntimeException.
         bool rejectAsyncFrame(const errors::ScriptException& e, size_t floor);
-        // The AWAIT at the instruction pointer has to wait: tells the JIT
-        // about it and about the call site of every frame below.
-        void noteSuspension() const;
 
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
@@ -204,6 +200,7 @@ namespace vm::runtime
         std::unique_ptr<vm::jit::JitCompiler> jitCompiler;
         std::unique_ptr<vm::jit::OSRManager> osrManager;
         bool jitEnabled;
+        size_t compiledSuspensions = 0;
         size_t jitNativeDepth = 0;  // Tracks JIT native recursion depth to prevent C++ stack overflow
         const vm::jit::JitActivation* activation = nullptr;  // see getActivation
 
@@ -508,9 +505,13 @@ namespace vm::runtime
         const std::function<void(const value::PromiseRejection&)>& getRejectionHandler() const { return rejectionHandler; }
         // The exception an unhandled rejection is reported as.
         [[noreturn]] void throwUnhandled(const value::PromiseRejection& rejection) const;
-        // AWAIT in compiled code: gives the promise's value, waiting in place
-        // while it is pending; throws its rejection.
-        value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
+        // AWAIT in a compiled function, of anything but a fulfilled promise,
+        // which is the last of `operands`. Puts the top call aside with what
+        // the interpreter would have on its stack, and gives the promise of
+        // the call. Throws the rejection of a rejected one.
+        value::Value suspendCompiledCall(std::span<value::Value> locals, std::span<value::Value> operands,
+                                         const bytecode::BytecodeProgram& prog, size_t awaitIP);
+        size_t getCompiledSuspensions() const noexcept { return compiledSuspensions; }
 
         // The awaited promise of `call` has settled: runs it on, until it
         // returns, throws or waits again.
@@ -797,8 +798,6 @@ namespace vm::runtime
         // Pops the arguments, runs the compiled callee (inside a call frame
         // when BIND_TYPE_ARGS staged bindings for it, or when it belongs to
         // another program than the caller's) and pushes the result.
-        // A callee that had to wait for a promise is not run compiled again:
-        // the interpreter suspends it instead of waiting in place.
         class CalleeFrameScope;
         void runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                size_t argCount,
@@ -806,7 +805,6 @@ namespace vm::runtime
                                size_t calleeProgramIndex,
                                const std::string& frameName,
                                const std::string& qualifiedName);
-        void retireSuspendingFunction(const bytecode::BytecodeProgram& owner, const std::string& compiledName);
         // Drops `name`'s compiled code and every cached pointer to it. The
         // code must not be running.
         void evictCompiledFunction(const bytecode::BytecodeProgram& owner, const std::string& name);
@@ -824,13 +822,16 @@ namespace vm::runtime
         // before `await` was refused there; it waits in place.
         bool canPutTopCallAside() const;
         void watchPromise(const value::Value& promise);
-        // Every other object of its values must live as long as it waits.
-        void requireOwnStackObjects(const CallFrame& top) const;
+        // `values` are those of the top call, which waits: every object there
+        // that a frame owns must live as long as it does.
+        void requireOwnStackObjects(std::span<value::Value> values) const;
         void putTopCallAside(const std::shared_ptr<value::PromiseValue>& awaited);
         bool blockOnEnabled = true;
         // Runs everything else on the native stack until `promise`, which is
         // pending, has settled; false when nothing is left that could do it.
         bool runLoopUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
+        // For the top call, when it waits for the first time.
+        std::shared_ptr<AsyncContinuation> newWaitingCall();
         value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
                                  const bytecode::BytecodeProgram* prog, size_t awaitIP);
 

@@ -8,7 +8,7 @@
 #include "../../../errors/SourceLocation.hpp"
 
 namespace vm::bytecode { class BytecodeProgram; }
-namespace vm::runtime { class VirtualMachine; }
+namespace vm::runtime { class VirtualMachine; struct CallSite; }
 
 namespace vm::runtime::utils
 {
@@ -31,6 +31,10 @@ namespace vm::runtime::utils
     // what is below it on the stack did not call it: those that await it, as
     // far as there are any, stand there instead.
     std::vector<RunningCall> runningCalls(const VirtualMachine& vm);
+
+    // Where the function that runs now was called: the last but one of them.
+    // Empty when nothing in the script called it.
+    CallSite callSiteOfTopCall(const VirtualMachine& vm);
 
     // How many calls runningCalls() gives, without the script's own code and
     // what compiled code called without a call frame.

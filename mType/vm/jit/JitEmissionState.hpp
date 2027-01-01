@@ -207,6 +207,9 @@ namespace vm::jit
         // emitFunctionBody and emitOSRBody bind it behind the body.
         asmjit::Label exceptionExitLabel;
         bool hasExceptionExit = false;
+        // Where a function leaves whose call waits at an AWAIT.
+        asmjit::Label suspendExitLabel;
+        bool hasSuspendExit = false;
 
         // MYT-207: self-recursive direct-call optimization for NON-tail sites.
         // selfFuncCallLabel == FuncNode->label() of the currently compiling

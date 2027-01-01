@@ -456,17 +456,16 @@ namespace vm::jit
     void jit_create_promise(JitContext* ctx, value::Value* val);
     void jit_object_to_value_create_promise(JitContext* ctx, value::Value* val);
 
-    // AWAIT: replaces the promise in `val` by its value. A pending promise
-    // is waited for in place (VirtualMachine::awaitFromJit): the compiled
-    // frame cannot be suspended, nor its call run again from the start. A
-    // rejection, or a `val` that is no promise, is stashed on
-    // ctx->pendingException, like every helper's error; emitAwaitOp checks
-    // for it and leaves through the function's exception exit. Does nothing
-    // when an earlier helper stashed an exception: `val` is garbage then.
-    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset);
-    // The first half of jit_await, for OSR loops: 0 when `val` is not a
-    // settled value, untouched. The loop then leaves for the interpreter.
+    // AWAIT: replaces a settled promise in `val` by its value and returns 1.
+    // 0, and `val` untouched, for any other: pending, rejected, no promise.
     int64_t jit_await_settled(JitContext* ctx, value::Value* val);
+    // The rest of an AWAIT in a function: operands[operandCount - 1] is what
+    // jit_await_settled left. The call waits (VirtualMachine::
+    // suspendCompiledCall takes locals and operands), and its promise becomes
+    // ctx->returnValue; or a rejection, or that it is no promise, is stashed
+    // on ctx->pendingException.
+    void jit_await_suspend(JitContext* ctx, value::Value* locals, size_t localCount,
+                           value::Value* operands, size_t operandCount, uint64_t bytecodeOffset);
 
     extern "C" {
         void jit_osr_write_local(JitContext* ctx, size_t slot, const value::Value* val);
