@@ -85,7 +85,6 @@ namespace value
         void writeSlots(environment::Environment* env, NativeArray& keys, NativeArray* values,
                         NativeArray& hashes) const;
 
-        void visitReferences(const std::function<void(void*)>& callback) const;
         void visitReferenceValues(const std::function<void(const Value&)>& callback) const;
 
         // MYT-570: the one intercept list, read from

@@ -2,7 +2,6 @@
 #include "ValueShim.hpp"
 #include "HashUtils.hpp"
 #include "ValueObject.hpp"
-#include "../gc/WriteBarrier.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstance.hpp"
 #include <cmath>
@@ -315,13 +314,5 @@ namespace value
             if (mode_ == Mode::SHAPE) callback(entry.key);
             if (kind_ == Kind::MAP) callback(entry.value);
         }
-    }
-
-    void SpecializedCollectionStorage::visitReferences(const std::function<void(void*)>& callback) const
-    {
-        visitReferenceValues([&callback](const Value& held)
-        {
-            if (void* ptr = gc::extractPointer(held)) callback(ptr);
-        });
     }
 }

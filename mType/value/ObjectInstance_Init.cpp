@@ -58,32 +58,6 @@ namespace runtimeTypes::klass
         return valueObj;
     }
 
-    void ObjectInstance::visitReferences(const std::function<void(void*)>& callback) const
-    {
-        for (const auto& fieldValue : fieldVector)
-        {
-            void* ptr = gc::extractPointer(fieldValue);
-            if (ptr)
-            {
-                callback(ptr);
-            }
-        }
-
-        for (const auto& pair : fieldValues)
-        {
-            void* ptr = gc::extractPointer(pair.second);
-            if (ptr)
-            {
-                callback(ptr);
-            }
-        }
-
-        if (specializedCollection_)
-        {
-            specializedCollection_->visitReferences(callback);
-        }
-    }
-
     void ObjectInstance::visitReferenceValues(const std::function<void(const value::Value&)>& callback) const
     {
         for (const auto& fieldValue : fieldVector)

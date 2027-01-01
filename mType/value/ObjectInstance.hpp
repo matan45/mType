@@ -94,11 +94,8 @@ namespace runtimeTypes::klass
         // Internal access to dynamic fields for GC and serialization
         const std::unordered_map<std::string, Value>& getDynamicFields() const { return fieldValues; }
 
-        // Efficient traversal of all references for GC
-        void visitReferences(const std::function<void(void*)>& callback) const;
-        // The Values behind visitReferences (fields, then native-store values),
-        // by reference: the cycle collector counts references per Value bridge
-        // (gc::GCEdge).
+        // What it refers to (fields, then native-store values), by reference:
+        // the cycle collector counts references per Value bridge (gc::GCEdge).
         void visitReferenceValues(const std::function<void(const value::Value&)>& callback) const;
 
         // GC: Clear all field values to break reference cycles

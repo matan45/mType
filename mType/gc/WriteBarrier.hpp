@@ -73,56 +73,6 @@ namespace gc
     }
 
     /**
-     * @brief Reference visitor for ObjectInstance
-     *
-     * Visits all GC-managed references held by an ObjectInstance.
-     */
-    void visitObjectInstanceReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Reference visitor for BytecodeLambda
-     *
-     * Visits all GC-managed references captured by a lambda.
-     */
-    void visitLambdaReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Reference visitor for NativeArray (1D arrays)
-     *
-     * Visits all GC-managed references held by a NativeArray.
-     */
-    void visitNativeArrayReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Reference visitor for FlatMultiArray (multi-dimensional)
-     *
-     * Visits all GC-managed references held by a FlatMultiArray.
-     */
-    void visitFlatMultiArrayReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Reference visitor for SparseMultiArray (multi-dimensional sparse)
-     *
-     * Visits all GC-managed references held by a SparseMultiArray.
-     */
-    void visitSparseMultiArrayReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Reference visitor for PromiseValue
-     *
-     * Visits all GC-managed references held by a PromiseValue.
-     */
-    void visitPromiseReferences(void* object, std::function<void(void*)> callback);
-
-    /**
-     * @brief Combined reference visitor
-     *
-     * Determines object type and delegates to appropriate visitor.
-     * This is the main entry point for GC reference traversal.
-     */
-    void visitReferences(void* object, config::GCObjectType type, std::function<void(void*)> callback);
-
-    /**
      * @brief One outgoing reference, with how it is counted
      *
      * A Value holds a heap object through an intrusively counted bridge that

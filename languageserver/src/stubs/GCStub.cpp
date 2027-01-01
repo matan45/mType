@@ -104,34 +104,6 @@ namespace gc
     }
 
     // WriteBarrier stubs
-    void visitObjectInstanceReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitLambdaReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitNativeArrayReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitFlatMultiArrayReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitSparseMultiArrayReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitPromiseReferences(void* object, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
-    void visitReferences(void* object, config::GCObjectType type, std::function<void(void*)> callback) {
-        // No-op for LSP
-    }
-
     void breakReferences(void* object, config::GCObjectType type) {
         // No-op for LSP
     }
