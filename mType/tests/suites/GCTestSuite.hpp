@@ -20,6 +20,8 @@ namespace tests::testSuite
         inline static const std::string passPath = "mType/tests/testFiles/gc/pass/";
         // Note: GC tests don't have error cases - cycles should be handled gracefully
 
+        void addCompiledCodeTests();
+
     public:
         explicit GCTestSuite() : TestSuite("Garbage Collection Test Suite") {}
         void setupTests() override;

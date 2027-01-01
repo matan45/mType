@@ -117,6 +117,7 @@ namespace vm::runtime
             ? value::ObjectInstancePool::getInstance().acquire(classDef)
             : value::ObjectInstancePool::getInstance().acquire(classDef, typeBindings);
         instance->initializeFields();
+        instance->registerWithGC();
 
         // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
         // (non-trivial constructors, so never the JIT construction cache)

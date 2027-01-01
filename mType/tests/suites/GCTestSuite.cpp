@@ -216,5 +216,7 @@ namespace tests::testSuite
                             const auto lost = value::asInt(api.callFunction("lost", {}));
                             require(lost == 0, std::to_string(lost) + " values of a list in use were cleared");
                         });
+
+        addCompiledCodeTests();
     }
 }

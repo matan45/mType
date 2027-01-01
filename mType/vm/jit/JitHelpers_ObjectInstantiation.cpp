@@ -221,6 +221,7 @@ namespace vm::jit
 
             auto instance = acquire();
             instance->initializeFields();
+            instance->registerWithGC();
             for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
             {
                 if (paramIdx < argCount)
