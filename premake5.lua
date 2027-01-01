@@ -760,6 +760,9 @@ project "mtype-language-server-lib"
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",
 
+      -- MYT-699: the rules of an @EntryPoint class, shared the same way.
+      "mType/validation/AnnotationValidator_Constraints.cpp",
+
       -- MYT-756: the .mtproj, read as the compiler reads it.
       "mType/project/ProjectConfigParser.cpp",
       "mType/project/ProjectNames.cpp",

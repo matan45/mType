@@ -29,6 +29,7 @@
 #include "analysis/CallAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
 #include "analysis/DuplicateCaseAnalyzer.hpp"
+#include "analysis/EntryPointAnalyzer.hpp"
 #include "analysis/LostValueChangeAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
 #include "analysis/OperandAnalyzer.hpp"
@@ -434,6 +435,10 @@ void DocumentManager::parseDocument(const std::string& uri) {
 
         if (isReported && parseSucceeded) {
             for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-699 — the main of an @EntryPoint class.
+            for (auto& d : EntryPointAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }

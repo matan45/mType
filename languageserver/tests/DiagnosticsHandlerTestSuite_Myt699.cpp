@@ -166,6 +166,49 @@ void registerValueClassChangeTests(LspTestHarness& harness) {
     });
 }
 
+// An @EntryPoint class `Main` with these members, on line 3.
+std::string entryPointClass(const std::string& members, const std::string& kind = "class") {
+    return ONE + "@EntryPoint " + kind + " Main { " + members + " }\n";
+}
+
+const std::string NO_MAIN =
+    "3:2: Class 'Main' is marked with @EntryPoint but does not have the required main method.\n\n"
+    "@EntryPoint classes must have a static main method with signature:\n"
+    " public static function main(string[] args): void\n"
+    "or, to use 'await' in it:\n"
+    " public static function async main(string[] args): Promise<void>\n\n"
+    "Please add this method to your class.\n";
+
+void registerEntryPointTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-699 an @EntryPoint class without a main that can run is reported", []() {
+        for (const std::string main : {
+                 "",
+                 "public function main(string[] args): void { }",
+                 "static function main(string[] args): void { }",
+                 "public static function main(): void { }",
+                 "public static function main(string[] args): int { return 0; }",
+                 "public static function main(string[] args): Promise<void> { return delay(1); }",
+                 "public static function async main(string[] args): Promise<Dog> { return await one(); }"}) {
+            requireErrors(entryPointClass(main), NO_MAIN);
+        }
+    });
+
+    harness.addTest("MYT-699 an abstract @EntryPoint class is reported", []() {
+        requireErrors(entryPointClass("public static function main(string[] args): void { }", "abstract class"),
+            "3:2: Class 'Main' is marked with @EntryPoint but is abstract.\n\n"
+            "@EntryPoint classes must be concrete classes.\n"
+            "Please remove the 'abstract' modifier or the @EntryPoint annotation.\n");
+    });
+
+    harness.addTest("MYT-699 a main that can run is not reported", []() {
+        requireErrors(entryPointClass("public static function main(string[] args): void { }"), "");
+        requireErrors(entryPointClass("public static function async main(string[] args): Promise<void> "
+                                      "{ await delay(1); }"), "");
+        requireErrors("class Main { }\n", "");
+    });
+}
+
 } // namespace
 
 void registerMyt699DiagnosticsTests(LspTestHarness& harness) {
@@ -173,6 +216,7 @@ void registerMyt699DiagnosticsTests(LspTestHarness& harness) {
     registerAwaitedValueTests(harness);
     registerBlockOnTests(harness);
     registerValueClassChangeTests(harness);
+    registerEntryPointTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -262,6 +262,15 @@ void registerMethodTests(LspTestHarness& harness) {
         requireOnly(helpAt(src, 8, 17), "public Engine::start(int power) : void", "c.engine().start(");
     });
 
+    harness.addTest("MYT-699 the help of an async method says async", []() {
+        const std::string src =
+            "class Store {\n"
+            "    public static function async load(int id): Promise<void> { }\n"
+            "}\n"
+            "Store::load(1);\n";
+        requireOnly(helpAt(src, 3, 12), "public static async Store::load(int id) : Promise<void>", "Store::load(");
+    });
+
     harness.addTest("unqualified method call inside its class", []() {
         const std::string src =
             "class Calc {\n"

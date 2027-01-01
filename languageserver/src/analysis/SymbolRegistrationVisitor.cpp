@@ -64,6 +64,7 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
     // MYT-594 — the implements-check needs it: an inherited abstract method
     // does not implement an interface method for a concrete class.
     method->setAbstract(node.isAbstract());
+    method->setIsAsync(node.getIsAsync());
     method->setGenerated(node.isGenerated());
     method->setSourceLocation(node.getLocation());
     for (const auto& annotation : node.getAnnotations()) method->addAnnotation(annotation);
