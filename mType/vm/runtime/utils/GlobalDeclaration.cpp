@@ -1,6 +1,7 @@
 #include "GlobalDeclaration.hpp"
 #include <memory>
 #include <string>
+#include <utility>
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/VariableDefinition.hpp"
@@ -20,6 +21,9 @@ namespace vm::runtime::utils
         {
             variable->setDeclaredType(declaredType);
         }
-        env.declareVariable(name, variable);
+        // The instructions that read a global remember its definition
+        // (LOAD_VAR_CACHED), so a program that runs again fills in the one it has.
+        if (const auto declared = env.findVariable(name)) *declared = std::move(*variable);
+        else env.declareVariable(name, std::move(variable));
     }
 }
