@@ -5,7 +5,9 @@
 
 #include "DiagnosticsHandlerTestSuite.hpp"
 
+#include "TempDir.hpp"
 #include "TestFixtures.hpp"
+#include "../src/utils/UriUtils.hpp"
 #include "../../mType/environment/registry/ClassRegistry.hpp"
 
 #include <string>
@@ -187,6 +189,10 @@ void registerEntryPointTests(LspTestHarness& harness) {
                  "public function main(string[] args): void { }",
                  "static function main(string[] args): void { }",
                  "public static function main(): void { }",
+                 "public static function main(int n): void { }",
+                 "public static function main(Object o): void { }",
+                 "public static function main(string[][] args): void { }",
+                 "public static function main(string[] args, int n): void { }",
                  "public static function main(string[] args): int { return 0; }",
                  "public static function main(string[] args): Promise<void> { return delay(1); }",
                  "public static function async main(string[] args): Promise<Dog> { return await one(); }"}) {
@@ -205,7 +211,22 @@ void registerEntryPointTests(LspTestHarness& harness) {
         requireErrors(entryPointClass("public static function main(string[] args): void { }"), "");
         requireErrors(entryPointClass("public static function async main(string[] args): Promise<void> "
                                       "{ await delay(1); }"), "");
+        requireErrors(entryPointClass("public static function main(string[]? args): void { } "
+                                      "public static function main(int n): void { }"), "");
         requireErrors("class Main { }\n", "");
+    });
+
+    harness.addTest("MYT-699 the @EntryPoint class of an imported file is reported in that file", []() {
+        TempDir dir;
+        const std::string wrong = "class Helper { }\nclass Other { }\n@EntryPoint class Main { }\n";
+        dir.createFile("wrong.mt", wrong);
+        const std::string uri = UriUtils::filePathToUri(dir.path() + "/main.mt");
+        requireErrors("import { Helper } from \"./wrong.mt\";\nprint(new Helper());\n", "", uri);
+        requireErrors(wrong, NO_MAIN, UriUtils::filePathToUri(dir.path() + "/wrong.mt"));
+        // One of the same name does not take the place of the document's own.
+        requireErrors("import { Helper } from \"./wrong.mt\";\n@EntryPoint\n"
+                      "class Main { public static function main(string[] args): void { } }\n",
+                      "3:7: duplicate class declaration: 'Main'\n", uri);
     });
 }
 

@@ -1,5 +1,5 @@
 // Test: @EntryPoint class without main method should fail
-// Expected: Error - @EntryPoint requires static main(String[] args): void
+// Expected: Error - @EntryPoint requires static main(string[] args): void
 
 @EntryPoint
 class App {

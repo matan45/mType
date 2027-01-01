@@ -5,7 +5,7 @@
  * this native binary, followed by an 8-byte little-endian blob size and
  * a 4-byte magic footer "MTEX". At startup the launcher reads the
  * appended blob, deserializes it, finds the @EntryPoint class, and
- * invokes its static main(String[] args): void method.
+ * invokes its static main(string[] args) method.
  *
  * Binary layout:
  *   [ native launcher binary ]
@@ -188,10 +188,9 @@ int main(int argc, char* argv[])
             argsArray->set(i, value::Value(std::string(argv[i + 1])));
         }
 
-        // Call static main(args); the class may have other methods called main.
+        // The class has it (AnnotationValidator), and may have others called main.
         value::Value argsValue = argsArray;
-        const bool isTyped = env->findClass(entryClass)->findStaticMethodNamed("main/string[]", 1) != nullptr;
-        interpreter.callStaticMethod(entryClass, isTyped ? "main/string[]" : "main", { argsValue });
+        interpreter.callStaticMethod(entryClass, "main/string[]", { argsValue });
         // Calls that still wait go on, as after a script's last line.
         services::runToEnd(*interpreter.getVM());
 

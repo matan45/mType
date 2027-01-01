@@ -153,11 +153,11 @@ namespace validation
     }
 
     // `public static function main(string[] args): void`, or the same as
-    // `function async` with a Promise<void>. Static methods carry no implicit
-    // 'this', so params.size() == 1 means one real param (args).
+    // `function async` with a Promise<void>. The launcher passes the arguments
+    // of the command line, so the one parameter has to be a string[].
     static bool isEntryPointMain(const runtimeTypes::klass::MethodDefinition& method)
     {
-        if (method.getParameters().size() != 1 || method.getAccessModifier() != ast::AccessModifier::PUBLIC)
+        if (method.getTypeSignature() != "string[]" || method.getAccessModifier() != ast::AccessModifier::PUBLIC)
         {
             return false;
         }

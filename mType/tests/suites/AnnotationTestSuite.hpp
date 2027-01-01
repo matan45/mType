@@ -11,5 +11,8 @@ namespace tests::testSuite
     public:
         explicit AnnotationTestSuite() : TestSuite("Annotation Test Suite") {}
         void setupTests() override;
+
+    private:
+        void setupLoadedEntryPointTests();  // MYT-699 (AnnotationTestSuite_EntryPoint.cpp)
     };
 }

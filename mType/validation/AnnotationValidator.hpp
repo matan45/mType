@@ -116,7 +116,7 @@ namespace validation
          * 1. The class is not abstract
          * 2. The class has a public static main(args) method that returns
          *    void, or that is async and returns Promise<void>
-         * 3. The main method accepts exactly one parameter (String[] args)
+         * 3. The main method takes one parameter, a string[]
          *
          * @param classDefinition The class definition to validate
          * @param location Source location for error reporting

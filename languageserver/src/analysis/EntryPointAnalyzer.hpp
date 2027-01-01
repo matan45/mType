@@ -13,7 +13,10 @@ struct Document;
  * run, reported at the annotation with the compiler's own check
  * (AnnotationValidator), text and code (MT-E2007).
  *
- * Needs a parsed document only: the class itself says all of it.
+ * Needs a parsed document only: the class itself says all of it. The caller
+ * runs it before the imports are resolved, while every class it can find is
+ * the document's own: an imported one of the same name would be checked in its
+ * place. The class of an imported file is reported in that file.
  */
 class EntryPointAnalyzer {
 public:

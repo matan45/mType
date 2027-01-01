@@ -359,6 +359,10 @@ void DocumentManager::parseDocument(const std::string& uri) {
             for (auto& w : unusedWarnings) {
                 doc->diagnostics.push_back(std::move(w));
             }
+            // MYT-699 — the main of an @EntryPoint class.
+            for (auto& d : EntryPointAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
         }
 
         // Resolve and parse imported files (transitively) to get their
@@ -435,10 +439,6 @@ void DocumentManager::parseDocument(const std::string& uri) {
 
         if (isReported && parseSucceeded) {
             for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
-                doc->diagnostics.push_back(std::move(d));
-            }
-            // MYT-699 — the main of an @EntryPoint class.
-            for (auto& d : EntryPointAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }

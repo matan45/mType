@@ -374,11 +374,15 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
 
         for (const char* fixture : {"entrypoint_async_main_no_args_error.mt", "entrypoint_async_main_result_error.mt",
-                                    "entrypoint_async_main_private_error.mt", "entrypoint_promise_main_error.mt"})
+                                    "entrypoint_async_main_private_error.mt", "entrypoint_promise_main_error.mt",
+                                    "entrypoint_main_int_error.mt", "entrypoint_main_boxes_error.mt",
+                                    "entrypoint_main_object_error.mt"})
         {
             addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture, TestType::ERROR_EXPECTED,
                             "public static function async main(string[] args): Promise<void>");
         }
+
+        setupLoadedEntryPointTests();
 
         // ===== @Throw ANNOTATION - ERROR TESTS =====
         // Tests for invalid @Throw usage that should fail compilation
