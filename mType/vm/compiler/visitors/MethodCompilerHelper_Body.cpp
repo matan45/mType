@@ -9,10 +9,31 @@
 #include "../../MethodSignature.hpp"
 #include "../registration/FunctionRegistrar.hpp"
 #include "../registration/TypeParameterFacts.hpp"
+#include "../validation/LostValueChangeCheck.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // What a body must satisfy as a whole.
+        void checkBody(CompilerContext& ctx, const ast::MethodNode& node, const std::string& returnType,
+                       bool isAsyncVoid)
+        {
+            const std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() + "::" : "";
+            if (!isAsyncVoid)
+            {
+                validation::ReturnPathValidator::validateMethodReturns(node.getBodyPtr(), node.getReturnType(),
+                                                                       returnType, className + node.getName(),
+                                                                       node.getLocation());
+            }
+            if (ctx.currentClassNode)
+            {
+                validation::LostValueChangeCheck::requireNone(*ctx.currentClassNode, node, *ctx.env);
+            }
+        }
+    }
+
     MethodCompilerHelper::MethodParameters MethodCompilerHelper::collectMethodParameters(ast::MethodNode* node, bool isStatic)
     {
         MethodParameters result;
@@ -92,18 +113,9 @@ namespace vm::compiler::visitors
 
         const bool isAsyncVoidMethod = node->getIsAsync() && params.returnTypeStr == "Promise<void>";
         auto* body = node->getBodyPtr();
-        if (body && !isAsyncVoidMethod)
+        if (body)
         {
-            std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() + "::" : "";
-            std::string methodName = className + node->getName();
-
-            validation::ReturnPathValidator::validateMethodReturns(
-                body,
-                node->getReturnType(),
-                params.returnTypeStr,
-                methodName,
-                node->getLocation()
-            );
+            checkBody(ctx, *node, params.returnTypeStr, isAsyncVoidMethod);
         }
 
         // MYT-274 Phase 2: structural-equality fast emit. For a synthesized

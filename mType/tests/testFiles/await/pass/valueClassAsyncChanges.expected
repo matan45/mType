@@ -1,0 +1,6 @@
+before: 3118, then 3112 and 6
+after: 3114, then 3112
+seen 3114, 1, lines 13, finished 1
+beside a lambda: 3113, lines 14
+next: 3114
+waited: 6228

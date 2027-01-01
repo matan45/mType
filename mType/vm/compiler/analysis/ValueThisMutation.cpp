@@ -1,6 +1,7 @@
 #include "ValueThisMutation.hpp"
 
 #include <unordered_map>
+#include "LocalNameScopes.hpp"
 #include "../../../ast/utils/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -8,17 +9,11 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
-#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/CatchNode.hpp"
-#include "../../../ast/nodes/statements/ForEachNode.hpp"
-#include "../../../ast/nodes/statements/ForNode.hpp"
 #include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
-#include "../../../ast/nodes/statements/SwitchNode.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
@@ -60,58 +55,38 @@ namespace vm::compiler::analysis
             return variable && variable->getName() == "this";
         }
 
-        // The compiler's scopes (as LambdaCaptureStability reads them).
-        bool opensScope(ast::ASTNode* node)
+        std::vector<std::string> parametersOf(const ast::MethodNode& method)
         {
-            return dynamic_cast<ast::BlockNode*>(node) || dynamic_cast<ast::ForNode*>(node) ||
-                   dynamic_cast<ast::ForEachNode*>(node) || dynamic_cast<ast::CatchNode*>(node) ||
-                   dynamic_cast<ast::SwitchNode*>(node) || dynamic_cast<ast::LambdaNode*>(node);
+            std::vector<std::string> names;
+            for (const auto& parameter : method.getGenericParameters())
+            {
+                names.push_back(parameter.first);
+            }
+            return names;
         }
 
         // One walk over a method body, in source order. A bare name is a
-        // field of `this` unless a parameter or a local declared before it in
-        // an open scope has that name (`float w = this.w; w = 1.0;` stores
-        // the local).
+        // field of `this` unless it is a local there (LocalNameScopes).
         class BodyScan
         {
         public:
-            BodyScan(const ClassShape& shape, const environment::Environment& environment)
-                : shape(shape), environment(environment)
+            BodyScan(const ClassShape& shape, const environment::Environment& environment,
+                     const ast::MethodNode& method)
+                : shape(shape), environment(environment), names(parametersOf(method))
             {
+                scan(method.getBodyPtr());
             }
 
-            BodyFacts run(const ast::MethodNode& method)
-            {
-                scopes.emplace_back();
-                for (const auto& parameter : method.getGenericParameters())
-                {
-                    scopes.back().insert(parameter.first);
-                }
-                scan(method.getBodyPtr());
-                return facts;
-            }
+            BodyFacts facts;
 
         private:
             const ClassShape& shape;
             const environment::Environment& environment;
-            BodyFacts facts;
-            std::vector<std::unordered_set<std::string>> scopes;
-
-            bool isLocal(const std::string& name) const
-            {
-                for (const auto& scope : scopes)
-                {
-                    if (scope.count(name) > 0)
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            }
+            LocalNameScopes names;
 
             bool isField(const std::string& name) const
             {
-                return shape.fieldClass.count(name) > 0 && !isLocal(name);
+                return shape.fieldClass.count(name) > 0 && !names.isLocal(name);
             }
 
             // The field of `this` a member chain goes through first: "inner"
@@ -160,13 +135,6 @@ namespace vm::compiler::analysis
                 return environment.findInterface(it->second) == nullptr;
             }
 
-            // A typed declaration, or an untyped assignment the compiler
-            // marked as declaring an inferred local.
-            static bool declaresLocal(const ast::AssignmentNode& assignment)
-            {
-                return assignment.getVariableType() != value::ValueType::VOID || assignment.getDeclaresInferredLocal();
-            }
-
             void note(ast::ASTNode* node)
             {
                 if (auto* store = dynamic_cast<ast::MemberAssignmentNode*>(node))
@@ -175,7 +143,8 @@ namespace vm::compiler::analysis
                 }
                 else if (auto* assignment = dynamic_cast<ast::AssignmentNode*>(node))
                 {
-                    facts.assignsThis = !declaresLocal(*assignment) && isField(assignment->getVariableName());
+                    facts.assignsThis =
+                        !LocalNameScopes::declaresLocal(*assignment) && isField(assignment->getVariableName());
                 }
                 else if (auto* unary = dynamic_cast<ast::nodes::expressions::UnaryExpNode*>(node))
                 {
@@ -202,38 +171,13 @@ namespace vm::compiler::analysis
                 }
             }
 
-            // Names bound when the node's body starts.
-            void declareOnEntry(ast::ASTNode* node)
-            {
-                if (auto* lambda = dynamic_cast<ast::LambdaNode*>(node))
-                {
-                    for (const auto& parameter : lambda->getParameters())
-                    {
-                        scopes.back().insert(parameter.name);
-                    }
-                }
-                else if (auto* forEach = dynamic_cast<ast::ForEachNode*>(node))
-                {
-                    scopes.back().insert(forEach->getVariableName());
-                }
-                else if (auto* catchNode = dynamic_cast<ast::CatchNode*>(node))
-                {
-                    scopes.back().insert(catchNode->getVariableName());
-                }
-            }
-
             void scan(ast::ASTNode* node)
             {
                 if (!node || facts.assignsThis)
                 {
                     return;
                 }
-                const bool scope = opensScope(node);
-                if (scope)
-                {
-                    scopes.emplace_back();
-                }
-                declareOnEntry(node);
+                names.enter(node);
                 note(node);
 
                 const bool known = ast::utils::AstChildren::forEach(node, [this](ast::ASTNode* child) { scan(child); });
@@ -241,16 +185,7 @@ namespace vm::compiler::analysis
                 {
                     facts.assignsThis = true;
                 }
-                // A declaration binds its name after its value is evaluated.
-                auto* assignment = dynamic_cast<ast::AssignmentNode*>(node);
-                if (assignment && declaresLocal(*assignment))
-                {
-                    scopes.back().insert(assignment->getVariableName());
-                }
-                if (scope)
-                {
-                    scopes.pop_back();
-                }
+                names.leave(node);
             }
         };
 
@@ -309,7 +244,7 @@ namespace vm::compiler::analysis
             {
                 continue;
             }
-            methods.emplace_back(method, BodyScan(shape, environment).run(*method));
+            methods.emplace_back(method, BodyScan(shape, environment, *method).facts);
         }
 
         std::unordered_set<const ast::MethodNode*> mutating;

@@ -80,6 +80,43 @@ namespace tests::testSuite
         }
     }
 
+    void AwaitTestSuite::setupValueClassChangeTests()
+    {
+        addOutputVerificationTest("MYT-699 valueClassAsyncChanges", passPath + "valueClassAsyncChanges.mt");
+        addMtcRoundTripTest("MYT-699 valueClassAsyncChanges (.mtc)", passPath + "valueClassAsyncChanges.mt");
+
+        const std::string after = " after an 'await'";
+        const std::string inLoop = " in a loop that has an 'await'";
+        const std::string rest = " in an async method of value class 'Counter': the caller gets the value object back "
+                                 "at the first wait, so the change would be lost. "
+                                 "Change it before the first 'await', or return the new value.";
+        const std::string n = "Cannot change field 'n'";
+        const auto call = [](const std::string& method) {
+            return "Cannot call '" + method + "', which changes the value object,";
+        };
+        const std::pair<const char*, std::string> refused[] = {
+            {"valueChangeAfterAwait.mt", n + after},
+            {"valueChangeBareName.mt", n + after},
+            {"valueChangeCompound.mt", n + after},
+            {"valueChangeIncrement.mt", n + after},
+            {"valueChangeDecrementBareName.mt", n + after},
+            {"valueChangeToAwaitedValue.mt", n + after},
+            {"valueChangeInBranch.mt", n + after},
+            {"valueChangeInLoop.mt", n + inLoop},
+            {"valueChangeInForUpdate.mt", n + after},
+            {"valueChangeInnerValue.mt", "Cannot change field 'step'" + after},
+            {"valueChangeInLambda.mt", n + after},
+            {"valueChangeByCall.mt", call("growTwice") + after},
+            {"valueChangeByBareCall.mt", call("grow") + inLoop},
+            {"valueChangeByInnerCall.mt", call("grow") + after},
+        };
+        for (const auto& [fixture, error] : refused)
+        {
+            addTestFromFile(std::string("MYT-699 ") + fixture, errorPath + fixture,
+                            TestType::ERROR_EXPECTED, error + rest);
+        }
+    }
+
     void AwaitTestSuite::setupBuiltinArgumentTests()
     {
         addOutputVerificationTest("MYT-699 builtinArguments", passPath + "builtinArguments.mt");

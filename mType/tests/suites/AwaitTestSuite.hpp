@@ -17,5 +17,6 @@ namespace tests::testSuite
         void setupMisplacedAwaitTests();  // MYT-699 (AwaitTestSuite_Myt699.cpp)
         void setupBlockOnTests();
         void setupBuiltinArgumentTests();
+        void setupValueClassChangeTests();
     };
 }

@@ -450,5 +450,6 @@ namespace tests::testSuite
         setupMisplacedAwaitTests();
         setupBlockOnTests();
         setupBuiltinArgumentTests();
+        setupValueClassChangeTests();
     }
 }

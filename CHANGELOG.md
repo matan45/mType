@@ -16,6 +16,7 @@ This file summarizes user-visible changes for mType releases.
 | A generic function that returns `T` where `T` is `void`, used as a value (breaking) | `int x = first(done());` compiled and gave `null` | Compile error, as for generic methods | MYT-699 |
 | A `.mtc`, `.mtcLib` or exe of an earlier compiler with an `await` in a method that is not async (breaking) | Ran | Refused when it is loaded: "... (AWAIT) is in a function that is not async. Compile it again." Other files stay valid, the format is still 23 | MYT-699 |
 | `main` of an `@EntryPoint` class | `public static function main(string[] args): void` only | Also `public static function async main(string[] args): Promise<void>`, which may use `await` | MYT-699 |
+| An async method of a value class that changes `this` after an `await`, or in a loop that has one (breaking): a field, a field of a value object in it, or by a method that does so | Compiled. The caller gets the value object back at the first wait, so such a change is lost | Compile error that names the field or the method. Changes before the first `await` are kept, and what is reached through an object or an array may still change | MYT-699 |
 | Hosts | | `VirtualMachine::setBlockOnEnabled(false)` forbids `blockOn` to wait, for a host that calls into scripts from its frame loop. A settled promise still gives its value, a pending one throws an `IllegalStateException` | MYT-699 |
 | Editor | `await x` had no type, `int` was described as 32 bits wide | Reports every misplaced `await` of a file and goes on working in it, also the `await` of a value that is no promise and an argument of `blockOn` that is none. Knows the type of `await x` and `blockOn(x)`, and describes `delay` and `blockOn` | MYT-699 |
 
@@ -25,6 +26,7 @@ What to do when upgrading:
 * `main(string[] args)` that is not async waits with `blockOn(...)`.
 * Update copies of `net/Http.mt`, `net/HttpRequest.mt` and `net/TcpSocket.mt`: the old ones no longer compile.
 * Cast an `Object` to `Promise<X>` before `blockOn`.
+* "... the caller gets the value object back at the first wait, so the change would be lost": change the field before the first `await`, or return a new value and write `counter = await counter.next();`.
 * `await delay(0)` is the way to let everything else that is ready run once.
 
 ## Unreleased — what to do when upgrading (MYT-747 to MYT-757)
