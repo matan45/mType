@@ -125,6 +125,12 @@ error[MT-E5003]: uncaught exception of type 'RuntimeException': count is negativ
          at __script_main__ (orders.mt)
 ```
 
+When the exception was made with a cause, the report goes on with a line for each exception that led to it, the nearest first. Each has the place where it was thrown, if it was:
+
+```text
+         caused by IllegalStateException: disk full (thrown at store.mt:7:43)
+```
+
 An error that no `catch` can take (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
 
 An exception that `await` or `blockOn` passes on is reported where it was thrown. The last line of its trace has the place of the wait:
