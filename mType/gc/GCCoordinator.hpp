@@ -49,6 +49,15 @@ namespace gc
 
         GCStats stats;
 
+        // What came since the last collection: those it left are old, and
+        // would begin the next one at once.
+        size_t newSuspects = 0;
+        bool lastLeftSuspects = false;
+        bool lastWasWorthwhile = false;
+        std::chrono::steady_clock::time_point lastCollectionEnd;
+        std::chrono::microseconds lastCollectionTime{0};
+        std::chrono::microseconds lastFixedTime{0};
+
         // Adaptive backoff: when collections find nothing, back off exponentially
         size_t consecutiveEmptyCollections = 0;
         size_t currentAllocationThreshold = config::ALLOCATION_THRESHOLD;
@@ -129,7 +138,10 @@ namespace gc
 
     private:
         bool performCollection(std::optional<std::chrono::milliseconds> markingTime);
+        std::chrono::milliseconds markingTime() const;
         bool shouldCollect() const;
+        bool isTurnOfLeftSuspects() const;
+        void noteEnd(const CollectionResult& result);
         void updateAdaptiveBackoff(size_t objectsCollected);
 
         GCCoordinator(const GCCoordinator&) = delete;

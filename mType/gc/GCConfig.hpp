@@ -15,14 +15,25 @@ namespace gc
         // Adaptive backoff
         constexpr size_t MAX_BACKOFF_EXPONENT = 5;              // Caps backoff multiplier at 2^5 = 32x
 
+        // A collection looks at every tracked object, so the next one waits for
+        // one new object or suspect per this many in use. The cost of all
+        // collections then grows with the number of objects, not its square.
+        constexpr size_t OBJECTS_IN_USE_PER_NEW_ONE = 2;
+
         // Collection limits
-        // A collection takes suspects for this long. To examine what was found
-        // from them takes about as long again.
+        // A collection takes suspects for this long, or for as long as the last
+        // one needed for what it cannot leave out, if that is more. To examine
+        // what was found from them takes about as long again.
         constexpr size_t SUSPECT_MARKING_TIME_MS = 25;
+        // Suspects it had no time for get their turn at once if at least one
+        // object in so many that it looked at was garbage ...
+        constexpr size_t LOOKED_AT_PER_GARBAGE = 4;
+        // ... and otherwise when the program has run this many times as long as
+        // the collection took.
+        constexpr size_t RUN_TIME_PER_UNFINISHED_COLLECTION = 4;
 
         // Suspect buffer configuration
         constexpr size_t SUSPECT_BUFFER_INITIAL_SIZE = 256;
-        constexpr size_t SUSPECT_BUFFER_MAX_SIZE = 100000;
 
         // VM integration
         constexpr size_t GC_CHECK_INTERVAL = 1000;          // Instructions between GC checks

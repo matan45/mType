@@ -23,6 +23,9 @@ namespace gc
         size_t cyclesFound = 0;
         size_t objectsCollected = 0;
         std::chrono::microseconds duration{0};
+        // The part that does not depend on the time it was given: a look at
+        // every tracked object, and the longest walk from one suspect.
+        std::chrono::microseconds fixedTime{0};
         bool completed = true;  // false if the time was up before every suspect was examined
     };
 
@@ -65,6 +68,11 @@ namespace gc
         // Reference traversal callback (set by coordinator)
         ReferenceVisitor referenceVisitor;
 
+        // How many suspects at the front of the buffer are left from the last
+        // collection.
+        size_t leftSuspects = 0;
+        std::chrono::steady_clock::duration longestWalk{0};
+
         // Working sets for collection
         std::vector<void*> roots;
         std::unordered_set<void*> toFree;
@@ -82,8 +90,8 @@ namespace gc
         // Set the reference visitor callback
         void setReferenceVisitor(ReferenceVisitor visitor);
 
-        // Takes suspects for `markingTime` (all of them without one), and
-        // collects the garbage found from them.
+        // Takes suspects for `markingTime` and the longest walk from one of
+        // them (all suspects without it), and collects the garbage found.
         CollectionResult collectCycles(std::optional<std::chrono::milliseconds> markingTime);
 
         // Root set for external reachability check
@@ -91,6 +99,8 @@ namespace gc
 
     private:
         // Bacon algorithm phases
+        std::vector<void*> takeSuspects();
+        void walkFrom(void* suspect);
         // markRoots returns the suspects it had no time for
         std::vector<void*> markRoots(const std::vector<void*>& suspectList,
                                      std::optional<std::chrono::milliseconds> markingTime);

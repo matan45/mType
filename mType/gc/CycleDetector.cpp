@@ -30,7 +30,8 @@ namespace gc
         const auto startTime = std::chrono::steady_clock::now();
 
         resetState();
-        const auto postponed = markRoots(suspects.extractSuspects(), markingTime);
+        const auto resetTime = std::chrono::steady_clock::now() - startTime;
+        const auto postponed = markRoots(takeSuspects(), markingTime);
         scanRoots();
         collectRoots();
 
@@ -38,12 +39,24 @@ namespace gc
         result.objectsCollected = toFree.size();
         result.cyclesFound = toFree.empty() ? 0 : 1;  // Simplified: count as 1 if any cycles found
         result.completed = postponed.empty();
+        result.fixedTime = std::chrono::duration_cast<std::chrono::microseconds>(resetTime + longestWalk);
         result.duration = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - startTime);
 
         breakCollectedCycles();
         keepSuspects(postponed);
         return result;
+    }
+
+    // What the last collection left comes first, so that nothing waits for
+    // ever. Of the new ones the newest comes first: in a structure that grows
+    // at its head, it reaches the others, and they need no walk of their own.
+    std::vector<void*> CycleDetector::takeSuspects()
+    {
+        auto taken = suspects.extractSuspects();
+        const auto left = static_cast<std::ptrdiff_t>(std::min(leftSuspects, taken.size()));
+        std::reverse(taken.begin() + left, taken.end());
+        return taken;
     }
 
     // Break reference cycles by clearing all fields in collected objects
@@ -107,14 +120,16 @@ namespace gc
             header->color = config::ObjectColor::PURPLE;
             header->buffered = suspects.addSuspect(obj);
         }
+        leftSuspects = suspects.size();
     }
 
     std::vector<void*> CycleDetector::markRoots(const std::vector<void*>& suspectList,
                                                 std::optional<std::chrono::milliseconds> markingTime)
     {
         const auto startTime = std::chrono::steady_clock::now();
+        longestWalk = {};
         const auto isTimeUp = [&]() {
-            return markingTime && std::chrono::steady_clock::now() - startTime >= *markingTime;
+            return markingTime && std::chrono::steady_clock::now() - startTime - longestWalk >= *markingTime;
         };
 
         std::vector<void*> postponed;
@@ -133,7 +148,7 @@ namespace gc
                 postponed.push_back(obj);
                 continue;
             }
-            markGray(obj);
+            walkFrom(obj);
             roots.push_back(obj);
         }
 
@@ -148,6 +163,13 @@ namespace gc
         }
 
         return postponed;
+    }
+
+    void CycleDetector::walkFrom(void* suspect)
+    {
+        const auto startTime = std::chrono::steady_clock::now();
+        markGray(suspect);
+        longestWalk = std::max(longestWalk, std::chrono::steady_clock::now() - startTime);
     }
 
     void CycleDetector::scanRoots()

@@ -20,14 +20,14 @@ namespace gc
     private:
         std::vector<void*> suspects;
         std::unordered_set<void*> suspectSet;  // For O(1) contains check
-        size_t maxSize;
 
     public:
-        explicit SuspectBuffer(size_t max = config::SUSPECT_BUFFER_MAX_SIZE);
+        SuspectBuffer();
         ~SuspectBuffer() = default;
 
         // Suspect management
-        // False when the buffer is full: the object is not in it.
+        // True when the object is in the buffer now. There is no limit: a
+        // suspect that is turned away may never become one again.
         bool addSuspect(void* object);
         void removeSuspect(void* object);
         bool isSuspect(void* object) const;

@@ -4,8 +4,7 @@
 
 namespace gc
 {
-    SuspectBuffer::SuspectBuffer(size_t max)
-        : maxSize(max)
+    SuspectBuffer::SuspectBuffer()
     {
         suspects.reserve(config::SUSPECT_BUFFER_INITIAL_SIZE);
     }
@@ -18,12 +17,6 @@ namespace gc
         if (suspectSet.count(object) > 0)
         {
             return true;
-        }
-
-        // Buffer full - don't add more (will trigger collection)
-        if (suspects.size() >= maxSize)
-        {
-            return false;
         }
 
         suspects.push_back(object);

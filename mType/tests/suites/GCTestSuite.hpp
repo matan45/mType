@@ -21,6 +21,7 @@ namespace tests::testSuite
         // Note: GC tests don't have error cases - cycles should be handled gracefully
 
         void addCompiledCodeTests();
+        void addPacingTests();
 
     public:
         explicit GCTestSuite() : TestSuite("Garbage Collection Test Suite") {}

@@ -78,6 +78,7 @@ namespace gc
             {
                 header->color = config::ObjectColor::PURPLE;
                 header->buffered = suspects->addSuspect(object);
+                newSuspects++;
                 stats.suspectsAdded++;
             }
         }
@@ -90,8 +91,14 @@ namespace gc
 
         if (shouldCollect())
         {
-            performCollection(std::chrono::milliseconds(config::SUSPECT_MARKING_TIME_MS));
+            performCollection(markingTime());
         }
+    }
+
+    std::chrono::milliseconds GCCoordinator::markingTime() const
+    {
+        return std::max(std::chrono::milliseconds(config::SUSPECT_MARKING_TIME_MS),
+                        std::chrono::duration_cast<std::chrono::milliseconds>(lastFixedTime));
     }
 
     bool GCCoordinator::forceCollect()
@@ -108,12 +115,19 @@ namespace gc
         }
 
         // Check suspect buffer threshold (adaptive)
-        if (suspects->size() >= currentSuspectThreshold)
+        if (newSuspects >= currentSuspectThreshold)
         {
             return true;
         }
 
-        return false;
+        return lastLeftSuspects && isTurnOfLeftSuspects();
+    }
+
+    bool GCCoordinator::isTurnOfLeftSuspects() const
+    {
+        return lastWasWorthwhile ||
+               std::chrono::steady_clock::now() - lastCollectionEnd >=
+               lastCollectionTime * config::RUN_TIME_PER_UNFINISHED_COLLECTION;
     }
 
     bool GCCoordinator::performCollection(std::optional<std::chrono::milliseconds> markingTime)
@@ -153,14 +167,23 @@ namespace gc
             result.completed
         );
 
-        updateAdaptiveBackoff(result.objectsCollected);
-
-        // Reset allocation count
-        GCTracker::getInstance().resetAllocationCount();
-
         // Cleanup dead objects (shared_ptr expired)
         GCTracker::getInstance().cleanupDeadObjects();
+
+        noteEnd(result);
         return true;
+    }
+
+    void GCCoordinator::noteEnd(const CollectionResult& result)
+    {
+        lastWasWorthwhile = result.objectsCollected >= result.objectsScanned / config::LOOKED_AT_PER_GARBAGE;
+        lastFixedTime = result.fixedTime;
+        updateAdaptiveBackoff(result.objectsCollected);
+        GCTracker::getInstance().resetAllocationCount();
+        newSuspects = 0;
+        lastLeftSuspects = !result.completed;
+        lastCollectionTime = result.duration;
+        lastCollectionEnd = std::chrono::steady_clock::now();
     }
 
     void GCCoordinator::updateAdaptiveBackoff(size_t objectsCollected)
@@ -195,6 +218,11 @@ namespace gc
             currentAllocationThreshold = config::ALLOCATION_THRESHOLD;
             currentSuspectThreshold = config::SUSPECT_THRESHOLD;
         }
+
+        const size_t newOnes =
+            GCTracker::getInstance().getTotalTrackedObjects() / config::OBJECTS_IN_USE_PER_NEW_ONE;
+        currentAllocationThreshold = std::max(currentAllocationThreshold, newOnes);
+        currentSuspectThreshold = std::max(currentSuspectThreshold, newOnes);
     }
 
     void GCCoordinator::reset()
@@ -231,6 +259,10 @@ namespace gc
         enabled = true;
 
         // Reset adaptive backoff
+        newSuspects = 0;
+        lastLeftSuspects = false;
+        lastWasWorthwhile = false;
+        lastFixedTime = {};
         consecutiveEmptyCollections = 0;
         currentAllocationThreshold = config::ALLOCATION_THRESHOLD;
         currentSuspectThreshold = config::SUSPECT_THRESHOLD;
