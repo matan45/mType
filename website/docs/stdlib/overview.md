@@ -30,6 +30,8 @@ import * from "lib/exceptions/Exception.mt";
 | **JSON** | `Json` |
 | **Testing — `mtest`** | `TestSuite`, `TestRunner`, `Assertions`, lifecycle annotations (`@Test`, `@BeforeEach`, …) |
 
+The functions for async code, `delay`, `delayReject` and `blockOn`, are built in and need no import: see [Async / Await](../language/async-await.md#timers).
+
 Detailed pages:
 
 - [Primitives](primitives.md) — `Int`, `Float`, `Bool`, `String`, `Box<T>`

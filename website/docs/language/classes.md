@@ -263,6 +263,8 @@ print(p1.toString());
 
 Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. The value is evaluated before the object changes, so `p.x = (p.y = 5)` changes both fields. So does a call: `p.add(p.y = 5)` runs on the changed value. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
 
+A method that changes `this` works on a copy, and the variable gets that copy when the call returns. An `async` method returns at its first wait, so a change after an `await` is a compile error: see [Value Objects](async-await.md#value-objects) for that and for lambdas that run later.
+
 Value classes cannot use `extends` — primitives' Object-subtype membership comes from the type registry, not source-level inheritance.
 
 ## Casting

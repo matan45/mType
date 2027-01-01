@@ -139,7 +139,7 @@ public function testNotYet(): void { fail("should not run"); }
 
 ## Async Tests
 
-`@Test` works with `async` methods returning `Promise<void>`. `await` runs the suspended coroutine on the VM event loop:
+`@Test` works with `async` methods returning `Promise<void>`. The runner waits for each test before it begins the next:
 
 ```mtype
 public class AsyncTest extends TestSuite {
@@ -153,6 +153,8 @@ public class AsyncTest extends TestSuite {
     }
 }
 ```
+
+Await every `async` call that a test starts. An exception in a call nobody awaits is an [unhandled rejection](../language/async-await.md#unhandled-rejections): it ends the whole run, not only the test.
 
 ## v1 Limitations
 

@@ -113,7 +113,7 @@ Loader waits = async id -> await getMessage();       // async: the value is wrap
 Loader wrong = id -> new Message("Hello");           // compile error: expected Promise<Message> but got Message
 ```
 
-An `async` lambda gives a promise, so it does not fit a method that returns, say, an `Int`. It fits a `void` method, where nobody waits for it, and one that returns `Object`.
+An `async` lambda gives a promise, so it does not fit a method that returns, say, an `Int`. It fits a `void` method, where nobody waits for it, and one that returns `Object`. An exception that leaves a lambda nobody waits for is an [unhandled rejection](async-await.md#unhandled-rejections) and ends the program, so catch it in the lambda. `await` in a lambda that is not `async` is a compile error, also inside an `async` function.
 
 ## Object's Methods
 

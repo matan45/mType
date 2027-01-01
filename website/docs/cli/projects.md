@@ -159,6 +159,32 @@ To hand on a compiled program, copy the `.mtc` and a `libs` folder with the libr
 
 A project with compiled packages gets a `libs` folder beside the executable, with all the libraries the program needs; ship it with the executable. The program loads the libraries it was compiled with, and no others in that folder. A program may load more with [`Library::load`](../stdlib/reflect.md).
 
+### The `main` of an Executable
+
+An executable runs the static `main` of the one class marked `@EntryPoint`. It gets the arguments of the command line. Code at the top level of the source files does not run. `main` has one of these two forms, always with the parameter:
+
+```mtype
+@EntryPoint
+class App {
+    public static function main(string[] args): void {
+        print("arguments: " + args.length);
+    }
+}
+```
+
+```mtype
+@EntryPoint
+class App {
+    public static function async main(string[] args): Promise<void> {
+        for (string name : args) {
+            await load(name);       // an async function of the program
+        }
+    }
+}
+```
+
+As with a script, the program goes on after `main` while there is [work left](../language/async-await.md#when-a-program-ends), and an error that nothing catches ends it with exit code 1.
+
 ### `--gui` (windowed-subsystem launcher)
 
 Adding `--gui` selects an alternative launcher, `mtype-launcher-gui`, built with `/SUBSYSTEM:WINDOWS` on Windows. Use it for GUI apps (e.g. SFML/ImGui projects) so double-clicking the produced exe from Explorer doesn't open a stray console window alongside the actual app window.

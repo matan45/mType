@@ -14,6 +14,7 @@ Annotations attach metadata to declarations. mType ships several built-in annota
 | `@Override` | Declares the method overrides a parent method (compile-time check). |
 | `@Throw(exceptions = [...])` | Declares the checked exceptions a method may throw. |
 | `@Script` | Marks a class for embedding from C++ (FFN / native interop). |
+| `@EntryPoint` | Marks the class whose static `main(string[] args)` a [native executable](../cli/projects.md#the-main-of-an-executable) runs. |
 | `@Retention(...)` | Sets the lifetime of a user-defined annotation: `SOURCE` (stripped at compile time) or `RUNTIME` (kept for reflection). Without it, an annotation is kept. |
 | `@Inherited` | On an annotation declaration: a class annotation of that type is also seen on subclasses through reflection. |
 | `@Target([...])` | Restricts where a user-defined annotation can be applied: `CLASS`, `METHOD`, `FIELD`, `PARAMETER`, etc. |
