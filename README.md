@@ -28,7 +28,7 @@ mType is a statically typed, class-based language with a bytecode VM, an x86-64 
 - `mtpm` package manager CLI with git-based dependency sources
 - Standalone C++ language server (completion, hover, diagnostics, references, semantic tokens, formatting, code actions)
 - VS Code extension with LSP integration, debugger, themes, and syntax highlighting
-- Async / await with `Promise<T>`, run on the VM event loop
+- Async / await with `Promise<T>` on one thread: a call that waits lets its caller go on, and `blockOn` waits in code that is not `async`
 - Reflection, annotations (built-in + user-defined with `@Retention` / `@Target`), and FFN native bindings
 - Built-in `mtest` framework + ~1,350+ test fixtures under `mType/tests/testFiles`
 - Cross-platform CI: Windows (MSVC v143), Linux (GCC), macOS (Clang)

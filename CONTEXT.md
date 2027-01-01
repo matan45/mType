@@ -8,7 +8,7 @@ Domain vocabulary used by the `/improve-codebase-architecture` skill and other p
 - **Token** — lexer output unit (`token::Token`). Consumed via `parser::TokenStream`, the cursor abstraction with `current()`, `advance()`, `peekAhead()`, `expect()`.
 - **AST** — the `ast::ASTNode` hierarchy. Parser produces; optimizer rewrites; BytecodeCompiler consumes. Nodes are grouped under `ast/nodes/{classes,expressions,functions,statements}/`.
 - **GenericType** — recursive type descriptor (`ast::GenericType`). Built by `parser::TypeParser` directly from the token stream (no callbacks into Parser).
-- **ParserContextState** — parser-private state (`insideClass`, `insideAsync`, `insideFunction`, `insideInterface`, `insideConstructor`, `recursionDepth`) with RAII guards. Lives as a member of `Parser`.
+- **ParserContextState** — parser-private state (`insideClass`, `awaitPlace`, `insideFunction`, `insideInterface`, `insideConstructor`, `recursionDepth`) with RAII guards. `awaitPlace` is the kind of code around the cursor: whether `await` may stand there, and what the error says when not. Lives as a member of `Parser`.
 - **TypeParser** — free-standing parser for `GenericType` syntax. Kept separate from `Parser` because it has multiple callers (ParameterParser, MethodParser, FieldParser) and no recursive callback to expression parsing.
 - **StatementTypeDetector** — lookahead dispatch table mapping a token window to a `StatementType` enum. Used by `Parser` to choose which body to invoke per statement.
 - **TypeRegistry (parser-local)** — tracks declared class/interface/function names *during parsing* for duplicate-declaration diagnostics. Parser-private, unrelated to the runtime type catalog.

@@ -52,7 +52,7 @@ const FEATURES: Feature[] = [
   {
     title: 'Async / Await',
     description:
-      'First-class Promise<T> with cooperative scheduling on the VM event loop. async functions, await expressions, and structured concurrency.',
+      'First-class Promise<T> with cooperative scheduling on the VM event loop. async functions, await expressions, and overlapping async calls.',
   },
   {
     title: 'Reflection & Annotations',
