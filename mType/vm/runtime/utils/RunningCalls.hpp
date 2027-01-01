@@ -23,11 +23,18 @@ namespace vm::runtime::utils
         const std::string* function;
         const bytecode::BytecodeProgram* program;
         std::size_t instruction;  // the one it is at, in `program`
+        // Of the first call, when its caller went on without it: where it was made.
+        std::optional<errors::SourceLocation> madeAt = std::nullopt;
     };
 
     // The outermost first. The event loop runs a call on after an `await`, so
-    // what is below it on the stack did not call it.
+    // what is below it on the stack did not call it: those that await it, as
+    // far as there are any, stand there instead.
     std::vector<RunningCall> runningCalls(const VirtualMachine& vm);
+
+    // How many calls runningCalls() gives, without the script's own code and
+    // what compiled code called without a call frame.
+    std::size_t callDepth(const VirtualMachine& vm);
 
     // The same of the executions that wait at an `await` while the event loop
     // runs others: they are below the running ones.

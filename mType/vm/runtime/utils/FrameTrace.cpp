@@ -75,6 +75,7 @@ namespace vm::runtime::utils
         const std::string start = "  at " + *callee.function + " (";
         if (call == 0)
         {
+            if (callee.madeAt) return start + callee.madeAt->toString() + ")";
             // Nothing in the script called it: the script itself, or a
             // function the host started.
             const std::string& file = callee.program->getSourceFilePath();

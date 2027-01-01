@@ -15,6 +15,15 @@ namespace vm::runtime
 {
     class VirtualMachine;
 
+    // Where a call was made, for a trace. Its program is named by its id: it
+    // may be gone by then.
+    struct CallSite
+    {
+        uint32_t program = 0;
+        bytecode::FunctionNameHandle caller = bytecode::INVALID_FN_HANDLE;
+        size_t instruction = 0;
+    };
+
     /**
      * A call that waits at an `await`: of an async function, or the script's
      * own code. Its caller has gone on with result(), the promise of the call.
@@ -58,6 +67,9 @@ namespace vm::runtime
         const std::shared_ptr<value::PromiseValue>& result() const noexcept { return promiseOfCall; }
         // The AWAIT, in the program of frame(). Both are of a waiting call.
         size_t awaitAt() const noexcept { return awaitIP; }
+        // Empty for the script's own code.
+        const CallSite& callSite() const noexcept { return madeAt; }
+        void setCallSite(const CallSite& site) noexcept { madeAt = site; }
         // Not kept alive by the call.
         std::shared_ptr<value::PromiseValue> awaited() const { return awaitedPromise.lock(); }
         CallFrame& frame() noexcept { return call; }
@@ -76,6 +88,7 @@ namespace vm::runtime
         value::PromiseOutcome outcome;  // of the promise it waited for
         // MYT-483: what the host keeps with the call while it waits.
         std::shared_ptr<void> hostContext;
+        CallSite madeAt;
         size_t awaitIP = 0;
         bool waiting = false;
     };

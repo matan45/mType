@@ -86,6 +86,16 @@ namespace debugger
         }
     }
 
+    void DebugHookHelper::callWaits(const void* call, const IScriptCalls& calls)
+    {
+        if (isDebuggingEnabled()) DebugContext::getInstance().callWaits(call, calls);
+    }
+
+    void DebugHookHelper::callGoesOn(const void* call, const IScriptCalls& calls)
+    {
+        if (isDebuggingEnabled()) DebugContext::getInstance().callGoesOn(call, calls);
+    }
+
     void DebugHookHelper::waitForResume()
     {
         if (!isDebuggingEnabled())

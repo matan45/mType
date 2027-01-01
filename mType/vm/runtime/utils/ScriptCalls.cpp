@@ -46,7 +46,7 @@ namespace vm::runtime::utils
 
     int ScriptCalls::depth() const
     {
-        std::size_t depth = callsIn(vm, vm.getCallStack());
+        std::size_t depth = callDepth(vm);
         for (const auto& waiting : vm.waitingExecutions())
         {
             depth += callsIn(vm, *waiting.frames);

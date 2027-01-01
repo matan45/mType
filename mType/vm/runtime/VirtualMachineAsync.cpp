@@ -13,6 +13,8 @@
 #include "utils/FrameTrace.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
+#include "utils/ScriptCalls.hpp"
+#include "../../debugger/DebugHookHelper.hpp"
 #include "../profiler/ProfilerHookHelper.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -186,11 +188,18 @@ namespace vm::runtime
             call = std::make_shared<AsyncContinuation>(weak_from_this(), std::make_shared<value::PromiseValue>());
             waitingCalls.add(call);
             if (isScript) script = call;
+            else if (callStack.size() > 1)
+            {
+                const CallFrame& caller = callStack[callStack.size() - 2];
+                call->setCallSite({programForFrame(caller)->id(), caller.functionName, top.returnAddress});
+            }
         }
         if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
         {
             vm::profiler::ProfilerHookHelper::onFunctionExit(frameName(top));
         }
+
+        if (isDebugActive()) debugger::DebugHookHelper::callWaits(call.get(), utils::ScriptCalls(*this));
 
         // From here on as RETURN does, with the pending promise as the value.
         const size_t returnAddress = top.returnAddress;

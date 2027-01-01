@@ -179,6 +179,9 @@ namespace debugger
         LineTrace lineTrace;
         SourceLocation lastStopLocation;
         int lastStopDepth;
+        // The call a step is in, while it waits at an `await`: the step goes
+        // on with it, and only breakpoints stop what runs meanwhile.
+        const void* steppedCall = nullptr;
 
         // Pause/resume mechanism
         std::mutex pauseMutex;
@@ -247,6 +250,9 @@ namespace debugger
         bool shouldPauseAt(const SourceLocation& location, const IScriptCalls* calls = nullptr);
         // A call starts, the last one of `calls`.
         void callStarted(const IScriptCalls& calls);
+        // The last one of `calls` waits at an `await`, and goes on later.
+        void callWaits(const void* call, const IScriptCalls& calls);
+        void callGoesOn(const void* call, const IScriptCalls& calls);
         // The script's thread, at an exception not handled yet: true when a
         // filter wants it and the script is to wait.
         bool stopAtException(const DebugEvent& event, bool isUncaught, const IScriptCalls* calls);

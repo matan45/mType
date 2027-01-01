@@ -1,6 +1,6 @@
 Modulo by zero
   at mType/tests/testFiles/reflection/pass/myt743InvokeAsyncError_pass.mt:12:31
-  at Divider::rest/Float,Float (native code)
+  at Divider::rest/Float,Float (mType/tests/testFiles/reflection/pass/myt743InvokeAsyncError_pass.mt:20:25)
   at __script_main__ (mType/tests/testFiles/reflection/pass/myt743InvokeAsyncError_pass.mt)
 
 done

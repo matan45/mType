@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 #include "context/AsyncContinuation.hpp"
+#include "utils/ScriptCalls.hpp"
+#include "../../debugger/DebugHookHelper.hpp"
 #include "../../runtime/EventLoop.hpp"
 #include "../../value/PromiseValue.hpp"
 #include "../../value/ValueShim.hpp"
@@ -48,6 +50,7 @@ namespace vm::runtime
         instructionPointer = call.awaitAt();
         call.putBack(callStack, stackManager->getStack());
         syncProgramToTopFrame();
+        if (isDebugActive()) debugger::DebugHookHelper::callGoesOn(&call, utils::ScriptCalls(*this));
 
         if (!settled.isRejected())
         {

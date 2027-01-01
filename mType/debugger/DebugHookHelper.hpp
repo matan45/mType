@@ -81,6 +81,13 @@ namespace debugger {
         static void callStarted(const IScriptCalls& calls);
 
         /**
+         * Tell the debugger that the last one of `calls` waits at an `await`,
+         * and that it goes on. `call` is the same both times.
+         */
+        static void callWaits(const void* call, const IScriptCalls& calls);
+        static void callGoesOn(const void* call, const IScriptCalls& calls);
+
+        /**
          * Wait for debugger to resume execution
          *
          * This blocks the current thread until the debugger sends a continue

@@ -22,6 +22,7 @@ namespace debugger {
             std::lock_guard<std::mutex> lock(pauseMutex);
             std::lock_guard<std::mutex> stateLock(stateMutex);
             stepStartDepth = getCurrentDepth();
+            steppedCall = nullptr;
             {
                 std::lock_guard<std::mutex> callsLock(callStackMutex);
                 stoppedCalls.reset();
@@ -93,8 +94,9 @@ namespace debugger {
 
         // While stepping only the steps count, not the breakpoints.
         const DebugMode currentMode = getMode();
-        if (currentMode == DebugMode::STEP_INTO || currentMode == DebugMode::STEP_OVER ||
-            currentMode == DebugMode::STEP_OUT) {
+        const bool isStepping = currentMode == DebugMode::STEP_INTO || currentMode == DebugMode::STEP_OVER ||
+                                currentMode == DebugMode::STEP_OUT;
+        if (isStepping && !steppedCall) {
             if (!shouldStopForStepping(location, depth)) return false;
             stopAt(DebugEvent(DebugEvent::Type::STEP_COMPLETE, location), calls);
             return true;
@@ -107,6 +109,27 @@ namespace debugger {
 
     void DebugContext::callStarted(const IScriptCalls& calls) {
         lineTrace.start(static_cast<size_t>(hostFrameCount() + calls.depth()));
+    }
+
+    void DebugContext::callWaits(const void* call, const IScriptCalls& calls) {
+        const int depth = hostFrameCount() + calls.depth();
+        std::lock_guard<std::mutex> lock(stateMutex);
+        // Stepping out of it ends in the caller, which goes on at once.
+        const bool stays = mode == DebugMode::STEP_INTO || mode == DebugMode::STEP_OVER;
+        if (stays && !steppedCall && depth == stepStartDepth) steppedCall = call;
+    }
+
+    void DebugContext::callGoesOn(const void* call, const IScriptCalls& calls) {
+        const int depth = hostFrameCount() + calls.depth();
+        // It is still at the line of its `await`.
+        const auto frames = calls.frames();
+        lineTrace.start(static_cast<size_t>(depth));
+        if (!frames.empty()) lineTrace.enter(static_cast<size_t>(depth), frames.back().location);
+        std::lock_guard<std::mutex> lock(stateMutex);
+        if (steppedCall != call) return;
+        steppedCall = nullptr;
+        stepStartDepth = depth;
+        lastStopDepth = depth;
     }
 
     bool DebugContext::stopAtException(const DebugEvent& event, bool isUncaught, const IScriptCalls* calls) {
