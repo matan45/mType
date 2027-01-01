@@ -67,6 +67,28 @@ so no bump). Implementations are in `mType/plugin/PluginHost.cpp`.
 | `callFunction` / `callMethod` | `:166,170` | VM (by name) |
 | value constructors and inspectors, arrays, `registerFunction`, `raiseError` | `:93-132` | not reflection |
 
+## Event loop
+
+MYT-681. `vm::runtime::VirtualMachine` (`mType/vm/runtime/VirtualMachine.hpp`) and
+`runtime::EventLoop` (`mType/runtime/EventLoop.hpp`). None of it uses the reflection core.
+
+| Function | Thread | What a host gets |
+|---|---|---|
+| `callFunction` / `callMethod` / `callStaticMethod` / `callLambda` of async code | VM | runs up to the first wait, then gives the promise, pending or settled |
+| `ensureEventLoop()` / `getEventLoop()` | VM | the loop; the second gives null when there is none yet |
+| `EventLoop::tick()` | VM | runs what can run now, never sleeps; true when more can run already |
+| `EventLoop::run(LoopBudget)` / `runUntil(done)` | VM | `LoopStatus`: `Drained`, `Stopped` or `BudgetExceeded` |
+| `EventLoop::hasWork()` | VM | jobs, timers, network operations, a listening server |
+| `EventLoop::stop()` / `post(callback)` | any | ends a run; runs a callback on the thread of the loop |
+| `EventLoop::expectCompletion(callback)` | VM | a signal that any thread may call once; until then the loop has work |
+| `value::PromiseValue` (`resolve`, `reject`, `markHandled`) | VM | a promise of the host's own, returned by a native |
+| `setRejectionHandler(handler)` | VM | every rejection nobody handled; the program goes on |
+| `setBlockOnEnabled(bool)` / `isBlockOnEnabled()` | VM | whether `blockOn` may wait; off in a host that calls scripts from its frame loop |
+| `setProgramBudget(LoopBudget)`, `services::runToEnd(vm)` (`mType/services/ProgramEnd.hpp`) | VM | runs a whole program to its end, as the command line does |
+
+Tests: `LibraryTestSuite_EventLoop.cpp`, `ScriptApiNativeTestSuite_BlockOn.cpp`. How to use
+them: `website/docs/cli/native-interop.md`, "Async Calls".
+
 ## Resolved handles
 
 Host handles stay in MYT-408 (methods) and MYT-477 (fields). They reuse
@@ -82,7 +104,6 @@ share the override-dispatch rule.
 - Native registration
 - Calls
 - Object construction (beyond `createObject` / `makeObject` above)
-- Event loop
 - Debugger
 - State snapshot
 - Project build

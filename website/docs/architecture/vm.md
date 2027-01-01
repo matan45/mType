@@ -42,7 +42,21 @@ Bytecode files carry enough class metadata to support reflection and dynamic cla
 
 ## Async Scheduling
 
-`async` functions return `Promise<T>`. The VM runs an event loop that polls promise queues and resumes suspended coroutines. `await` yields to the loop until the awaited promise resolves.
+A call of an `async` function runs like any other call until it awaits a pending promise. Then its one frame, with its operands and the place of the `await`, moves from the stacks into a continuation, and the caller goes on with the promise of the call. The continuation waits at the awaited promise. The top level of a script waits the same way.
+
+Settling a promise runs nothing at once. It puts a job for each continuation that waits on the event loop, in the order in which they began to wait. The job puts the frame back on the stacks and goes on after the `await`, with the value or by throwing the rejection.
+
+The loop (`mType/runtime/EventLoop`) belongs to the thread of the VM. It has:
+
+- **Jobs**, first in, first out. All of them run, also those they add, before anything else does.
+- **Timers**, the earliest first.
+- **An inbox**, in which worker threads, such as those of the network, hand over their results.
+
+It sleeps while there is nothing to run, and ends when none of these are left and nothing outside can add one. A call that still waits then is an error.
+
+`blockOn` is the only wait that stays on the native stack. It runs the loop inside the call until its promise is settled, so waits inside each other end in the reverse order of their start.
+
+A whole program runs its loop to the end after its own code. A host that embeds the VM runs the loop itself: see [Native Interop](../cli/native-interop.md#async-calls).
 
 ## See Also
 
